@@ -445,6 +445,18 @@ def test_pixels_queries_need_points():
             parse_cases(case_json(measure=measure), "f.json")
 
 
+def test_pixels_queries_can_keep_the_caret():
+    text = case_json(measure=[{"pixels": "#a", "points": [[0, 0]], "caret": True}])
+    (case,) = parse_cases(text)
+    assert case.queries == (Query("pixels", "#a", points=((0, 0),), caret=True),)
+    for measure, message in [
+        ([{"boxes": "#a", "caret": True}], "caret belongs to pixels"),
+        ([{"pixels": "#a", "points": [[0, 0]], "caret": 1}], "caret"),
+    ]:
+        with pytest.raises(ProbeError, match=message):
+            parse_cases(case_json(measure=measure), "f.json")
+
+
 def test_pixels_in_a_screenshot_and_their_comparison():
     shot = Image.new("RGB", (20, 20), (255, 255, 255))
     shot.putpixel((11, 12), (10, 20, 30))
@@ -1142,6 +1154,7 @@ def test_steps_all_kinds_parse():
         {"record": "1"},
         {"viewport": [400, 300]},
         {"colorScheme": "dark"},
+        {"reducedMotion": "reduce"},
         {"back": True},
         {"forward": True},
     ]
@@ -1176,6 +1189,7 @@ def test_steps_all_kinds_parse():
         ([{"viewport": [0, 300]}], "bad argument for viewport"),
         ([{"viewport": "800x600"}], "bad argument for viewport"),
         ([{"colorScheme": "blue"}], "bad argument for colorScheme"),
+        ([{"reducedMotion": "yes"}], "bad argument for reducedMotion"),
         ([{"back": 1}], "bad argument for back"),
         ([{"forward": "yes"}], "bad argument for forward"),
         ([{"type": "a", "modifiers": ["Shift"]}], "bad modifiers"),

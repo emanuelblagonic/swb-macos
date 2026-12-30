@@ -272,7 +272,7 @@ fn notify_finished(
 /// `finished` are rejected with an `AbortError`, marked as handled. The
 /// `finished` is dropped, and the next read makes a pending one. A resolved
 /// `ready` stays; one that was pending has a pending one after it (measured
-/// in Chrome 159; Web Animations would resolve it).
+/// in Chromium 148; Web Animations would resolve it).
 pub(super) fn cancel_promises(rt: &mut Runtime, object: Gc<Object>, id: u64) -> VmResult<()> {
     for which in [Which::Ready, Which::Finished] {
         let (_, promise) = promise_of(rt, object, which)?;

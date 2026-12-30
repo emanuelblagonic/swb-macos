@@ -371,12 +371,17 @@ https://drafts.csswg.org/web-animations-1/: `Animation`,
 `AnimationEffect`, `KeyframeEffect`, `Animatable`, the `getAnimations()`
 extension of `Document`, and the timing dictionaries) and CSS Animations
 Level 2 (W3C Editor's Draft, https://drafts.csswg.org/css-animations-2/:
-`CSSAnimation`). The constructors, the other members of these interfaces and
-`AnimationPlaybackEvent` were copied on 2026-12-23, with two members of Web
-Animations Level 2 (W3C Editor's Draft,
-https://drafts.csswg.org/web-animations-2/). swb cut the file to the members
-that it implements and changed some types (the header of the file lists the
-changes). The license text is in the section of W3C High Resolution Time
+`CSSAnimation`). `Element.animate()`, the enums and dictionaries of the
+timing and the options, and `playbackRate` were copied on 2026-12-23 (by the
+swb-macos fork; M28 step 3a), and the constructors, `reverse()`,
+`updatePlaybackRate()`, `persist()`, `commitStyles()`, the event handlers,
+`AnimationPlaybackEvent`, `updateTiming()` with `OptionalEffectTiming`,
+`setKeyframes()` and the setters of `Animation` and `KeyframeEffect` on the
+same day (M28 step 3b), with `overallProgress` and the `duration` of
+`AnimationTimeline` from Web Animations Level 2
+(https://drafts.csswg.org/web-animations-2/). swb cut the file to the
+members that it implements and changed some types (the header of the file
+lists the changes). The license text is in the section of W3C High Resolution Time
 below.
 
 > This software or document includes material copied from or derived

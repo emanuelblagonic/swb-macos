@@ -18,6 +18,10 @@ use crate::image::ImageKind;
 /// images with `space`); a part with more is stretched.
 const MAX_COPIES: i64 = 1024;
 
+/// The most visible copies of a part, without gaps, that are drawn one by one; with more, a
+/// part whose copies are whole pixmaps is drawn as one repeating pattern.
+const MAX_SEPARATE: i64 = 64;
+
 /// The most pixels of a part of an image that is copied so that its edge
 /// pixels do not blend with the parts beside it.
 const MAX_CROP: u64 = 1 << 20;
@@ -100,8 +104,10 @@ impl Rasterizer<'_> {
             let whole =
                 source.width() as f32 == from.width && source.height() as f32 == from.height;
             let gaps = part.x.step != part.x.size || part.y.step != part.y.size;
-            // Copies side by side of a whole pixmap are one pattern.
-            if whole && !gaps {
+            // Many copies side by side of a whole pixmap are one pattern. A few are drawn one
+            // by one: Chromium clamps each copy at its edges, and a pattern would blend the
+            // opposite edges of two copies (measured: `px-width-round-5`).
+            if whole && !gaps && self.copies_in_view(part) > MAX_SEPARATE {
                 let Some(visible) = self.visible_area().and_then(|v| v.intersection(&part.to))
                 else {
                     continue;
@@ -121,6 +127,17 @@ impl Rasterizer<'_> {
                 this.part_of_image(source, from, part, area, start, nearest);
             });
         }
+    }
+
+    /// The number of copies of `part` that show.
+    fn copies_in_view(&self, part: &Part) -> i64 {
+        let Some(visible) = self.visible_area().and_then(|v| v.intersection(&part.to)) else {
+            return 0;
+        };
+        let x = visible_copies(&part.x, part.to.x, visible.x, visible.right());
+        let y = visible_copies(&part.y, part.to.y, visible.y, visible.bottom());
+        let length = |r: &Range<i64>| r.end.saturating_sub(r.start).max(0);
+        length(&x).saturating_mul(length(&y))
     }
 
     /// Calls `draw` for each visible copy of `part`, with its area and its
@@ -171,11 +188,12 @@ impl Rasterizer<'_> {
         let x = start.x - from.x * sx;
         let y = start.y - from.y * sy;
         let exact = sx == 1.0 && sy == 1.0 && x.fract() == 0.0 && y.fract() == 0.0;
-        let one = part.x.count <= 1.0 && part.y.count <= 1.0;
+        // A copy drawn on its own clamps at its edges; the pattern of many copies repeats.
+        let own = area.width <= part.x.size + 0.01 && area.height <= part.y.size + 0.01;
         let paint = Paint {
             shader: Pattern::new(
                 source.as_ref(),
-                if one {
+                if own {
                     SpreadMode::Pad
                 } else {
                     SpreadMode::Repeat

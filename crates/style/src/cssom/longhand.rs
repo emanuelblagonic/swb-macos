@@ -139,6 +139,7 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
         Ser::Rare(name) => crate::properties::rare::declared_text(name, tokens)
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
+        Ser::Individual(name) => individual_transform(name, tokens),
         Ser::Names => match tokens {
             [ComponentValue::Ident(n)] if n.eq_ignore_ascii_case("none") => "none".to_owned(),
             _ => serialize(tokens, Style::NAMES),
@@ -167,6 +168,64 @@ fn words(tokens: &[ComponentValue], style: Style) -> Vec<String> {
         .filter(|w| !w.is_empty())
         .map(|w| serialize(w, style))
         .collect()
+}
+
+/// `translate`, `rotate` and `scale` as Chromium 148 writes them (CSS Transforms 2 §16,
+/// measured in `g-individual` of `tools/probes/transforms-3d.json`): a z offset of 0 and a
+/// z factor of 1 are left out, a percentage factor is a number, and a rotation names its
+/// axis first, as `x` or `y`, or not at all for the z axis.
+fn individual_transform(name: &str, tokens: &[ComponentValue]) -> String {
+    let style = if name == "translate" {
+        Style::LENGTH
+    } else {
+        Style::PLAIN
+    };
+    let mut w = words(tokens, style);
+    match name {
+        "translate" if w.len() == 3 && w[2] == "0px" => w.truncate(2),
+        "scale" => {
+            for word in &mut w {
+                if let Some(percent) = word.strip_suffix('%').and_then(|n| n.parse::<f64>().ok()) {
+                    *word = super::value::format_number(percent / 100.0);
+                }
+            }
+            if w.len() == 3 && w[2] == "1" {
+                w.truncate(2);
+            }
+        }
+        "rotate" => return rotate_text(w),
+        _ => {}
+    }
+    w.join(" ")
+}
+
+/// The words of a `rotate` value in Chromium's form (see [`individual_transform`]).
+fn rotate_text(mut w: Vec<String>) -> String {
+    let is_angle = |s: &str| s.parse::<f64>().is_err() && !matches!(s, "x" | "y" | "z");
+    // The angle goes last.
+    if let Some(at) = w.iter().position(|s| is_angle(s))
+        && at + 1 < w.len()
+    {
+        let angle = w.remove(at);
+        w.push(angle);
+    }
+    let axis: Vec<&str> = w
+        .iter()
+        .take(w.len().saturating_sub(1))
+        .map(String::as_str)
+        .collect();
+    let named = match axis.as_slice() {
+        ["x"] | ["1", "0", "0"] => Some("x"),
+        ["y"] | ["0", "1", "0"] => Some("y"),
+        ["z"] | ["0", "0", "1"] => Some(""),
+        _ => None,
+    };
+    let angle = w.last().cloned().unwrap_or_default();
+    match named {
+        Some("") => angle,
+        Some(axis) => format!("{axis} {angle}"),
+        None => w.join(" "),
+    }
 }
 
 /// Applies `f` to each comma-separated layer and joins the results.
@@ -255,6 +314,15 @@ fn position(w: &[String]) -> String {
         [one] => format!("{one} center"),
         [a, b] if vertical(a) && (horizontal(b) || b == "center") => format!("{b} {a}"),
         [a, b] if a == "center" && horizontal(b) => format!("{b} {a}"),
+        // The z offset of `transform-origin` after two keywords.
+        [a, b, z]
+            if [a, b]
+                .iter()
+                .all(|s| vertical(s) || horizontal(s) || *s == "center")
+                && !(vertical(z) || horizontal(z) || z == "center") =>
+        {
+            format!("{} {z}", position(&[a.clone(), b.clone()]))
+        }
         _ => w.join(" "),
     }
 }

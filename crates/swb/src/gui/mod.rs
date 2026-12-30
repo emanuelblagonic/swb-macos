@@ -361,6 +361,10 @@ struct App {
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
     batch: InputBatch,
+    /// The last wheel event was a step of a mouse wheel, which the page scrolls
+    /// over some frames. On macOS a trackpad, or a mouse that scrolls as one,
+    /// gives pixels, and the page follows them at once.
+    wheel_notches: bool,
     /// What the last frame showed besides the page; `None` before the first
     /// frame. A frame is drawn when it differs from the state now, or when
     /// the page's frame is outdated (ADR 0040 section 2).
@@ -460,6 +464,21 @@ impl ShownCursor {
     }
 }
 
+/// The settings of the page of a window (not of a headless run).
+fn configure_window_page(page: &mut Page) {
+    // The window paints frames: running animations get a rendering
+    // update at each frame (ADR 0044 section 8).
+    page.set_paints_frames(true);
+    // The wheel and the keys scroll over some frames, as in Chromium's
+    // windows (ADR 0077).
+    page.set_smooth_user_scroll(true);
+    // A request for the pointer lock waits for the window's answer: it
+    // grabs the cursor (M23 step 7b, [`lock`]).
+    page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
+    // Scrollbars take no space; overlay indicators show what scrolls.
+    page.set_scroll_indicators(true);
+}
+
 impl App {
     fn new(maker: PageMaker, start_url: Option<Url>) -> Self {
         let tabs = Tabs::new();
@@ -494,6 +513,7 @@ impl App {
             menu_wanted: false,
             automation: None,
             batch: InputBatch::default(),
+            wheel_notches: true,
             drawn: None,
             frame_failed: false,
             next_frame: None,
@@ -555,6 +575,7 @@ impl App {
                 (-(p.x / scale) as f32, -(p.y / scale) as f32)
             }
         };
+        self.wheel_notches = !MAC || matches!(delta, MouseScrollDelta::LineDelta(..));
         self.batch.add_wheel(dx, dy);
     }
 
@@ -606,7 +627,8 @@ impl App {
         // a confined cursor is.
         let over_page = !self.in_toolbar(self.cursor.y) || self.pointer_grabbed();
         let place = over_page.then(|| self.place(self.cursor));
-        self.page.wheel(place, (whole_x, whole_y));
+        self.page
+            .wheel(place, (whole_x, whole_y), self.wheel_notches);
     }
 
     /// Notes an input event and applies the pointer move that it must see
@@ -2275,6 +2297,25 @@ fn notice_at(now: Instant, lock: Option<Instant>, fullscreen: Option<Instant>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_page_scrolls_the_wheel_and_the_keys_smoothly() {
+        let config = swb_engine::PageConfig {
+            fetcher: Arc::new(swb_net::NetworkFetcher::new()),
+            notify: Arc::new(|| {}),
+            network_threads: 1,
+            scripts_allowed: false,
+        };
+        let mut page = Page::new(
+            config,
+            FontContext::for_tests(),
+            Size::new(100.0, 100.0),
+            1.0,
+        );
+        assert!(!page.smooth_user_scroll(), "off until the window asks");
+        configure_window_page(&mut page);
+        assert!(page.smooth_user_scroll());
+    }
 
     #[test]
     fn the_fullscreen_notice_gets_its_full_time_after_the_lock_notice() {

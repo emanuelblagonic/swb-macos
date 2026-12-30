@@ -18,7 +18,7 @@ use super::DocumentState;
 use crate::focus;
 use crate::forms::{ControlType, InputType};
 use crate::hit_test::{self, DocumentHit};
-use crate::scrollers::{Align, scroll_range_scaled, snap_scroll_offset_scaled};
+use crate::scrollers::{Align, snap_scroll_offset_scaled};
 use crate::selection::{self, Selection, Snap, TextPosition};
 use crate::snap::SnapFrom;
 
@@ -152,32 +152,42 @@ impl DocumentState {
     // ----- Scrolling -----
 
     /// Scrolls the viewport to a position in CSS px, clamped to the
-    /// content. Replaces a scroll to the fragment that waits for the
-    /// document to load. Returns true if the position changed.
+    /// content, as the script call `scrollTo` does at once: a viewport that
+    /// snaps goes to the nearest snap position and stays there at the next
+    /// layouts (the history restore and the zoom take this path too: the
+    /// restored offset is a snap position in practice, and a layout snaps
+    /// to the nearest position anyway). Replaces a scroll to the fragment
+    /// that waits for the document to load. Returns true if the position
+    /// changed.
     pub fn scroll_to(&mut self, p: Point, fonts: &mut FontContext) -> bool {
         self.update_layout(fonts);
         self.pending_scroll = None;
-        self.scroll_animations.stop(NodeId::DOCUMENT);
-        self.scrollers.forget_snap(NodeId::DOCUMENT);
-        let before = self.scroll;
-        self.scroll = p;
-        self.clamp_scroll();
-        if self.scroll != before {
-            self.note_scrolled(NodeId::DOCUMENT);
-        }
-        self.scroll != before
+        self.scroll_container(
+            NodeId::DOCUMENT,
+            p,
+            SnapFrom::Position,
+            ScrollMotion::Instant,
+        )
+        .1
+    }
+
+    /// Scrolls the viewport to `p` (clamped) without a snap: the scroll by
+    /// the user, which has taken its snap position already. The caller has
+    /// brought the layout up to date (`user_scroll` does).
+    pub(crate) fn scroll_to_exact(&mut self, p: Point) -> bool {
+        self.pending_scroll = None;
+        self.scroll_animations.interrupt(NodeId::DOCUMENT);
+        self.put_offset(NodeId::DOCUMENT, p)
     }
 
     /// Clamps the scroll position to the content. Without a layout the
     /// content size is not known; the position is then clamped after the
     /// next layout.
     pub(crate) fn clamp_scroll(&mut self) {
-        let max = match &self.fragments {
-            Some(fragments) => {
-                scroll_range_scaled(fragments.scroll_size, self.view.viewport, self.view.scale)
-            }
-            None => Point::new(swb_style::Length::MAX_PX, swb_style::Length::MAX_PX),
-        };
+        let max = self.viewport_range().unwrap_or(Point::new(
+            swb_style::Length::MAX_PX,
+            swb_style::Length::MAX_PX,
+        ));
         self.scroll = snap_scroll_offset_scaled(self.scroll, max, self.view.scale);
     }
 
@@ -287,20 +297,25 @@ impl DocumentState {
         (Some(self.scrollers.offset(node)), scrolled)
     }
 
-    /// Sets the scroll offset of a scroll container (by the user or a
-    /// script; it replaces a scroll to the fragment that waits for the
-    /// document to load, as `scroll_to` does). Returns true if it changed;
-    /// then the display list is built again (the layout stays).
+    /// Sets the scroll offset of a scroll container at once (by a script
+    /// or the automation; it replaces a scroll to the fragment that waits
+    /// for the document to load, as `scroll_to` does). A container that
+    /// snaps goes to the nearest snap position and stays there at the next
+    /// layouts. Returns true if it changed; then the display list is built
+    /// again (the layout stays).
     pub(crate) fn set_element_scroll(&mut self, node: NodeId, offset: Point) -> bool {
         self.pending_scroll = None;
-        self.scroll_animations.stop(node);
-        self.scrollers.forget_snap(node);
-        if !self.scrollers.set(node, offset) {
-            return false;
-        }
-        self.note_scrolled(node);
-        self.display_list = None;
-        true
+        self.scroll_container(node, offset, SnapFrom::Position, ScrollMotion::Instant)
+            .1
+    }
+
+    /// [`DocumentState::set_element_scroll`] without a snap: the scroll by
+    /// the user, which has taken its snap position already.
+    /// The caller has brought the layout up to date (`user_scroll` does).
+    pub(crate) fn set_element_scroll_exact(&mut self, node: NodeId, offset: Point) -> bool {
+        self.pending_scroll = None;
+        self.scroll_animations.interrupt(node);
+        self.put_offset(node, offset)
     }
 
     /// Scrolls so that the element is visible, as Chromium does for focus
@@ -344,10 +359,7 @@ impl DocumentState {
         y: Align,
         motion: ScrollMotion,
     ) -> bool {
-        // A scroll to the fragment that waits stays.
-        let pending = self.pending_scroll.take();
         let (Some(styles), Some(tree)) = (&self.styles, &self.fragments) else {
-            self.pending_scroll = pending;
             return false;
         };
         let (chain, fixed) = self
@@ -410,7 +422,6 @@ impl DocumentState {
         // A scroll of the viewport does not move a box fixed to it (as in
         // Chromium, also when it is partly outside the viewport).
         if fixed {
-            self.pending_scroll = pending;
             return changed;
         }
         let (scroll, viewport) = (self.scroll, self.view.viewport);
@@ -431,7 +442,6 @@ impl DocumentState {
             ),
         );
         let (_, moved) = self.scroll_container(NodeId::DOCUMENT, to, SnapFrom::Position, motion);
-        self.pending_scroll = pending;
         changed || moved
     }
 
@@ -471,8 +481,9 @@ impl DocumentState {
     /// (<https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-indicated-part-of-the-document>):
     /// the target element at the top of each scroll container and of the
     /// viewport (CSSOM View `scrollIntoView` with `block: "start"` and
-    /// `inline: "nearest"`), or the top of the document. Returns true if
-    /// something scrolled now.
+    /// `inline: "nearest"`), or the top of the document. Each scroll
+    /// container moves as `motion` and its `scroll-behavior` say. Returns
+    /// true if something scrolled now.
     pub(crate) fn reveal_fragment(&mut self, fragment: &str, motion: ScrollMotion) -> bool {
         let Some(tree) = &self.fragments else {
             return false;
@@ -488,12 +499,13 @@ impl DocumentState {
                 self.reveal(node, rect, Align::Nearest, Align::Start, motion)
             }
             None if decoded.is_empty() || decoded.eq_ignore_ascii_case("top") => {
-                let pending = self.pending_scroll.take();
-                let top = Point::default();
-                let (_, moved) =
-                    self.scroll_container(NodeId::DOCUMENT, top, SnapFrom::Position, motion);
-                self.pending_scroll = pending;
-                moved
+                self.scroll_container(
+                    NodeId::DOCUMENT,
+                    Point::default(),
+                    SnapFrom::Position,
+                    motion,
+                )
+                .1
             }
             None => false,
         }

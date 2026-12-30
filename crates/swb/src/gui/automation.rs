@@ -73,6 +73,10 @@ fn key_of(name: &str) -> KeyPress {
         "ArrowRight" => Some(NamedKey::ArrowRight),
         "ArrowUp" => Some(NamedKey::ArrowUp),
         "ArrowDown" => Some(NamedKey::ArrowDown),
+        "PageUp" => Some(NamedKey::PageUp),
+        "PageDown" => Some(NamedKey::PageDown),
+        "Home" => Some(NamedKey::Home),
+        "End" => Some(NamedKey::End),
         _ => None,
     };
     let digits = [

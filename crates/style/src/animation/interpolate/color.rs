@@ -98,7 +98,7 @@ fn mix_srgb(a: Rgba, b: Rgba, p: f64) -> Rgba {
 
 /// The sum of two legacy colors: premultiplied channels and alpha, the
 /// alpha at most 1. Two colors with the same alpha keep it and add their
-/// channels (measured in Chrome 159: `rgba(100, 0, 0, .5)` and
+/// channels (measured in Chromium 148: `rgba(100, 0, 0, .5)` and
 /// `rgba(0, 100, 0, .5)` give `rgba(100, 100, 0, .5)`).
 fn add_srgb(a: Rgba, b: Rgba) -> Rgba {
     if a.a == b.a {

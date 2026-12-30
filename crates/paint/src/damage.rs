@@ -55,7 +55,7 @@ use crate::raster::{ImageSource, PixelRect, RasterParams};
 
 mod scroll;
 
-use scroll::{Cut, Group, Scrolled};
+use scroll::{Covered, Cut, Group, Scrolled};
 pub use scroll::{MAX_SCROLL_RECTS, Shift, merge_scroll_damage, overlay_damage, scroll_damage};
 
 /// The most rectangles of damage that a frame rasterizes.
@@ -193,8 +193,9 @@ pub enum Damage {
 pub struct ListDamage {
     /// Device rectangles (target device px, not rounded).
     pub rects: Vec<Rect>,
-    /// True if the lists cannot be compared (a group without its end): the
-    /// frame needs a full raster.
+    /// True if the lists cannot be compared (a group without its end), or
+    /// after a scroll if the damage surely covers so much of the target that
+    /// the walk stopped ([`scroll_damage`]): the frame needs a full raster.
     pub full: bool,
 }
 
@@ -223,7 +224,13 @@ struct Walk<'a> {
     sticky: [StickyCache; 2],
     /// How the pixels of the old list moved; `None` if the viewport did not
     /// scroll.
-    scrolled: Option<Scrolled>,
+    scrolled: Option<Scrolled<'a>>,
+    /// After a scroll: what the damage surely covers, to stop the walk once
+    /// only a full raster is right. `None`: the walk goes to the end.
+    covered: Option<Covered>,
+    /// The open filter groups: their end clips the damage inside them, so
+    /// that damage does not count in `covered`.
+    filters: usize,
     out: &'a mut Vec<Rect>,
 }
 
@@ -238,21 +245,41 @@ struct Open {
     filter: Option<(usize, f32)>,
 }
 
+impl Open {
+    /// The entry of a group that the walk enters; counts the open filter
+    /// groups.
+    fn new(
+        walk: &mut Walk<'_>,
+        before: State,
+        outer_ends: (usize, usize),
+        filter: Option<(usize, f32)>,
+    ) -> Open {
+        walk.filters += usize::from(filter.is_some());
+        Open {
+            before,
+            outer_ends,
+            filter,
+        }
+    }
+}
+
 /// The device rectangles in which a raster of `new` can differ from a raster
 /// of `old`, both drawn with `params` (see the module documentation).
 pub fn list_damage(old: Side<'_>, new: Side<'_>, params: RasterParams) -> ListDamage {
-    walk_lists(old, new, params, params.viewport_scroll, None)
+    walk_lists(old, new, params, params.viewport_scroll, (None, None))
 }
 
 /// [`list_damage`], and with `scrolled` after a scroll of the viewport:
 /// `params` are those of the new raster, `old_scroll` is the viewport scroll
-/// offset of the old one.
+/// offset of the old one. With `covered`, the walk stops as soon as the
+/// damage surely covers so much of the target that only a full raster is
+/// right, and the result is `full`.
 fn walk_lists(
     old: Side<'_>,
     new: Side<'_>,
     params: RasterParams,
     old_scroll: Point,
-    scrolled: Option<Scrolled>,
+    (scrolled, covered): (Option<Scrolled<'_>>, Option<Covered>),
 ) -> ListDamage {
     let mut out = Vec::new();
     let (Some(old_ends), Some(new_ends)) =
@@ -269,6 +296,8 @@ fn walk_lists(
         viewport_scroll: [old_scroll, params.viewport_scroll],
         sticky: [StickyCache::default(), StickyCache::default()],
         scrolled,
+        covered,
+        filters: 0,
         out: &mut out,
     };
     let lists = Lists {
@@ -279,10 +308,8 @@ fn walk_lists(
         resync_budget: std::cell::Cell::new(RESYNC_BUDGET),
     };
     lists.walk(&mut walk);
-    ListDamage {
-        rects: out,
-        full: false,
-    }
+    let full = walk.covers_enough();
+    ListDamage { rects: out, full }
 }
 
 /// The two lists and their group ends.
@@ -337,6 +364,10 @@ impl Lists<'_> {
         };
         let mut stack: Vec<Open> = Vec::new();
         loop {
+            if walk.covers_enough() {
+                log::trace!("damage: the walk stops, the damage covers too much");
+                break;
+            }
             while i < oe && self.old_item(i).is_some_and(is_hit) {
                 i += 1;
             }
@@ -353,6 +384,7 @@ impl Lists<'_> {
                 };
                 if let Some((start, reach)) = open.filter {
                     grow_filter_damage(walk.out, start, reach, open.before.clip);
+                    walk.filters = walk.filters.saturating_sub(1);
                 }
                 state = open.before;
                 (i, j) = (oe + 1, ne + 1);
@@ -381,11 +413,8 @@ impl Lists<'_> {
                         (i, j) = (self.old_end(i) + 1, self.new_end(j) + 1);
                         continue;
                     };
-                    stack.push(Open {
-                        before: state,
-                        outer_ends: (oe, ne),
-                        filter: filter_reach(a, &state, walk),
-                    });
+                    let filter = filter_reach(a, &state, walk);
+                    stack.push(Open::new(walk, state, (oe, ne), filter));
                     state = next;
                     (oe, ne) = (self.old_end(i), self.new_end(j));
                     (i, j) = (i + 1, j + 1);
@@ -401,11 +430,7 @@ impl Lists<'_> {
                         (i, j) = (self.old_end(i) + 1, self.new_end(j) + 1);
                         continue;
                     };
-                    stack.push(Open {
-                        before: state,
-                        outer_ends: (oe, ne),
-                        filter: None,
-                    });
+                    stack.push(Open::new(walk, state, (oe, ne), None));
                     state = next;
                     (oe, ne) = (self.old_end(i), self.new_end(j));
                 } else {
@@ -444,7 +469,9 @@ impl Lists<'_> {
     ) -> Option<State> {
         match walk.scrolled_group(item, state) {
             Group::Moves(state) => Some(state),
+            Group::Skip => None,
             Group::Whole => {
+                log::trace!("scroll damage: the whole {}", scroll::item_kind(item));
                 for (which, item) in [
                     (Which::Old, self.old_item(i)),
                     (Which::New, self.new_item(j)),
@@ -456,6 +483,7 @@ impl Lists<'_> {
                 None
             }
             Group::Items => {
+                log::trace!("scroll damage: the items of a {}", scroll::item_kind(item));
                 for (which, from, end) in [
                     (Which::Old, i, self.old_end(i)),
                     (Which::New, j, self.new_end(j)),
@@ -633,8 +661,17 @@ impl Walk<'_> {
         self.base.multiply(&state.list)
     }
 
+    /// True if the damage found so far surely gives a full raster: the walk
+    /// can stop.
+    fn covers_enough(&self) -> bool {
+        self.covered.as_ref().is_some_and(Covered::enough)
+    }
+
     /// Adds `rect` (device px), clipped by `clip`.
     fn add(&mut self, rect: Rect, clip: Option<Rect>, resampled: bool) {
+        if self.covers_enough() {
+            return;
+        }
         let rect = if resampled {
             Rect::new(
                 rect.x - 1.0,
@@ -652,6 +689,11 @@ impl Walk<'_> {
             },
             None => rect,
         };
+        if self.filters == 0
+            && let Some(covered) = &mut self.covered
+        {
+            covered.add(&rect);
+        }
         self.out.push(rect);
     }
 
@@ -1040,7 +1082,7 @@ pub fn merge_damage(rects: &[Rect], boxes: &[Rect], size: (u32, u32)) -> Damage 
     if merged.len() > MAX_LOOSE_RECTS {
         merged = on_grid(&merged, size);
     }
-    merge_pairs(&mut merged);
+    merge_pairs(&mut merged, MAX_RECTS);
     let boxes: Vec<PixelRect> = boxes
         .iter()
         .filter_map(|b| pixel_rect(*b, 1.0, size))
@@ -1051,7 +1093,7 @@ pub fn merge_damage(rects: &[Rect], boxes: &[Rect], size: (u32, u32)) -> Damage 
         if rounds > MAX_BACKDROP_ROUNDS {
             return Damage::Full;
         }
-        merge_pairs(&mut merged);
+        merge_pairs(&mut merged, MAX_RECTS);
     }
     let area: u64 = merged.iter().map(PixelRect::area).sum();
     if area.saturating_mul(2) > u64::from(width) * u64::from(height) {
@@ -1159,11 +1201,11 @@ fn on_grid(rects: &[PixelRect], (width, height): (u32, u32)) -> Vec<PixelRect> {
     cells.into_iter().flatten().collect()
 }
 
-/// Merges rectangles until none overlap and there are at most
-/// [`MAX_RECTS`]: each step merges the pair whose bounding box adds the
-/// least area (overlapping pairs first). At most [`MAX_LOOSE_RECTS`]
-/// rectangles come in, so the steps are bounded.
-fn merge_pairs(rects: &mut Vec<PixelRect>) {
+/// Merges rectangles until none overlap and there are at most `max`: each
+/// step merges the pair whose bounding box adds the least area
+/// (overlapping pairs first). At most [`MAX_LOOSE_RECTS`] rectangles come
+/// in, so the steps are bounded.
+fn merge_pairs(rects: &mut Vec<PixelRect>, max: usize) {
     loop {
         let mut best: Option<(bool, i64, usize, usize)> = None;
         for a in 0..rects.len() {
@@ -1185,7 +1227,7 @@ fn merge_pairs(rects: &mut Vec<PixelRect>) {
         let Some((overlap, _, a, b)) = best else {
             return;
         };
-        if !overlap && rects.len() <= MAX_RECTS {
+        if !overlap && rects.len() <= max {
             return;
         }
         let rb = rects.swap_remove(b);

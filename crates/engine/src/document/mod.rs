@@ -420,8 +420,6 @@ pub struct DocumentState {
     pub(crate) pending_scroll: Option<ScrollTarget>,
     /// The scroll containers and their scroll offsets.
     pub(crate) scrollers: Scrollers,
-    /// The scrolls that run (`scroll-behavior: smooth`, snapping).
-    pub(crate) scroll_animations: crate::scroll_animation::ScrollAnimations,
     /// The element states that selectors see (hover, focus, form control
     /// states, ...).
     pub(crate) states: ElementStates,
@@ -611,6 +609,13 @@ pub struct DocumentState {
     /// The elements (the document for the viewport) that scrolled since
     /// the page last fired `scroll` events, in the order they scrolled.
     pub(crate) scrolled: Vec<NodeId>,
+    /// The scrolls that move over some frames, and the `scrollend` events
+    /// that wait (`scroll_animation.rs`, `scrolling.rs`).
+    pub(crate) scroll_animations: crate::scroll_animation::ScrollAnimations,
+    /// The time of the rendering update that runs now (set by the page
+    /// while it runs the steps of an update): a smooth scroll that a script
+    /// starts in an animation frame callback starts at this time.
+    pub(crate) frame_time: Option<f64>,
     /// The page's font context while a script task runs (ADR 0028 section 2):
     /// the layout flushes of queries use it. All documents of the page share
     /// this cell.
@@ -700,7 +705,6 @@ impl DocumentState {
             scroll: Point::default(),
             pending_scroll: init.scroll_target,
             scrollers: Scrollers::default(),
-            scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
             states: ElementStates::default(),
             keyboard_modality: true,
             frame_focus: None,
@@ -763,6 +767,8 @@ impl DocumentState {
             client_rects: None,
             svg_geometry: None,
             scrolled: Vec::new(),
+            scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
+            frame_time: None,
             lent_fonts: init.fonts,
             drained: None,
             #[cfg(test)]

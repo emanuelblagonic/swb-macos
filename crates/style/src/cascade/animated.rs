@@ -36,7 +36,7 @@
 //! (CSS Cascade 5 §6.1: transitions are the highest origin), but not over
 //! the effects of scripts: those win over a transition of their property, as
 //! in the effect stack, with the base style as the underlying value
-//! (measured in Chrome 159). `compute()` then runs once more with both.
+//! (measured in Chromium 148). `compute()` then runs once more with both.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -314,7 +314,11 @@ impl AnimationInput {
             .longhands
             .partition_point(|&(l, _, _)| (l as usize) < index);
         let rest = self.longhands.get(start..).unwrap_or_default();
-        let len = rest.partition_point(|&(l, _, _)| l as usize == index);
+        // A stack has one entry in most cases: scan instead of a second search.
+        let len = rest
+            .iter()
+            .take_while(|&&(l, _, _)| l as usize == index)
+            .count();
         rest.get(..len).unwrap_or_default()
     }
 }
@@ -328,6 +332,15 @@ fn visible_stacks<P: Clone + PartialEq, K: Ord>(
     effects: &[Effect],
     order: impl Fn(&P) -> K,
 ) -> Vec<StackEntry<P>> {
+    // Fast path (CSS animations only, in practice): each property occurs
+    // once and the entries are in order already, so no stack has an entry
+    // to drop and nothing to sort.
+    if entries
+        .windows(2)
+        .all(|w| matches!((w.first(), w.get(1)), (Some(a), Some(b)) if order(&a.0) < order(&b.0)))
+    {
+        return entries;
+    }
     // Stable: the composite order stays within a property.
     entries.sort_by_key(|(property, _, _)| order(property));
     let opaque = |&(_, effect, property): &StackEntry<P>| {
@@ -405,7 +418,7 @@ pub(crate) fn may_animate(target: &AnimationTarget<'_>, base: &ComputedStyle) ->
 /// the properties they drive start no transition. The effects of scripts are
 /// in neither style of the event ([`ComputedStyle::unscripted`]), and a
 /// property that one drove before the event starts no transition either:
-/// `cancel()` shows the value of the style at once (measured in Chrome 159).
+/// `cancel()` shows the value of the style at once (measured in Chromium 148).
 /// A pseudo-element without a box has no transitions. An element without
 /// running transitions whose after-change style equals its before-change
 /// style has nothing to do: it costs one comparison and no allocation.

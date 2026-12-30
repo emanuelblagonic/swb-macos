@@ -436,7 +436,7 @@ impl DocumentState {
             self.scroll,
             |fragment, rect, matrix| {
                 if let swb_layout::FragmentRef::Box(b) = fragment {
-                    let painted = matrix.map_rect(&rect);
+                    let painted = matrix.map_visible(&rect);
                     let in_window = b.style.visibility == swb_style::Visibility::Visible
                         && (!rule || painted.intersection(&window).is_some());
                     found(b, painted, in_window);

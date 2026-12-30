@@ -713,15 +713,20 @@ fn is_nested(rule: &RuleRef) -> bool {
 }
 
 /// Parses `text` as one rule for a place inside a style rule. The errors are those of
-/// Chrome 159: other kinds of rules may not be there, an `@layer` statement is no rule.
+/// Chromium 148: other kinds of rules may not be there, an `@layer` statement is no rule,
+/// and `insertRule` refuses an `@layer` block here (the parser takes it in a style sheet).
 fn parse_for_style_rule(text: &str) -> Result<CssRule, RuleError> {
-    parse_nested_rule(text).map_err(|_| match parse_rule(text) {
-        Ok(CssRule::Import(_)) => RuleError::ImportInGroup,
-        Ok(CssRule::FontFace(_) | CssRule::Keyframes(_) | CssRule::Property(_)) => {
-            RuleError::NotNested
-        }
-        _ => RuleError::Syntax,
-    })
+    match parse_nested_rule(text) {
+        Ok(CssRule::LayerBlock(_)) => Err(RuleError::NotNested),
+        Ok(rule) => Ok(rule),
+        Err(_) => Err(match parse_rule(text) {
+            Ok(CssRule::Import(_)) => RuleError::ImportInGroup,
+            Ok(CssRule::FontFace(_) | CssRule::Keyframes(_) | CssRule::Property(_)) => {
+                RuleError::NotNested
+            }
+            _ => RuleError::Syntax,
+        }),
+    }
 }
 
 /// `insertRule(rule, index)` of a grouping rule (CSSOM §6.4.4) or of a style
@@ -850,11 +855,11 @@ impl StyleRule {
     }
 
     /// Sets the selectors from `text` (the `selectorText` setter; `nested`:
-    /// of a rule inside a style rule). An
-    /// invalid list changes nothing, and so does a list whose estimated
-    /// bytes do not fit in `memory` (ADR 0028 section 16; the text is
-    /// checked before the parse). The bytes of the selectors that a script
-    /// set before return. Returns true if it changed.
+    /// of a rule inside a style rule). An invalid list changes nothing, and
+    /// so does a list whose estimated bytes do not fit in `memory` (ADR 0028
+    /// section 16; the text is checked before the parse). The bytes of the
+    /// selectors that a script set before return. Returns true if it
+    /// changed.
     fn set_selectors(&mut self, text: &str, nested: bool, memory: &StyleMemory) -> bool {
         let old = self.selector_hold.as_ref().map_or(0, Hold::bytes);
         let what = "selectorText";

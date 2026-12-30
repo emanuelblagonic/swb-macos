@@ -56,6 +56,9 @@ class Query:
     top-level document, joined by ` >> ` (Playwright's `frame_locator`)."""
     ms: int = 0
     """How long a `watch` query takes screenshots, in ms."""
+    caret: bool = False
+    """True leaves the text caret in the screenshot of a `pixels` query
+    (Playwright hides it otherwise)."""
 
 
 @dataclass(frozen=True)
@@ -244,7 +247,9 @@ def _parse_query(item: Any, where: str) -> Query:
             f" ({', '.join(QUERY_KINDS)}); its keys: {found}"
         )
     kind = kinds[0]
-    extra = set(item) - {kind, "props", "points", "frame", "ms"}
+    extra = set(item) - {kind, "props", "points", "frame", "ms", "caret"}
+    if "caret" in item and kind != "pixels":
+        raise ProbeError(f"{where}: caret belongs to pixels, not {kind}")
     if "ms" in item and kind != "watch":
         raise ProbeError(f"{where}: ms belongs to watch, not {kind}")
     if extra:
@@ -292,7 +297,8 @@ def _parse_pixels(item: dict[str, Any], target: str, where: str) -> Query:
     )
     if not ok:
         raise ProbeError(f"{where}: pixels needs points, a non-empty list of [x, y] integers")
-    return Query("pixels", target, points=tuple((p[0], p[1]) for p in points))
+    caret = _parse_flag(item.get("caret", False), where, "caret")
+    return Query("pixels", target, points=tuple((p[0], p[1]) for p in points), caret=caret)
 
 
 def _parse_time_zone(value: Any, where: str) -> str | None:
@@ -547,6 +553,7 @@ STEP_KINDS = (
     "record",
     "viewport",
     "colorScheme",
+    "reducedMotion",
     "back",
     "forward",
     "shot",
@@ -664,6 +671,8 @@ def parse_steps(value: Any, where: str, window: bool = False) -> tuple[dict[str,
             ok = _is_point(argument) and all(1 <= v <= 16384 for v in argument)
         elif kind == "colorScheme":
             ok = argument in ("light", "dark")
+        elif kind == "reducedMotion":
+            ok = argument in ("reduce", "no-preference")
         elif kind in ("back", "forward"):
             ok = argument is True
         elif kind == "wait":

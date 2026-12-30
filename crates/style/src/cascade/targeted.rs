@@ -836,8 +836,8 @@ impl Styler<'_> {
         }
         if let Some(before) = before {
             map.reset_ordinals();
-            // The level of a quotation mark can change in a style that
-            // was not computed again.
+            // The level of a quotation mark can change in a style that was not computed
+            // again.
             let quotes_changed = crate::counters::resolve(self.doc, map);
             changed |= quotes_changed;
             structural |= quotes_changed;

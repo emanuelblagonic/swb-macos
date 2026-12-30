@@ -282,10 +282,15 @@ fn interaction(page: &mut Page, target: &mut Target, runs: usize) -> serde_json:
     let animation = animation_stage(page, target, Render::Damage);
     let animation_layers = animation_stage(page, target, Render::Layers);
     let hover = hover_stage(page, target, rounds);
+    // The scroll stages start with empty raster caches: the same work.
+    page.clear_raster_cache();
     let scroll = scroll_stage(page, target, Render::Damage);
+    page.clear_raster_cache();
     let scroll_full = scroll_stage(page, target, Render::Full);
+    page.clear_raster_cache();
     let scroll_layers = scroll_stage(page, target, Render::Layers);
     let layers = target.layers.stats();
+
     let cache = page.raster_cache_stats();
     json!({
         "animation": animation,
@@ -429,7 +434,10 @@ fn hover_stage(page: &mut Page, target: &mut Target, rounds: usize) -> serde_jso
 /// viewport and a render.
 ///
 /// With [`Render::Full`], every step is a full raster: what a scroll costs
-/// without the move of the kept pixels.
+/// without the move of the kept pixels. The caller empties the raster
+/// caches before each run. Besides the medians: the time of each step and
+/// what it drew (`F` a full raster, `M` moved pixels and regions, `R`
+/// regions, `L` layers, `E` nothing).
 fn scroll_stage(page: &mut Page, target: &mut Target, how: Render) -> serde_json::Value {
     let viewport = page.viewport();
     let (x, y) = (viewport.width / 2.0, viewport.height / 2.0);
@@ -458,9 +466,12 @@ fn scroll_stage(page: &mut Page, target: &mut Target, how: Render) -> serde_json
         total
     });
     let rendered: Vec<&Step> = steps.iter().collect();
+    let kinds: String = steps.iter().map(step_kind).collect();
     json!({
         "render": raster_json(&rendered),
         "steps": steps.len(),
+        "step_ms": times.iter().map(|t| ms(*t)).collect::<Vec<_>>(),
+        "step_kinds": kinds,
         "median_ms": ms(median(times.clone())),
         "p90_ms": ms(percentile(times, 0.9)),
         "style_runs": total.style_runs,
@@ -468,6 +479,19 @@ fn scroll_stage(page: &mut Page, target: &mut Target, how: Render) -> serde_json
         "style_ms": ms(total.style_time),
         "layout_ms": ms(total.layout_time),
     })
+}
+
+/// What the render of a scroll step drew: `F` a full raster, `M` moved
+/// pixels and regions, `R` regions, `E` nothing, `-` no render.
+fn step_kind(step: &Step) -> char {
+    match step.render.as_ref().map(|r| &r.0) {
+        None => '-',
+        Some(d) if d.layer_pixels.is_some() => 'L',
+        Some(d) if d.full => 'F',
+        Some(d) if d.shift.is_some() => 'M',
+        Some(d) if d.rects.is_empty() => 'E',
+        Some(_) => 'R',
+    }
 }
 
 fn viewport_pixmap(page: &Page) -> Result<Pixmap> {
@@ -559,7 +583,17 @@ mod tests {
         let scroll = &result["scroll"];
         // 3300 px of content in a 600 px viewport: 20 steps down, then up.
         assert_eq!(scroll["steps"], 40);
-        assert_eq!(result["scroll_layers"]["steps"], 40);
+        // Each step moves the kept pixels; the full stage rasterizes all.
+        let kinds = |stage: &str| {
+            result[stage]["step_kinds"]
+                .as_str()
+                .expect("kinds")
+                .to_owned()
+        };
+        assert_eq!(kinds("scroll"), "M".repeat(40));
+        assert_eq!(kinds("scroll_full"), "F".repeat(40));
+        assert_eq!(kinds("scroll_layers"), "L".repeat(40));
         assert_eq!(result["layers"], 1);
+        assert_eq!(scroll["step_ms"].as_array().expect("times").len(), 40);
     }
 }

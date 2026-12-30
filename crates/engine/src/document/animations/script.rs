@@ -1,5 +1,5 @@
-//! The animations of scripts in a document (Web Animations 1, ADR 0044
-//! section 24): the commands of scripts, the keyframes of effects,
+//! The animations of scripts in a document (Web Animations 1, ADR 0076):
+//! the commands of scripts, the keyframes of effects,
 //! `commitStyles()` and `getAnimations()` in composite order.
 
 use std::sync::Arc;
@@ -29,7 +29,7 @@ pub(super) enum Scope {
 impl Scope {
     /// True if `owner` belongs to it. The effect of a script can have a
     /// target outside the document: it is not rendered, and no list has it
-    /// (measured in Chrome 159).
+    /// (measured in Chromium 148).
     fn holds(self, dom: &Document, owner: AnimationOwner) -> bool {
         match self {
             Scope::Element(node) => owner.node == node && owner.pseudo.is_none(),
@@ -63,7 +63,7 @@ impl DocumentState {
             .filter(|o| self.dom.is_connected(o.node))
             // `getAnimations({ subtree: true })` lists the pseudo-elements
             // that exist; that of the document lists all targets (measured in
-            // Chrome 159).
+            // Chromium 148).
             .filter(|&o| !matches!(scope, Scope::Subtree(_)) || self.has_pseudo_box(o))
             .flat_map(|owner| {
                 animations
@@ -125,7 +125,9 @@ impl DocumentState {
             AnimationCommand::SetEffect(effect) => animations.set_effect(id, effect),
             AnimationCommand::UpdateTiming(update) => animations.update_css_timing(id, update),
             AnimationCommand::Cancel => animations.cancel(id),
+            AnimationCommand::CancelUnheard => animations.cancel_unheard(id),
             AnimationCommand::Finish => animations.finish(id)?,
+            AnimationCommand::FinishUnheard => animations.finish_unheard(id)?,
             AnimationCommand::Persist => animations.persist(id),
             AnimationCommand::NotifyFinished => animations.notify_finished(id),
             AnimationCommand::Track => animations.track(id),

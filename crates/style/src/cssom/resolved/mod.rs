@@ -37,7 +37,6 @@ mod tests;
 use std::sync::LazyLock;
 
 use crate::ComputedStyle;
-use crate::properties::legacy_break;
 use crate::values::Rgba;
 
 use super::props::{Property, TABLE};
@@ -144,8 +143,9 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     }
     let name = property.to_ascii_lowercase();
     match canonical(&name) {
-        Some(Canonical::Longhand(longhand)) => {
-            legacy_break::resolved(&name, longhand::value(longhand, resolver))
+        Some(Canonical::Longhand(canonical)) => {
+            let text = longhand::value(canonical, resolver);
+            crate::properties::rare::legacy_page_break_text(&name, &text, true).unwrap_or(text)
         }
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
         None if initial::knows(&name) => {
@@ -158,7 +158,7 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
 
 /// The computed value of `property` as `commitStyles()` writes it and as a
 /// transition's keyframes give it: as [`resolved_value`] without a box, but
-/// `transform` keeps its functions (measured in Chrome 159:
+/// `transform` keeps its functions (measured in Chromium 148:
 /// `translateX(10%)`, not a matrix).
 pub fn committed_value(
     property: &str,

@@ -1,5 +1,5 @@
-//! Tests of the effect stack with effects of scripts (ADR 0044 section 24):
-//! the values that Chrome 159 gives for the same keyframes at the same
+//! Tests of the effect stack with effects of scripts (ADR 0076):
+//! the values that Chromium 148 gives for the same keyframes at the same
 //! times.
 
 use std::sync::Arc;
@@ -261,7 +261,7 @@ fn effects_stack_over_each_other() {
 
 #[test]
 fn css_animations_with_implicit_keyframes_stack() {
-    // Measured in Chrome 159: 0.8 to 0 at 50% is 0.4; that to 1 is 0.7.
+    // Measured in Chromium 148: 0.8 to 0 at 50% is 0.4; that to 1 is 0.7.
     let mut f = Fixture::new(
         "<div id=a></div>",
         "#a { opacity: .8; animation: i1 1s linear, i2 1s linear } \

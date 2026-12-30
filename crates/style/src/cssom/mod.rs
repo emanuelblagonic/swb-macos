@@ -16,8 +16,7 @@
 //! writes; the block is the script's view of it.
 //!
 //! Deliberate departures from Chromium: the longhands that Chromium has
-//! and swb does not parse are missing (`length` is 12 + 5 for `border`
-//! with the virtual `border-image-*` longhands, Chromium's font sets 19
+//! and swb does not parse are missing (Chromium's `font` sets 19
 //! longhands, swb's 9); `grid`, `grid-template`, `mask`, system fonts in
 //! `font` and backgrounds of several layers keep the shorthand as written
 //! and their longhands read as empty strings (as for `var()`); the value
@@ -36,7 +35,6 @@ pub mod sheet;
 mod shorthand;
 pub(crate) mod value;
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -45,9 +43,8 @@ use swb_css::{
 };
 
 use crate::parse::{ParserContext, is_custom_property_name};
-use crate::properties::{
-    CssWideKeyword, has_references, is_supported, legacy_break, parse_declaration,
-};
+use crate::properties::rare::LegacyBreak;
+use crate::properties::{CssWideKeyword, has_references, is_supported, parse_declaration};
 use props::{Property, TABLE};
 
 pub(crate) use value::format_alpha;
@@ -284,6 +281,16 @@ impl StyleDeclarations {
             );
             return (vec![(Name::Custom(Arc::from(name)), value)], None);
         }
+        // `page-break-before: always` is stored as `break-before: page`.
+        let legacy;
+        let (name, tokens) = match crate::properties::rare::legacy_page_break(name, tokens) {
+            LegacyBreak::No => (name, tokens),
+            LegacyBreak::Invalid => return (Vec::new(), None),
+            LegacyBreak::Longhand(longhand, translated) => {
+                legacy = translated;
+                (longhand, &legacy[..])
+            }
+        };
         let Some(property) = TABLE.lookup(name) else {
             return (Vec::new(), None);
         };
@@ -293,7 +300,6 @@ impl StyleDeclarations {
         }
         let wide = wide_keyword(tokens);
         let references = has_references(tokens);
-        let tokens = &*legacy_break::translate(name, tokens).unwrap_or(Cow::Borrowed(tokens));
         match property {
             Property::Longhand(i) => {
                 let value = match wide {
@@ -481,11 +487,12 @@ impl StyleDeclarations {
         {
             return self.shorthand_value(s).map(|(v, _)| v).unwrap_or_default();
         }
-        Self::names_of(&property)
+        let text = Self::names_of(&property)
             .first()
             .and_then(|n| self.entry(n))
-            .map(|e| legacy_break::resolved(&property, e.value.text().to_owned()))
-            .unwrap_or_default()
+            .map(|e| e.value.text().to_owned())
+            .unwrap_or_default();
+        crate::properties::rare::legacy_page_break_text(&property, &text, false).unwrap_or(text)
     }
 
     /// The value and priority of shorthand `s`, if all its longhands are

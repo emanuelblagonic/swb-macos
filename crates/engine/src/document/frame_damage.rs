@@ -11,10 +11,10 @@
 //!   gives a full raster;
 //! - the scroll offset of the viewport: after a scroll by a whole number of
 //!   device px on both axes, the kept pixels move by it, and the damage is
-//!   the exposed strips and what does not move with the page
-//!   (`swb_paint::scroll_damage`, ADR 0044 section 23). Offsets are whole CSS
-//!   px, so every scroll is one at scales 1 and 2, and every fourth px at
-//!   scale 1.25; another scroll gives a full raster;
+//!   the exposed strips and what a full raster at the new offset draws
+//!   differently (`swb_paint::scroll_damage`, ADR 0075). The offsets are
+//!   whole device px at every scale (ADR 0063), so every scroll of the
+//!   viewport moves the pixels; another one gives a full raster;
 //! - the scroll offsets of scroll containers, the caret, the selection, the
 //!   focus ring: in the list (the builder moves the content and draws
 //!   them), so the diff sees them;
@@ -38,7 +38,8 @@ use std::time::Instant;
 
 use swb_layout::{Point, Rect};
 use swb_paint::{
-    Damage, DisplayList, MediaKeys, PixelRect, Pixmap, RasterParams, RasterReport, Shift, Side,
+    Damage, DisplayList, ImageSource, MediaKeys, PixelRect, Pixmap, RasterParams, RasterReport,
+    Shift, Side,
 };
 use swb_text::FontContext;
 
@@ -149,26 +150,10 @@ impl DocumentState {
         let indicators = self.viewport_indicators();
         let images = &FrameSource::new(&self.images, frames);
         let keys = swb_paint::media_keys(&list, images);
-        // The last frame with the scroll since then, if it can be compared.
-        let last = self
-            .last_frame
-            .as_deref()
-            .filter(|last| kept && last.size == size && !last.incomplete)
-            .and_then(|last| Some((last, Shift::between(last.params, params)?)));
-        let (damage, shift) = if let Some((last, shift)) = last {
-            let new = (&*list, &keys, &indicators);
-            if last.params == params {
-                (frame_damage(last, new, params, size), None)
-            } else {
-                (scrolled_damage(last, new, params, shift, size), Some(shift))
-            }
-        } else {
-            log::debug!(
-                "damage: full raster (pixels kept: {kept}, last frame: {})",
-                self.last_frame.is_some(),
-            );
-            (Damage::Full, None)
-        };
+        // The last frame, if the kept pixels are its pixels.
+        let last = self.last_frame.as_deref().filter(|_| kept);
+        let new = (&*list, &keys, &indicators);
+        let (damage, shift) = damage_since(last, new, (params, size), images);
         self.timings.damage = started.elapsed();
         let started = Instant::now();
         let (report, drawn) = match &damage {
@@ -335,15 +320,43 @@ fn indicator_params(scale: f32) -> RasterParams {
     }
 }
 
+/// The damage of a frame drawn with `params` into a target of `size`
+/// that holds the pixels of `last` (`None`: of no frame that can be
+/// compared), and the shift of the kept pixels after a scroll of the
+/// viewport (ADR 0075): against the new list, its media keys and the new
+/// viewport indicators, with the images of the new list.
+fn damage_since(
+    last: Option<&LastFrame>,
+    new: (&DisplayList, &MediaKeys, &DisplayList),
+    (params, size): (RasterParams, (u32, u32)),
+    images: &dyn ImageSource,
+) -> (Damage, Option<Shift>) {
+    let comparable = last
+        .filter(|last| last.size == size && !last.incomplete)
+        .and_then(|last| Some((last, Shift::between(last.params, params)?)));
+    let Some((last, shift)) = comparable else {
+        log::debug!(
+            "damage: full raster (last frame: {}, comparable: false)",
+            last.is_some()
+        );
+        return (Damage::Full, None);
+    };
+    if last.params == params {
+        return (frame_damage(last, new, params, size), None);
+    }
+    let damage = scrolled_damage(last, new, (params, shift, size), images);
+    (damage, Some(shift))
+}
+
 /// The damage after a scroll of the viewport that moves the pixels of the
 /// last frame by `shift`: against the new list, its media keys and the new
-/// viewport indicators, drawn with `params`.
+/// viewport indicators, drawn with `params` into a target of `size`, with
+/// the images of the new list.
 fn scrolled_damage(
     last: &LastFrame,
     (list, keys, indicators): (&DisplayList, &MediaKeys, &DisplayList),
-    params: RasterParams,
-    shift: Shift,
-    size: (u32, u32),
+    (params, shift, size): (RasterParams, Shift, (u32, u32)),
+    images: &dyn ImageSource,
 ) -> Damage {
     if !shift.keeps_pixels(size) {
         return Damage::Full;
@@ -355,11 +368,14 @@ fn scrolled_damage(
         },
         Side { list, keys },
         (last.params, params),
-        shift,
-        size,
+        (shift, size),
+        images,
     );
     if found.full {
-        log::debug!("damage: full raster (the groups of a list do not nest)");
+        log::debug!(
+            "damage: full raster (the groups of a list do not nest, or the damage of the \
+             scroll covers more than three quarters of the viewport)"
+        );
         return Damage::Full;
     }
     let bars = swb_paint::overlay_damage(&last.indicators, indicators, shift, params.scale);
@@ -370,6 +386,10 @@ fn scrolled_damage(
         log::debug!(
             "damage: full raster ({} rectangles after a scroll cover too much of the viewport)",
             found.rects.len()
+        );
+        log::trace!(
+            "damage: the rectangles after the scroll {shift:?}: {:?}",
+            found.rects
         );
     }
     merged

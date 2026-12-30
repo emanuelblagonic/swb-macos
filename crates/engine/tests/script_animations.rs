@@ -1,9 +1,21 @@
-//! Animations of scripts in the page (Web Animations, ADR 0044 section 24):
-//! the cases of `script_animations/*.js` give the values that Chrome 159
-//! gave (`script_animations/chrome159.json`; the cases ran there in
-//! `script_animations/page.html`, two equal runs), the rendering updates that
-//! the animations need, and hostile pages. The pages run in virtual time and
-//! on a thread with a 16 MiB stack.
+//! Animations of scripts (M28 steps 3a and 3b, ADR 0076): `Element.animate()`,
+//! the rest of the Web Animations interface, the effect stack, the keyframes
+//! and the timing of `KeyframeEffect`, the playback events and the removal
+//! of animations that nothing can observe.
+//!
+//! Every case of the Chromium probe `tools/probes/web-animations.json` runs
+//! here, with the answers of Chromium 148 in `tests/data/web-animations.json`
+//! (three equal runs of `swbtools probe --json --compact`). A probe case is
+//! one script of `tests/script_animations/` in `page.html` (the fork's 55
+//! cases in `errors.js`, `keyframes.js`, `playback.js`, `stack.js` and
+//! `transitions.js`, and the cases of steps 3a and 3b in `animate.js` and
+//! `events.js`); a row is one `test()` of the script, its value the JSON
+//! that the page keeps in `results`. The pages run in virtual time.
+//!
+//! [`DEPARTURES`] lists the rows where swb differs on purpose. A listed row
+//! that swb gives as Chromium fails the test. The other tests check the
+//! rendering updates that the animations need, the release of animations
+//! and hostile pages.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -11,18 +23,74 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock, Size, Url};
 use swb_net::Fetcher;
 
 mod common;
-use common::{TestSite, answer, finish_loading, new_page, on_page_thread, value};
+use common::probe_rows::load_cases;
+use common::{
+    TestSite, answer, differences, finish_loading, new_page, on_page_thread, on_page_threads,
+    repo_root, value,
+};
 
 const URL: &str = "https://site.test/page.html";
 
-/// A page in virtual time that shows `html`.
-fn load(html: &str) -> Page {
+/// Rows where swb differs from Chromium on purpose: (case, row, Chromium's
+/// value, swb's value, why).
+const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "animate",
+        "animate: names",
+        r#"[[[null,1,"linear","auto",[["backgroundColor","red"]]]],[[null,1,"linear","auto",[["cssFloat","left"]]]],[[0.5,0.5,"linear","auto",[["cssOffset","10px center"]]]],[[null,0,"linear","auto",[["--My-x","1"]]],[null,1,"linear","auto",[["--My-x","2px"]]]],[],[],[]]"#,
+        r#"[[[null,1,"linear","auto",[["backgroundColor","red"]]]],[[null,1,"linear","auto",[["cssFloat","left"]]]],[],[[null,0,"linear","auto",[["--My-x","1"]]],[null,1,"linear","auto",[["--My-x","2px"]]]],[],[],[]]"#,
+        "swb has no `offset` shorthand (CSS Motion Path), so `cssOffset` names no property",
+    ),
+    (
+        "animate",
+        "animate: a CSS animation of the same style change",
+        r#"["50px",["CSSAnimation","Animation"]]"#,
+        r#"["35px",["CSSAnimation","Animation"]]"#,
+        "Chromium 148 gives 50px when no style flush lies between `animate()` and the \
+         creation of the CSS animation (it puts the CSS animation above the script's one) \
+         and 35px when a flush lies between them. swb always gives 35px: it keeps the \
+         composite order of Web Animations 1 §5.4.2 (CSS animations below the animations \
+         of scripts), which does not depend on when a style flush happens",
+    ),
+    (
+        "events",
+        "events: a CSS effect that a script changed",
+        r#"[[1000,5,0],[2000,5,0],[3000,3,100],[4000,3,200],2,"move","idle",false]"#,
+        r#"[[1000,5,0],[2000,5,0],[3000,3,100],[3000,3,100],2,"move","idle",false]"#,
+        "after `setKeyframes()` (or another change of more than the timing) of the effect of a \
+         CSS animation, the `animation-*` properties no longer change its timing; Chromium \
+         still applies those that no script set through `updateTiming()`",
+    ),
+    (
+        "events",
+        "events: a style change and getTiming() without a flush",
+        "[2000,2000]",
+        "[1000,1000]",
+        "swb reads the timing of a CSS animation from the last style computation; Chromium \
+         computes the style first (backlog item)",
+    ),
+    (
+        "events",
+        "events: the start time while a pause is pending",
+        r#"[[true,"paused",true,true],[false,"paused",false],["paused",false,"resolved","pending"],["resolved","pending"]]"#,
+        r#"[[true,"paused",false,true],[false,"paused",false],["paused",false,"resolved","pending"],["resolved","pending"]]"#,
+        "`startTime` is null as soon as a pause is pending; Chromium keeps it until the \
+         pause is done",
+    ),
+];
+
+/// A page in virtual time that serves `pages` (URL, text) and shows the
+/// first one.
+fn load_pages(pages: &[(&str, String)]) -> Page {
     let mut site = TestSite::default();
-    site.pages.insert(URL.to_owned(), html.to_owned());
+    for (url, text) in pages {
+        site.pages.insert((*url).to_owned(), text.clone());
+    }
     let mut page = new_page(
         Arc::new(site) as Arc<dyn Fetcher>,
         2,
@@ -30,9 +98,14 @@ fn load(html: &str) -> Page {
     );
     page.set_javascript(true);
     page.set_clock(PageClock::new(ClockMode::Virtual, None));
-    page.navigate(Url::parse(URL).unwrap());
+    page.navigate(Url::parse(pages[0].0).unwrap());
     finish_loading(&mut page, Duration::from_secs(60));
     page
+}
+
+/// A page in virtual time that shows `html`.
+fn load(html: &str) -> Page {
+    load_pages(&[(URL, html.to_owned())])
 }
 
 /// Runs the page for `ms` milliseconds of its time.
@@ -40,61 +113,96 @@ fn run(page: &mut Page, ms: u64) {
     page.run_event_loop(Duration::from_millis(ms), Duration::from_secs(60));
 }
 
-/// Runs the cases `source` of the file `name` and compares them with the
-/// values of Chrome.
-fn check_cases(name: &'static str, source: &'static str) {
-    on_page_thread(move || {
-        let html = include_str!("script_animations/page.html").replace("/*CASES*/", source);
-        let mut page = load(&html);
-        run(&mut page, 30_000);
-        let expected: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(include_str!("script_animations/chrome159.json")).unwrap();
-        let results = answer(&mut page, "results");
-        assert_eq!(results["done"], true, "{name}: not all cases ran");
-        let mut wrong = Vec::new();
-        let mut count = 0;
-        for (case, value) in results.as_object().unwrap() {
-            if case == "done" {
-                continue;
+/// The name of the `test()` that the query of a row reads:
+/// `done().then(() => results["NAME"])`.
+fn row_name(query: &str) -> String {
+    let quoted = query
+        .strip_prefix("done().then(() => results[")
+        .and_then(|rest| rest.strip_suffix("])"))
+        .unwrap_or_else(|| panic!("not a query of the harness: {query}"));
+    serde_json::from_str(quoted).unwrap()
+}
+
+/// Runs the probe case `case` and compares its rows with `results`.
+fn run_case(case: &'static Value, results: &'static Value) -> Vec<String> {
+    let name = case["name"].as_str().unwrap();
+    let read = |key: &str| std::fs::read_to_string(repo_root().join(key)).unwrap();
+    let html = read(case["html_file"].as_str().unwrap());
+    let script = read(case["files"]["cases.js"].as_str().unwrap());
+    let mut page = load_pages(&[(URL, html), ("https://site.test/cases.js", script)]);
+    run(&mut page, 60_000);
+    if answer(&mut page, "results.done") != Value::Bool(true) {
+        return vec![format!("{name}: the cases did not end")];
+    }
+    let mut failures = Vec::new();
+    for result in results["results"].as_array().unwrap() {
+        let row = row_name(result["label"].as_str().unwrap());
+        let want = &result["value"];
+        let got = answer(
+            &mut page,
+            &format!("results[{}]", Value::from(row.as_str())),
+        );
+        let departure = DEPARTURES.iter().find(|(c, r, ..)| *c == name && *r == row);
+        let listed = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        match (want == &got, departure) {
+            (true, None) => {}
+            (true, Some(_)) => failures.push(format!(
+                "{name}: {row} matches Chromium now: remove it from DEPARTURES"
+            )),
+            (false, Some((_, _, chromium, swb, _))) => {
+                if *want != listed(chromium) || got != listed(swb) {
+                    failures.push(format!(
+                        "{name}: {row}: the departure changed\n{}",
+                        differences(want, &got)
+                    ));
+                }
             }
-            count += 1;
-            let chrome = expected.get(&format!("{name}: {case}"));
-            if chrome != Some(value) {
-                wrong.push(format!("{case}\n  swb    {value}\n  Chrome {chrome:?}"));
+            (false, None) => {
+                failures.push(format!("{name}: {row}\n{}", differences(want, &got)));
             }
         }
-        let known = expected.keys().filter(|k| k.starts_with(name)).count();
-        assert_eq!(count, known, "{name}: the number of cases");
-        assert!(wrong.is_empty(), "{name}:\n{}", wrong.join("\n"));
-    });
+    }
+    failures
 }
 
 #[test]
-fn errors_as_in_chrome() {
-    check_cases("errors", include_str!("script_animations/errors.js"));
-}
-
-#[test]
-fn keyframes_as_in_chrome() {
-    check_cases("keyframes", include_str!("script_animations/keyframes.js"));
-}
-
-#[test]
-fn playback_as_in_chrome() {
-    check_cases("playback", include_str!("script_animations/playback.js"));
-}
-
-#[test]
-fn effect_stacks_as_in_chrome() {
-    check_cases("stack", include_str!("script_animations/stack.js"));
-}
-
-#[test]
-fn transitions_under_effects_as_in_chrome() {
-    check_cases(
-        "transitions",
-        include_str!("script_animations/transitions.js"),
+fn the_probe_cases_match_chromium() {
+    let cases = load_cases(
+        "tools/probes/web-animations.json",
+        include_str!("data/web-animations.json"),
     );
+    assert_eq!(cases.len(), 7);
+    let rows: usize = cases
+        .iter()
+        .map(|(_, r)| r["results"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(rows, 95, "the rows of the probe");
+    // A typo or a renamed row in `DEPARTURES` must fail, not pass silently.
+    let exists = |case: &str, row: &str| {
+        cases.iter().any(|(c, r)| {
+            c["name"] == case
+                && r["results"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|result| row_name(result["label"].as_str().unwrap()) == row)
+        })
+    };
+    for (case, row, ..) in DEPARTURES {
+        assert!(
+            exists(case, row),
+            "DEPARTURES names no probe row: {case}: {row}"
+        );
+    }
+    let failures: Vec<String> = on_page_threads(
+        cases
+            .into_iter()
+            .map(|(case, results)| move || run_case(case, results)),
+    )
+    .into_iter()
+    .flatten()
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// A box and the script `script`.
@@ -210,6 +318,25 @@ fn animations_without_references_make_room() {
             ),
             "[\"running\",1]"
         );
+        // The records of the last tasks wait for the next collection of
+        // their objects, which the heap decides.
+        assert!(page.animation_records() < 100_000);
+    });
+}
+
+#[test]
+fn promises_of_an_animation_without_references_settle() {
+    on_page_thread(|| {
+        let mut page = load(&page_with(
+            "const log = []; (() => {\
+               a.animate({opacity: [0, 1]}, 300).finished.then(() => log.push('finished'));\
+               a.animate({opacity: [0, 1]}, 300).ready.then(() => log.push('ready'));\
+             })(); let junk;\
+             const t = setInterval(() => { junk = Array.from({length: 50000}, () => ({})) }, 10);\
+             setTimeout(() => clearInterval(t), 1000)",
+        ));
+        run(&mut page, 2000);
+        assert_eq!(value(&mut page, "log.sort()"), r#"["finished","ready"]"#);
     });
 }
 
@@ -439,7 +566,7 @@ fn elements_that_go_to_another_document() {
              inner.body.append(document.createElement('i'));",
         ));
         run(&mut page, 1000);
-        // Departure: Chrome keeps the animation of an element that a script
+        // Departure: Chromium keeps the animation of an element that a script
         // moves to another document; swb's effects have no target there.
         assert_eq!(
             value(&mut page, "log"),

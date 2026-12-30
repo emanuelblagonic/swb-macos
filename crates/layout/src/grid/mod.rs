@@ -54,6 +54,7 @@ use swb_style::{
 
 use crate::LayoutContext;
 use crate::align::{Edge, resolve_self_alignment};
+use crate::aspect::GivenHeight;
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, apply_relative_position, clamp_height, clamp_width,
     finish_fragment, layout_flex_item, margin_or_zero, outer_size, resolve_max_size, resolve_size,
@@ -854,7 +855,7 @@ pub(crate) fn layout_contents(
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: (Option<f32>, bool),
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> GridContents {
     crate::table::TableCache::percent_free(ctx, |ctx| {
@@ -880,14 +881,14 @@ pub(crate) fn layout_contents(
 /// Lays out a grid container `base` (§12.1 and §11) with the children
 /// `children` and a content-box width of `width`; its content-box height
 /// is `given_height` if given (a stretched flex item, or from the
-/// `aspect-ratio`; then the flag says that it still grows to the rows), else
-/// from its style or its rows. The fragment is at (0, 0).
+/// `aspect-ratio`, which may still grow to the rows), else from its style or
+/// its rows. The fragment is at (0, 0).
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: (Option<f32>, bool),
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> BoxFragment {
     let style = base.style.as_ref();
@@ -1001,7 +1002,7 @@ fn size_grid<'a>(
     base: &BoxBase,
     boxes: &[&'a IndependentBox],
     width: f32,
-    given_height: (Option<f32>, bool),
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> SizedGrid<'a> {
     let style = base.style.as_ref();
@@ -1009,7 +1010,10 @@ fn size_grid<'a>(
     // The available block size: a definite height (clamped), else
     // indefinite (Chromium's `ComputeBlockSizeForFragment` with an
     // indefinite intrinsic size).
-    let (given_height, grows) = given_height;
+    let GivenHeight {
+        height: given_height,
+        grows,
+    } = given_height;
     let height = given_height.or_else(|| {
         resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
             .map(|h| clamp_height(style, h, cb.height, v_edges))
@@ -1163,9 +1167,9 @@ fn layout_item(
     let margin_bottom = style.margin_bottom.resolve(area_width);
     let margin_left = style.margin_left.resolve(area_width);
     let margin_right = style.margin_right.resolve(area_width);
-    // A container with an aspect ratio and a width that is definite or
+    // A container or control with an aspect ratio and a width that is definite or
     // stretched takes its height from its width, not from the area.
-    let height = if crate::aspect::has_ratio(item.box_)
+    let height = if crate::aspect::has_height_ratio(item.box_)
         && (!item.style.width.is_auto() || stretches_inline(item, container, area_width))
     {
         None

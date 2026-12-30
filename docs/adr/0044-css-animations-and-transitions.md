@@ -1,5 +1,5 @@
 # ADR 0044: CSS animations and transitions
-
+- Status: accepted. Amended by M20 step 7c (section 22), by ADR 0076 (the Web Animations API) and by ADR 0077 section 11 (3D transforms).
 - Status: accepted. Amended by M20 step 7c (section 22).
 - Date: 2026-11-20
 
@@ -489,18 +489,18 @@ measured in `script-overrides`:
 **Out of scope, and how it fails** (section 24 adds all of these but
 `iterationComposite` and `animation-composition`):
 
-- `Element.prototype.animate` does not exist: `'animate' in el` is false
-  and a call throws `TypeError: el.animate is not a function`, so feature
-  tests take their fallback (the page never calls it).
-- The constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline`
-  throw `TypeError: Illegal constructor` (the interfaces exist for
-  `instanceof`).
-- `updateTiming()`, `setKeyframes()`, `reverse()`, `updatePlaybackRate()`,
-  `persist()`, `commitStyles()` do not exist. `composite`,
-  `iterationComposite` are read-only `"replace"`; the property
-  `animation-composition` is not supported (`CSS.supports` false).
-- The playback events `finish`, `cancel` and `remove` of `Animation` are
-  not fired (backlog); `onfinish` and `oncancel` do not exist.
+- Amended by ADR 0076 (M28 step 3a): `Element.animate()` exists and
+  makes animations of scripts, records of the same set as the CSS
+  animations; `KeyframeEffect.composite` gives the composite operation
+  of the effect, and `add` and `accumulate` compose in the effect stack;
+  `Animation.playbackRate` exists.
+- Amended by ADR 0076 (M28 step 3b): the constructors of `Animation`,
+  `KeyframeEffect` and `DocumentTimeline` work; `updateTiming()`,
+  `setKeyframes()`, `reverse()`, `updatePlaybackRate()`, `persist()` and
+  `commitStyles()` exist; the playback events `finish`, `cancel` and
+  `remove` are fired, with `onfinish`, `oncancel` and `onremove`.
+  `iterationComposite` does not exist; the property `animation-composition`
+  is not supported (`CSS.supports` false).
 
 ### 8. The frame loop
 
@@ -909,8 +909,8 @@ interpolated values inside, itself included, and a pair that would hold
 more than `MAX_NODES` (32) is discrete (it flips at 0.5). Making the
 matrix resolves each node once, so a page that chains animations or
 interrupts a transition again and again costs at most 32 matrix
-interpolations per element and frame. Lists with 3D functions use the
-4 x 4 decomposition since ADR 0175.
+interpolations per element and frame. The model has no 3D transforms;
+the decomposition stays 2D (3D since M28 step 7, ADR 0077 section 11).
 
 **Registered custom properties** interpolate by their syntax
 (`interpolate/custom.rs`, cases `interp-custom-properties` and
@@ -1253,7 +1253,8 @@ before feature 5); `AnimationEvent` has its constructor
 Departures: the constructors of `DocumentTimeline`, `Animation` and
 `KeyframeEffect` throw `TypeError: Illegal constructor` (Chromium makes
 objects); `Element.prototype.animate` does not exist (`animation-api`
-query 0).
+query 0). Both departures ended with ADR 0076 (the constructors and
+`animate()` exist; see its section 7).
 
 **The visibility rule** (`visibility.rs`, `swb_paint::animation_bounds`,
 `DocumentState::update_animation_visibility`). Each record has a reach,
@@ -2078,8 +2079,8 @@ composited group of 20,000 x 20,000 px (drawn as a transform layer) 1.36 /
   the static render draws its rounded clips and images again.
 - A layer that misses in a region raster is drawn whole (up to the cost of
   its content once), until it misses three times in a row.
-- The scroll of the viewport is still a full raster (item 4 not needed; done
-  in section 23).
+- The scroll of the viewport is still a full raster (item 4 not needed;
+  ADR 0075 changes this: a scroll moves pixels; section 23 is the first version, of the macOS port).
 
 ### 20. Done in feature 5
 
@@ -2758,6 +2759,9 @@ nesting and of `display: contents` fail with the first version's code.
 
 ### 23. Amendment of 2026-12-22: the scroll shift
 
+(Of the macOS port. Since the merge of 2026-12-30 ADR 0075 holds in its place: the pixels are exact, without
+the tolerance below.)
+
 A scroll of the viewport was a full raster (section 18). On a Retina screen
 that is four times the pixels of scale 1. Now `render_frame` moves the kept
 pixels by the scroll distance and draws only what a full raster at the new
@@ -2829,6 +2833,9 @@ them. On github-swb the bands of the borders give about half of the gain, also
 in full rasters.
 
 ### 24. Amendment of 2026-12-23: animations of scripts
+
+(Of the macOS port. Since the merge of 2026-12-30 ADR 0076 holds in its place; the search for lost elements is
+that of this section, because it also finds canvases.)
 
 `Element.animate()`, the constructors, all methods of `Animation`,
 `AnimationEffect` and `KeyframeEffect`, and the playback events
@@ -2992,8 +2999,11 @@ on for macOS, with up to 8 threads (ADR 0186).
 - The rendering update runs without scripts when animations need it.
 - Departures: during an animation between non-legacy colors,
   `getComputedStyle` shows `rgb()` (Chromium: `oklab()`; the pixels are
-  equal); transforms are 2D; no `animation-composition` (the effects of
-  scripts have composite modes, section 24).
+  equal); transforms are 2D; no `element.animate()`, no `finish` or
+  `cancel` events of `Animation` (the CSS animation and transition events
+  are fired, section 6), no composite modes. Since then: `element.animate()`,
+  the `finish` and `cancel` events and the composite modes exist (ADR
+  0076), and transforms are 3D (ADR 0077 section 11).
 - `--animations off` keeps the scores of the other targets independent of
   this code; the scores of videojs compare with the same convention as
   Chromium's references.

@@ -531,6 +531,14 @@ fn github_tab_order_matches_chromium() {
         let mut visited = Vec::new();
         for (index, (name, steps)) in groups.iter().enumerate() {
             run_steps(&mut page, steps).unwrap();
+            // `html { scroll-behavior: smooth }`: a Tab scrolls over some
+            // frames (M28 step 8); Chromium's records come after the end.
+            for _ in 0..200 {
+                if !page.scrolls_running() {
+                    break;
+                }
+                page.run_event_loop(Duration::from_millis(20), Duration::from_secs(5));
+            }
             let got = tab_record(&mut page);
             problems.extend(common::differences(
                 name,

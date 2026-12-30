@@ -1,5 +1,5 @@
-//! M27 step 7, the exit test: each of the 7 works items of M27 (`docs/roadmap.md`, "M27: editing
-//! and sockets", "M27 plan", and the sections "M27 step N: results") against its tests, one module
+//! M27 step 7, the exit test: each of the 7 works items of M27 (`docs/milestone-records.md`,
+//! "M27", "M27 plan", and the sections "M27 step N: results") against its tests, one module
 //! per item, with the verdict of the item. A module starts with the map: the tests, the probe
 //! files and cases with the answer files, the tool runs (with the step that ran them and the
 //! numbers), the hostile cases, the departures with their backlog lines, and what no test checks.
@@ -965,6 +965,7 @@ const BACKLOG: &[(&str, &str, &str)] = &[
         "`EventSource` and `BroadcastChannel` (M27 step 3, ADR 0072 sections 8 to 10) leftovers",
         "ends its TCP connection only when its server sends or closes",
     ),
+    // The start of the item changed in M28 step 5 (ADR 0077): `caret-color` has a value now.
     (
         "item 4",
         "Editing (M27 step 4): the caret does not blink",

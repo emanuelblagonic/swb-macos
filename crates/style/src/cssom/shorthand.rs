@@ -820,26 +820,20 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
 /// The initial values of the `border-image` longhands.
 pub(super) const BORDER_IMAGE_INITIAL: [&str; 5] = ["none", "100%", "1", "0", "stretch"];
 
-/// `border-image` from its longhands: `none` if all are initial (`initial`
-/// after `border`), the source alone if the others are (Chrome 159), else
-/// all of them.
+/// `border-image` from its longhands: `initial` if all are (after `border`), nothing if only
+/// some are (the shorthand cannot say it), else all five parts (Chromium 148 writes the
+/// initial parts too: `none 100% / 1 / 0 stretch`).
 fn border_image(t: &[&str]) -> String {
-    if t.iter().all(|s| *s == "initial") {
+    let initial = t.iter().filter(|s| **s == "initial").count();
+    if initial == t.len() {
         return "initial".to_owned();
     }
-    let mut parts = BORDER_IMAGE_INITIAL;
-    for (part, v) in parts.iter_mut().zip(t) {
-        if *v != "initial" {
-            *part = v;
-        }
+    if initial > 0 {
+        return String::new();
     }
-    if parts == BORDER_IMAGE_INITIAL {
-        return "none".to_owned();
-    }
-    if parts[1..] == BORDER_IMAGE_INITIAL[1..] {
-        return parts[0].to_owned();
-    }
-    let [source, slice, width, outset, repeat] = parts;
+    let [source, slice, width, outset, repeat] = t else {
+        return String::new();
+    };
     format!("{source} {slice} / {width} / {outset} {repeat}")
 }
 

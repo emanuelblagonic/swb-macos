@@ -160,8 +160,7 @@ macro_rules! longhands {
         }
 
         impl LonghandId {
-            /// True if the value is in one of the shared records of
-            /// `rare.rs`.
+            /// True if the value is in one of the shared records of `rare.rs`.
             pub(crate) fn is_rare(self) -> bool {
                 matches!(self, $(LonghandId::$rid)|+)
             }
@@ -296,7 +295,24 @@ macro_rules! longhands {
             $($rid($rspec)),+
         }
 
+        /// The specified value of a rare property (`rare.rs`), borrowed: the
+        /// variants of the fourth group and no others, so that a `match` on it
+        /// needs no wildcard and misses no property.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) enum RareValue<'a> {
+            $($rid(&'a $rspec)),+
+        }
+
         impl LonghandValue {
+            /// This value as a [`RareValue`]; `None` unless the property is
+            /// in the fourth group ([`LonghandId::is_rare`]).
+            pub(crate) fn as_rare(&self) -> Option<RareValue<'_>> {
+                match self {
+                    $(LonghandValue::$rid(v) => Some(RareValue::$rid(v)),)+
+                    _ => None,
+                }
+            }
+
             /// The property this value belongs to.
             pub(crate) fn id(&self) -> LonghandId {
                 match self {
@@ -566,15 +582,8 @@ longhands! {
     TransitionBehavior "transition-behavior": Arc<[bool]>;
 
     // The properties that few elements set, in the shared records
-    // `ComputedStyle::rare` (not inherited) and `rare_inherited`
-    // (`rare.rs`).
+    // `ComputedStyle::rare` (not inherited) and `rare_inherited` (`rare.rs`).
     ;
-    ScrollBehavior "scroll-behavior" reset rare scroll_behavior: ScrollBehavior;
-    ScrollSnapType "scroll-snap-type" reset rare scroll_snap_type: Option<SnapType>;
-    ScrollSnapAlign "scroll-snap-align" reset rare scroll_snap_align: [SnapAlign; 2];
-    ScrollSnapStop "scroll-snap-stop" reset rare scroll_snap_stop: SnapStop;
-    BackfaceVisibility "backface-visibility" reset rare backface_visibility: BackfaceVisibility;
-    TransformStyle "transform-style" reset rare transform_style: TransformStyle;
     BorderImageSource "border-image-source" reset rare border_image_source: Option<SpecifiedImage>;
     BorderImageSlice "border-image-slice" reset rare border_image_slice: BorderImageSlice;
     BorderImageWidth "border-image-width" reset rare border_image_width: border_image::Sides<Lp>;
@@ -590,6 +599,12 @@ longhands! {
     ColumnRuleWidth "column-rule-width" reset rare column_rule_width: Lp;
     ColumnRuleStyle "column-rule-style" reset rare column_rule_style: BorderStyle;
     ColumnRuleColor "column-rule-color" reset rare column_rule_color: Color;
+    BackfaceVisibility "backface-visibility" reset rare backface_visibility: BackfaceVisibility;
+    TransformStyle "transform-style" reset rare transform_style: TransformStyle;
+    ScrollBehavior "scroll-behavior" reset rare scroll_behavior: ScrollBehavior;
+    ScrollSnapType "scroll-snap-type" reset rare scroll_snap_type: Option<SnapType>;
+    ScrollSnapAlign "scroll-snap-align" reset rare scroll_snap_align: [SnapAlign; 2];
+    ScrollSnapStop "scroll-snap-stop" reset rare scroll_snap_stop: SnapStop;
     CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
     ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;

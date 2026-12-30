@@ -92,14 +92,7 @@ impl PageParts {
         page.set_color_scheme(self.dark);
         #[cfg(feature = "media")]
         page.set_audio_output(self.audio);
-        // The window paints frames: running animations get a rendering
-        // update at each frame (ADR 0044 section 8).
-        page.set_paints_frames(true);
-        // A request for the pointer lock waits for the window's answer: it
-        // grabs the cursor (M23 step 7b, `lock.rs`).
-        page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
-        // Scrollbars take no space; overlay indicators show what scrolls.
-        page.set_scroll_indicators(true);
+        super::configure_window_page(&mut page);
         page.set_clipboard(clipboard);
         page.set_opens_windows(super::BROWSER_UI);
         page.set_takes_downloads(super::BROWSER_UI);

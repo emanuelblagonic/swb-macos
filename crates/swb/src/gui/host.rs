@@ -281,9 +281,11 @@ pub(super) enum Order {
     /// The mouse moved by this much (CSS px) while the page has the pointer.
     Motion(f32, f32),
     /// The wheel turned: `by` CSS px at `place`, or for the page itself.
+    /// `notches`: each turn is a step, which moves over some frames.
     Wheel {
         place: Option<Place>,
         by: (f32, f32),
+        notches: bool,
     },
     /// Anything else.
     Run(Box<dyn FnOnce(&mut Host) + Send>),
@@ -314,12 +316,13 @@ fn add(waiting: &mut Vec<Order>, order: Order) {
             *y += dy;
         }
         (
-            Some(Order::Wheel { place, by }),
+            Some(Order::Wheel { place, by, notches }),
             Order::Wheel {
                 place: at,
                 by: (dx, dy),
+                notches: also,
             },
-        ) if place == at => {
+        ) if place == at && notches == also => {
             by.0 += dx;
             by.1 += dy;
         }
@@ -455,17 +458,19 @@ impl Host {
                 page.pointer_motion(dx, dy);
             }
             Order::Wheel {
-                place: Some(place),
+                place,
                 by: (dx, dy),
+                notches,
             } => {
-                let (x, y) = place.on(page);
-                page.wheel(x, y.max(0.0), dx, dy);
-            }
-            Order::Wheel {
-                place: None,
-                by: (dx, dy),
-            } => {
-                page.wheel_page(dx, dy);
+                let smooth = page.smooth_user_scroll();
+                page.set_smooth_user_scroll(smooth && notches);
+                if let Some(place) = place {
+                    let (x, y) = place.on(page);
+                    page.wheel(x, y.max(0.0), dx, dy);
+                } else {
+                    page.wheel_page(dx, dy);
+                }
+                page.set_smooth_user_scroll(smooth);
             }
             Order::Run(run) => run(self),
         }
@@ -877,6 +882,7 @@ mod tests {
         let wheel = |x, by| Order::Wheel {
             place: Some(place(x)),
             by,
+            notches: true,
         };
         let mut waiting = Vec::new();
         add(&mut waiting, Order::Move(place(1.0)));

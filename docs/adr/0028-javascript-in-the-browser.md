@@ -1680,7 +1680,9 @@ tests are
   the wheel, scroll into view and the fragment scroll all note it. Scrolls
   from scripts come with 7b. Chromium animates key scrolls (smooth
   scrolling) and fires `scroll` for each frame of the animation; swb
-  scrolls at once, so one event.
+  scrolled at once, so one event (since M28 step 8 the window animates the
+  wheel and the keys, and a scroll that moves over frames fires one event
+  per frame, ADR 0077 section 12).
 - **Coordinates.** `clientX` and `clientY` are the pointer in CSS px;
   `screenX` and `screenY` are the same (the page has no screen offset);
   `pageX` and `pageY` add the viewport scroll; `offsetX` and `offsetY` are
@@ -2897,7 +2899,8 @@ with the cases in `geometry/cases.rs` and the departures in
 - **Departures.** Chromium 148 returns a rejected promise when an argument
   of a scroll method does not convert (`scrollTo(5)`, `behavior: 'fast'`);
   swb throws the `TypeError` of the specification's IDL. `behavior:
-  'smooth'` scrolls at once (Chromium animates; since ADR 0175 swb does too). An inline box without
+  'smooth'` scrolled at once before M28 step 8 (ADR 0077 section 12: it
+  animates now, as `scroll-behavior` does). An inline box without
   borders, padding and background gets one rectangle per line in swb;
   Chromium gives the rectangles of its children (a culled inline). swb's
   layout does not snap each length to layout units (flex shares, `right:

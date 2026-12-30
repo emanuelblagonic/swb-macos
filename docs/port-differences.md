@@ -3,7 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-6f155a35 (2026-12-29, the end of its milestone M27).
+b36795f1 (2026-12-29, the end of its milestone M28).
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -20,7 +20,8 @@ those of this repository.
 | Page zoom | yes | yes, from the original; the tabs share the zoom of a host and the profile keeps it; Command keys, no percent button (ADR 0063 section 6) |
 | Tabs, history, bookmarks, downloads, menus, find | no | yes, on macOS only |
 | `WebSocket`, `EventSource`, `contenteditable`, the rest of the 2D canvas, XML, `FontFace` and more | yes, since its milestones M25 to M27, which took them from this port | yes, now in the original's version |
-| IndexedDB, WebAssembly, HTTP cache, animations of scripts, columns, CSS nesting and more | no | yes, on all systems |
+| CSS nesting, animations of scripts, smooth scrolling, scroll snap, 3D transforms, `border-image` and more | yes, since its milestone M28, which took them from this port | yes, now in the original's version |
+| IndexedDB, WebAssembly, HTTP cache, columns and more | no | yes, on all systems |
 | Tested on | Linux | macOS; the checks of the original also on Linux, in a container (2026-12-25, see "What changes on Linux") |
 
 So this is more than a port: the code that only macOS uses is about 3,000 lines without
@@ -59,9 +60,9 @@ was used; older versions were not tried).
 
 ## Features that began here and that the original has now
 
-The original took these from this port (its commits of M25 to M27, 2026-12-26 to 2026-12-29; from 71049cec), measured
-them again in Chromium 148 and changed them where the measurements differed. Since the merge of 2026-12-29 this
-repository has the original's version of each, with its tests, on all systems. The last column is what this port has
+The original took these from this port (its commits of M25 to M28, 2026-12-26 to 2026-12-29; from 71049cec), measured
+them again in Chromium 148 and changed them where the measurements differed. Since the merges of 2026-12-29 and
+2026-12-30 this repository has the original's version of each, with its tests, on all systems. The last column is what this port has
 beyond it.
 
 | Feature | ADR of the original | Beyond it in this port |
@@ -78,10 +79,20 @@ beyond it.
 | `FontFace`, events of `document.fonts` | 0051 | `FontFace.width` |
 | Customized built-in elements, `ElementInternals`, `:state()`, `valueAsNumber`, `command`/`commandfor`, `setHTMLUnsafe`, `getHTML`, carets at a point | 0035, 0013 | |
 | `CompressionStream`, all methods of `console`, `navigator.getGamepads()`, obsolete reflecting members, `ARIAMixin` | 0058 | |
+| CSS nesting, with CSSOM | 0074 | |
+| A scroll moves the pixels of the last frame, exactly | 0075 | The window of macOS draws layers instead (0187). A correction for all systems: fixed content inside an element whose opacity is animated could leave old pixels behind (0075, "Update") |
+| `Element.animate()` and the Web Animations API | 0076 | The search for lost elements also frees canvases (`web/src/reach.rs`) |
+| `aspect-ratio` on controls, flex and grid containers | 0077 | |
+| `caret-color`, `scrollbar-color`, `text-align-last`, `quotes`, `paint-order`, `background-blend-mode`, `break-*` and other small properties | 0077 | `break-*` act in columns (0177); `font-kerning`; `accent-color` colors the controls of macOS |
+| `border-image` | 0077 | |
+| 3D transforms, perspective, `backface-visibility` | 0077 | |
+| Smooth scrolling, `scrollend`, scroll snap | 0077 | The gestures of a trackpad (0175, "Update"): the page follows the fingers at once and snaps to the nearest position after the gesture. Not tried by hand |
 
 What a script sees that changed here with the original's version: `navigator.getGamepads()` has four slots, not eight;
 `TextMetrics` has no `emHeightAscent` and `emHeightDescent`; `convertToBlob()` settles in a later task; the entry of a
-`fetch()` in the timeline comes when its body is read.
+`fetch()` in the timeline comes when its body is read. Since the merge of M28: a smooth scroll starts one frame later; a
+turn of a mouse wheel and a key move the page over some frames in the window; after the wheel a container snaps in the
+direction of the wheel, not to the nearest position.
 
 ## Features that the original does not have
 
@@ -93,12 +104,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
-| CSS nesting, with CSSOM (`CSSNestedDeclarations`) | All | d790de38 | none (roadmap) | No `@scope`, `@starting-style` |
-| Smooth scrolling, `scrollend`, scroll snap | All; trackpad phases only on macOS (`gui/mod.rs:1733`) | e03fbc72 | 0175 | Real trackpad not tried by hand |
-| 3D transforms, perspective, `backface-visibility` | All | e03fbc72 | 0175 | Crossing planes are not split |
-| `border-image`, `background-blend-mode`, `caret-color`, `scrollbar-color`, `text-align-last`, nested quotes, `paint-order` on text | All | e03fbc72 | 0175 | `scrollbar-gutter`, `text-rendering` and others are kept without effect; no `zoom`, `text-emphasis`, `shape-outside` |
 | Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
-| `aspect-ratio` on buttons and other controls, flex and grid containers with a ratio | All | dc4c69c2 | none | Selects do not take their width from the ratio |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
 
@@ -106,7 +112,6 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
-| `Element.animate()` and the Web Animations API | All | 0f84f148 | 0044 §24 | No `rangeStart`/`rangeEnd`; `animation-composition` has no effect |
 | IndexedDB, `navigator.storage.estimate()` | All; files only with a profile, so macOS. Linux: in memory (`gui/mod.rs`, `databases_in_memory`) | 1cc7b51b | 0169 | Files not encrypted; no `persist()` |
 | `window.open` with `opener`, messages between tabs, COOP | Interface all, window macOS (`gui/tabs.rs:85`). Linux: `window.open()` gives `null` | 34845d1f, 19c74969 | 0163, 0171 | No `popup.document`; no real sign-in provider was tried |
 | `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
@@ -148,7 +153,7 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 ### Browser UI (all macOS, behind `gui::BROWSER_UI`)
 
 - Tabs, menu bar, context menu, find in page, zoom for each site, search with DuckDuckGo from the address field, dark
-  mode, automation methods `window.*`: 34845d1f, ADR 0163. All tabs run on one thread; VoiceOver does not see the UI.
+  mode, automation methods `window.*`: 34845d1f, ADR 0163. Each page has a thread of its own (ADR 0191); VoiceOver does not see the UI.
 - Profile: history, bookmarks, cookies, `localStorage`, zoom, last tabs, download list: fa8a1c20, ADR 0164. Files are
   JSON with the mode 0600 and **not encrypted**. No private window.
 
@@ -158,7 +163,6 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 
 ### Performance
 
-- A scroll moves pixels instead of drawing the page again: all systems, f32455ba, ADR 0044 §23.
 - A frame is drawn in 16 bands on up to 8 threads: macOS only (`paint/src/raster/bands.rs`, `ON`), ADR 0186. The pixels
   are the same; 2 to 4.5 times as fast on a Retina screen.
 - The window keeps the pixels of layers between frames, and the graphics card puts them together (Metal): the window of
@@ -211,9 +215,6 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   header of the server they **fail**; before, they loaded (7097d25b, f244f73e; ADR 0172, 0176).
 - A file with a wrong `integrity` does not run; before, the attribute was ignored.
 - `rel=preload` makes requests that did not exist before.
-- Nested CSS rules apply; before, they were dropped.
-- `behavior: 'smooth'` takes time; before, the scroll was instant.
-- Two CSS animations of one property with implicit keyframes stack (0f84f148).
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.
 - Columns: pages with `column-count` or `column-width` have another geometry.
@@ -440,9 +441,6 @@ code or in the GPU process.
 - The original's fast paths for images at whole pixels (`paint/src/raster/image_fast.rs`) use up to 6 threads for
   draws from 192 Ki pixels, and draw the opaque frames of videos too. The pixels are the same (its tests, and ours
   for videos).
-- After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels (on Linux
-  also up to 8 pixels on the edges of curves by one sample of the antialiasing). The damage oracle was **relaxed** for
-  this (`engine/tests/common/damage.rs`); before, it was exact.
 - The composite of layers from 192 Ki pixels uses up to 8 threads. ADR 0162 says the pixels are the same.
 - Drawing on several cores (ADR 0186) is on only on macOS. These parts of it act on Linux too:
   - a composited layer whose content changes in each frame and that has a `backdrop-filter` or a frame inside is
@@ -493,9 +491,8 @@ a screen (Xvfb) the first view of a local page, with the toolbar, equals the ori
 ### Changed tests
 
 - Most changes remove an entry from a list "swb does not have this" (automation, engine and web tests), because the feature exists now.
-- Changed expectation: `css/tests/stylesheet.rs` (nested rules kept), the unit test `nested_rules_are_dropped` (removed), the test that
-  `strokeText` draws nothing (replaced), `document.fonts` (replaced), `web/tests/performance.rs`.
-- Weaker or wider: `damage.rs` (above); `web/tests/lazy_interfaces.rs` heap of a new runtime 520,000 to 530,000 bytes;
+- Changed expectation: the test that `strokeText` draws nothing (replaced), `document.fonts` (replaced), `web/tests/performance.rs`.
+- Weaker or wider: `web/tests/lazy_interfaces.rs` heap of a new runtime 520,000 to 530,000 bytes;
   `engine/tests/media_element.rs` `buffered` between 3 and 9 s instead of equal within one block; `focus_fixup.rs`; one more
   wait in `slow_replay.rs`.
 - `m22_exit.rs`: the counts of departures are 51 and 21 (before 53 and 27).

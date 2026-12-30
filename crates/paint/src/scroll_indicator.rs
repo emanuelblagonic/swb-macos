@@ -13,8 +13,9 @@
 //! `scrollbar-width: none` on a scroll container (on the root element for
 //! the viewport) hides its indicators; scrolling still works. `thin` is
 //! drawn as `auto`: the indicator is already thin. `scrollbar-color` sets
-//! the color of the thumb; an overlay indicator has no track, so the color
-//! of the track shows nothing.
+//! the color of the thumb; an overlay indicator has no track, so the color of
+//! the track shows nothing (Chromium 148 draws no scroll bar in its headless
+//! shell, so the colors have no reference; ADR 0077 section 3).
 //!
 //! The resize handle of a text area is not an indicator: see
 //! `resize_handle.rs`.
@@ -44,7 +45,7 @@ const OUTLINE: Rgba = Rgba::new(255, 255, 255, 150);
 /// `offset`. `user_x` and `user_y` say on which axes the user can scroll
 /// (not with `overflow: hidden`). Nothing is drawn on an axis without a
 /// scroll range or where the port is too small. `colors` is the used
-/// `scrollbar-color`.
+/// `scrollbar-color` (the thumb and the track), `None` for `auto`.
 pub(crate) fn scroll_indicators(
     port: Rect,
     content: Size,

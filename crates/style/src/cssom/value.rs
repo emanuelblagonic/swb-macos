@@ -253,6 +253,22 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
         let arguments = trim_whitespace(&f.arguments);
         if lower.ends_with("-gradient") {
             write_gradient_arguments(&lower, arguments, inner, out);
+        } else if lower.starts_with("scale") {
+            // A factor in percent is written as a number (`scale3d(50%, 2, 3)`
+            // is `scale3d(0.5, 2, 3)`, measured in Chromium 148).
+            let factors: Vec<ComponentValue> = arguments
+                .iter()
+                .map(|v| match v {
+                    ComponentValue::Percentage(n) => ComponentValue::Number(Number {
+                        value: n.value / 100.0,
+                        value_f64: n.value_f64 / 100.0,
+                        int_value: None,
+                        has_sign: n.has_sign,
+                    }),
+                    other => other.clone(),
+                })
+                .collect();
+            write_list(&factors, inner, out);
         } else {
             write_list(arguments, inner, out);
         }

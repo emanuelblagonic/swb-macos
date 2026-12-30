@@ -1,6 +1,6 @@
 //! `border-image` and its longhands (CSS Backgrounds 3 §6,
 //! <https://drafts.csswg.org/css-backgrounds-3/#border-images>): the
-//! grammar, the computed values and their texts (Chrome 159's).
+//! grammar, the computed values and their texts (Chromium 148's, `tools/probes/border-image.json`).
 
 use swb_css::{ParseError, Parser};
 
@@ -12,8 +12,8 @@ use crate::parse::image::{SpecifiedImage, parse_image};
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{ParseResult, ParserContext, parse_non_negative_number};
 use crate::values::{
-    BorderImageRepeat, BorderImageSide, BorderImageSlice, SliceEdge,
-    SpecifiedLengthPercentage as Lp,
+    BorderImageRepeat, BorderImageSide, BorderImageSlice, LengthContext, LengthPercentage,
+    SliceEdge, SpecifiedLengthPercentage as Lp,
 };
 
 /// The four sides of `border-image-width` or `border-image-outset`.
@@ -51,7 +51,15 @@ pub(crate) fn parse_slice(p: &mut Parser<'_>) -> ParseResult<BorderImageSlice> {
         }
         match parse_length_percentage(p, LengthOptions::NON_NEGATIVE)? {
             Lp::Percentage(v) => Ok(SliceEdge::Percentage(v)),
-            _ => Err(ParseError::Invalid),
+            // `calc(10% + 5%)` is a percentage (Chromium 148 gives `15%`).
+            Lp::Calc(c) => match Lp::Calc(c).compute(&LengthContext::DEFAULT) {
+                LengthPercentage::Calc(c) if c.resolve(0.0) == 0.0 => {
+                    Ok(SliceEdge::Percentage(c.resolve(1.0).max(0.0)))
+                }
+                LengthPercentage::Percent(v) => Ok(SliceEdge::Percentage(v)),
+                _ => Err(ParseError::Invalid),
+            },
+            Lp::Length(_) => Err(ParseError::Invalid),
         }
     })?;
     let fill = before || p.expect_ident_matching("fill").is_ok();
@@ -106,10 +114,13 @@ pub(crate) fn initial_values() -> [LonghandValue; 5] {
 }
 
 /// `border-image`: `<source> || <slice> [ / <width> | / <width>? / <outset>
-/// ]? || <repeat>`.
+/// ]? || <repeat>`. `webkit` is `-webkit-border-image`: it has the same grammar and always
+/// fills the middle when it has a slice (measured in Chromium 148; its text in `cssText` is
+/// not written as a shorthand of its own, a departure).
 pub(crate) fn parse_shorthand(
     p: &mut Parser<'_>,
     cx: &ParserContext,
+    webkit: bool,
     out: &mut Vec<LonghandValue>,
 ) -> ParseResult<()> {
     use LonghandValue as V;
@@ -124,7 +135,8 @@ pub(crate) fn parse_shorthand(
     let mut any = false;
     while !p.is_exhausted() {
         any = true;
-        if let Ok(slice) = p.try_parse(parse_slice) {
+        if let Ok(mut slice) = p.try_parse(parse_slice) {
+            slice.fill |= webkit;
             set(1, V::BorderImageSlice(slice))?;
             if p.try_parse(|p| p.expect_delim('/')).is_ok() {
                 let width = p.try_parse(parse_width);
@@ -200,7 +212,7 @@ mod tests {
         block.property_value(property)
     }
 
-    /// The texts are Chrome 159's.
+    /// The texts are Chromium 148's (`tools/probes/border-image.json`).
     #[test]
     fn declared_values_as_in_chrome() {
         for (property, css, text) in [
@@ -219,7 +231,7 @@ mod tests {
                 "linear-gradient(red, blue) 1",
                 "linear-gradient(red, blue) 1 / 1 / 0 stretch",
             ),
-            ("border-image", "none", "none"),
+            ("border-image", "none", "none 100% / 1 / 0 stretch"),
             ("border-image", "30", "none 30 / 1 / 0 stretch"),
             ("border-image", "round", "none 100% / 1 / 0 round"),
             (
@@ -237,6 +249,7 @@ mod tests {
             ("border-image-slice", "10 20 10 20", "10 20"),
             ("border-image-slice", "fill 10%", "10% fill"),
             ("border-image-slice", "-1", ""),
+            ("border-image-slice", "calc(10% + 5%)", "calc(15%)"),
             ("border-image-width", "auto", "auto"),
             ("border-image-width", "1em 10% 2 auto", "1em 10% 2 auto"),
             ("border-image-outset", "1em 2", "1em 2"),

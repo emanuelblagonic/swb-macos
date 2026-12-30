@@ -195,7 +195,18 @@ impl Rasterizer<'_> {
         // Layer px to target device px.
         let to_target =
             to_device.multiply(&Matrix::new(1.0 / k, 0.0, 0.0, 1.0 / k, area.x, area.y));
-        self.draw_transformed(&layer, &to_target, 1.0);
+        if to_target.is_affine() {
+            self.draw_transformed(&layer, &to_target, 1.0);
+        } else {
+            // The edges of the group's bounds in layer px.
+            let content = Rect::new(
+                (bounds.x - area.x) * k,
+                (bounds.y - area.y) * k,
+                bounds.width * k,
+                bounds.height * k,
+            );
+            self.draw_projected(&layer, &to_target, 1.0, content);
+        }
         self.release(&layer);
         self.budget.elsewhere.open_layers -= not_mine.1;
     }
@@ -227,6 +238,8 @@ impl Rasterizer<'_> {
                     viewport_scroll: self.viewport_scroll,
                     scale,
                 },
+                // A transform layer does not subtract a whole offset.
+                whole_scroll: None,
                 layers: Vec::new(),
                 budget,
                 clips: Vec::new(),
@@ -261,24 +274,24 @@ impl Rasterizer<'_> {
     /// visible or the transform cannot be inverted.
     fn plan_layer(&self, m: &Matrix, bounds: Rect) -> Option<LayerPlan> {
         let s = self.params.scale;
-        let scroll = self.params.scroll;
-        let to_device = Matrix::new(
-            s,
-            0.0,
-            0.0,
-            s,
-            -scroll.x * s - self.origin.x,
-            -scroll.y * s - self.origin.y,
-        )
-        .multiply(m);
+        let origin = self.device_translation();
+        let to_device = Matrix::new(s, 0.0, 0.0, s, origin.x, origin.y).multiply(m);
         let visible = self.visible_area()?;
         let visible_part = to_device
             .invert()?
             .map_visible(&visible)
             .intersection(&bounds)?;
         // The scale for the visible part; the margin of the grid can lower
-        // it a little, and the area is snapped with the final scale.
-        let k = transform_scale(visible_part, s * m.max_scale_in(&visible_part))?;
+        // it a little, and the area is snapped with the final scale. A
+        // layer with a perspective is drawn at least at the device scale:
+        // its far parts shrink, and a coarser layer would blur their edges
+        // by more than a device pixel.
+        let scale = if m.is_affine() {
+            m.max_scale()
+        } else {
+            m.max_scale_in(&visible_part).max(1.0)
+        };
+        let k = transform_scale(visible_part, s * scale)?;
         let k = transform_scale(grid_area(visible_part, bounds, k), k)?;
         let area = grid_area(visible_part, bounds, k);
         let (width, height) = transform_size(area, k)?;
@@ -302,7 +315,8 @@ impl Rasterizer<'_> {
     /// (`draw_pixmap` does not anti-alias them), with the opacity `alpha`.
     pub(super) fn draw_transformed(&mut self, layer: &Pixmap, to_target: &Matrix, alpha: f32) {
         if !to_target.is_affine() {
-            self.draw_projected(layer, to_target, alpha);
+            let whole = Rect::new(0.0, 0.0, layer.width() as f32, layer.height() as f32);
+            self.draw_projected(layer, to_target, alpha, whole);
             return;
         }
         let (width, height) = (layer.width() as f32, layer.height() as f32);
@@ -348,10 +362,17 @@ impl Rasterizer<'_> {
 
     /// [`Rasterizer::draw_transformed`] for a transform with a perspective:
     /// each device pixel in reach takes the bilinear value of the layer at
-    /// the place that it shows. The layer is transparent outside its
-    /// pixels, which smooths the edges.
-    fn draw_projected(&mut self, layer: &Pixmap, to_target: &Matrix, alpha: f32) {
+    /// the place that it shows (the edge pixels of the layer repeat outside
+    /// it, as in the affine path), times the part of the pixel that the
+    /// layer covers, from the distance to the edges of `content` (the
+    /// group's bounds in layer px) in device px: an anti-aliased edge at its
+    /// place, also where it cuts a layer pixel. The samples stay in the
+    /// layer pixels that `content` covers whole.
+    fn draw_projected(&mut self, layer: &Pixmap, to_target: &Matrix, alpha: f32, content: Rect) {
         let whole = Rect::new(0.0, 0.0, layer.width() as f32, layer.height() as f32);
+        let Some(content) = content.intersection(&whole) else {
+            return;
+        };
         let (Some(inverse), Some(visible)) = (to_target.invert(), self.visible_area()) else {
             return;
         };
@@ -366,8 +387,12 @@ impl Rasterizer<'_> {
         for (y, row) in shown.pixels_mut().chunks_exact_mut(width).enumerate() {
             for (x, pixel) in row.iter_mut().enumerate() {
                 let at = Point::new(area.x + x as f32 + 0.5, area.y + y as f32 + 0.5);
-                if let Some(p) = inverse.apply_visible(at) {
-                    *pixel = bilinear(layer, p);
+                let Some(p) = inverse.apply_visible(at) else {
+                    continue;
+                };
+                let coverage = edge_coverage(&inverse, at, p, content);
+                if coverage > 0.0 {
+                    *pixel = bilinear(layer, inside(p, content), coverage);
                 }
             }
         }
@@ -376,16 +401,64 @@ impl Rasterizer<'_> {
     }
 }
 
-/// The bilinear value of `layer` at `p` (its pixels are transparent
-/// outside).
-fn bilinear(layer: &Pixmap, p: Point) -> PremultipliedColorU8 {
-    let (x, y) = (p.x - 0.5, p.y - 0.5);
-    let (left, top) = (x.floor(), y.floor());
-    let (width, height) = (layer.width() as f32, layer.height() as f32);
-    if !(left >= -1.0 && top >= -1.0 && left < width && top < height) {
+/// `p` moved into the centres of the layer pixels that `content` covers
+/// whole (to the centre of `content` if it covers none on an axis).
+fn inside(p: Point, content: Rect) -> Point {
+    let clamp = |v: f32, start: f32, end: f32| {
+        let (low, high) = (start.ceil() + 0.5, end.floor() - 0.5);
+        if low <= high {
+            v.clamp(low, high)
+        } else {
+            f32::midpoint(start, end)
+        }
+    };
+    Point::new(
+        clamp(p.x, content.x, content.right()),
+        clamp(p.y, content.y, content.bottom()),
+    )
+}
+
+/// The part of the device pixel at `at` that the rectangle `content` (layer
+/// px) covers: `p` is the point of the layer that `at` shows, `inverse` maps
+/// device px to layer px. The distance of `p` to each edge of `content`, in
+/// device px (by the change of the layer coordinates over one device px),
+/// gives the coverage across that edge.
+fn edge_coverage(inverse: &Matrix, at: Point, p: Point, content: Rect) -> f32 {
+    let right = inverse.apply(Point::new(at.x + 1.0, at.y));
+    let down = inverse.apply(Point::new(at.x, at.y + 1.0));
+    let across = |inside: f32, dx: f32, dy: f32| {
+        // Layer px per device px along this axis of the layer.
+        let rate = dx.hypot(dy);
+        if !(rate.is_finite() && rate > 0.0) {
+            return 1.0;
+        }
+        (inside / rate + 0.5).clamp(0.0, 1.0)
+    };
+    let x = across(
+        (p.x - content.x).min(content.right() - p.x),
+        right.x - p.x,
+        down.x - p.x,
+    );
+    let y = across(
+        (p.y - content.y).min(content.bottom() - p.y),
+        right.y - p.y,
+        down.y - p.y,
+    );
+    x * y
+}
+
+/// The bilinear value of `layer` at `p`, the edge pixels repeated outside
+/// it, times `coverage`.
+fn bilinear(layer: &Pixmap, p: Point, coverage: f32) -> PremultipliedColorU8 {
+    let (width, height) = (layer.width(), layer.height());
+    if width == 0 || height == 0 {
         return PremultipliedColorU8::TRANSPARENT;
     }
+    let (x, y) = (p.x - 0.5, p.y - 0.5);
+    let (left, top) = (x.floor(), y.floor());
     let (fx, fy) = (x - left, y - top);
+    let column = |c: f32| (c.max(0.0) as u32).min(width - 1);
+    let row = |r: f32| (r.max(0.0) as u32).min(height - 1);
     let mut sum = [0.0f32; 4];
     for (dx, dy, weight) in [
         (0.0, 0.0, (1.0 - fx) * (1.0 - fy)),
@@ -393,18 +466,14 @@ fn bilinear(layer: &Pixmap, p: Point) -> PremultipliedColorU8 {
         (0.0, 1.0, (1.0 - fx) * fy),
         (1.0, 1.0, fx * fy),
     ] {
-        let (px, py) = (left + dx, top + dy);
-        if px < 0.0 || py < 0.0 {
-            continue;
-        }
-        if let Some(c) = layer.pixel(px as u32, py as u32) {
+        if let Some(c) = layer.pixel(column(left + dx), row(top + dy)) {
             let values = [c.red(), c.green(), c.blue(), c.alpha()];
             for (total, v) in sum.iter_mut().zip(values) {
-                *total += f32::from(v) * weight;
+                *total += f32::from(v) * weight * coverage;
             }
         }
     }
-    let [red, green, blue, alpha] = sum.map(|v| v.round() as u8);
+    let [red, green, blue, alpha] = sum.map(|v| v.round().clamp(0.0, 255.0) as u8);
     // The rounding keeps the order of the values: no color exceeds alpha.
     PremultipliedColorU8::from_rgba(red.min(alpha), green.min(alpha), blue.min(alpha), alpha)
         .unwrap_or(PremultipliedColorU8::TRANSPARENT)

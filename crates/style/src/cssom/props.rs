@@ -83,9 +83,12 @@ pub(crate) enum Ser {
     /// An animation or transition longhand (its name):
     /// `animation/properties.rs`, `animation/transition_properties.rs`.
     Animation(&'static str),
-    /// A longhand of the rare records whose specified value has the text of
-    /// its computed value (`properties/rare.rs`).
+    /// A longhand of the rare records whose specified value has the text of its computed
+    /// value (`properties/rare.rs`).
     Rare(&'static str),
+    /// `translate`, `rotate` or `scale` (the name): in Chromium's canonical order, without
+    /// the parts that have their default value.
+    Individual(&'static str),
 }
 
 /// A longhand of a declaration block.
@@ -96,8 +99,7 @@ pub(crate) struct Longhand {
     /// How the value is written.
     pub(crate) ser: Ser,
     /// False for longhands that only a shorthand sets (swb does not parse
-    /// them on their own: the spacings of
-    /// `border-spacing`).
+    /// them on their own: the spacings of `border-spacing`).
     pub(crate) settable: bool,
 }
 
@@ -295,8 +297,13 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-text-size-adjust", "text-size-adjust"),
     ("-webkit-background-clip", "background-clip"),
     ("-webkit-perspective", "perspective"),
-    ("-webkit-backface-visibility", "backface-visibility"),
     ("-webkit-print-color-adjust", "print-color-adjust"),
+    // Not redundant after `legacy_page_break` (which translates the declarations): these rows
+    // give the names to `attribute_names` (`style.pageBreakBefore`), `names` (`item`, `in`)
+    // and `CSS.supports`.
+    ("page-break-before", "break-before"),
+    ("page-break-after", "break-after"),
+    ("page-break-inside", "break-inside"),
     ("-webkit-columns", "columns"),
     ("-webkit-column-count", "column-count"),
     ("-webkit-column-width", "column-width"),
@@ -309,11 +316,9 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-column-break-before", "break-before"),
     ("-webkit-column-break-after", "break-after"),
     ("-webkit-column-break-inside", "break-inside"),
-    ("page-break-before", "break-before"),
-    ("page-break-after", "break-after"),
-    ("page-break-inside", "break-inside"),
-    ("-webkit-transform-style", "transform-style"),
     ("-webkit-perspective-origin", "perspective-origin"),
+    ("-webkit-transform-style", "transform-style"),
+    ("-webkit-backface-visibility", "backface-visibility"),
     ("-webkit-animation", "animation"),
     ("-webkit-animation-name", "animation-name"),
     ("-webkit-animation-duration", "animation-duration"),
@@ -854,6 +859,7 @@ const fn sh(name: &'static str, longhands: &'static [&'static str], kind: Kind) 
 #[allow(clippy::too_many_lines)] // One line per property.
 fn ser_of(name: &'static str) -> Ser {
     match name {
+        "translate" | "rotate" | "scale" => Ser::Individual(name),
         "animation-name"
         | "animation-duration"
         | "animation-timing-function"
@@ -871,8 +877,28 @@ fn ser_of(name: &'static str) -> Ser {
         | "transition-delay"
         | "transition-timing-function"
         | "transition-behavior" => Ser::Animation(name),
-        "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop"
-        | "scrollbar-gutter" | "paint-order" | "quotes" => Ser::Rare(name),
+        "background-blend-mode"
+        | "scrollbar-gutter"
+        | "break-before"
+        | "break-after"
+        | "break-inside"
+        | "column-fill"
+        | "column-span"
+        | "scroll-behavior"
+        | "scroll-snap-type"
+        | "scroll-snap-align"
+        | "scroll-snap-stop"
+        | "text-align-last"
+        | "quotes"
+        | "paint-order"
+        | "print-color-adjust"
+        | "font-kerning"
+        | "text-rendering"
+        | "font-optical-sizing"
+        | "forced-color-adjust"
+        | "orphans"
+        | "widows"
+        | "border-image-repeat" => Ser::Rare(name),
         "scrollbar-color" => Ser::Colors,
         "color"
         | "caret-color"
@@ -922,7 +948,6 @@ fn ser_of(name: &'static str) -> Ser {
         "border-image-slice" | "border-image-width" | "border-image-outset" => {
             Ser::BorderImageSides
         }
-        "border-image-repeat" => Ser::Rare("border-image-repeat"),
         "font-size"
         | "text-indent"
         | "letter-spacing"

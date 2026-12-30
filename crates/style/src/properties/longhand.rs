@@ -26,7 +26,6 @@ use crate::parse::{
     Origin, ParseResult, ParserContext, parse_angle, parse_integer, parse_non_negative_number,
     parse_number,
 };
-use crate::values::QuoteKind;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BorderCollapse, BorderStyle, BoxOrient, BoxSizing, CaptionSide, Clear,
@@ -35,11 +34,11 @@ use crate::values::{
     FontFamily, FontSizeKeyword, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
     FontVariantNumeric, GenericFamily, Hyphens, ImageRendering, InterpolateSize, Isolation, Length,
     LineBreak, ListStylePosition, ListStyleType, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
-    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position, Resize,
-    ScrollbarWidth, ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp, StrokeLinecap,
-    StrokeLinejoin, TableLayout, TextAlign, TextAnchor, TextDecorationLine, TextDecorationStyle,
-    TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi, UserSelect,
-    VectorEffect, VerticalAlignKeyword, Visibility, WordBreak, ZIndex,
+    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position, QuoteKind,
+    Resize, ScrollbarWidth, ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp,
+    StrokeLinecap, StrokeLinejoin, TableLayout, TextAlign, TextAnchor, TextDecorationLine,
+    TextDecorationStyle, TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi,
+    UserSelect, VectorEffect, VerticalAlignKeyword, Visibility, WordBreak, ZIndex,
 };
 
 /// True for the properties where the quirks mode unitless length quirk

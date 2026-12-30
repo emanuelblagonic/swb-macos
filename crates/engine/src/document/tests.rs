@@ -1575,3 +1575,33 @@ fn adopted_sheets_of_shadow_roots() {
     doc.update_style();
     assert_eq!(color(&doc, rb), g);
 }
+
+/// A script `scrollTo` on a viewport without a layout (no fragments) keeps
+/// the offset and stops a running scroll (it did before the snap path took
+/// the call over; ADR 0077 section 13).
+#[test]
+fn scroll_container_without_a_layout_keeps_the_viewport_offset() {
+    use crate::scroll_animation::{Motion, StartAt};
+    use swb_layout::Point;
+    use swb_web::ScrollMotion;
+    let mut doc = walked("<body>x</body>", &url());
+    assert!(doc.fragments.is_none());
+    doc.scroll_animations.start(
+        NodeId::DOCUMENT,
+        Point::new(0.0, 0.0),
+        Point::new(0.0, 500.0),
+        Motion::Smooth,
+        StartAt::NextFrame,
+    );
+    assert!(doc.scroll_animations.target(NodeId::DOCUMENT).is_some());
+    let (at, moved) = doc.scroll_container(
+        NodeId::DOCUMENT,
+        Point::new(0.0, 300.0),
+        crate::snap::SnapFrom::Position,
+        ScrollMotion::Instant,
+    );
+    assert!(moved);
+    assert_eq!(at, Point::new(0.0, 300.0));
+    assert_eq!(doc.scroll, Point::new(0.0, 300.0));
+    assert!(doc.scroll_animations.target(NodeId::DOCUMENT).is_none());
+}

@@ -1,6 +1,6 @@
 //! `AnimationEffect` and `KeyframeEffect` (Web Animations 1 §6.5 and §6.6,
 //! <https://drafts.csswg.org/web-animations-1/#the-animationeffect-interface>;
-//! ADR 0044 section 24).
+//! ADR 0076).
 //!
 //! The effect of a CSS animation or transition reads the engine's record
 //! ([`Kind::Css`]). An effect of a script ([`Kind::Script`]) has its state
@@ -426,7 +426,7 @@ fn effect_timing(timing: &Timing, auto_duration: bool, auto_fill: bool) -> types
             Duration::UnrestrictedDouble(timing.duration)
         },
         easing: match timing.easing.declared_text() {
-            // Chrome 159 reads these two as functions.
+            // Chromium 148 reads these two as functions.
             text if text.starts_with("step-") => timing.easing.computed_text(),
             text => text,
         },

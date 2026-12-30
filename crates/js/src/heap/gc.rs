@@ -10,7 +10,16 @@
 //!    in parts of [`CHUNK`] entries, so that the work list stays short.
 //!    Ephemerons (`WeakMap` entries, Hayes 1997) are marked in a second
 //!    phase (see [`Ephemerons`]): a value is marked only when its key is.
-//!    A host can ask for a late phase after it (`HostState::trace_late`).
+//!    A host can ask for a late phase after it (`HostState::trace_late`; M28
+//!    step 3b, ADR 0076 section 10): the host holds objects back in
+//!    `HostState::trace`, and in the late phase it learns which of them the
+//!    marking reached from other roots ([`Tracer::is_marked`]), adds edges
+//!    that mark an object once another is marked ([`Tracer::when_marked`], as
+//!    an ephemeron does), and reports what it keeps; the phase repeats until
+//!    the host returns false. The host words of the generic data that the
+//!    marking visits ([`Tracer::collect_words`], [`Tracer::take_words`],
+//!    [`Tracer::note_word`]) tell it which nodes that data names without an
+//!    object handle. A collection without a host that asks does not change.
 //! 2. The weak objects that are alive (`WeakMap`, `WeakSet`, `WeakRef`,
 //!    `FinalizationRegistry`) drop or clear what died, before the sweep
 //!    frees the slots ([`sweep_weak_objects`]). Weak tables (atoms,

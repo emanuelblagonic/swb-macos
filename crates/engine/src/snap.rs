@@ -1,7 +1,8 @@
 //! The choice of a snap position (CSS Scroll Snap 1 §6,
-//! <https://drafts.csswg.org/css-scroll-snap-1/#choosing>; ADR 0175). The
-//! specification leaves the choice to the browser; this is what Chrome 159
-//! does (measured on a 300 px container with 200 px items 10 px apart):
+//! <https://drafts.csswg.org/css-scroll-snap-1/#choosing>; ADR 0077 section
+//! 13). The specification leaves the choice to the browser. This is what
+//! Chromium 148 does (measured on a 300 px container with 200 px items 10 px
+//! apart; `tools/probes/scroll-snap.json`):
 //!
 //! - each snap area gives one position on an axis, clamped to the scroll
 //!   range; an area larger than the snapport also gives every position in
@@ -9,17 +10,18 @@
 //!   two at the same distance;
 //! - `proximity` snaps only if that position is at most a third of the
 //!   scrollport away;
-//! - a scroll by a delta takes the nearest position in the direction of the
-//!   delta (`scrollBy(30)` goes to 210), and does not pass an area with
-//!   `scroll-snap-stop: always`;
-//! - the end of a wheel gesture takes the nearest position, whatever the
-//!   direction of the wheel was, and passes areas with `scroll-snap-stop:
-//!   always` (measured with wheel events and with gestures that have phases:
-//!   48 px go back to 0, 120 px go on to 210);
+//! - a scroll by a delta (`scrollBy`, the arrow and page keys) takes the
+//!   nearest position in the direction of the delta, and does not pass an
+//!   area with `scroll-snap-stop: always`; `scrollTo` and Home and End take
+//!   the nearest position, whatever the direction, and pass such areas;
+//! - the end of the animated scroll of a wheel notch takes the nearest
+//!   position at or beyond the offset in the direction of the wheel (the
+//!   end of a gesture of a trackpad, or a wheel without animation, takes the
+//!   nearest position: [`SnapFrom::Position`]), and passes such areas;
 //! - an area counts only if it is visible on the other axis. A container
-//!   that snaps on both axes looks for each axis alone; if the two areas
-//!   are not visible together, the nearer one stays and the other axis is
-//!   searched again.
+//!   that snaps on both axes looks for each axis alone (an axis with no
+//!   area keeps the offset); if the two areas are not visible together, the
+//!   nearer one stays and the other axis is searched again.
 
 use swb_dom::NodeId;
 use swb_layout::{Point, Size, SnapArea, SnapContainer};
@@ -28,12 +30,17 @@ use swb_style::SnapAlign;
 /// Where a scroll came from, for the choice of its snap position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SnapFrom {
-    /// The scroll went to a position (`scrollTo`, the end of a wheel
-    /// gesture, a new layout).
+    /// The scroll went to a position (`scrollTo`, Home and End, a new
+    /// layout).
     Position,
     /// The scroll moves by a delta from this offset (`scrollBy`, the arrow
-    /// and page keys).
+    /// and page keys): the nearest position in the direction, and a stop at
+    /// `scroll-snap-stop: always`.
     Offset(Point),
+    /// The animated scroll of a wheel notch that started at this offset
+    /// ends at the offset asked for: the nearest position at or beyond it
+    /// in the direction, without a stop.
+    Wheel(Point),
 }
 
 /// A snap position and the elements of the areas that gave it.
@@ -50,8 +57,6 @@ pub(crate) struct Snapped {
 pub(crate) struct Port {
     /// The size of the scrollport.
     pub(crate) size: Size,
-    /// The page scale: offsets are whole device pixels.
-    pub(crate) scale: f32,
     /// The largest scroll offset.
     pub(crate) max: Point,
 }
@@ -64,8 +69,6 @@ struct Axis {
     start: f32,
     end: f32,
     max: f32,
-    /// Offsets are whole device pixels at this page scale.
-    scale: f32,
     /// The largest distance of a snap (`proximity`).
     reach: f32,
 }
@@ -89,7 +92,6 @@ impl Axis {
             start: before,
             end: (length - after).max(before),
             max,
-            scale: port.scale,
             reach: if c.mandatory {
                 f32::INFINITY
             } else {
@@ -118,11 +120,7 @@ impl Axis {
         } else {
             (at, at)
         };
-        let clamp = |v: f32| {
-            ((v * self.scale).round() / self.scale)
-                .min(self.max)
-                .max(0.0)
-        };
+        let clamp = |v: f32| v.round().min(self.max).max(0.0);
         Some(Positions {
             from: clamp(from),
             to: clamp(to),
@@ -149,10 +147,10 @@ impl Axis {
         &self,
         areas: &[SnapArea],
         want: f32,
-        from: Option<f32>,
+        from: Option<(f32, bool)>,
         other: (&Axis, f32, Size),
     ) -> Option<(f32, usize)> {
-        let direction = from.map_or(0.0, |from| want - from);
+        let direction = from.map_or(0.0, |(from, _)| want - from);
         let mut best: Option<(f32, f32, usize)> = None;
         let mut barrier: Option<(f32, usize)> = None;
         for (i, area) in areas.iter().enumerate() {
@@ -163,13 +161,18 @@ impl Axis {
                 continue;
             }
             let at = want.max(p.from).min(p.to);
-            if let (Some(from), true) = (from, direction != 0.0) {
-                // Only positions in the direction of the scroll.
-                if (at - from) * direction <= 0.0 {
+            if let (Some((from, wheel)), true) = (from, direction != 0.0) {
+                if wheel {
+                    // Only positions at or beyond the end of the wheel's scroll.
+                    if (at - want) * direction < 0.0 {
+                        continue;
+                    }
+                } else if (at - from) * direction <= 0.0 {
+                    // Only positions in the direction of the scroll.
                     continue;
                 }
                 // An area to stop at between the start and the target.
-                if area.stop && (want - p.from) * direction > 0.0 {
+                if !wheel && area.stop && (want - p.from) * direction > 0.0 {
                     let first = barrier.is_none_or(|(b, _)| (b - p.from) * direction > 0.0);
                     if (p.from - from) * direction > 0.0 && first {
                         barrier = Some((p.from, i));
@@ -198,14 +201,21 @@ pub(crate) fn choose(
     let y_axis = Axis::new(container, port, true);
     let from = match from {
         SnapFrom::Position => None,
-        SnapFrom::Offset(p) => Some(p),
+        SnapFrom::Offset(p) => Some((p, false)),
+        SnapFrom::Wheel(p) => Some((p, true)),
     };
     let search = |axis: &Axis, other: &Axis, other_at: f32| {
-        let from = from.map(|p| axis.value(p));
+        let from = from.map(|(p, wheel)| (axis.value(p), wheel));
         let want = axis.value(want);
         let find = |from| axis.search(&container.areas, want, from, (other, other_at, port.size));
-        // Nothing in the direction of the scroll: the nearest at all.
-        find(from).or_else(|| from.and_then(|_| find(None)))
+        // Nothing in the direction of the scroll: mandatory snapping takes the
+        // nearest position at all; proximity snapping leaves the content where
+        // the scroll put it (`scrollBy(30)` with the next position 180 px
+        // away stays at 30 in Chromium 148).
+        find(from).or_else(|| {
+            from.filter(|_| container.mandatory)
+                .and_then(|_| find(None))
+        })
     };
     let mut x = container
         .x
@@ -216,6 +226,9 @@ pub(crate) fn choose(
         .then(|| search(&y_axis, &x_axis, want.x))
         .flatten();
     if container.x && container.y {
+        // An axis without a position keeps the offset that the scroll asked
+        // for, and the other axis does not look again (Chromium 148:
+        // `both-visible-on-other-axis` of the probe file).
         let together = match (x, y) {
             (Some((at_x, i)), Some((at_y, j))) => {
                 let sees = |axis: &Axis, i: usize, at: f32| {
@@ -226,7 +239,7 @@ pub(crate) fn choose(
                 };
                 sees(&y_axis, i, at_y) && sees(&x_axis, j, at_x)
             }
-            _ => false,
+            _ => true,
         };
         if !together {
             let distance = |found: Option<(f32, usize)>, want: f32| {
@@ -307,7 +320,6 @@ mod tests {
         };
         let port = Port {
             size: Size::new(port, 100.0),
-            scale: 1.0,
             max: Point::new(1800.0, 0.0),
         };
         (container, port)
@@ -329,7 +341,7 @@ mod tests {
             .x
     }
 
-    /// Chrome 159, `scrollTo` in a 300 px container.
+    /// Chromium 148, `scrollTo` in a 300 px container.
     #[test]
     fn mandatory_positions() {
         check(
@@ -406,6 +418,68 @@ mod tests {
         );
     }
 
+    /// Chromium 148 in a window: `x2-wheel-*` of `scroll-snap.json`, items 400 px
+    /// apart in a port of 300 px: the end of a wheel animation goes on to the
+    /// position at or beyond it in the direction of the wheel.
+    #[test]
+    fn a_wheel_goes_on_in_its_direction() {
+        let areas = (0..10)
+            .map(|i| {
+                area(
+                    i,
+                    Rect::new(i as f32 * 400.0, 0.0, 250.0, 100.0),
+                    SnapAlign::Start,
+                )
+            })
+            .collect();
+        let container = SnapContainer {
+            node: None,
+            x: true,
+            y: false,
+            mandatory: true,
+            padding: [0.0; 4],
+            areas,
+        };
+        let port = Port {
+            size: Size::new(300.0, 100.0),
+            max: Point::new(3700.0, 0.0),
+        };
+        let wheel = |end: f32, delta: f32| {
+            let want = Point::new(end, 0.0);
+            let from = Point::new(end - delta, 0.0);
+            choose(&container, port, want, SnapFrom::Wheel(from)).map_or(end, |s| s.offset.x)
+        };
+        // One notch from 0 (120 px), two (240), three (360), four (480), six (720).
+        assert_eq!(
+            [120.0, 240.0, 360.0, 480.0, 720.0].map(|end| wheel(end, 120.0)),
+            [400.0, 400.0, 400.0, 800.0, 800.0]
+        );
+        // Up from 800: 680 goes to 400, and 960 from 1200 to 800.
+        assert_eq!(wheel(680.0, -120.0), 400.0);
+        assert_eq!(wheel(960.0, -240.0), 800.0);
+        // The nearest position at all for a scroll that went to a position.
+        let nearest = |end: f32| {
+            let want = Point::new(end, 0.0);
+            choose(&container, port, want, SnapFrom::Position).map_or(end, |s| s.offset.x)
+        };
+        assert_eq!([120.0, 680.0, 300.0].map(nearest), [0.0, 800.0, 400.0]);
+    }
+
+    /// A scroll by a delta in a `proximity` container stays where it went if
+    /// the next position is farther than a third of the port; a `mandatory`
+    /// one takes the nearest position when none is in the direction.
+    #[test]
+    fn proximity_does_not_look_back() {
+        let near = row(200.0, 300.0, SnapAlign::Start, false);
+        assert_eq!(by(&near, 0.0, 30.0), 30.0);
+        assert_eq!(by(&near, 0.0, 110.0), 210.0);
+        assert_eq!(by(&near, 210.0, -30.0), 180.0);
+        let mut last = row(200.0, 300.0, SnapAlign::Start, true);
+        // Past the last position: back to it.
+        last.0.areas.truncate(3);
+        assert_eq!(by(&last, 420.0, 30.0), 420.0);
+    }
+
     #[test]
     fn padding_and_margin_move_the_position() {
         let (mut c, port) = row(200.0, 300.0, SnapAlign::Start, true);
@@ -435,7 +509,8 @@ mod tests {
     }
 
     /// Three boxes of 100 px at (100, 0), (500, 900) and (900, 0) in a
-    /// container of 300 x 200 px with `both mandatory`, then `x`.
+    /// container of 300 x 200 px with `both mandatory`, then `x` (Chromium
+    /// 148, `both-visible-on-other-axis` and `both-x-snaps-y-free`).
     #[test]
     fn an_area_must_be_visible_on_the_other_axis() {
         let areas = [(100.0, 0.0), (500.0, 900.0), (900.0, 0.0)]
@@ -457,7 +532,6 @@ mod tests {
         };
         let port = Port {
             size: Size::new(300.0, 200.0),
-            scale: 1.0,
             max: Point::new(1700.0, 1800.0),
         };
         let to = |c: &SnapContainer, x: f32, y: f32| {
@@ -468,13 +542,13 @@ mod tests {
         for (x, y, result) in [
             (0.0, 0.0, (100.0, 0.0)),
             (500.0, 0.0, (100.0, 0.0)),
-            (460.0, 300.0, (500.0, 900.0)),
+            (460.0, 300.0, (460.0, 900.0)),
             (500.0, 850.0, (500.0, 900.0)),
             (0.0, 900.0, (500.0, 900.0)),
-            (0.0, 300.0, (100.0, 0.0)),
+            (0.0, 300.0, (0.0, 0.0)),
             (800.0, 0.0, (900.0, 0.0)),
             (800.0, 900.0, (500.0, 900.0)),
-            (300.0, 500.0, (500.0, 900.0)),
+            (300.0, 500.0, (300.0, 900.0)),
         ] {
             assert_eq!(to(&c, x, y), result, "both: {x}, {y}");
         }

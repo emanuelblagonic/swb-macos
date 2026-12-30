@@ -8,6 +8,7 @@ use swb_layout::{Point, Rect, Size};
 
 use super::Page;
 use crate::document::ElementScroll;
+pub(super) use crate::scrollers::UserInput;
 
 impl Page {
     /// The size of the scrollable content in CSS px.
@@ -24,7 +25,10 @@ impl Page {
     }
 
     /// Scrolls to a position in CSS px, clamped to the content. Replaces a
-    /// scroll to the fragment that waits for the page to load.
+    /// scroll to the fragment that waits for the page to load. A viewport
+    /// that snaps (`scroll-snap-type`) goes to the snap position nearest to
+    /// the target, as the script call `scrollTo` does, and stays there at
+    /// the next layouts: read the position after the call.
     pub fn scroll_to(&mut self, p: Point) {
         if let Some((doc, fonts)) = self.parts()
             && doc.scroll_to(p, fonts)
@@ -37,7 +41,7 @@ impl Page {
 
     /// Scrolls to the position of a history entry of the same document,
     /// smoothly if the root element has `scroll-behavior: smooth` (measured
-    /// in Chrome 159).
+    /// in Chromium 148).
     pub(super) fn restore_scroll(&mut self, p: Point) {
         let smooth = self
             .parts()
@@ -58,8 +62,10 @@ impl Page {
     /// Scrolls element `node` to `offset` (clamped to its scroll range),
     /// as the DOM's `scrollTo` does: also with `overflow: hidden`. The
     /// element that scrolls the page scrolls the viewport; other elements
-    /// that are not scroll containers do not scroll. Returns the new
-    /// offset, or `None` if the element has no box.
+    /// that are not scroll containers do not scroll. A scroll container
+    /// that snaps goes to the snap position nearest to `offset`, and stays
+    /// there at the next layouts. Returns the new offset (the snap position
+    /// then), or `None` if the element has no box.
     pub fn scroll_element_to(&mut self, node: NodeId, offset: Point) -> Option<Point> {
         let (doc, fonts) = self.parts()?;
         let (offset, scrolled) = doc.scroll_element_to(node, offset, fonts);
@@ -83,6 +89,10 @@ impl Page {
         delta: impl Fn(Size) -> (f32, f32),
         viewport: (f32, f32),
     ) -> bool {
+        // With smooth user scrolling the scroll moves over some frames from
+        // the time of the input.
+        let now = self.clock.now();
+        let smooth = self.smooth_user_scroll.then_some(now);
         let Some((doc, fonts)) = self.parts() else {
             return false;
         };
@@ -97,16 +107,16 @@ impl Page {
             };
             let (dx, dy) = delta(port);
             if let Some(to) = doc.scrollers.user_target(node, dx, dy) {
-                if input == UserInput::Key {
-                    let delta = to - doc.scrollers.offset(node);
-                    if let Some(moves) = doc.key_snap(node, delta) {
-                        return moves;
-                    }
-                }
-                let scrolled = doc.set_element_scroll(node, to);
-                if scrolled && input == UserInput::Wheel {
-                    doc.wheel_scrolled(node);
-                }
+                let scrolled = if input == UserInput::Wheel && doc.scroll_animations.in_gesture() {
+                    doc.gesture_scroll(node, to)
+                } else if let Some(now) = smooth {
+                    let by = to - doc.scrollers.offset(node);
+                    doc.user_scroll_smoothly(node, by, input, now)
+                } else {
+                    let to = doc.user_snap_target(node, to, input, now);
+                    doc.set_element_scroll_exact(node, to)
+                };
+
                 if scrolled {
                     self.update_hover(false);
                     self.note_scroll(Some(node));
@@ -121,34 +131,46 @@ impl Page {
         if dx == 0.0 && dy == 0.0 {
             return false;
         }
-        if input == UserInput::Key
-            && let Some(moves) = doc.key_snap(NodeId::DOCUMENT, Point::new(dx, dy))
-        {
-            return moves;
+        if input == UserInput::Wheel && doc.scroll_animations.in_gesture() {
+            let to = Point::new(doc.scroll.x + dx, doc.scroll.y + dy);
+            let scrolled = doc.gesture_scroll(NodeId::DOCUMENT, to);
+            if scrolled {
+                self.update_hover(false);
+                self.note_scroll(None);
+            }
+            return scrolled;
         }
-        // A scroll that does not move the viewport stops nothing: a snap
-        // waits there while the wheel turns on the other axis.
-        doc.pending_scroll = None;
-        if !doc.viewport_can_scroll(dx, dy) {
-            return false;
+        if let Some(now) = smooth {
+            let scrolled = self.parts().is_some_and(|(doc, _)| {
+                doc.user_scroll_smoothly(NodeId::DOCUMENT, Point::new(dx, dy), input, now)
+            });
+            if scrolled {
+                self.update_hover(false);
+                self.note_scroll(None);
+            }
+            return scrolled;
         }
+
         let before = self.scroll_position();
-        self.scroll_by(dx, dy);
-        let scrolled = self.scroll_position() != before;
-        if scrolled
-            && input == UserInput::Wheel
-            && let Some((doc, _)) = self.parts()
-        {
-            doc.wheel_scrolled(NodeId::DOCUMENT);
+        let to = Point::new(before.x + dx, before.y + dy);
+        let scrolled = self.parts().is_some_and(|(doc, _)| {
+            let to = doc.user_snap_target_viewport(to, input, now);
+            doc.scroll_to_exact(to)
+        });
+        if scrolled {
+            // Other content is under the pointer now.
+            self.update_hover(false);
+            self.note_scroll(None);
         }
-        scrolled
+        self.scroll_position() != before
     }
 
     /// The fingers go on the trackpad (`true`), or the gesture with its
-    /// momentum ends (`false`). Between the two the scroll containers do not
-    /// snap and fire no `scrollend`, however long the fingers rest. A front
-    /// end that does not know the gesture (a mouse wheel) does not call
-    /// this: then a pause of 100 ms ends it.
+    /// momentum ends (`false`). Between the two the content follows the
+    /// fingers: it moves at once, also with [`Page::set_smooth_user_scroll`],
+    /// the scroll containers do not snap and fire no `scrollend`, however long
+    /// the fingers rest. A front end that does not know the gesture (a mouse
+    /// wheel) does not call this.
     pub fn wheel_gesture(&mut self, running: bool) {
         if let Some(doc) = self.doc.as_deref_mut() {
             doc.scroll_animations.set_gesture(running);
@@ -276,16 +298,6 @@ impl Page {
         self.update_states(|s| s.target = target);
         target
     }
-}
-
-/// What the user scrolls with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum UserInput {
-    /// The wheel or a trackpad: the content moves by the delta, and a snap
-    /// container snaps when the gesture ends.
-    Wheel,
-    /// A key: a snap container moves to the next snap position.
-    Key,
 }
 
 /// Replaces values that are not finite by 0.

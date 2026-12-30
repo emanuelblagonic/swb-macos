@@ -77,6 +77,19 @@ fn finished_animations_restart_on_play() {
 }
 
 #[test]
+fn a_phase_change_by_a_script_waits_for_the_next_update() {
+    // `finish()` of a running CSS animation: its `animationend` comes from
+    // the next update, which nothing else asks for.
+    let mut r = running(timing(0.0, 1000.0, 1.0), 0.0);
+    r.last_phase = Some(Phase::Active);
+    assert_eq!(r.next_time(300.0, false), Some(1000.0));
+    r.finish(300.0).expect("finishes");
+    assert_eq!(r.next_time(300.0, false), Some(300.0));
+    r.last_phase = Some(Phase::After);
+    assert_eq!(r.next_time(300.0, false), None);
+}
+
+#[test]
 fn relevance_follows_the_phase_and_the_fill() {
     let mut r = running(timing(0.0, 1000.0, 1.0), 0.0);
     assert!(r.is_relevant(500.0));

@@ -63,6 +63,7 @@ use swb_style::{
 };
 
 use crate::LayoutContext;
+use crate::aspect::GivenHeight;
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, SizeLimits, clamp_height, finish_fragment,
     layout_flow_root, resolve_size,
@@ -550,7 +551,10 @@ pub(crate) fn layout(
         None => crate::aspect::auto_height(style, &edges, content_width, cb.height),
         Some(_) => None,
     };
-    let heights = (content_height, ratio_height);
+    let heights = ContainerHeights {
+        given: content_height,
+        from_ratio: ratio_height,
+    };
     let container = layout_container(ctx, base, control, content_width, heights, cb);
     let is_container = container.is_some();
     let gap = select_line_gap(ctx, style, kind);
@@ -665,7 +669,7 @@ fn select_line_gap(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, kind: Con
 
 /// Where content `inner_height` px high goes in a content box `height` px
 /// high, before scrolling: text areas start at the top, other controls
-/// center their content vertically.
+/// center their content vertically (buttons only if it fits).
 fn content_position(
     pad: SelectPadding,
     kind: ControlKind,
@@ -678,6 +682,11 @@ fn content_position(
             pad.left,
             pad.top + (height - pad.top - pad.bottom - inner_height) / 2.0,
         ),
+        // Content that is higher than the button starts at the top (Chromium 148, probe
+        // `btn-overflow-baseline-height`): it overflows at the bottom only.
+        ControlKind::Button | ControlKind::ButtonElement => {
+            (0.0, ((height - inner_height) / 2.0).max(0.0))
+        }
         _ => (0.0, (height - inner_height) / 2.0),
     }
 }
@@ -730,6 +739,15 @@ fn layout_inner(
     }
 }
 
+/// The heights that [`layout`] passes to [`layout_container`].
+#[derive(Clone, Copy)]
+struct ContainerHeights {
+    /// The content-box height that the caller gives (a stretched flex item).
+    given: Option<f32>,
+    /// The height from the `aspect-ratio`, if the control has one and no height is given.
+    from_ratio: Option<f32>,
+}
+
 /// Lays out the content of a `<button>` with `display: flex` or `display:
 /// grid` as the container that it is: the content box has the specified
 /// height (or the height of the content), clamped by `min-height` and
@@ -740,12 +758,16 @@ fn layout_container(
     base: &BoxBase,
     control: &ControlBox,
     width: f32,
-    (given_height, ratio_height): (Option<f32>, Option<f32>),
+    heights: ContainerHeights,
     cb: ContainingBlock,
 ) -> Option<(Inner, f32)> {
     let style = &base.style;
+    let ContainerHeights {
+        given: given_height,
+        from_ratio: ratio_height,
+    } = heights;
     let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
-    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+    let grows = crate::aspect::grows(style, ratio_height);
     let limits = match given_height {
         Some(_) => SizeLimits::NONE,
         None => SizeLimits::of_height(style, cb.height, vertical).growing(grows),
@@ -769,7 +791,7 @@ fn layout_container(
         }
         ControlContents::Grid(items) => {
             let grid = {
-                let height = (given_height.or(ratio_height), grows);
+                let height = GivenHeight::new(given_height.or(ratio_height), grows);
                 crate::grid::layout_contents(ctx, base, items, width, height, cb)
             };
             let height = grid.content_height;

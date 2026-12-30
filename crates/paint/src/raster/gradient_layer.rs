@@ -9,7 +9,7 @@ use tiny_skia::{FilterQuality, IntSize, Paint, Pattern, SpreadMode, Transform};
 
 use super::gradient::{GradientRef, degenerate_color, gradient_line, gradient_shader};
 use super::shaded::PointShader;
-use super::{ROW_COST_PIXELS, Rasterizer, is_tiled, render_size, skia_rect, snap};
+use super::{ROW_COST_PIXELS, Rasterizer, SHADER_BAND, is_tiled, render_size, skia_rect, snap};
 use crate::svg::MAX_RENDER_PIXELS;
 
 /// The most visible tiles of a gradient mask layer that are drawn one by
@@ -56,17 +56,70 @@ impl Rasterizer<'_> {
             }
             return;
         };
+        let pieces = self.pieces(snap(self.to_device(fill)));
+        for piece in pieces {
+            if let Some(bands) = self.shader_bands(piece) {
+                for (top, part) in bands {
+                    self.linear_band(gradient, current, line_len, (start, end), (top, part));
+                }
+                continue;
+            }
+            let Some(r) = skia_rect(piece) else {
+                continue;
+            };
+            let paint = Paint {
+                shader: shader.clone(),
+                anti_alias: false,
+                ..Paint::default()
+            };
+            self.draw(piece, |p, t, m| p.fill_rect(r, &paint, t, m));
+        }
+    }
+
+    /// Fills `part` (whole target device px, inside one band of
+    /// `Rasterizer::shader_bands` that starts at the row `top`) with a
+    /// linear gradient from `start` to `end` (target device px). The
+    /// gradient is drawn into the rows of the band with coordinates that
+    /// start at the band's first row and the surface's first column (or the
+    /// surface's first row, if lower): the same values at every scroll
+    /// offset of whole device px (ADR 0075). The clips are rectangles of
+    /// whole pixels: they cut `part`.
+    fn linear_band(
+        &mut self,
+        gradient: &swb_style::LinearGradient,
+        current: Rgba,
+        line_len: f32,
+        (start, end): (Point, Point),
+        (top, part): (f32, Rect),
+    ) {
+        let (Some(surface), Some(visible)) = (self.surface_rect(), self.visible_area()) else {
+            return;
+        };
+        let Some(part) = part.intersection(&visible) else {
+            return;
+        };
+        let Some((mut rows, first)) = self.surface_rows(top, top + SHADER_BAND) else {
+            return;
+        };
+        let origin = Point::new(surface.x, first);
+        let local = |p: Point| Point::new(p.x - origin.x, p.y - origin.y);
+        let shader = gradient_shader(
+            gradient,
+            current,
+            line_len,
+            (local(start), local(end)),
+            Transform::identity(),
+        );
+        let (Some(shader), Some(r)) = (shader, skia_rect(part.translate(local(Point::default()))))
+        else {
+            return;
+        };
         let paint = Paint {
             shader,
             anti_alias: false,
             ..Paint::default()
         };
-        for piece in self.pieces(snap(self.to_device(fill))) {
-            let Some(r) = skia_rect(piece) else {
-                continue;
-            };
-            self.draw(piece, |p, t, m| p.fill_rect(r, &paint, t, m));
-        }
+        rows.fill_rect(r, &paint, Transform::identity(), None);
     }
 
     /// Fills the part of `rect` inside `clip` with tiles of a gradient. A

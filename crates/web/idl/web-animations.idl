@@ -19,17 +19,21 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// The members of the "Web Animations from script" work (ADR 0044 section 24)
-// were copied on 2026-12-23, with `overallProgress` and the `duration` of
-// `AnimationTimeline` of Web Animations Level 2, W3C Editor's Draft,
+// The members of `Element.animate()`, the timing dictionaries with their
+// enums, and the rest of the interfaces (constructors, `reverse()`,
+// `updatePlaybackRate()`, `persist()`, `commitStyles()`, the event handlers,
+// `AnimationPlaybackEvent`, `updateTiming()`, `setKeyframes()`, the setters)
+// were copied on 2026-12-23 (from the swb-macos fork; M28 steps 3a and 3b),
+// with `overallProgress` and the `duration` of `AnimationTimeline` of Web
+// Animations Level 2, W3C Editor's Draft,
 // https://drafts.csswg.org/web-animations-2/.
 //
-// swb cut and changed this file (ADR 0044 sections 7 and 24). No scroll and
-// view timelines, no `rangeStart` and `rangeEnd`, no group effects, no
-// `iterationComposite` (Chrome 159 has none). No `CSSNumericValue`. The
-// members are in the order of Chrome 159. `KeyframeEffect.target` is `any`:
-// the target can be an element of another document, and the setter converts
-// to `Element?` by hand.
+// swb cut and changed this file (ADR 0044 section 7, ADR 0076). No scroll
+// and view timelines, no `rangeStart` and `rangeEnd`, no group effects, no
+// `iterationComposite` (Chromium 148 has none). No `CSSNumericValue`. The
+// members are in the order of Chromium 148. `KeyframeEffect.target` is
+// `any`: the target can be an element of another document, and the setter
+// converts to `Element?` by hand.
 
 enum FillMode { "none", "forwards", "backwards", "both", "auto" };
 enum PlaybackDirection { "normal", "reverse", "alternate", "alternate-reverse" };

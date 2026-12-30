@@ -18,7 +18,7 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use swb_engine::{Page, Size, Url};
 
 use common::{CASE_PAGE, OnePage, answer, new_page};
@@ -46,6 +46,28 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "as w18: `line-break` does not reach `-webkit-line-break`",
     ),
 ];
+
+/// The properties that swb supports now (M28 steps 5, 8 and 9, `css_second_set_small.rs`,
+/// `scroll_snap.rs`): their values are not departures of this test.
+const SUPPORTED: &[&str] = &[
+    "background-blend-mode",
+    "caret-color",
+    "orphans",
+    "quotes",
+    "scroll-behavior",
+    "scroll-snap-align",
+    "scroll-snap-type",
+    "scrollbar-color",
+    "scrollbar-gutter",
+    "widows",
+];
+
+/// True if `key` of `other-values` is a value of a property of [`SUPPORTED`].
+fn supported(key: &str) -> bool {
+    key.split(':')
+        .next()
+        .is_some_and(|name| SUPPORTED.contains(&name))
+}
 
 /// The values of `other-values` that Chromium keeps and swb does not (the
 /// property reads its initial value), by key: why.
@@ -295,16 +317,8 @@ fn other_values_read_the_initial_value() {
         assert_eq!(got.len(), want.len());
         let mut failures = Vec::new();
         let mut kept = Vec::new();
-        for (key, pair) in got {
+        for (key, pair) in got.iter().filter(|(key, _)| !supported(key)) {
             let (value, initial) = (&pair[0], &pair[1]);
-            // One mode for each background layer in Chromium; swb keeps the list.
-            if key == "background-blend-mode: multiply, screen" {
-                assert_eq!(
-                    (value, &want[key][0]),
-                    (&json!("multiply, screen"), &json!("multiply"))
-                );
-                continue;
-            }
             if value == &want[key][0] {
                 continue;
             }
@@ -329,23 +343,23 @@ fn other_values_read_the_initial_value() {
 fn detection_still_says_that_the_property_is_unknown() {
     common::on_page_thread(|| {
         let mut page = open(
-            "<!DOCTYPE html><style>@supports (text-justify: none) { #d { margin-left: 7px } }\
-             @supports not (text-justify: none) { #d { margin-right: 9px } }\
-             html { text-justify: none }</style>\
-             <div id=d style='text-justify: inter-word; ruby-align: center'>a</div>",
+            "<!DOCTYPE html><style>@supports (caret-shape: block) { #d { margin-left: 7px } }\
+             @supports not (caret-shape: block) { #d { margin-right: 9px } }\
+             html { caret-shape: block }</style>\
+             <div id=d style='caret-shape: block; text-justify: inter-word'>a</div>",
         );
         let got = answer(
             &mut page,
             "const c = getComputedStyle(d);
-             [c.textJustify, c.getPropertyValue('ruby-align'), 'textJustify' in d.style,
-              d.style.textJustify === undefined, d.style.getPropertyValue('text-justify'),
-              CSS.supports('text-justify', 'none'), CSS.supports('(text-justify: x)'),
+             [c.caretShape, c.getPropertyValue('text-justify'), 'caretShape' in d.style,
+              d.style.caretShape === undefined, d.style.getPropertyValue('caret-shape'),
+              CSS.supports('caret-shape', 'block'), CSS.supports('(caret-shape: x)'),
               d.style.length, c.marginLeft, c.marginRight,
-              getComputedStyle(document.documentElement).textJustify].join('|')",
+              getComputedStyle(document.documentElement).caretShape].join('|')",
         );
         assert_eq!(
             got,
-            "inter-word|center|false|true||false|false|0|0px|9px|none"
+            "block|inter-word|false|true||false|false|0|0px|9px|block"
         );
     });
 }

@@ -1,14 +1,23 @@
-//! The properties that few elements set (ADR 0175). Their computed values
-//! are in two optional, shared records of [`ComputedStyle`]: [`RareStyle`]
-//! for the properties that are not inherited, [`RareInherited`] for the
-//! inherited ones. A style that sets none of them pays two `None`; a record
-//! in which every value is initial again is dropped, so that two styles
-//! with the same values are equal.
+//! The properties that few elements set. Their computed values are in two optional, shared
+//! records of [`ComputedStyle`]: [`RareStyle`] for the properties that are not inherited,
+//! [`RareInherited`] for the inherited ones (ADR 0077 section 2). A style that sets none of
+//! them pays two `None`.
 //!
-//! The macro in `ids.rs` generates the copy and the comparison of each
-//! property. This module has the rest: the grammar ([`parse_longhand`]),
-//! the computed value ([`apply`]) and its text for `getComputedStyle`
-//! ([`text`]).
+//! - A record is made when a value differs from the initial one ([`update`]).
+//! - It stays shared while it is equal: a rule such as `* { caret-color: red }` makes one
+//!   record, not one per element, and a child that inherits shares the record of its parent.
+//! - It is dropped when every value is initial again, so that two styles with the same values
+//!   are equal.
+//!
+//! A new property is one line in the fourth group of `longhands!` (`ids.rs`) and, in this
+//! module, its field in a record (with its initial value in `Default`), its grammar in
+//! [`parse_longhand`], its computed value in [`apply`] (a `match` on [`RareValue`] without a
+//! wildcard, so that a missing arm does not compile) and its text in [`text`], and its variant in
+//! the list of rare values in `apply` of `compute.rs` (that `match` is exhaustive). The macro in
+//! `ids.rs` generates the copy, the comparison, the transition slot, `RareValue` and
+//! `LonghandId::is_rare` for each property.
+//!
+//! The values come from Chromium 148 (`tools/probes/css-second-set-small.json`).
 
 use std::sync::{Arc, LazyLock};
 
@@ -16,9 +25,10 @@ use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::border_image;
 use super::compute::{ComputeContext, snap_border_width};
-use super::ids::{LonghandId, LonghandValue};
+use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list, parse_border_style, parse_line_width};
 use crate::ComputedStyle;
+use crate::cssom::resolved::image_text;
 use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_integer};
@@ -26,12 +36,16 @@ use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
     BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
     ForcedColorAdjust, Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes,
-    ScrollBehavior, ScrollbarGutter, SnapAlign, SnapAxis, SnapStop,
+    ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
     SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
 };
 
-/// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1
-/// §4.1, <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+/// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
+/// writes `32767` for a larger one; the specified value keeps the integer).
+const MAX_LINES: i32 = 32767;
+
+/// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1 §4.1,
+/// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SnapType {
     /// The axes that snap.
@@ -43,19 +57,7 @@ pub struct SnapType {
 /// The computed values of the not inherited properties of this module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RareStyle {
-    /// `scroll-behavior`.
-    pub scroll_behavior: ScrollBehavior,
-    /// `scroll-snap-type`; `None` is `none`.
-    pub scroll_snap_type: Option<SnapType>,
-    /// `scroll-snap-align`: the block axis, then the inline axis.
-    pub scroll_snap_align: [SnapAlign; 2],
-    /// `scroll-snap-stop`.
-    pub scroll_snap_stop: SnapStop,
-    /// `backface-visibility`.
-    pub backface_visibility: BackfaceVisibility,
-    /// `transform-style`.
-    pub transform_style: TransformStyle,
-    /// `border-image-source`.
+    /// `border-image-source`; `None` is `none`.
     pub border_image_source: Option<Image>,
     /// `border-image-slice`.
     pub border_image_slice: BorderImageSlice,
@@ -65,40 +67,47 @@ pub struct RareStyle {
     pub border_image_outset: [BorderImageSide; 4],
     /// `border-image-repeat`: horizontal, vertical.
     pub border_image_repeat: [BorderImageRepeat; 2],
-    /// `background-blend-mode`: a value per layer of the background, from
-    /// the top.
+    /// `background-blend-mode`: a value per layer of the background, from the top. The list
+    /// repeats or is cut to the layers (`getComputedStyle` shows it so).
     pub background_blend_mode: Arc<[MixBlendMode]>,
-    /// `scrollbar-gutter`.
+    /// `scrollbar-gutter`: no effect, the scroll indicators are overlays.
     pub scrollbar_gutter: ScrollbarGutter,
-    /// `break-before`.
+    /// `break-before`: only column breaks have an effect.
     pub break_before: BreakBetween,
-    /// `break-after`.
+    /// `break-after`: only column breaks have an effect.
     pub break_after: BreakBetween,
-    /// `break-inside`.
+    /// `break-inside`: only column breaks have an effect.
     pub break_inside: BreakInside,
     /// `column-fill`.
     pub column_fill: ColumnFill,
     /// `column-span`.
     pub column_span: ColumnSpan,
-    /// `column-rule-width` in px, also without a rule (Chrome 159 gives
-    /// the width with the style `none`, as for `outline-width`).
+    /// `column-rule-width` in px, also without a rule (Chrome 159 gives the width with the style
+    /// `none`, as for `outline-width`).
     pub column_rule_width: f32,
     /// `column-rule-style`.
     pub column_rule_style: BorderStyle,
     /// `column-rule-color`.
     pub column_rule_color: Color,
+    /// `backface-visibility`.
+    pub backface_visibility: BackfaceVisibility,
+    /// `transform-style` (the used value can be `flat`: `preserves_3d` of `swb-layout`).
+    pub transform_style: TransformStyle,
+    /// `scroll-behavior`: smooth scrolls of scripts, links and the history (the root element's
+    /// value counts for the viewport).
+    pub scroll_behavior: ScrollBehavior,
+    /// `scroll-snap-type`; `None` is `none` (ADR 0077 section 13).
+    pub scroll_snap_type: Option<SnapType>,
+    /// `scroll-snap-align`: the block axis, then the inline axis.
+    pub scroll_snap_align: [SnapAlign; 2],
+    /// `scroll-snap-stop`.
+    pub scroll_snap_stop: SnapStop,
 }
 
 impl Default for RareStyle {
     fn default() -> Self {
         let sides = |n| [(); 4].map(|()| BorderImageSide::Number(n));
         RareStyle {
-            scroll_behavior: ScrollBehavior::default(),
-            scroll_snap_type: None,
-            scroll_snap_align: [SnapAlign::default(); 2],
-            scroll_snap_stop: SnapStop::default(),
-            backface_visibility: BackfaceVisibility::default(),
-            transform_style: TransformStyle::default(),
             border_image_source: None,
             border_image_slice: BorderImageSlice::default(),
             border_image_width: sides(1.0),
@@ -114,6 +123,12 @@ impl Default for RareStyle {
             column_rule_width: 3.0,
             column_rule_style: BorderStyle::None,
             column_rule_color: Color::CurrentColor,
+            backface_visibility: BackfaceVisibility::default(),
+            transform_style: TransformStyle::default(),
+            scroll_behavior: ScrollBehavior::default(),
+            scroll_snap_type: None,
+            scroll_snap_align: [SnapAlign::default(); 2],
+            scroll_snap_stop: SnapStop::default(),
         }
     }
 }
@@ -131,19 +146,19 @@ pub struct RareInherited {
     pub quotes: Quotes,
     /// `paint-order`.
     pub paint_order: PaintOrder,
-    /// `print-color-adjust`.
+    /// `print-color-adjust`: no effect, swb does not print.
     pub print_color_adjust: PrintColorAdjust,
     /// `font-kerning`.
     pub font_kerning: FontKerning,
-    /// `text-rendering`.
+    /// `text-rendering`: no effect.
     pub text_rendering: TextRendering,
-    /// `font-optical-sizing`.
+    /// `font-optical-sizing`: no effect.
     pub font_optical_sizing: FontOpticalSizing,
-    /// `orphans`.
+    /// `orphans`: the lines that stay before a column break.
     pub orphans: i32,
-    /// `widows`.
+    /// `widows`: the lines that go behind a column break.
     pub widows: i32,
-    /// `forced-color-adjust`.
+    /// `forced-color-adjust`: no effect, swb has no forced colors.
     pub forced_color_adjust: ForcedColorAdjust,
 }
 
@@ -191,9 +206,8 @@ pub(crate) fn get<R: Record>(record: Option<&Arc<R>>) -> &R {
     record.map_or_else(|| R::initial(), |r| &**r)
 }
 
-/// Changes a record, made when the first value is set. A record that stays
-/// equal stays shared: a rule such as `* { scrollbar-color: ... }` makes one
-/// record, not one per element. A record that is initial again is dropped.
+/// Changes a record, made when the first value is set. A record that stays equal stays
+/// shared; one that is initial again is dropped.
 pub(crate) fn update<R: Record>(slot: &mut Option<Arc<R>>, f: impl FnOnce(&mut R)) {
     let old = get(slot.as_ref());
     let mut new = old.clone();
@@ -203,8 +217,7 @@ pub(crate) fn update<R: Record>(slot: &mut Option<Arc<R>>, f: impl FnOnce(&mut R
     }
 }
 
-/// Parses the value of the longhand `id` (the caller parses the whole
-/// value).
+/// Parses the value of the longhand `id` (the caller parses the whole value).
 pub(crate) fn parse_longhand(
     id: LonghandId,
     p: &mut Parser<'_>,
@@ -213,27 +226,18 @@ pub(crate) fn parse_longhand(
     use LonghandId as L;
     use LonghandValue as V;
     Ok(match id {
-        L::ScrollBehavior => V::ScrollBehavior(keyword(p, ScrollBehavior::from_ident)?),
-        L::ScrollSnapType => V::ScrollSnapType(parse_snap_type(p)?),
-        L::ScrollSnapAlign => {
-            let block = keyword(p, SnapAlign::from_ident)?;
-            let inline = keyword(p, SnapAlign::from_ident).unwrap_or(block);
-            V::ScrollSnapAlign([block, inline])
-        }
-        L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
-        L::BackfaceVisibility => V::BackfaceVisibility(keyword(p, BackfaceVisibility::from_ident)?),
-        L::TransformStyle => V::TransformStyle(keyword(p, TransformStyle::from_ident)?),
         L::BorderImageSource => V::BorderImageSource(border_image::parse_source(p, cx)?),
         L::BorderImageSlice => V::BorderImageSlice(border_image::parse_slice(p)?),
         L::BorderImageWidth => V::BorderImageWidth(border_image::parse_width(p)?),
         L::BorderImageOutset => V::BorderImageOutset(border_image::parse_outset(p)?),
         L::BorderImageRepeat => V::BorderImageRepeat(border_image::parse_repeat(p)?),
-        L::BackgroundBlendMode => {
-            V::BackgroundBlendMode(list(p, |p| match keyword(p, MixBlendMode::from_ident)? {
+        L::BackgroundBlendMode => V::BackgroundBlendMode(list(p, |p| {
+            match keyword(p, MixBlendMode::from_ident)? {
+                // `plus-lighter` is a value of `mix-blend-mode` only (Chromium 148).
                 MixBlendMode::PlusLighter => Err(ParseError::Invalid),
                 mode => Ok(mode),
-            })?)
-        }
+            }
+        })?),
         L::ScrollbarGutter => V::ScrollbarGutter(parse_scrollbar_gutter(p)?),
         L::BreakBefore => V::BreakBefore(keyword(p, BreakBetween::from_ident)?),
         L::BreakAfter => V::BreakAfter(keyword(p, BreakBetween::from_ident)?),
@@ -243,6 +247,16 @@ pub(crate) fn parse_longhand(
         L::ColumnRuleWidth => V::ColumnRuleWidth(parse_line_width(p, false)?),
         L::ColumnRuleStyle => V::ColumnRuleStyle(parse_border_style(p)?),
         L::ColumnRuleColor => V::ColumnRuleColor(parse_color(p)?),
+        L::BackfaceVisibility => V::BackfaceVisibility(keyword(p, BackfaceVisibility::from_ident)?),
+        L::TransformStyle => V::TransformStyle(keyword(p, TransformStyle::from_ident)?),
+        L::ScrollBehavior => V::ScrollBehavior(keyword(p, ScrollBehavior::from_ident)?),
+        L::ScrollSnapType => V::ScrollSnapType(parse_snap_type(p)?),
+        L::ScrollSnapAlign => {
+            let block = keyword(p, SnapAlign::from_ident)?;
+            let inline = keyword(p, SnapAlign::from_ident).unwrap_or(block);
+            V::ScrollSnapAlign([block, inline])
+        }
+        L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -261,106 +275,86 @@ pub(crate) fn parse_longhand(
     })
 }
 
-/// Stores the computed value of `value` in `s` (`apply` of `compute.rs`).
+/// Stores the computed value of `value` in `s` (`apply` of `compute.rs`). The `match` has one arm
+/// for each rare property and no wildcard: a property without an arm does not compile.
 pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut ComputedStyle) {
-    use LonghandValue as V;
-    if apply_inherited(value, s) {
+    use RareValue as V;
+    let Some(value) = value.as_rare() else {
+        debug_assert!(false, "{:?} is not a rare property", value.id());
         return;
-    }
-    // Each `border` declaration resets the border image: most boxes have
-    // nothing to reset.
+    };
+    // Each `border` declaration resets the border image: most boxes have nothing to reset.
     if matches!(value, V::BorderImageSource(None)) && s.rare().border_image_source.is_none() {
         return;
     }
     let sides =
         |v: &border_image::Sides<Lp>| v.each_ref().map(|s| s.map(|l| l.compute(&cx.lengths)));
-    update(&mut s.rare, |r| match value {
-        V::ScrollBehavior(v) => r.scroll_behavior = *v,
-        V::ScrollSnapType(v) => r.scroll_snap_type = *v,
-        V::ScrollSnapAlign(v) => r.scroll_snap_align = *v,
-        V::ScrollSnapStop(v) => r.scroll_snap_stop = *v,
-        V::BackfaceVisibility(v) => r.backface_visibility = *v,
-        V::TransformStyle(v) => r.transform_style = *v,
-        V::BorderImageSource(v) => {
+    match value {
+        V::BorderImageSource(v) => update(&mut s.rare, |r| {
             r.border_image_source = v.as_ref().map(|i| i.compute(&cx.lengths));
+        }),
+        V::BorderImageSlice(v) => update(&mut s.rare, |r| r.border_image_slice = rounded_slice(*v)),
+        V::BorderImageWidth(v) => update(&mut s.rare, |r| r.border_image_width = sides(v)),
+        V::BorderImageOutset(v) => update(&mut s.rare, |r| r.border_image_outset = sides(v)),
+        V::BorderImageRepeat(v) => update(&mut s.rare, |r| r.border_image_repeat = *v),
+        V::BackgroundBlendMode(v) => {
+            update(&mut s.rare, |r| r.background_blend_mode = Arc::clone(v));
         }
-        V::BorderImageSlice(v) => r.border_image_slice = *v,
-        V::BorderImageWidth(v) => r.border_image_width = sides(v),
-        V::BorderImageOutset(v) => r.border_image_outset = sides(v),
-        V::BorderImageRepeat(v) => r.border_image_repeat = *v,
-        V::BackgroundBlendMode(v) => r.background_blend_mode = Arc::clone(v),
-        V::ScrollbarGutter(v) => r.scrollbar_gutter = *v,
-        V::BreakBefore(v) => r.break_before = *v,
-        V::BreakAfter(v) => r.break_after = *v,
-        V::BreakInside(v) => r.break_inside = *v,
-        V::ColumnFill(v) => r.column_fill = *v,
-        V::ColumnSpan(v) => r.column_span = *v,
-        V::ColumnRuleWidth(v) => r.column_rule_width = snap_border_width(cx.px(v), cx.scale),
-        V::ColumnRuleStyle(v) => r.column_rule_style = *v,
-        V::ColumnRuleColor(v) => r.column_rule_color = *v,
-        _ => {}
-    });
-}
-
-/// [`apply`] for the inherited properties; false for another one.
-fn apply_inherited(value: &LonghandValue, s: &mut ComputedStyle) -> bool {
-    use LonghandValue as V;
-    let known = matches!(
-        value,
-        V::CaretColor(_)
-            | V::ScrollbarColor(_)
-            | V::TextAlignLast(_)
-            | V::Quotes(_)
-            | V::PaintOrder(_)
-            | V::PrintColorAdjust(_)
-            | V::FontKerning(_)
-            | V::TextRendering(_)
-            | V::FontOpticalSizing(_)
-            | V::Orphans(_)
-            | V::Widows(_)
-            | V::ForcedColorAdjust(_)
-    );
-    if !known {
-        return false;
+        V::ScrollbarGutter(v) => update(&mut s.rare, |r| r.scrollbar_gutter = *v),
+        V::BreakBefore(v) => update(&mut s.rare, |r| r.break_before = *v),
+        V::BreakAfter(v) => update(&mut s.rare, |r| r.break_after = *v),
+        V::BreakInside(v) => update(&mut s.rare, |r| r.break_inside = *v),
+        V::ColumnFill(v) => update(&mut s.rare, |r| r.column_fill = *v),
+        V::ColumnSpan(v) => update(&mut s.rare, |r| r.column_span = *v),
+        V::ColumnRuleWidth(v) => {
+            let width = snap_border_width(cx.px(v), cx.scale);
+            update(&mut s.rare, |r| r.column_rule_width = width);
+        }
+        V::ColumnRuleStyle(v) => update(&mut s.rare, |r| r.column_rule_style = *v),
+        V::ColumnRuleColor(v) => update(&mut s.rare, |r| r.column_rule_color = *v),
+        V::BackfaceVisibility(v) => update(&mut s.rare, |r| r.backface_visibility = *v),
+        V::TransformStyle(v) => update(&mut s.rare, |r| r.transform_style = *v),
+        V::ScrollBehavior(v) => update(&mut s.rare, |r| r.scroll_behavior = *v),
+        V::ScrollSnapType(v) => update(&mut s.rare, |r| r.scroll_snap_type = *v),
+        V::ScrollSnapAlign(v) => update(&mut s.rare, |r| r.scroll_snap_align = *v),
+        V::ScrollSnapStop(v) => update(&mut s.rare, |r| r.scroll_snap_stop = *v),
+        V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
+        V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
+        V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
+        V::Quotes(v) => update(&mut s.rare_inherited, |r| r.quotes = v.clone()),
+        V::PaintOrder(v) => update(&mut s.rare_inherited, |r| r.paint_order = *v),
+        V::PrintColorAdjust(v) => update(&mut s.rare_inherited, |r| r.print_color_adjust = *v),
+        V::FontKerning(v) => update(&mut s.rare_inherited, |r| r.font_kerning = *v),
+        V::TextRendering(v) => update(&mut s.rare_inherited, |r| r.text_rendering = *v),
+        V::FontOpticalSizing(v) => update(&mut s.rare_inherited, |r| r.font_optical_sizing = *v),
+        V::Orphans(v) => update(&mut s.rare_inherited, |r| r.orphans = (*v).min(MAX_LINES)),
+        V::Widows(v) => update(&mut s.rare_inherited, |r| r.widows = (*v).min(MAX_LINES)),
+        V::ForcedColorAdjust(v) => update(&mut s.rare_inherited, |r| r.forced_color_adjust = *v),
     }
-    update(&mut s.rare_inherited, |r| match value {
-        V::CaretColor(v) => r.caret_color = *v,
-        V::ScrollbarColor(v) => r.scrollbar_color = *v,
-        V::TextAlignLast(v) => r.text_align_last = *v,
-        V::Quotes(v) => r.quotes = v.clone(),
-        V::PaintOrder(v) => r.paint_order = *v,
-        V::PrintColorAdjust(v) => r.print_color_adjust = *v,
-        V::FontKerning(v) => r.font_kerning = *v,
-        V::TextRendering(v) => r.text_rendering = *v,
-        V::FontOpticalSizing(v) => r.font_optical_sizing = *v,
-        V::Orphans(v) => r.orphans = *v,
-        V::Widows(v) => r.widows = *v,
-        V::ForcedColorAdjust(v) => r.forced_color_adjust = *v,
-        _ => {}
-    });
-    true
 }
 
-/// The computed value of the longhand `id` as `getComputedStyle` writes
-/// it; `None` for the longhands of other modules.
+/// The computed value of the longhand `id` as `getComputedStyle` writes it; `None` for the
+/// longhands of other modules.
 pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     use LonghandId as L;
     let (r, i) = (s.rare(), s.rare_inherited());
     let color = |c: Color| c.resolved_text(s.color);
     Some(match id {
-        L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
-        L::ScrollSnapType => r
-            .scroll_snap_type
-            .map_or_else(|| "none".to_owned(), snap_type),
-        L::ScrollSnapAlign => pair(r.scroll_snap_align.map(SnapAlign::as_str)),
-        L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
-        L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
-        L::TransformStyle => r.transform_style.as_str().to_owned(),
-        L::BorderImageSource => image_text(r.border_image_source.as_ref()),
+        L::BorderImageSource => r
+            .border_image_source
+            .as_ref()
+            .map_or_else(|| "none".to_owned(), image_text),
         L::BorderImageSlice => border_image::slice_text(&r.border_image_slice),
         L::BorderImageWidth => border_image::side_text(&r.border_image_width),
         L::BorderImageOutset => border_image::side_text(&r.border_image_outset),
-        L::BorderImageRepeat => pair(r.border_image_repeat.map(BorderImageRepeat::as_str)),
+        L::BorderImageRepeat => {
+            let [horizontal, vertical] = r.border_image_repeat;
+            if horizontal == vertical {
+                horizontal.as_str().to_owned()
+            } else {
+                format!("{} {}", horizontal.as_str(), vertical.as_str())
+            }
+        }
         L::BackgroundBlendMode => {
             let modes: Vec<_> = r.background_blend_mode.iter().map(|m| m.as_str()).collect();
             modes.join(", ")
@@ -374,6 +368,21 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::ColumnRuleWidth => format!("{}px", format_number(f64::from(r.column_rule_width))),
         L::ColumnRuleStyle => r.column_rule_style.as_str().to_owned(),
         L::ColumnRuleColor => color(r.column_rule_color),
+        L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
+        L::TransformStyle => r.transform_style.as_str().to_owned(),
+        L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
+        L::ScrollSnapType => r
+            .scroll_snap_type
+            .map_or_else(|| "none".to_owned(), snap_type_text),
+        L::ScrollSnapAlign => {
+            let [block, inline] = r.scroll_snap_align;
+            if block == inline {
+                block.as_str().to_owned()
+            } else {
+                format!("{} {}", block.as_str(), inline.as_str())
+            }
+        }
+        L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),
@@ -393,13 +402,17 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     })
 }
 
-/// The value `tokens` of the longhand `name` as `element.style` writes it,
-/// for the properties whose specified value has the text of the computed
-/// one (keywords, numbers and strings); `None` if `tokens` do not parse.
+/// The value `tokens` of the longhand `name` as `element.style` writes it, for the
+/// properties whose specified value has the text of the computed one (keywords, integers and
+/// strings); `None` if `tokens` do not parse.
 pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<String> {
     let id = LonghandId::from_name(name)?;
     let cx = ParserContext::author(None, false);
     let value = super::longhand::parse_longhand(id, &mut Parser::new(tokens), &cx).ok()?;
+    // The specified integer is not cut at the largest computed one.
+    if let LonghandValue::Orphans(n) | LonghandValue::Widows(n) = value {
+        return Some(n.to_string());
+    }
     let initial = ComputedStyle::initial();
     let cx = ComputeContext {
         parent: &initial,
@@ -413,6 +426,115 @@ pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<Str
     text(&style, id)
 }
 
+/// What a declaration of a legacy name is ([`legacy_page_break`]).
+pub(crate) enum LegacyBreak {
+    /// Not a legacy name.
+    No,
+    /// A legacy name with a value that it does not have.
+    Invalid,
+    /// The longhand and the tokens that it takes.
+    Longhand(&'static str, Vec<ComponentValue>),
+}
+
+/// The legacy names `page-break-before`, `page-break-after` and `page-break-inside` (CSS
+/// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>), and
+/// `-webkit-column-break-*` (CSS Compatibility). They are other names of `break-before`,
+/// `break-after` and `break-inside` with fewer values: `always` is the break of their own
+/// fragmentation, `page` or `column`, and a value that the legacy name does not have is invalid
+/// (measured in Chromium 148; the names of columns in Chrome 159).
+pub(crate) fn legacy_page_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
+    let columns: &[&str] = &["auto", "always", "avoid"];
+    let (longhand, words): (&'static str, &[&str]) = match name {
+        "-webkit-column-break-before" => ("break-before", columns),
+        "-webkit-column-break-after" => ("break-after", columns),
+        "page-break-before" => (
+            "break-before",
+            &["auto", "always", "avoid", "left", "right"],
+        ),
+        "page-break-after" => ("break-after", &["auto", "always", "avoid", "left", "right"]),
+        "-webkit-column-break-inside" | "page-break-inside" => ("break-inside", &["auto", "avoid"]),
+        _ => return LegacyBreak::No,
+    };
+    if crate::properties::CssWideKeyword::from_value(value).is_some()
+        || crate::properties::has_references(value)
+    {
+        return LegacyBreak::Longhand(longhand, value.to_vec());
+    }
+    let tokens = swb_css::trim_whitespace(value);
+    let [ComponentValue::Ident(word)] = tokens else {
+        return LegacyBreak::Invalid;
+    };
+    let Some(word) = words.iter().find(|w| word.eq_ignore_ascii_case(w)) else {
+        return LegacyBreak::Invalid;
+    };
+    let word = match *word {
+        "always" if name.starts_with("-webkit-column") => "column",
+        "always" => "page",
+        word => word,
+    };
+    LegacyBreak::Longhand(longhand, vec![ComponentValue::Ident((*word).into())])
+}
+
+/// The value that `getPropertyValue` of the legacy name `name` gives when the value of the
+/// longhand is `text`: `always` for `page`, the same for the other values that the legacy name
+/// has, else empty. `computed` is true for a computed style, which also writes `avoid` for
+/// `break-inside: avoid-page` (measured in Chromium 148). The `-webkit-column-break-*` names give
+/// `always` for `column` and the other values as they are (Chrome 159). `None` if `name` is not a
+/// legacy name.
+pub(crate) fn legacy_page_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
+    if matches!(
+        name,
+        "-webkit-column-break-before" | "-webkit-column-break-after"
+    ) {
+        return Some(if text == "column" { "always" } else { text }.to_owned());
+    }
+    if !matches!(
+        name,
+        "page-break-before" | "page-break-after" | "page-break-inside"
+    ) {
+        return None;
+    }
+    if crate::properties::CssWideKeyword::from_value(&swb_css::parse_component_values(text))
+        .is_some()
+    {
+        return Some(text.to_owned());
+    }
+    let legacy = if name == "page-break-inside" {
+        match text {
+            "auto" | "avoid" => Some(text),
+            "avoid-page" if computed => Some("avoid"),
+            _ => None,
+        }
+    } else {
+        BreakBetween::from_ident(text).and_then(BreakBetween::legacy)
+    };
+    Some(legacy.unwrap_or_default().to_owned())
+}
+
+/// `scroll-snap-type`: `none | [ x | y | block | inline | both ] [ mandatory | proximity ]?`
+/// (CSS Scroll Snap 1 §4.1). Without a strictness the value is `proximity`.
+fn parse_snap_type(p: &mut Parser<'_>) -> ParseResult<Option<SnapType>> {
+    if p.expect_ident_matching("none").is_ok() {
+        return Ok(None);
+    }
+    let axis = keyword(p, SnapAxis::from_ident)?;
+    let strictness = p.try_parse(|p| p.expect_one_of(&[("mandatory", true), ("proximity", false)]));
+    Ok(Some(SnapType {
+        axis,
+        mandatory: strictness.unwrap_or(false),
+    }))
+}
+
+/// The computed text of `scroll-snap-type`: Chromium 148 leaves out `proximity`.
+fn snap_type_text(v: SnapType) -> String {
+    let axis = v.axis.as_str();
+    if v.mandatory {
+        format!("{axis} mandatory")
+    } else {
+        axis.to_owned()
+    }
+}
+
 /// `auto` (`None`) or a value.
 fn auto_or<T>(
     p: &mut Parser<'_>,
@@ -424,7 +546,7 @@ fn auto_or<T>(
     f(p).map(Some)
 }
 
-/// `auto | stable && both-edges?`.
+/// `auto | stable && both-edges?` (CSS Overflow 4 §3.2).
 fn parse_scrollbar_gutter(p: &mut Parser<'_>) -> ParseResult<ScrollbarGutter> {
     if p.expect_ident_matching("auto").is_ok() {
         return Ok(ScrollbarGutter::Auto);
@@ -439,7 +561,8 @@ fn parse_scrollbar_gutter(p: &mut Parser<'_>) -> ParseResult<ScrollbarGutter> {
     })
 }
 
-/// `normal | [ fill || stroke || markers ]`.
+/// `normal | [ fill || stroke || markers ]` (SVG 2 §13.5). The parts that are not named
+/// follow in the order fill, stroke, markers.
 fn parse_paint_order(p: &mut Parser<'_>) -> ParseResult<PaintOrder> {
     const PARTS: [(&str, u8); 3] = [("fill", 0), ("stroke", 1), ("markers", 2)];
     if p.expect_ident_matching("normal").is_ok() {
@@ -452,11 +575,8 @@ fn parse_paint_order(p: &mut Parser<'_>) -> ParseResult<PaintOrder> {
         }
         order.push(part);
     }
-    order.extend(
-        (0..3)
-            .filter(|part| !order.contains(part))
-            .collect::<Vec<_>>(),
-    );
+    let missing: Vec<u8> = (0..3).filter(|part| !order.contains(part)).collect();
+    order.extend(missing);
     Ok(match order.as_slice() {
         [0, 1, ..] => PaintOrder::Fill,
         [0, ..] => PaintOrder::FillMarkers,
@@ -502,49 +622,22 @@ fn quotes_text(v: &Quotes) -> String {
     }
 }
 
+/// The computed slice: a number is a whole number of px, rounded half up (Chromium 148 writes
+/// `1` for `.5`, `2` for `1.5` and `0` for `1e-9`).
+fn rounded_slice(mut slice: BorderImageSlice) -> BorderImageSlice {
+    for edge in &mut slice.edges {
+        if let SliceEdge::Number(n) = edge {
+            *n = (*n + 0.5).floor();
+        }
+    }
+    slice
+}
+
 /// `<integer [1,∞]>`.
 fn parse_line_count(p: &mut Parser<'_>) -> ParseResult<i32> {
     match parse_integer(p)? {
         n if n >= 1 => Ok(n),
         _ => Err(ParseError::Invalid),
-    }
-}
-
-/// `none` or the image.
-fn image_text(v: Option<&Image>) -> String {
-    v.map_or_else(|| "none".to_owned(), crate::cssom::resolved::image_text)
-}
-
-/// Two words, once if they are equal.
-fn pair([a, b]: [&str; 2]) -> String {
-    if a == b {
-        a.to_owned()
-    } else {
-        format!("{a} {b}")
-    }
-}
-
-/// `scroll-snap-type`: `none | [ x | y | block | inline | both ] [
-/// mandatory | proximity ]?`.
-fn parse_snap_type(p: &mut Parser<'_>) -> ParseResult<Option<SnapType>> {
-    if p.expect_ident_matching("none").is_ok() {
-        return Ok(None);
-    }
-    let axis = keyword(p, SnapAxis::from_ident)?;
-    let strictness = p.try_parse(|p| p.expect_one_of(&[("mandatory", true), ("proximity", false)]));
-    Ok(Some(SnapType {
-        axis,
-        mandatory: strictness.unwrap_or(false),
-    }))
-}
-
-/// `proximity` is the default and is not written.
-fn snap_type(v: SnapType) -> String {
-    let axis = v.axis.as_str();
-    if v.mandatory {
-        format!("{axis} mandatory")
-    } else {
-        axis.to_owned()
     }
 }
 
@@ -563,8 +656,8 @@ mod tests {
         declared_text(name, &parse_component_values(css))
     }
 
-    /// A longhand without a parser, a text or a computed value would be
-    /// silent: the matches above end in `_`.
+    /// A longhand without a parser, a text or a computed value would be silent: the matches
+    /// above end in `_`.
     #[test]
     fn every_longhand_has_a_grammar_and_a_text() {
         for &id in LonghandId::ALL.iter().filter(|id| id.is_rare()) {
@@ -585,8 +678,8 @@ mod tests {
         let mut child = parent.clone();
         update(&mut child.rare_inherited, |r| r.orphans = 5);
         let (a, b) = (
-            parent.rare_inherited.unwrap(),
-            child.rare_inherited.unwrap(),
+            parent.rare_inherited.expect("a record"),
+            child.rare_inherited.expect("a record"),
         );
         assert!(Arc::ptr_eq(&a, &b));
     }
@@ -594,24 +687,89 @@ mod tests {
     #[test]
     fn records_that_are_initial_again_are_dropped() {
         let mut a = initial();
-        update(&mut a.rare, |r| r.scroll_behavior = ScrollBehavior::Smooth);
+        a.rare = Some(Arc::new(RareStyle {
+            scrollbar_gutter: ScrollbarGutter::Stable,
+            ..RareStyle::default()
+        }));
         assert!(a.rare.is_some() && a != initial());
-        LonghandId::ScrollBehavior.copy_value(&initial(), &mut a);
+        LonghandId::ScrollbarGutter.copy_value(&initial(), &mut a);
         assert!(a.rare.is_none());
         assert_eq!(a, initial());
     }
 
     #[test]
-    fn scroll_snap_as_in_chrome_159() {
+    fn a_style_without_values_pays_two_empty_pointers() {
+        let s = initial();
+        assert!(s.rare.is_none() && s.rare_inherited.is_none());
+        assert_eq!(s.rare(), &RareStyle::default());
+        assert_eq!(s.rare_inherited(), &RareInherited::default());
+    }
+
+    #[test]
+    fn grammar_as_in_chromium_148() {
         let is = |name: &str, css: &str, out: Option<&str>| {
             assert_eq!(computed(name, css).as_deref(), out, "{name}: {css}");
         };
+        is("paint-order", "stroke fill", Some("stroke"));
+        is("paint-order", "fill stroke markers", Some("fill"));
+        is("paint-order", "markers stroke fill", Some("markers stroke"));
+        is("paint-order", "normal fill", None);
+        is(
+            "scrollbar-gutter",
+            "both-edges stable",
+            Some("stable both-edges"),
+        );
+        is("scrollbar-gutter", "both-edges", None);
+        is("quotes", "'a' \"b\"", Some("\"a\" \"b\""));
+        is("quotes", "\"a\"", None);
+        is("break-before", "always", None);
+        is("break-inside", "page", None);
+        is("text-align-last", "match-parent", None);
+        is("scrollbar-color", "red", None);
+        is(
+            "scrollbar-color",
+            "red blue",
+            Some("rgb(255, 0, 0) rgb(0, 0, 255)"),
+        );
+        is("background-blend-mode", "plus-lighter", None);
+        is(
+            "background-blend-mode",
+            "multiply,screen",
+            Some("multiply, screen"),
+        );
+        // The grammar of the scroll snap properties (`tools/probes/scroll-snap.json`).
         is("scroll-snap-type", "x proximity", Some("x"));
+        is("scroll-snap-type", "X MANDATORY", Some("x mandatory"));
+        is(
+            "scroll-snap-type",
+            "inline mandatory",
+            Some("inline mandatory"),
+        );
         is("scroll-snap-type", "both mandatory", Some("both mandatory"));
-        is("scroll-snap-type", "mandatory x", None);
+        is("scroll-snap-type", "none", Some("none"));
+        for invalid in [
+            "mandatory x",
+            "mandatory",
+            "none mandatory",
+            "x y",
+            "x, y",
+            "1px",
+        ] {
+            is("scroll-snap-type", invalid, None);
+        }
         is("scroll-snap-align", "start start", Some("start"));
+        is("scroll-snap-align", "center center", Some("center"));
         is("scroll-snap-align", "none center", Some("none center"));
+        is("scroll-snap-align", "START", Some("start"));
+        for invalid in ["start center end", "left", "top", "start, end", "1px"] {
+            is("scroll-snap-align", invalid, None);
+        }
         is("scroll-snap-stop", "always", Some("always"));
+        is("scroll-snap-stop", "ALWAYS", Some("always"));
+        is("scroll-snap-stop", "never", None);
+        is("scroll-snap-stop", "normal always", None);
+        is("orphans", "0", None);
+        is("orphans", "99999999999", Some("2147483647"));
     }
 
     #[test]
@@ -628,6 +786,6 @@ mod tests {
         is("column-rule-width", "-1px", None);
         is("column-rule-style", "double", Some("double"));
         is("column-rule-color", "auto", None);
-        is("break-before", "always", None);
+        is("font-kerning", "none", Some("none"));
     }
 }

@@ -140,9 +140,12 @@ pub(super) fn compute_with_animations(
         .parent
         .and_then(|node| animated::transition_parent(target, node));
     let parent_base = parent_base.as_deref();
-    if !animated::may_animate(target, &base) {
-        let keeps = animated::keeps_parent_style(target);
-        let every = animated::keeps_every_value(target);
+    // `may_animate` notes the transitions that the style can start; the two
+    // answers below come after it and do not change in the rest.
+    let animate = animated::may_animate(target, &base);
+    let keeps = animated::keeps_parent_style(target);
+    let every = animated::keeps_every_value(target);
+    if !animate {
         let kept = parent_base
             .filter(|_| keeps)
             .and_then(|p| unanimated_parent(run.style(p, None), &base, every));
@@ -150,7 +153,6 @@ pub(super) fn compute_with_animations(
         return base;
     }
     let input = animated::input(cx, target, &base, important);
-    let keeps = animated::keeps_parent_style(target);
     let scripted = input
         .as_ref()
         .and_then(|input| ScriptedStyle::of(input, important));
@@ -175,7 +177,6 @@ pub(super) fn compute_with_animations(
         input,
         ..
     } = styles;
-    let every = animated::keeps_every_value(target);
     if effects.is_empty() {
         let kept = unanimated
             .filter(|_| keeps)

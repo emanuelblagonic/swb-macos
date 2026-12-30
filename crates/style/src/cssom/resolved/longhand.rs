@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::{BoxKind, Resolver, UsedBox, layout_px, number, px, rgba, snap};
-use crate::properties::{LonghandId, rare};
+use crate::properties::LonghandId;
 use crate::values::LegacyBox;
 use crate::values::{
     Alignment, BackgroundBox, BackgroundRepeatKeyword, BackgroundSize, BoxSizing, ClipPath, Color,
@@ -439,7 +439,8 @@ pub(super) fn transform_of(style: &ComputedStyle, (w, h): (f32, f32)) -> String 
     matrix_text(&m)
 }
 
-/// `matrix()` for a 2D transform, else `matrix3d()`.
+/// `matrix()` for a 2D transform, else `matrix3d()` (CSS Transforms 2
+/// §11, "Serialization of the computed value").
 fn matrix_text(m: &Matrix4) -> String {
     let list = |values: &[f64]| {
         let parts: Vec<String> = values
@@ -963,8 +964,15 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
                 .as_ref()
                 .map_or_else(|| "auto".to_owned(), lp)
         }),
+        // The list repeats or is cut to the number of layers, as for the other background
+        // longhands.
+        "background-blend-mode" => layers(
+            s.background_image.len(),
+            &s.rare().background_blend_mode,
+            |m| m.as_str().to_owned(),
+        ),
         _ => LonghandId::from_name(name)
-            .and_then(|id| rare::text(s, id))
+            .and_then(|id| crate::properties::rare::text(s, id))
             .unwrap_or_default(),
     }
 }

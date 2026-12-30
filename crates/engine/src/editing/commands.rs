@@ -770,9 +770,13 @@ impl DocumentState {
             .find(|&n| self.dom.element(n).is_some())
             .unwrap_or(host.node);
         let nearest = crate::scrollers::Align::Nearest;
-        // The caret must not lag behind the typing.
-        let motion = swb_web::ScrollMotion::Instant;
-        self.reveal(node, mark.rect, nearest, nearest, motion)
+        self.reveal(
+            node,
+            mark.rect,
+            nearest,
+            nearest,
+            swb_web::ScrollMotion::Instant,
+        )
     }
 }
 

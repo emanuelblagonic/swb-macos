@@ -803,290 +803,59 @@ fork. The owner accepted M26 on 2026-12-28.
 Details: devlog, 2026-12-27 to 2026-12-28. Works list and step results:
 [milestone records](milestone-records.md#m26).
 
-## M27: editing and sockets
+## M27: editing and sockets — done
 
-### M27 plan
+Sockets, event streams and editable content from the fork. The owner
+accepted M27 on 2026-12-29.
 
-Base: 4ca064b1 (the M26 exit); the scores of the exit are those of the
-M26 exit measurements. The rules of M25 to M29 above apply. Works list:
+- The probe tool gets a WebSocket server on the Python standard library
+  and event streams that answer each request differently.
+- Sockets (ADR 0072): `WebSocket` in windows and workers (the handshake
+  with the TLS, proxy and cookie rules of the HTTP client; one pump
+  thread for all sockets; the fork's limits), `EventSource` and
+  `BroadcastChannel` between the documents and workers of a page.
+- Editing (ADR 0073): `contenteditable` and `designMode`, the caret,
+  typing, deletion, undo and redo with Chromium's events;
+  `document.execCommand()` with the `queryCommand*()` methods and Ctrl+B,
+  Ctrl+I, Ctrl+U; `Selection.modify()` and the caret keys; `copy`, `cut`
+  and `paste` with a `DataTransfer` and a cleaned paste of markup;
+  compositions and the input method of the window. The keys of Linux.
+- Exit: `crates/automation/tests/m27_exit.rs`. Items 1 and 7 met, the
+  others met with listed departures. The page fixtures equal the base;
+  the JavaScript fixtures equal or higher but for two that vary at the
+  base too; the hostile set passes with the known failure
+  `nest-div-100000`. The exit-test helpers of M24 to M27 are shared
+  (`crates/engine/tests/common/exit_guards.rs`).
+- The M27 review (2026-12-29): the owner accepted the seven decisions of
+  the devlog entry "M27 exit test; M27 done" as recommended.
 
-1. The probe tool gets sockets. Its case server answers WebSocket
-   handshakes on both origins, with the framing of RFC 6455 written on
-   the Python standard library (no new package). A case gives a script
-   for each socket path: accept, with a subprotocol, or refuse with a
-   status; text, binary, fragmented and ping frames after delays; echo;
-   a close frame with a code and a reason; the end of TCP without a close
-   frame; no answer. The log of a case has the request headers of the
-   handshake and the frames that the server received. Event streams: a
-   resource can give a different answer to each request, and the log
-   keeps `Last-Event-ID`. The Chrome 159 values of the fork
-   (`engine/tests/sockets.rs`) become probe cases for `WebSocket`,
-   `EventSource` and `BroadcastChannel`, measured in Chromium 148.
-2. `WebSocket` in windows and workers: the handshake in `swb-net` on a
-   connection of its own, with the TLS settings, the proxy (`CONNECT`)
-   and the cookie rules of the HTTP client, and `Origin`; the frames of
-   `tungstenite` (already a dependency); one pump thread with `poll()`
-   for all open sockets; `binaryType`, `bufferedAmount`, `protocol`,
-   `extensions` (always empty), `CloseEvent`. Chromium's rules: the bad
-   ports of Fetch, a `SyntaxError` for a URL with a fragment, `http:` and
-   `https:` URLs allowed, a `SecurityError` for `ws:` in an `https:`
-   page except on loopback addresses. The limits of the fork: 64 sockets
-   for a page with its workers, 128 for the process, 6 handshakes of a
-   page at a time, 64 MiB for a message, 4 MiB of messages that wait for
-   the page per socket, budgets for all sockets of a page, a time limit
-   for each phase. The collector frees a socket only when no listener
-   can hear it; the sockets of a document that goes end with the code
-   1001. A page without a live network (replays, tests) gets a failed
-   connection: `error`, then `close` with 1006. Tests never use the
-   network: a local test server.
-3. `EventSource` and `BroadcastChannel` in windows and workers.
-   `EventSource` reads its stream as the body of a `fetch()` in parts
-   (ADR 0058 section 5): the event-stream parser, reconnection, `retry`
-   (100 ms to a day), `Last-Event-ID` without a preflight,
-   `withCredentials` and CORS, the end on another status than 200 or
-   another type; limits (256 open objects of a runtime, 64 MiB for an
-   event). `BroadcastChannel` is an entry of the port hub, found by the
-   storage key and the name: messages between the documents and workers
-   of a page, with structured clone, `close()` and `messageerror`.
-4. Editable content, the core: `contenteditable` (`true`, `false`,
-   `plaintext-only`) and `designMode`; the editing host, with focus; the
-   caret, painted at the selection; typing, Enter, Shift+Enter,
-   Backspace, Delete, deletion by words (Ctrl+Backspace and
-   Ctrl+Delete), the replacement of a selection, Enter in lists,
-   headings, quotes and `pre`; white space as Chromium writes it; undo
-   and redo by keys (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) with limits on the
-   history, also in text controls. The events `beforeinput` (with
-   `getTargetRanges()`), `textInput`, `input`, the mutation records and
-   `selectionchange` in Chromium's order. The edits change the DOM only
-   through the functions that scripts use. The keys are those of Linux;
-   the fork's macOS keys are not taken.
-5. `document.execCommand()`: the formatting commands (also with
-   `styleWithCSS`), lists, `indent` and `outdent`, the `justify`
-   commands, `formatBlock`, `createLink` and `unlink`, the insert
-   commands (`insertText`, `insertHTML`, `insertImage`,
-   `insertParagraph`, `insertLineBreak`, `insertHorizontalRule`),
-   `delete` and `forwardDelete`, `selectAll`, `removeFormat`, `undo` and
-   `redo`, `copy` and `cut`, `defaultParagraphSeparator`;
-   `queryCommandState()`, `queryCommandValue()`,
-   `queryCommandEnabled()`, `queryCommandIndeterm()` and
-   `queryCommandSupported()`; Ctrl+B, Ctrl+I and Ctrl+U. A command fires
-   only `input`, at once; a command in a listener of a command returns
-   false.
-6. Motion, the clipboard and compositions: `Selection.modify()` and the
-   caret keys in editable content (the arrows, Ctrl with the arrows,
-   Home, End, Ctrl+Home, Ctrl+End, Shift to extend); `copy`, `cut` and
-   `paste` as `ClipboardEvent` with a `DataTransfer` (`getData()`,
-   `setData()`, `clearData()`, `types`) in editable content and text
-   controls; a paste of markup keeps only what the fork's lists allow
-   (elements, attributes, URL schemes, `style` properties); the GUI
-   reads text and markup from the system clipboard and writes text.
-   Compositions: `CompositionEvent`, the steps of a composition in the
-   engine, an automation step for them, and the input method of the GUI
-   (winit's `Ime` events) when the focus is in editable content.
-7. Exit, as for M25 to M29 above, with hostile cases for sockets (many
-   sockets, a server that floods, a page that does not take its
-   messages, large messages, handshakes without an answer, many closes,
-   reconnections with `retry` 100 ms, short events after a long ID,
-   `BroadcastChannel` messages between many workers) and for editing
-   (typing in 100 000 elements, commands on 20 000 elements, deep trees,
-   a long undo history, large or hostile markup in a paste,
-   `Selection.modify()` in a loop, `beforeinput` listeners that change
-   the document).
+Details: devlog, 2026-12-28 to 2026-12-29. Works list and step results:
+[milestone records](milestone-records.md#m27).
 
-Not in M27: `permessage-deflate`, `WebSocketStream`, SOCKS and HTTPS
-proxies for sockets, a race between IPv6 and IPv4 addresses, the mixed
-content check of other origins than the page's, `BroadcastChannel`
-between pages and processes, drag and drop, spell checking, the handles
-of tables and images, a blinking caret, `navigator.clipboard` (stays
-closed, ADR 0028), `DataTransfer.items` and `files`, `execCommand("paste")`,
-the macOS keys.
+## M28: CSS and rendering — done
 
-Steps (each: `implementer`, then one `reviewer`, then the full checks in
-main):
+CSS and rendering features from the fork. The owner accepted M28 on
+2026-12-29.
 
-1. Works item 1 (done, results below). Only `tools/`. Fork: 9c082ed4 (the values of
-   `engine/tests/sockets.rs`; the fork has no socket server in the
-   probe tool).
-2. Works item 2 (done, results below). Fork: 9c082ed4 (`net/src/websocket/`,
-   `web/src/web_socket.rs`, `web/src/live_table.rs`,
-   `engine/tests/sockets.rs` and `sockets/server.rs`, the changes of
-   `net/src/loader.rs`, `network/http.rs`, `web/src/runtime.rs`,
-   `engine/src/page/agents.rs`, `engine/src/workers/`), 6dba543a and
-   86acd459 (only these files).
-3. Works item 3 (done, results below). Fork: 9c082ed4 (`web/src/event_source.rs`,
-   `broadcast_channel.rs`, `message_port/channels.rs`, `hub.rs`).
-4. Works item 4 (done in one step, results below), in two steps if the implementer hands back a part:
-   4a (typing, Enter, deletion, the events) and 4b (undo, text controls).
-   Fork: 7fc3005c (`engine/src/editing/` without `commands.rs`,
-   `style.rs`, `motion.rs`, `html.rs` and `clean.rs`;
-   `engine/src/page/editing.rs`, `engine/src/edit.rs`,
-   `web/src/editing/mod.rs`, `user.rs`; its changes of `dom/src/tree.rs`,
-   `engine/src/selection.rs`, `focus.rs`, the display list and `ua.css`),
-   c830ee81 (the parts of `page/editing.rs` that are not macOS's). The
-   fork's cases (`engine/tests/editing/*.json`, measured in Chrome 159 on
-   macOS) become probe cases with key steps, measured in Chromium 148 on
-   Linux.
-5. Works item 5 (done, results below). Fork: 7fc3005c (`editing/commands.rs`, `style.rs`,
-   `web/src/editing/commands.rs`), e03fbc72 (`commands.rs`).
-6. Works item 6 (done, results below). Fork: 7fc3005c (`editing/motion.rs`, `html.rs`,
-   `clean.rs`, `web/src/editing/data_transfer.rs`, `idl/clipboard.idl`,
-   the parts of `swb/src/gui/mod.rs` that are not macOS's), 0d6be9d4
-   (`clean.rs`), c830ee81 (the compositions).
-7. Exit (done, results below): first the exit-test helpers move into the shared guards
-   (backlog), then the scores against the base, the hostile set,
-   `crates/automation/tests/m27_exit.rs`, the maintenance (CLAUDE.md),
-   then the owner's review.
+- CSS nesting and its CSSOM (ADR 0074).
+- A scroll of the viewport moves the pixels of the last frame and draws
+  only what comes into view; the result equals a full raster exactly (ADR
+  0075).
+- `Element.animate()` and the Web Animations API on the records of the
+  CSS animations (ADR 0076).
+- The second set of CSS properties (ADR 0077): `aspect-ratio` on form
+  controls and on flex and grid containers; the rare records and the
+  small properties; `border-image`; 3D transforms; smooth scrolling and
+  `scrollend` (the GUI animates the wheel and the keys); scroll snap.
+- Exit: `crates/automation/tests/m28_exit.rs`. Items 2, 8 and 10 met, the
+  others met with listed departures. The page fixtures equal the base;
+  the JavaScript fixtures equal or higher; the hostile set passes with the
+  known failure `nest-div-100000`.
+- The M28 review (2026-12-29): the owner accepted the seven decisions of
+  the devlog entry "M28 exit test; M28 done" as recommended.
 
-### M27 step 1: results (2026-12-28)
-
-- The case server of the probe tool answers WebSocket handshakes on both
-  origins (`tools/swbtools/probe_socket.py`, RFC 6455 on the Python
-  standard library) with a script for each socket resource (messages,
-  fragments, pings, echo, waits, close, the end of TCP, invalid frames,
-  raw bytes, refusals, subprotocol choices) and logs the handshake and
-  the client's frames. A resource can give a different answer to each
-  request (`answers`) and keep a body open (`hold_ms`); `Last-Event-ID`
-  is a logged header.
-- Probe files, Chromium 148, three equal runs: `websocket.json` (31
-  cases), `event-source.json` (18), `broadcast-channel.json` (19). No
-  value differs from the fork's Chrome 159 values; the files add
-  handshake failures, invalid frames and their close codes, the parsing
-  and reconnection rules of event streams, CORS, and the structured clone
-  of channels. Not measurable: `ws:` from an `https:` page (the case
-  server has no TLS; step 2 keeps the fork's rule), `BroadcastChannel`
-  between tabs, `messageerror`.
-- Review: no must-fix. Fixed: a message of many frames has the 16 MiB cap
-  too and the log of a connection keeps at most 1,000 frames; a stray
-  continuation or a data frame inside a message closes with 1002;
-  `close()` joins the threads of held bodies; the delays of answers are
-  documented. 69 tests in `tools/tests/test_probe_socket.py`.
-
-### M27 step 2: results (2026-12-28)
-
-- `WebSocket` and `CloseEvent` in windows and dedicated workers (ADR
-  0072): the handshake in `swb-net` with the HTTP client's TLS, proxy and
-  cookie rules; dials on short-lived threads, one pump thread with
-  `poll()` for all open sockets; the limits of the fork, restated for
-  Linux's limit of open files. A fetcher without a network (replays,
-  tests) gets `error`, then `close` with 1006, in the next task.
-- The 31 cases of `websocket.json` run in swb against a Rust version of
-  the probe tool's socket server and match Chromium 148 but for three
-  departures: `permessage-deflate`, a host with a space, the close frame
-  for the codes 1005 and 999. Measured and changed from the fork: no
-  `Accept-Language`, a connecting socket ends within 30 ms of `close()`,
-  Chromium's reasons in the 1002 close frame for broken frames.
-- The 1.fm page's Socket.IO client ends with `websocket error` in the
-  replay, as in Chromium's. Eight hostile cases (`sockets.py`).
-- Review: no must-fix. Fixed: the writes of a socket have the 256 KiB
-  bound of a turn too; the Rust test server got the step 1 review fixes;
-  the 1.fm test ignores only the two known console lines; ADR 0072 states
-  the resolver look-up that cannot be stopped.
-
-### M27 step 3: results (2026-12-28)
-
-- `EventSource` (ADR 0072 section 8): the stream is the body of a
-  `fetch()` in parts; the parser of HTML §9.2, reconnection with `retry`
-  and `Last-Event-ID` (no preflight), the end on another status, type or
-  charset and on a CORS failure; limits of 256 objects, 32 streams of a
-  page, 64 MiB for an event.
-- `BroadcastChannel` (section 9): an entry of the port hub by storage key
-  and name, between the documents, frames and workers of a page; not
-  between pages.
-- The 18 cases of `event-source.json` and the 19 of
-  `broadcast-channel.json` match Chromium 148 but for three departures
-  (an `error` at the object of a removed frame, the geometry interfaces
-  in the clone, a lone surrogate in a name). Measured and not in the
-  fork: a charset other than UTF-8 ends the stream. Six hostile cases.
-- Review: one must-fix (the build: step 2's review had removed a method
-  that this step calls). Fixed: a broadcast reaches all receivers or
-  none when the budget cannot hold a copy for each. Known gap (backlog):
-  a closed stream keeps its connection until the server sends or closes.
-
-### M27 step 4: results (2026-12-28)
-
-- Editable content (ADR 0073): `contenteditable` and `designMode` hosts
-  with focus and a caret; typing, Enter, deletion by characters and
-  words, lists, headings, quotes, `pre`, plain-text hosts; the events in
-  Chromium 148's order; the core commands of `execCommand`; undo in
-  hosts and text controls. Undo came in the same step (no 4b).
-- Probe files measured in Chromium 148 on Linux: `editing-typing.json`
-  (664 cases), `-hosts` (45), `-events` (18), `-focus` (10), `-design`
-  (5). 4 typing cases differ from the fork's Chrome 159 values; 69
-  departures with reasons (the largest groups: an outer `div` that
-  Chromium unwraps, a non-editable block in the selection, the line
-  above a selection). Not done: `caret-color` (backlog).
-- Review: no must-fix. Fixed: `designMode` in the style system (every
-  element matches `:read-write`, also under `contenteditable=false`), the
-  departure reasons, the fork's numbers in comments, macOS key names in
-  the cases.
-
-### M27 step 5: results (2026-12-28)
-
-- `execCommand` (ADR 0073 sections 7 to 9): the formatting, block, link
-  and insert commands, `selectAll` and `unselect`, the five
-  `queryCommand*` methods, Ctrl+B/I/U. `insertHTML` came with this step
-  (the fork's `html.rs`); `copy` and `cut` wait for step 6.
-- Probe files measured in Chromium 148: `editing-commands.json` (644
-  cases; the fork's 204 have the same value as in Chrome 159),
-  `-queries` (129), `-format-events` (29), `-html` (37). Measured and
-  different from the fork: a command that changes nothing still fires
-  `input`; a mixed selection is indeterminate and toggling it applies
-  the style; `insertHTML` drops `style`, `link`, `meta`, `title`, `base`.
-- Review: two must-fix (the stale checks of two departure tables, reasons
-  without values). Fixed with them: a node leak per `insertImage` or
-  `insertHorizontalRule` call, `outdent` (quadratic), the cost of
-  `indent` stated (linear per call in the depth; the time limit stops a
-  loop).
-
-### M27 step 6: results (2026-12-28)
-
-- `Selection.modify()` and the caret keys of Linux, presses in hosts
-  (ADR 0073 section 10); `copy`, `cut` and `paste` with `DataTransfer` and
-  the allow-lists of a paste (section 11); compositions with the events
-  of Chromium 148 and winit's `Ime` events in the window (sections 12
-  and 13). The page has its own clipboard: in memory in tests and
-  headless runs, the system's in the window.
-- Probe files measured in Chromium 148: `editing-motion.json` (137
-  cases), `-clipboard` (118), `-compose` (46); 55 departures with values.
-  Measured: Chromium moves from the focus of the selection; Ctrl+Up and
-  Ctrl+Down step by paragraphs on Linux; a paste keeps `id` and
-  `text-shadow` and drops `contenteditable=true`.
-- Review: no must-fix. Fixed: one system clipboard handle in the window
-  (two could conflict on X11), the reasons, the cost of a motion step
-  (linear in the paragraph's text) with a hostile case, a cap of 1,024
-  types in a `DataTransfer`. No input method was available on Xvfb: the
-  `Ime` path has no window test.
-
-### M27 exit: results (2026-12-29)
-
-- Measured at f8377da9 (`out/m27/exit/`): the 14 page fixtures equal the
-  base (the M26 exit); the 17 JavaScript fixtures equal or higher but for
-  two that vary at the base too: js-senko-rts is bimodal (pixels about
-  0.75 or about 0.998; 4 of 6 runs low at the base 4ca064b1, 6 of 9 at
-  f8377da9; backlog) and js-super-on-and-off-road within its known
-  spread; the hostile set passes in the default (979 cases: 935 ok, the
-  known failure `nest-div-100000`, 43 skipped), media (42) and WebGL (10)
-  builds.
-- Maintenance (the commit before the exit test): two read-only reviews,
-  cleanups that change no behaviour, `just snapshot` byte equal (418
-  files); the rest in the backlog ("(M27 maintenance)").
-- The exit test `crates/automation/tests/m27_exit.rs` records the
-  verdicts of the 7 works items: items 1 and 7 met, the others met with
-  listed departures. It pins the 15 probe files of M27 (1,950 cases), the
-  departure tables, the 34 hostile cases of the 5 new hostile files, the
-  backlog lines and the scores. The exit-test helpers of M24 to M26 are
-  shared now (`crates/engine/tests/common/exit_guards.rs`).
-
-## M28: CSS and rendering (planned)
-
-From the fork: CSS nesting and its CSSOM; `aspect-ratio` on controls
-and on flex and grid containers; a scroll moves the kept pixels instead
-of drawing the page again (exact pixels; if that fails, the step is left
-out and the owner looks at a build); `Element.animate()` and the Web
-Animations API; the fork's second set of CSS properties, split into
-features (smooth scrolling and `scrollend`, scroll snap, 3D transforms,
-`border-image`, `background-blend-mode` and the small painting
-properties). The owner tries smooth scrolling and the scroll in the GUI.
+Details: devlog, 2026-12-29. Works list and step results:
+[milestone records](milestone-records.md#m28).
 
 ## M29: multi-column layout (planned)
 
@@ -1181,12 +950,31 @@ findings to the area where they belong.
   width of 562.5 px, swb 0. The same with padding, `max-height`, a
   percentage height of the container, and float and `inline-flex` parents.
   An SVG that is the item itself is correct. (M13 feature 2a review)
-- Layout, `aspect-ratio` on boxes that are not replaced: flex and grid
-  containers do not grow to the height of their content (`min-height: auto`,
-  CSS Sizing 4 §5.1.1); `display: table` ignores the ratio; grid items that
-  stretch in the block axis do not pass the stretched height as a
-  transferred width contribution to the column sizing (Chromium sizes `1fr
-  2fr` columns with ratio items differently). (M3)
+- Layout, `aspect-ratio` on boxes that are not replaced: `display: table`
+  ignores the ratio; grid items that stretch in the block axis do not pass
+  the stretched height as a transferred width contribution to the column
+  sizing (Chromium sizes `1fr 2fr` columns with ratio items differently;
+  `btn-in-grid-fr` of `aspect-ratio-controls.json`). (M3; flex and grid
+  containers grow to their content since M28 step 4, ADR 0077)
+- Layout, `aspect-ratio` (M28 step 4, ADR 0077; the departures of
+  `crates/engine/tests/aspect_ratio_controls.rs`):
+  `min-width: auto` of a box with a ratio and a definite height lets Chromium
+  grow the width to the min-content width (`minw-*`: blocks, flex and grid
+  containers, buttons, selects, check boxes; not with `overflow` other than
+  `visible`, not for text areas); swb keeps the width from the ratio. A ratio
+  of 1e-9 (a height beyond the length limit): Chromium gives a height of 0 or
+  the content height, swb 33,554,432 px; a width from a ratio of 1e-9 and a
+  height keeps the content width in Chromium (8 px for a button). `<input
+  type=range|color|date>` are text fields in swb (intrinsic widths 129, 50
+  and 133 px in Chromium; `color` ignores the ratio; range and date take the
+  width from a stretched height); `<input type=file>` is a button in swb and
+  follows the ratio in both axes, Chromium keeps its intrinsic width of 303
+  px; list boxes (`multiple`, `size`)
+  have another intrinsic width (12.91 px); a `select`'s height ignores
+  `line-height` in Chromium (19 px, swb 22 px); `input type=image` without an
+  image has another alt width and baseline; the baseline of an inline control
+  that is smaller than its line (`max-height: 10px`) is 5 px higher in
+  Chromium.
 - Quirks mode `nowrap`: `<td nowrap width=40>` wraps in swb (the fixed width
   cancels `nowrap`, `hints.rs`); Chromium 148 keeps the text on one line.
   Older than M13. (M13 feature 2a review)
@@ -1304,8 +1092,7 @@ findings to the area where they belong.
   inline boxes use the next containing block; text selection in transformed,
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
-  sharp); planes of a 3D context that cross are not split, the scrollable
-  overflow leaves out the perspective (ADR 0175); `transform-box`; `will-change` and
+  sharp); `transform-box`; `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1354,18 +1141,43 @@ findings to the area where they belong.
 
 #### Scrolling, columns and visibility
 
-- Scrolling: wheel-gesture latching; `overscroll-behavior`; classic
-  scrollbars that take space (then `scrollbar-gutter` gets an effect and
-  `scrollbar-color` a track), dragging the indicators; `background-attachment:
-  local`; table cells as scroll containers; keyboard-focusable scrollers;
-  element offsets in history; autoscroll while drag-selecting;
-  right-to-left, vertical writing modes and the start-edge overflow of
-  reverse flex containers; scrolling of pseudo-elements. Absolutely
-  positioned boxes inside a nested clipping box, whose containing block is
-  outside it, do not extend the outer scroll range (the walk stops at
-  clipping boxes to stay linear). `page.navigate` to a fragment of the
-  current URL loads the document again (Chromium navigates within the
-  document). (M3)
+- Scrolling: `Running.to` of a smooth scroll is not clamped again after a layout change (the
+  end is right through `put_offset`; not measured). (M28 step 8)
+- Scrolling: wheel-gesture latching; `overscroll-behavior` (smooth scrolling is done, M28
+  step 8; snapping is done, M28 step 9, with the items below). (M28 step 8)
+- Scrolling: the GUI scrolls 48 px for a wheel notch where Chromium on Linux scrolls 120 px
+  (measured with `xwheel` in the window cases of `tools/probes/smooth-scrolling.json`); a
+  decision for the owner. (M28 step 8)
+- Scrolling: classic scrollbars that take space, `scrollbar-gutter`, dragging the indicators;
+  `background-attachment: local`; table cells as scroll containers; keyboard-focusable
+  scrollers; element offsets in history; autoscroll while drag-selecting; right-to-left,
+  vertical writing modes and the start-edge overflow of reverse flex containers; scrolling of
+  pseudo-elements. Absolutely positioned boxes inside a nested clipping box, whose containing
+  block is outside it, do not extend the outer scroll range (the walk stops at clipping boxes
+  to stay linear). `page.navigate` to a fragment of the current URL loads the document again
+  (Chromium navigates within the document). (M3)
+- Scroll snap (M28 step 9, ADR 0077 section 13): (1) the choice on both axes at a target between
+  positions: Chromium 148 takes another area than swb in the grid case `both-grid` (a target
+  between two rows and columns) and in `viewport-x-both` (a viewport of 800 px with areas of
+  700 px); the rule for one axis, an axis without an area and an area that is not visible on the
+  other axis are measured and equal. (2) A trackpad (winit's `PixelDelta`) should snap to the
+  nearest position when its gesture ends (Chromium's pixel wheel; swb treats every wheel as a
+  notch and goes on in its direction; the window of macOS does snap after a gesture, ADR 0175
+  section 3, not tried by hand). (3) `direction: rtl` containers have no negative offsets
+  in swb, so a snap container in `rtl` does not snap. (4) Chromium 148 ignores a wheel notch that
+  comes 300 ms after the one that snapped (probe cases `wheel-*` with 300 ms; swb moves again),
+  and moves one notch further than the snap position of an area larger than the port
+  (`wheel-large-*`). (5) A key that comes while a key moves a snap container restarts the
+  animation in Chromium, with a `scrollend` for the one it replaced; swb goes on with one.
+  (6) The wheel without animation (the automation default) adds the notches of a gesture (520 ms
+  apart at most) and takes the nearest position to the sum at each notch; Chromium snaps once,
+  when the notches stop, so a page that reads the offset between two notches sees a position
+  that Chromium shows later. (7) Measure a viewport snap at zoom 1.1 in Chromium 148 (window
+  case with the zoom keys). At zoom 1.1 the port is 181.82 CSS px high and the items 200 px, so
+  each area is larger than the port; the specification (CSS Scroll Snap 1 section 6.2, covering
+  areas) makes every offset from the start of the area to start + 18.18 px a snap position,
+  and swb does this (a `scrollTo` sweep gives 7 to 7.27, 21 to 105 to 18.18). Chromium probably
+  does the same; no probe yet.
 - Scroll anchoring (`overflow-anchor`): BBC's first wheel step scrolls 16 px
   less in Chromium; `bbc.rs` turns anchoring off in both browsers. Chromium
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
@@ -1436,24 +1248,23 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS Nesting (done in the macOS port, `css/src/selector/nesting.rs`), the rest:
-  `@scope` and `@starting-style` are dropped, also inside style rules;
-  `CSSStyleRule.styleMap`; a selector that grows beyond 16,384 parts when `&` is
-  resolved drops its rule with a warning.
+- CSS Nesting (ADR 0074), the rest: `@scope` and `@starting-style` are dropped, also
+  inside style rules; `CSSStyleRule.styleMap`.
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
   (Chromium false); `:lang(en)` serializes as `:lang("en")` (Chromium
   `:lang(en)`). Probe case `revert-layer-contexts`. (M10 5c-1 review)
 - `css`: Chromium accepts selectors that swb refuses with `SyntaxError`:
-  `|p` (no namespace), `& p` and `div &` (the nesting selector, `:scope` in
-  a query), `::part(x)` and `::slotted(x)`. A type selector matches foreign
+  `|p` (no namespace), `::part(x)` and `::slotted(x)` (`& p` and `div &`
+  work since M28 step 1). A type selector matches foreign
   elements without regard to case in Chromium (`querySelectorAll('SVG')` and
   `('foreignobject')` find one element each; swb finds none, in style sheets
   too, as the HTML standard says). Measured in the review's probe runs; add
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
   rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `fill: context-fill`, `subgrid`. swb accepts and
+  <length>`, `fill: context-fill`, `subgrid` (3D transforms: done in M28
+  step 7). swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
   CSSOM probe in feature 7a1)
@@ -1472,6 +1283,18 @@ findings to the area where they belong.
   rounds 2.8 s). A change of a constructed sheet by a script of another
   window invalidates the calling window's document, not the sheet's (by
   reading; not tested). (M10 5c-2)
+- `getComputedStyle()` of `text-underline-position` and
+  `text-decoration-skip-ink`: swb accepts both properties but keeps no
+  value (`IGNORED_PROPERTIES`, since M8), so it gives `auto`; Chromium 148
+  gives the set keyword (`under`, `none`). (M28 exit)
+- CSSOM, `insertRule()` with text after the rule: `insertRule('a{top:0}}')`
+  (a stray `}`) inserts the first rule in Chromium 148; swb throws a
+  `SyntaxError`. Low value. Departure of `css-nesting.json` (ADR 0074).
+  (M28 step 1)
+- `getComputedStyle(e, '::first-line')` and `getComputedStyle(e,
+  '::selection')` give the element's own style (Chromium: the style of the
+  pseudo-element); `::marker` works. The cases without nesting differ the
+  same way. Departures of `css-nesting.json`. (M28 step 1)
 - CSSOM sheets: rule objects for the rules that the parser drops (`@page`,
   `@namespace`, keyframe rules) are missing from `cssRules` and are a
   `SyntaxError` in `insertRule` (Chromium: `@namespace` after rules is an
@@ -1637,15 +1460,29 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- `scrollbar-color` (ADR 0175) changes in the middle of a transition;
-  Chromium interpolates the two colors. videojs.org sets it on `*`, and the
-  two `kbd` elements of the search button have `transition: all`.
+- Small properties of M28 step 5 (ADR 0077): `text-align: justify` and
+  `text-align-last: justify` align to the start (swb does not justify text);
+  `paint-order` is ignored on the shapes and the text of inline SVG; the
+  gutter of `scrollbar-gutter` takes no space (Chromium 148 reserves 15 px,
+  also in its headless shell, which draws no scroll bar); a line that
+  `-webkit-line-clamp` cuts aligns with its ellipsis (Chromium aligns the text
+  and puts the ellipsis after it, also outside the box); the marks of nested
+  `q` of different languages (`quotes: auto`; the level is counted, the marks
+  follow the element); `quotes: auto` has Chromium's table of 30 languages and
+  `fr-CA`, `fr-CH` and `zh-Hant`; `calc()` in `orphans` and `widows` writes the
+  rounded integer in `element.style`; `caret-color: AccentColor` is valid in
+  swb; the videojs.org search button: Chromium starts a `scrollbar-color`
+  transition of its two `kbd` elements when the button is tabbed to or hovered,
+  swb does not (the entries of `videojs-departures.json`; the theme change
+  matches). (M28 step 5)
+- Quotation marks: each pseudo-element style with a mark has its own
+  `ComputedStyle` copy, because the level and the language sit in `content`
+  (100,000 nested `q`: 574 MiB against 54 MiB for `i`). Fix: a side table of
+  the `StyleMap` with the level and the language of each mark, written by the
+  counter pass and read by the content of the pseudo-element, so that the
+  pseudo styles stay shared (ADR 0077 section 9). (M28 step 5 fix round)
 - Left of ADR 0175: `zoom` on elements (a factor of all lengths in the
-  computed values); `text-emphasis`; `shape-outside`;
-  the quotation marks of the languages for `quotes: auto`;
-  the interpolation of `border-image`; the middle that
-  `-webkit-border-image` always fills. Snapping after a real trackpad
-  gesture is not tried by hand. (macOS, 2026-12-23)
+  computed values); `text-emphasis`; `shape-outside`. (macOS, 2026-12-23)
 
 #### Counters, containment and element rules
 
@@ -1718,13 +1555,23 @@ findings to the area where they belong.
 
 #### Animations and transitions
 
+- Animations (M28 maintenance, reviews A and B): the nesting code is written
+  twice in `style/src/stylist.rs` (`add_rules` and `add_cssom_rules`: resolve
+  the selector, charge, recurse with `NestingParent`, nested declarations);
+  merge them when a third walker appears. Functions over 80 lines:
+  `css/src/parser.rs` `handle_at_rule` (106; the four grouping arms differ
+  only in the prelude), `records/transitions.rs` `sync_transitions` (132),
+  `cascade/animated.rs` `custom_values` (100), `records.rs` `update` (97):
+  shorten them with helpers.
 - Animation keyframes rule objects: `CSSKeyframesRule` has no `cssRules`,
   `appendRule()`, `deleteRule()` or `findRule()`, and there is no
   `CSSKeyframeRule` (case `keyframes-rule-members` of
   `css-animations-3a.json` is in `NOT_IMPLEMENTED`). (M13 feature 3a)
-- Registered `<transform-list>`: a 3D function interpolates discretely, and
-  the registration rejects `matrix3d()` and `perspective()` (Chromium
-  accepts them). Number tokens of custom properties are written without an
+- Registered `<transform-list>`: a list with `translate3d()`, `scale3d()`,
+  `rotate3d()` or `matrix3d()` interpolates discretely (not measured in
+  Chromium; `translateZ()`, `scaleZ()`, `rotateX()`, `rotateY()`,
+  `rotateZ()` and `perspective()` pair by name since M28 step 7, and the
+  registration accepts every 3D function). Number tokens of custom properties are written without an
   exponent, so a tiny value differs from Chromium's text (`6.12323e-17`).
   (M13 feature 3a)
 - `getKeyframes()`: swb gives the specified values in its own property
@@ -1752,20 +1599,32 @@ findings to the area where they belong.
   in `css-animations-3c.json`). The row `finish-and-start-time` gives the
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
-- Web Animations from scripts exist since 2026-12-23 (ADR 0044 section 24,
-  with the departures). Open: `animation-composition` (it parses and has no effect; the
-  effect stack can do it now); `rangeStart` and `rangeEnd`, with scroll and
-  view timelines; an animation whose target moves to another document;
-  sums and interpolation of `clip-path`, `clip` and `aspect-ratio`; a read of
-  `playState` after a change of `animation-play-state` does not compute the
-  style first (Chrome does); the end of a CSS animation starts a transition
-  from its last value when the property has a `transition` (Chrome 159 starts
-  none).
-- Lost animations (`web/src/reach.rs`), from the review: tests with `WeakRef` and
-  `FinalizationRegistry` for objects that the late phase of the collector holds back; every
-  collection walks the nodes of all static `NodeList`s also on pages without animations
-  (`dom/lists.rs`); an adoption into another document walks all targets of scripts to their roots;
-  queued `select` and dialog `close` events do not hold a detached tree.
+- Web Animations (M28 step 3b departures, ADR 0076 section 11): `getTiming()`
+  and `getComputedTiming()` of a CSS animation read the last style
+  computation, Chromium computes the style first (the row `events: a style
+  change and getTiming() without a flush`); after `setKeyframes()` or another
+  change of more than the timing, the `animation-*` properties no longer
+  change the timing of a CSS effect (Chromium: those that no script set still
+  apply); `startTime` is null while a pause is pending (Chromium keeps it).
+  M22's YouTube exit test logged a console error for the missing
+  `KeyframeEffect` constructor: it exists since step 3b. (M13 feature 3c,
+  M28 step 3b)
+- Web Animations, cost and checks (M28 step 3b review): the removal of
+  replaced animations walks the effect stack of each due element, so many
+  `persist()`ed animations on one element cost time linear in their number
+  in each frame (no hostile case has `persist()`); `Tracer::when_marked`
+  (`js/src/heap/gc.rs`) checks "only in the late phase" with a
+  `debug_assert!` only: a call outside the late phase in a release build
+  leaves the value unmarked (both callers are right now).
+- Web Animations, not in the port either: `animation-composition` (it parses and has no
+  effect; the effect stack can do it now); `rangeStart` and `rangeEnd`, with scroll and view
+  timelines; an animation whose target moves to another document; the end of a CSS
+  animation starts a transition from its last value when the property has a `transition`
+  (Chrome 159 starts none). (macOS, 2026-12-23)
+- Lost animations and canvases (`web/src/reach.rs`): every collection walks the nodes of all
+  static `NodeList`s also on pages without animations (`dom/lists.rs`); an adoption into another
+  document walks all targets of scripts to their roots; queued `select` and dialog `close` events
+  do not hold a detached tree. (macOS, 2026-12-23)
 - stripe.com shows its page since 2026-12-23. Open there: the "Sign in" button
   is white without its text, React reports hydration errors (#418, #425, #422:
   the page does not match the HTML of the server; the cause is not known). The button
@@ -1776,7 +1635,8 @@ findings to the area where they belong.
   reversal needs a nested mix or the kept triple; its frames need layout).
   For the player's menus. (M13 feature 5)
 - Transition replay: `play()` after `cancel()` does not replay a transition
-  (the record goes at the cancel). (M13 feature 5)
+  (the record goes at the cancel). (M13 feature 5; `getKeyframes()` of a
+  `CSSTransition` gives its two keyframes since M28 step 3a)
 - Transitions of inserted children: a child inserted during its parent's
   transition starts its own at the next script read in headless mode
   (Chromium: the next frame); `inherited_due` is not cleared by a full
@@ -1940,10 +1800,22 @@ findings to the area where they belong.
   follows the Exif orientation (M26 step 8b, probe case `bm-exif`); the `image-orientation` property is not parsed
   (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
   same; since M26 step 1 `getComputedStyle` gives the set keyword); AVIF `irot` and `imir` were not
-  measured.
+  measured. `border-image` follows the Exif orientation of its JPEG as Chromium 148 does
+  (M28 step 6, the `px-exif-o1` to `px-exif-o8` cases of `tools/probes/border-image.json`).
 
 #### Borders, outlines and shadows
 
+- `border-image` (M28 step 6, ADR 0077 section 10): an inline box that wraps draws one whole
+  image around each line fragment where Chromium cuts one image over the fragments
+  (`box-decoration-break: slice`; `clone` is not supported at all); no interpolation of the slice,
+  the widths and the outsets, no cross-fade of the source; a slice of `33.3% 16.7%` with `round`
+  gives copies of another size (`px-slice-percent-fractional`); `-webkit-border-image` is an
+  alias of `border-image` in `element.style` (the text of `cssText`); `-webkit-mask-box-image`
+  and its longhands are not known (Chromium 148 has them and not `mask-border`).
+- `<image>` forms of `border-image-source` and the other properties: `-webkit-gradient()`,
+  the prefixed linear and radial gradients (Chromium draws them and keeps the prefix), the computed
+  text of `image-set()` (a `url()` in swb) and of `currentcolor` in a gradient, an empty `url()`,
+  `paint()`. (M28 step 6, the rows of `g-source-forms`)
 - An inline box on several lines paints its background image and its rounded
   corners on each line; Chrome slices them (`box-decoration-break: slice`).
   On Wikipedia, a link with the icon of external links shows it at the end
@@ -2490,6 +2362,13 @@ findings to the area where they belong.
   - Hit testing has a work budget per call (40 ms), but no bound per frame:
     cache the last result per (point, display list) if pointer events over a
     dense clip path become a problem.
+- 3D transforms (M28 step 7, ADR 0077 section 11, "Departures"): the planes
+  of a 3D context that cross are not split (the order comes from their
+  centres; Chromium splits them); `contain: paint` and `content-visibility`
+  flatten a 3D context, as CSS Transforms 2 says, where Chromium 148 keeps
+  it; a sticky box in a 3D space is not a plane. The probe cases are the
+  rows of `DEPARTURES` and `OTHER_DEPARTURES` of `transforms_3d.rs`. (M28
+  exit)
 
 ### JavaScript engine
 
@@ -4196,8 +4075,7 @@ findings to the area where they belong.
   times have no swb counterpart. (M22 step 3.1, M20 step 6b, M15 step 6b)
 - `web`: no `window.visualViewport` (Chromium has it; a zoom step fires
   its `resize`, and the probe cases of M24 read `width`, `height` and
-  `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in).
-  `Screen` has no `onchange` or `isExtended`;
+  `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport times the zoom (M24 step 3), also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too
@@ -6117,6 +5995,9 @@ findings to the area where they belong.
 
 #### Style and restyle
 
+- Pages without 3D transforms: the display list build is 0.015 to 0.03 ms
+  slower since M28 step 7. A per-style flag for
+  `is_transform_containing_block` would remove the cost. (M28 step 7)
 - A change of the page width on YouTube (a zoom step, and probably a
   window resize, not measured) takes 0.4 to 2.1 s in the GUI: the page's
   `resize`, `ResizeObserver` and `matchMedia` listeners run 0.4 to 1.6 s
@@ -6318,15 +6199,50 @@ findings to the area where they belong.
   the first paint); drawing it in the next frame moves the cost there (about
   33 ms), and every frame below 33 ms needs layers drawn in tiles over
   several frames. The end of the reveal is a full static raster (24 to 27
-  ms). The viewport scroll is still a full raster. (M13 feature 4b, 4c)
+  ms). Since M28 step 2 (ADR 0075) a wheel step moves the kept pixels, but
+  on videojs most steps still draw in full: its masks, transforms and wide
+  SVG paths are damage after a scroll. (M13 feature 4b, 4c; M28 step 2)
 - Region frames still draw some parts in full: transform layers (layer and
   quad), the coverage of large rounded clips, masks, the blur of large
   filter layers, anti-aliased paths. videojs at the marquee and the bars
   idles at 30 % CPU (4.1 ms per frame); on github-swb a region of 19 % of
   the viewport costs nearly a full raster. Limit these to the parts, or
-  cache layers. At the marquee each frame also draws the page's background
-  image under the opaque card (0.4 ms), restyles (0.35 ms) and builds the
-  whole display list (0.35 ms). (M13 feature 4b, 4c)
+  cache layers. After a scroll (ADR 0075) at the top of github-swb a
+  region frame of a third of the viewport costs about a full raster (5.3
+  against 5.2 ms at scale 1 for the first wheel step, with empty raster
+  caches in both): both compute the coverage of the two clip paths that
+  the viewport cuts (their layer starts at the edge of the viewport, so
+  the cached coverage does not fit the next frame; 0.8 ms each) and fill
+  the whole ring of the large rounded border (1.2 ms); with the copy of
+  the move, the first step takes 0.5 ms longer than a full raster, the
+  next steps less. At the marquee each frame also draws the page's
+  background image under the opaque card (0.4 ms), restyles (0.35 ms) and
+  builds the whole display list (0.35 ms). (M13 feature 4b, 4c; M28 step
+  2)
+- The scroll damage on pages with a fixed layer that covers the viewport
+  (BBC): the walk stops at three quarters of the viewport, but it reaches
+  the fixed layer only at the end of the paint order (0.25 ms of a 9 ms
+  frame at scale 1). A pass over the top-level fixed groups first (the
+  bounds of their items) would stop it at once. (M28 step 2)
+- WebSocket: a server that answers the opening handshake with an
+  `HTTP/1.0 101` status line: swb fails the connection ("the response of
+  the opening handshake has no HTTP/1.1 head"); Chromium 148 accepts it
+  (measured with a small local server). RFC 6455 shows `HTTP/1.1`; a
+  lenient check would match Chromium. (M28 exit)
+- What a scroll of the viewport still draws anew (ADR 0075, M28 step 2):
+  paths (rounded corners, SVG icons) whose `f32` coordinates cross a power
+  of two between the two offsets (most of the top third of the viewport
+  after a wheel step; the bottom band of a rounded border with its top
+  band, a border whose sides are filled one by one when its box crosses
+  one), images at scales that are not powers of two, linear
+  gradients after a horizontal scroll and in the band of 256 rows at the
+  top of the viewport, strokes that the raster builds in device px (dashed
+  borders, the marks of controls), transforms that are not translations,
+  masks and frames. Drawing all of these in bands of the page (as linear
+  gradients are) would make them move, at the price of other pixels than
+  now for paths and images and a large path drawn once per band. The move
+  itself copies the viewport (16 MB at scale 2, about 2 ms): a ring buffer
+  of rows would avoid the copy. (M28 step 2)
 - Damage margins: `BorderGeometry::edge` snaps the inner edge to at least 1
   px, so a box narrower than its border widths at a fractional scale paints
   1 px outside its border box; the region cull has 2 px of slack for it. The
@@ -7116,6 +7032,11 @@ findings to the area where they belong.
   test's 2 MiB claim does not hold for release builds. (M5) Still so at
   d0728222, before and after the changes of M24 step 4a. (M24 step 4a)
 
+- Tests: in the engine test harness (virtual time, no frames) the `ready` of
+  one animation can settle after the `finished` of another made in the same
+  task; the swb binary gives `ready 0, finished 300`. `script_animations.rs`
+  sorts its log. Find why the order differs. (M28 step 3a)
+
 ### Flaky tests
 
 - Load-sensitive tests (CLAUDE.md names this item). Tests that failed once
@@ -7324,8 +7245,17 @@ findings to the area where they belong.
     `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
     `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
     built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
-    (the base) under the same load; a test that waits for the
-    abort's rejection instead of 30 ms of quiet would close it) and
+    (the base) under the same load; M28 step 2 in `just
+    check-media-no-asan` while two agents built, 1 of 3 alone; M28 step 3a
+    in the implementer's `cargo test -p swb-engine` under load; M28 step 7
+    in a run of `swb-engine` after a release build, then 0 of 4 alone under
+    `cargo test` at once and 4 of 5 and 3 of 3 a minute later; a test that
+    waits for the abort's rejection instead of 30 ms of quiet would close
+    it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
+    assertion "no real waiting": the run took more than 4 s of real time
+    for 4 s of page time; M28 step 2 in `just check-media-no-asan` while two
+    agents built; 3 of 3 alone, each in 0.01 s, so the clock jumps; a bound
+    on the real time under load) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
@@ -7343,7 +7273,21 @@ findings to the area where they belong.
     ("description close: comments" at y 244, Chromium 298; the first
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
     then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
-    runs of the whole binary; cause not found).
+    runs of the whole binary; cause not found; M28 step 1 in `just check`
+    while three agents built: "description close" gave `scrollY` 1734
+    (Chromium 495), and the test
+    `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
+    failed in the same group; the binary passes 2 of 2 alone; M28 step 4
+    the same two tests while two agents built ("description close":
+    `scrollY` 549; "scroll to the comments": 1695, Chromium 2195), the
+    binary 3 of 3 alone. It failed in 2 of the 2 full checks of M28 so
+    far, and in none of the 5 of M27: if it fails in the next check too,
+    measure it at 8460f381 and at 58787c54 under the same load).
+  - `zoom.rs` `srcset_candidates_follow_the_zoom` (after five zoom steps
+    the request of `b.png` was not in the list yet: the fetcher records a
+    request on one of the two network threads, and the test reads the list
+    without a wait; M28 step 1 in `just check` while three agents built, 3
+    of 3 alone). Fix: wait until the request arrives, with a time limit.
   - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
     the page exits and asks for the lock again at the 1,000th motion, and
     the steps send the later motions while the new lock is pending, so they
@@ -7367,7 +7311,9 @@ findings to the area where they belong.
     problems); 3 of 3 alone. M24 maintenance, the first in `just check`
     (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
     alone. M26 maintenance, the second in `just check-media`
-    (markers `#1` and `#2` swapped), 3 of 3 alone.
+    (markers `#1` and `#2` swapped), 3 of 3 alone. M28 maintenance, the
+    second in `just check-media` (markers `#1` and `#2` swapped), 2 of 3
+    alone while another program used about 2.7 cores (load 8.7).
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
@@ -7422,26 +7368,21 @@ findings to the area where they belong.
     A fix needs more than two blocks of tolerance, or the wait. M27
     maintenance, in `just check-media-no-asan`: the two `metadata` elements
     ended at 6.25 and 5.06 s; 3 of 3 alone.
-  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
-    assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
-    in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
-    check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
-    10 alone: it fails only beside the other test binaries; M27 step 5 the
-    same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
-    same, 3 of 3 alone. It failed in 5 of the 7 full checks of M27 and once
-    before: since step 2 the 28
-    WebSocket tests with real sockets run in the same test binary (not
-    verified as the cause); the test asserts the bytes of three cache
-    blocks after a close at 200,000 bytes, and a wait for the third block
-    would make it independent of the timing). On macOS at a load average
-    of 200 it fails in about 1 of 9 runs. Cause: a reader at the live edge also
-    gets the 3392 bytes of the partial block. Since 2026-12-25 the test of this
-    port allows 196,608 to 200,000 bytes.
+  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
+    (an assertion on the bytes; failed once in the M19 step 5b check, in the
+    full checks of M27 step 2, M27 step 3, M27 step 5, M27 step 6 and M27
+    step 7, in 3 of the 10 of M28, and 2 of 3 alone under load; fixed in the M28
+    maintenance: the test waits, with a time limit, until the request has
+    failed and the cache holds the three blocks; 30 of 30 alone. A failure
+    of it now is real until shown otherwise).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at
     older commits; older than M19 step 4) and `race_game.rs` (script limits;
-    `real-keys-menu-letters` in M21 step 2). Probable cause: the game's boot
+    `real-keys-menu-letters` in M21 step 2; `real-keys-pause-and-quit` in
+    the `just check-media-no-asan` of M28 step 7 while an agent built: the
+    cars of the state at other places, 175 against 227; the same code
+    passed in `just check` and 1 of 1 alone). Probable cause: the game's boot
     tasks of 1 to 5 s reach the 5 s task limit (not verified); a retry as in
     `race_game.rs`, or a longer time limit for the test's page, would close
     it. `race_game.rs` also takes about 6 minutes of `just check` (each case
@@ -7484,7 +7425,9 @@ findings to the area where they belong.
     `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
     17 (three agents built), 3 of 3 alone each. M26 step 5a:
     `long_strings_to_parse` (`date_hostile.rs`) in `just check` while two
-    agents built, 3 of 3 alone. (M6/M7 found 2026-10-18,
+    agents built, 3 of 3 alone; M28 step 3b the same (0.9 s alone; the step
+    changed the collector of `swb-js`, but this test has no host that asks
+    for the late phase). (M6/M7 found 2026-10-18,
     also at 788905a)
   - Script time limits in `swb-web` tests under load (M26 step 4, the full
     check at load 15 to 17 while three agents built; step 4 changed none of
@@ -7495,7 +7438,8 @@ findings to the area where they belong.
     and `an_element_with_many_attributes_reads_as_nodes` (20,000
     `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
     for the whole test binary at load 8 against the script limit of 5 s;
-    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8).
+    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8; M28 step 8 in
+    `just check` while an agent built, 3 of 3 alone in 2.4 s).
   - M27 step 2, in `just check-media-no-asan` while two agents built (the
     step changed neither test's code path): `blob_sync_probe.rs`
     `blob_scripts` (case `script-referrer`: the simulated server logged the
@@ -7529,6 +7473,24 @@ findings to the area where they belong.
     (`createImageBitmap` of the video: "not usable" for the 10 s that
     the test waits; it failed in 3 of 5 runs of the test program and
     passed alone 2 of 2).
+  - On the Mac, beside other builds or 6 test programs at once (the merge
+    of M28, 2026-12-30), each passed 3 of 3 alone: `date_hostile`
+    `long_strings_to_parse`, `language_hostile`
+    `costly_number_conversions_in_loops_end_at_the_deadline` and
+    `locale_compare_of_long_strings`, `fetch_network`
+    `an_endless_body_read_by_text_stops_at_the_budget` and
+    `a_page_that_does_not_read_holds_the_sender_back`, and
+    `script_animations` `the_most_animations_of_a_page` (100,010 animations
+    within the 5 s of a script; 64,286 when it failed). In the full check
+    of the same day only `websocket_probe.rs` `handshakes` (the `close` of
+    `ws-cross-origin`; 3 of 3 alone) and `probe_net`
+    `module_graph_probe_cases_match_chromium` (the order of two scripts in
+    `import-call-base-inserted`; 2 of 3 alone) failed.
+  - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
+    limit in the full hostile run of the M28 exit: 619 MiB over the limit of
+    600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit
+    (518 MiB at the M27 base). The margin alone is 57 MiB at most; cause of
+    the higher value in the full run not looked for. (M28 exit)
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)
@@ -7596,6 +7558,46 @@ findings to the area where they belong.
 
 #### Style, paint and canvas
 
+- Scroll damage (M28 step 2, nits of the review of its fix round):
+  `paint/src/damage/scroll.rs` has a comment twice (near line 970);
+  `Open::new` has a side effect that its name hides; `walk_lists` takes a
+  tuple parameter; the unit test of `Covered` does not reach the path of
+  more than 64 rectangles (`on_grid`).
+- `border-image` (M28 step 6 review): it is not in the `PAINT` table of
+  `style/src/paint.rs`, so a change of a border image lays out again
+  (correct, only a cost); the `border` shorthand resets the four other
+  longhands (slice, width, outset, repeat) of a border image with a copy of
+  `RareStyle` each time (`properties/rare.rs`, `apply` returns early for the
+  source only): an early return in `update` when the value equals the
+  current one, for all properties, would avoid it; the test picks the
+  gradient tolerance by the case name (`grad`, `exif`), a field of the probe
+  case would be clearer.
+- Layout transforms (M28 maintenance, review B): `layout/src/positioned.rs`
+  has two transform chains, `style_transform` (f32, `Matrix`; the SVG code
+  calls it) and `style_matrix` with `project` (f64, `Matrix4`, since step
+  7), and two copies of the sin/cos with exact quarter turns
+  (`rotate_matrix` and `exact_sin_cos` against `Matrix4::rotate` and
+  `matrix4::sin_cos`; `web/src/matrix.rs` `sin_cos_degrees` is a third, with
+  its own rule from the DOMMatrix measurements). Making `style_transform` a
+  call of `project(&style_matrix(..))` can change the last f32 bit of 2D
+  transforms: try it with `just snapshot` and keep it only if every file is
+  byte equal.
+- Rare properties (M28 maintenance): the exhaustive list of the rare
+  variants in `properties/compute.rs` `apply` stays (it keeps the `match`
+  exhaustive for the other properties); `rare::text` repeats
+  `x => r.x.as_str().to_owned()` 14 times (a small helper or a macro).
+- Probe tests (M28 maintenance): `css_small_features.rs`, `cascade_layers.rs`,
+  `container_queries.rs`, `top_layer.rs`, `shadow_rendering.rs`,
+  `backdrop_filter.rs` and `css_nesting.rs` keep their own copies of `close`
+  and `check_js` (`common/probe_rows.rs` has them since the maintenance; each
+  copy differs in its tolerance or its return type, `Option` against `Vec`).
+- Display list (M28 maintenance): `box_contents` (109 lines) and `paint_box`
+  (111) of `display_list/builder.rs` grew in M28; `builder.rs` has 1,665
+  lines after the split of `planes.rs` and `background_layers.rs`.
+- Scroll damage (M28 maintenance): `paint/src/damage/scroll.rs` has 1,210
+  lines (the tests are in `scroll/tests.rs`); split `Shift` and `Covered`
+  (lines 60 to 290) into `damage/shift.rs` when it grows. `scrolled_border`
+  (111 lines) and `add_kept` (106) are long.
 - The AVIF container reader (`paint/src/avif/container.rs`) and the MSE box
   reader (`media/src/mse/boxes.rs`) both read ISO BMFF box headers and walk
   child boxes. They cannot share code now: `swb-paint` does not depend on

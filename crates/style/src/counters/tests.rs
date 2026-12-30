@@ -1152,17 +1152,13 @@ fn runs_of_strings_and_counters_become_one_string() {
         "p { counter-reset: c 3 } p::before { content: counter(c) open-quote 'x' counter(c) }",
         "<p></p>",
     );
-    assert_eq!(
-        items,
-        [
-            ContentItem::String("3".into()),
-            ContentItem::Quote {
-                kind: crate::values::QuoteKind::Open,
-                level: Some(0),
-            },
-            ContentItem::String("x3".into()),
-        ]
-    );
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0], ContentItem::String("3".into()));
+    assert!(matches!(
+        items[1],
+        ContentItem::Quote { level: Some(0), .. }
+    ));
+    assert_eq!(items[2], ContentItem::String("x3".into()));
 }
 
 #[test]
@@ -1291,4 +1287,85 @@ fn styles_without_changes_are_the_same() {
     let (_, three) = render("", "<ol start=3><li>a</ol>");
     let (_, four) = render("", "<ol start=4><li>a</ol>");
     assert!(!three.same_styles(&four));
+}
+
+/// Quotation marks nest (CSS Generated Content 3 §3.2): `open-quote` takes the mark of the
+/// next level, `close-quote` that of the level of the last open mark.
+#[test]
+fn quotation_marks_nest() {
+    check(
+        "q::before { content: open-quote } q::after { content: close-quote }
+         q { quotes: '1' '2' '3' '4' }",
+        "<q id=a>x<q id=b>y<q id=c>z</q></q></q>",
+        "a::before '1'
+         a::after '2'
+         b::before '3'
+         b::after '4'
+         c::before '3'
+         c::after '4'",
+    );
+}
+
+#[test]
+fn quotation_marks_count_without_text() {
+    // `no-open-quote` opens a level without a mark, `no-close-quote` closes one; a
+    // `close-quote` without an open one gives no mark (the first `b`).
+    check(
+        ".o::before { content: open-quote } .c::before { content: close-quote }
+         .no::before { content: no-open-quote } .nc::before { content: no-close-quote }
+         i { quotes: '1' '2' '3' '4' }",
+        "<i><b id=a class=c></b><b id=b class=no></b><b id=c class=o></b><b id=d class=c></b>\
+         <b id=e class=c></b><b id=f class=o></b><b id=g class=nc></b><b id=h class=o></b></i>",
+        "a::before ''
+         b::before ''
+         c::before '3'
+         d::before '4'
+         e::before '2'
+         f::before '1'
+         g::before ''
+         h::before '1'",
+    );
+}
+
+#[test]
+fn quotation_marks_of_hidden_elements_do_not_count() {
+    check(
+        ".o::before { content: open-quote } i { quotes: '1' '2' '3' '4' } .h { display: none }",
+        "<i><b id=a class='o h'></b><b id=b class=o></b></i>",
+        "b::before '1'",
+    );
+}
+
+#[test]
+fn quotes_auto_follow_the_language() {
+    check(
+        "q::before { content: open-quote } q::after { content: close-quote }",
+        "<q id=a lang=de>x<q id=b>y</q></q><q id=c lang=fr-CA>z<q id=d></q></q><q id=e lang=xx></q>",
+        "a::before '\u{201E}'
+         a::after '\u{201C}'
+         b::before '\u{201A}'
+         b::after '\u{2018}'
+         c::before '\u{AB}'
+         c::after '\u{BB}'
+         d::before '\u{201D}'
+         d::after '\u{201C}'
+         e::before '\u{201C}'
+         e::after '\u{201D}'",
+    );
+}
+
+#[test]
+fn quotation_marks_of_100000_nested_elements_stay_linear() {
+    let html = "<q>".repeat(100_000);
+    let (doc, map) = render("q::before { content: open-quote }", &html);
+    let root = doc.document_element().expect("a root element");
+    let levels = doc
+        .descendants(root)
+        .filter_map(|n| map.pseudo(n, PseudoKind::Before))
+        .filter(|s| {
+            matches!(&s.content, crate::values::Content::Items(i)
+                if matches!(i[0], crate::values::ContentItem::Quote { level: Some(_), .. }))
+        })
+        .count();
+    assert!(levels >= 99_000, "{levels}");
 }

@@ -1,4 +1,4 @@
-//! The animations of a document for scripts (ADR 0044 sections 7 and 24):
+//! The animations of a document for scripts (ADR 0044 section 7, ADR 0076):
 //! `getAnimations()` in composite order, the state of one animation, the
 //! events and `getKeyframes()` of CSS animations. The animations that
 //! scripts make, and the commands of scripts, are in `animations/script.rs`.
@@ -29,6 +29,7 @@ mod script;
 use script::Scope;
 
 use super::DocumentState;
+use crate::selection::TreeOrder;
 
 /// The place of a pseudo-element after its element in composite order.
 fn pseudo_rank(pseudo: Option<PseudoKind>) -> u8 {
@@ -39,6 +40,120 @@ fn pseudo_rank(pseudo: Option<PseudoKind>) -> u8 {
         Some(PseudoKind::After) => 3,
         Some(_) => 4,
     }
+}
+
+/// The sort key of a pending animation event (see
+/// [`DocumentState::take_animation_events`]); the fields are in the order
+/// of comparison.
+struct EventOrder {
+    /// An event without a scheduled time sorts first.
+    timed: bool,
+    time: f64,
+    /// At one time the cancels come first (a style change cancels before
+    /// the transitions it starts run: measured in Chromium 148,
+    /// `events-cancel-and-reverse`).
+    not_cancel: bool,
+    /// Then the events of animations that scripts made.
+    scripted: bool,
+    /// Then transitions before animations.
+    animation: bool,
+    /// Then the owners in tree order, an element's pseudo-elements after it.
+    owner_rank: u32,
+    pseudo_rank: u8,
+    /// The transitions of one owner by generation, the animations by their
+    /// place in `animation-name`; the `finish` events of scripts come before
+    /// their `remove` events, each by animation. The events of one record
+    /// keep their queue order (the sort is stable).
+    within: (u64, u64),
+}
+
+impl EventOrder {
+    fn of(e: &PendingAnimationEvent, order: &TreeOrder) -> Self {
+        use swb_style::animation::AnimationEventKind as Kind;
+        let scripted = e.playback.is_some_and(|p| p.scripted);
+        EventOrder {
+            timed: e.scheduled.is_some(),
+            time: e.scheduled.unwrap_or(0.0),
+            not_cancel: !matches!(e.kind, Kind::Cancel | Kind::TransitionCancel),
+            scripted,
+            animation: e.generation.is_none(),
+            owner_rank: order.rank(e.owner.node),
+            pseudo_rank: pseudo_rank(e.owner.pseudo),
+            within: if scripted {
+                (u64::from(e.kind == Kind::Remove), e.id)
+            } else {
+                (e.generation.unwrap_or(0), e.index as u64)
+            },
+        }
+    }
+
+    fn compare(&self, other: &Self) -> std::cmp::Ordering {
+        self.timed
+            .cmp(&other.timed)
+            .then(self.time.total_cmp(&other.time))
+            .then(self.not_cancel.cmp(&other.not_cancel))
+            .then(self.scripted.cmp(&other.scripted))
+            .then(self.animation.cmp(&other.animation))
+            .then(self.owner_rank.cmp(&other.owner_rank))
+            .then(self.pseudo_rank.cmp(&other.pseudo_rank))
+            .then(self.within.cmp(&other.within))
+    }
+}
+
+/// The event to dispatch for a pending one, and its target: the animation
+/// for a playback event, the owning element otherwise.
+fn dispatch_of(e: &PendingAnimationEvent) -> (DispatchTarget, TrustedEvent) {
+    let mut event = TrustedEvent::new(e.kind.as_str());
+    if let Some(times) = e.playback {
+        event.interface = EventInterface::AnimationPlayback {
+            current_time: times.current,
+            timeline_time: times.timeline,
+        };
+        return (DispatchTarget::Animation(e.id), event);
+    }
+    event.bubbles = true;
+    event.cancelable = true;
+    let pseudo_element = pseudo_text(e.owner.pseudo).unwrap_or("").to_owned();
+    event.interface = if e.kind.is_transition() {
+        EventInterface::Transition {
+            property_name: e.name.to_string(),
+            elapsed_time: e.elapsed,
+            pseudo_element,
+        }
+    } else {
+        EventInterface::Animation {
+            animation_name: e.name.to_string(),
+            elapsed_time: e.elapsed,
+            pseudo_element,
+        }
+    };
+    (DispatchTarget::Node(e.owner.node), event)
+}
+
+/// The owners in tree order (an element's pseudo-elements after it),
+/// those without a place in the tree dropped, and with `range` (the
+/// ranks of a subtree) only those inside it.
+fn sorted_owners(
+    order: &TreeOrder,
+    range: Option<(u32, u32)>,
+    owners: Vec<AnimationOwner>,
+) -> Vec<AnimationOwner> {
+    let mut keyed: Vec<(u32, u8, AnimationOwner)> = owners
+        .into_iter()
+        .filter_map(|owner| {
+            let rank = order.rank(owner.node);
+            if rank == u32::MAX {
+                return None;
+            }
+            let wanted = match range {
+                Some((start, end)) => rank >= start && rank < end,
+                None => true,
+            };
+            wanted.then_some((rank, pseudo_rank(owner.pseudo), owner))
+        })
+        .collect();
+    keyed.sort_by_key(|&(rank, pseudo, _)| (rank, pseudo));
+    keyed.into_iter().map(|(_, _, owner)| owner).collect()
 }
 
 /// The animation owners of a visibility test, by how it decides
@@ -356,84 +471,20 @@ impl DocumentState {
             return Vec::new();
         }
         let order = self.tree_order();
-        // At one time the cancels come first (a style change cancels before
-        // the transitions it starts run: measured in Chromium 148,
-        // `events-cancel-and-reverse`); then transitions before animations;
-        // the transitions of one owner by generation, then property name
-        // (the events of one record keep their queue order: the sort is
-        // stable).
-        let key = |e: &PendingAnimationEvent| {
-            (
-                e.scheduled.is_some(),
-                e.scheduled.unwrap_or(0.0),
-                !matches!(
-                    e.kind,
-                    swb_style::animation::AnimationEventKind::Cancel
-                        | swb_style::animation::AnimationEventKind::TransitionCancel
-                ),
-                e.playback.is_some_and(|p| p.scripted),
-                e.generation.is_none(),
-                order.rank(e.owner.node),
-                pseudo_rank(e.owner.pseudo),
-                match e.playback {
-                    // All `finish` events come before the `remove` events.
-                    Some(p) if p.scripted => (
-                        u64::from(e.kind == swb_style::animation::AnimationEventKind::Remove),
-                        e.id,
-                    ),
-                    _ => (e.generation.unwrap_or(0), e.index as u64),
-                },
-            )
-        };
-        let mut keyed: Vec<_> = events.drain(..).map(|e| (key(&e), e)).collect();
+        let mut keyed: Vec<_> = events
+            .drain(..)
+            .map(|e| (EventOrder::of(&e, order), e))
+            .collect();
         keyed.sort_by(|(a, x), (b, y)| {
-            a.0.cmp(&b.0)
-                .then(a.1.total_cmp(&b.1))
-                .then(a.2.cmp(&b.2))
-                .then(a.3.cmp(&b.3))
-                .then(a.4.cmp(&b.4))
-                .then(a.5.cmp(&b.5))
-                .then(a.6.cmp(&b.6))
-                .then(a.7.cmp(&b.7))
-                .then_with(|| {
-                    if x.generation.is_some() {
-                        x.name.cmp(&y.name)
-                    } else {
-                        std::cmp::Ordering::Equal
-                    }
-                })
-        });
-        keyed
-            .into_iter()
-            .map(|(_, e)| {
-                if let Some(times) = e.playback {
-                    let mut event = TrustedEvent::new(e.kind.as_str());
-                    event.interface = EventInterface::AnimationPlayback {
-                        current_time: times.current,
-                        timeline_time: times.timeline,
-                    };
-                    return (DispatchTarget::Animation(e.id), event);
-                }
-                let mut event = TrustedEvent::new(e.kind.as_str());
-                event.bubbles = true;
-                event.cancelable = true;
-                let pseudo_element = pseudo_text(e.owner.pseudo).unwrap_or("").to_owned();
-                event.interface = if e.kind.is_transition() {
-                    EventInterface::Transition {
-                        property_name: e.name.to_string(),
-                        elapsed_time: e.elapsed,
-                        pseudo_element,
-                    }
+            a.compare(b).then_with(|| {
+                if x.generation.is_some() {
+                    x.name.cmp(&y.name)
                 } else {
-                    EventInterface::Animation {
-                        animation_name: e.name.to_string(),
-                        elapsed_time: e.elapsed,
-                        pseudo_element,
-                    }
-                };
-                (DispatchTarget::Node(e.owner.node), event)
+                    std::cmp::Ordering::Equal
+                }
             })
-            .collect()
+        });
+        keyed.iter().map(|(_, e)| dispatch_of(e)).collect()
     }
 
     /// True if a style computation can start or cancel animations or
@@ -715,24 +766,7 @@ impl DocumentState {
             return Vec::new();
         }
         if let (Some(node), false) = (element, subtree) {
-            // One element without its subtree: its own transitions and
-            // animations (the pseudo-elements' belong to the subtree), read
-            // directly.
-            let animations = self.animations.borrow();
-            let time = animations.time();
-            let owner = AnimationOwner { node, pseudo: None };
-            return animations
-                .transition_ids_of(owner)
-                .iter()
-                .chain(animations.ids_of(owner))
-                .copied()
-                .filter(|&id| {
-                    animations
-                        .record(id)
-                        .is_some_and(|r| r.is_relevant(time) && r.target() == Some(owner))
-                })
-                .chain(self.script_animation_list(Scope::Element(node)))
-                .collect();
+            return self.element_animations(node);
         }
         let (transition_owners, owners): (Vec<AnimationOwner>, Vec<AnimationOwner>) = {
             let animations = self.animations.borrow();
@@ -755,50 +789,27 @@ impl DocumentState {
             (None, None) => Scope::Tree(NodeId::DOCUMENT),
         });
         let (transition_owners, owners) = match scope {
-            Some(root) => {
-                let dom = &self.dom;
-                let keep = |owners: Vec<AnimationOwner>| -> Vec<AnimationOwner> {
-                    owners
-                        .into_iter()
-                        .filter(|o| dom.root(o.node) == root)
-                        .collect()
-                };
-                (keep(transition_owners), keep(owners))
-            }
+            Some(root) => (
+                self.owners_in_tree(root, transition_owners),
+                self.owners_in_tree(root, owners),
+            ),
             None => (transition_owners, owners),
         };
+        // A subtree: the inclusive descendants of the element.
         let element = element.filter(|_| scope.is_none());
         let order = self.tree_order();
         let range = element.map(|e| (order.rank(e), order.end_of(e)));
-        let sorted = |owners: Vec<AnimationOwner>| {
-            let mut keyed: Vec<(u32, u8, AnimationOwner)> = owners
-                .into_iter()
-                .filter_map(|owner| {
-                    let rank = order.rank(owner.node);
-                    if rank == u32::MAX {
-                        return None;
-                    }
-                    let wanted = match range {
-                        Some((start, end)) => rank >= start && rank < end,
-                        None => true,
-                    };
-                    wanted.then_some((rank, pseudo_rank(owner.pseudo), owner))
-                })
-                .collect();
-            keyed.sort_by_key(|&(rank, pseudo, _)| (rank, pseudo));
-            keyed
-        };
-        let transition_owners = sorted(transition_owners);
-        let owners = sorted(owners);
+        let transition_owners = sorted_owners(order, range, transition_owners);
+        let owners = sorted_owners(order, range, owners);
         let animations = self.animations.borrow();
         let time = animations.time();
         transition_owners
             .into_iter()
-            .flat_map(|(_, _, owner)| animations.transition_ids_of(owner).iter().copied())
+            .flat_map(|owner| animations.transition_ids_of(owner).iter().copied())
             .chain(
                 owners
                     .into_iter()
-                    .flat_map(|(_, _, owner)| animations.ids_of(owner).iter().copied()),
+                    .flat_map(|owner| animations.ids_of(owner).iter().copied()),
             )
             .filter(|&id| {
                 animations
@@ -806,6 +817,36 @@ impl DocumentState {
                     .is_some_and(|r| r.is_relevant(time) && r.target() == Some(r.owner))
             })
             .chain(scripted)
+            .collect()
+    }
+
+    /// `getAnimations()` of one element without its subtree: its own
+    /// transitions and animations (the pseudo-elements' belong to the
+    /// subtree), read directly.
+    fn element_animations(&self, node: NodeId) -> Vec<u64> {
+        let animations = self.animations.borrow();
+        let time = animations.time();
+        let owner = AnimationOwner { node, pseudo: None };
+        animations
+            .transition_ids_of(owner)
+            .iter()
+            .chain(animations.ids_of(owner))
+            .copied()
+            .filter(|&id| {
+                animations
+                    .record(id)
+                    .is_some_and(|r| r.is_relevant(time) && r.target() == Some(owner))
+            })
+            .chain(self.script_animation_list(Scope::Element(node)))
+            .collect()
+    }
+
+    /// The owners of `owners` in the tree of `root` (the document or a
+    /// shadow root).
+    fn owners_in_tree(&self, root: NodeId, owners: Vec<AnimationOwner>) -> Vec<AnimationOwner> {
+        owners
+            .into_iter()
+            .filter(|o| self.dom.root(o.node) == root)
             .collect()
     }
 

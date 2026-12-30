@@ -278,6 +278,26 @@ fn a_large_layer_has_little_more_pixels_than_it_shows() {
     }
 }
 
+/// The right edge of the box is nearer: 2.04 times as large there.
+#[test]
+fn a_layer_with_a_perspective_is_sharp_where_it_is_near() {
+    let near = Matrix {
+        g: -0.003,
+        ..Matrix::IDENTITY
+    };
+    let list = finished(&[
+        push(GroupTransform::Matrix(near), true),
+        rect(0.0, 0.0, 100.0, 100.0, RED),
+        DisplayItem::PopTransform,
+    ]);
+    let scene = Scene::build(&list, 2.0, Point::default(), DOWN).expect("the list is divided");
+    assert_eq!(
+        scene.layers.last().expect("the box has a layer").scale,
+        8.0,
+        "2 device px, and the next power of two above 2.04"
+    );
+}
+
 #[test]
 fn a_backdrop_filter_reads_the_layers_below() {
     let items = [

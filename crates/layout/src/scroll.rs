@@ -51,7 +51,8 @@ use crate::block::{ContainingBlock, margin_or_zero, relative_offset};
 use crate::fragment::{BoxContent, BoxFragment, Fragment, TextFragment};
 use crate::geom::{Matrix, Point, Rect, Size, clamp_length};
 use crate::positioned::{
-    is_absolute_containing_block, is_fixed_containing_block, transform_matrix,
+    child_perspective, is_absolute_containing_block, is_fixed_containing_block,
+    transform_in_perspective,
 };
 
 /// The scroll offsets of scroll containers, supplied by the engine.
@@ -231,6 +232,8 @@ pub(crate) fn viewport_scroll_size<'a>(
         clipped: Clipped,
         /// True if an ancestor is transformed (fixed boxes count).
         transformed: bool,
+        /// The `perspective` of the parent box ([`child_perspective`]).
+        perspective: Option<(f32, Point)>,
         /// The end of the line's content for inline content on a line with
         /// hanging white space ([`child_limit`]).
         limit: Option<f32>,
@@ -244,11 +247,12 @@ pub(crate) fn viewport_scroll_size<'a>(
             Position::Absolute => state.absolute,
             _ => state.content,
         };
-        let own = transform_matrix(b, rect).map(|t| above.matrix.multiply(&t));
+        let own =
+            transform_in_perspective(b, rect, above.perspective).map(|t| above.matrix.multiply(&t));
         let matrix = own.as_ref().unwrap_or(above.matrix);
         if !clipped {
             let area = box_overflow_rect(b, above.limit).translate(above.origin);
-            *extent = extent.union(&matrix.map_rect(&area));
+            *extent = extent.union(&matrix.map_visible(&area));
         }
         let content = clipped || (b.style.clips_x() && b.style.clips_y());
         let inner = Clipped {
@@ -278,6 +282,11 @@ pub(crate) fn viewport_scroll_size<'a>(
             matrix,
             clipped: inner,
             transformed,
+            perspective: if b.node.is_some() {
+                child_perspective(b, rect)
+            } else {
+                above.perspective
+            },
             limit: child_limit(b, above.limit),
         };
         for child in b.children.iter() {
@@ -285,7 +294,7 @@ pub(crate) fn viewport_scroll_size<'a>(
                 Fragment::Box(child) => visit(child, below, extent),
                 Fragment::Text(t) if !content => {
                     let text = text_overflow_rect(t, below.limit).translate(rect.origin());
-                    *extent = extent.union(&matrix.map_rect(&text));
+                    *extent = extent.union(&matrix.map_visible(&text));
                 }
                 Fragment::Text(_) => {}
             }
@@ -298,6 +307,7 @@ pub(crate) fn viewport_scroll_size<'a>(
             matrix: &Matrix::IDENTITY,
             clipped: Clipped::default(),
             transformed: false,
+            perspective: None,
             limit: None,
         };
         visit(root, above, &mut extent);
@@ -394,8 +404,17 @@ fn with_descendants(b: &BoxFragment, mut extent: Extent) -> Rect {
         absolute: is_absolute_containing_block(b),
         fixed: is_fixed_containing_block(b),
     };
+    let own = Rect::new(0.0, 0.0, b.border_rect.width, b.border_rect.height);
+    let perspective = child_perspective(b, own);
     for child in b.children.iter() {
-        add_contribution(child, Point::default(), contains, None, &mut extent);
+        add_contribution(
+            child,
+            Point::default(),
+            contains,
+            None,
+            perspective,
+            &mut extent,
+        );
     }
     Rect::new(
         padding_box.x,
@@ -556,7 +575,9 @@ struct Contains {
 /// of its parent's border-box origin relative to the scroll container's;
 /// `contains` says which positioned boxes have their containing block
 /// inside the scroll container; `limit` is the end of the line's content
-/// for inline content on a line with hanging white space ([`child_limit`]).
+/// for inline content on a line with hanging white space ([`child_limit`]);
+/// `perspective` is the `perspective` of the parent ([`child_perspective`]),
+/// which projects a transformed box.
 ///
 /// The recursion depth is bounded by the box tree depth (see
 /// `box_tree.rs`).
@@ -565,6 +586,7 @@ fn add_contribution(
     origin: Point,
     contains: Contains,
     limit: Option<f32>,
+    perspective: Option<(f32, Point)>,
     extent: &mut Extent,
 ) {
     let b = match f {
@@ -582,25 +604,27 @@ fn add_contribution(
         _ => {}
     }
     let rect = b.border_rect.translate(origin);
-    match transform_matrix(b, rect) {
+    match transform_in_perspective(b, rect, perspective) {
         Some(m) => {
             let mut own = Extent::NONE;
-            add_box(b, origin, contains, limit, &mut own);
+            add_box(b, origin, contains, limit, perspective, &mut own);
             if let Some(r) = own.rect() {
-                extent.add(m.map_rect(&r));
+                extent.add(m.map_visible(&r));
             }
         }
-        None => add_box(b, origin, contains, limit, extent),
+        None => add_box(b, origin, contains, limit, perspective, extent),
     }
 }
 
 /// Adds the border box of `b` and the contributions of its children (see
-/// [`add_contribution`]), without its transform.
+/// [`add_contribution`]), without its transform. `perspective` is that of
+/// the parent of `b`: an anonymous box passes it on.
 fn add_box(
     b: &BoxFragment,
     origin: Point,
     contains: Contains,
     limit: Option<f32>,
+    perspective: Option<(f32, Point)>,
     extent: &mut Extent,
 ) {
     let rect = b.border_rect.translate(origin);
@@ -618,8 +642,20 @@ fn add_box(
         fixed: contains.fixed || is_fixed_containing_block(b),
     };
     let limit = child_limit(b, limit);
+    let perspective = if b.node.is_some() {
+        child_perspective(b, rect)
+    } else {
+        perspective
+    };
     for child in b.children.iter() {
-        add_contribution(child, rect.origin(), contains, limit, &mut inner);
+        add_contribution(
+            child,
+            rect.origin(),
+            contains,
+            limit,
+            perspective,
+            &mut inner,
+        );
     }
     // `overflow: clip` on one axis clips the content at the padding box on
     // that axis (`overflow-clip-margin` is not supported).

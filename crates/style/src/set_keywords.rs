@@ -1,9 +1,9 @@
 //! The set values of the properties that swb does not support, for
 //! `getComputedStyle` only (M26 step 1, ADR 0067 amendment).
 //!
-//! `cssom/resolved/initial.rs` gives the initial value of 74 properties that
-//! swb does not parse. A page that sets one of them (`math { math-style:
-//! compact }`) reads the value that it set in Chromium. This module keeps
+//! `cssom/resolved/initial.rs` gives the initial value of 102 properties that
+//! swb does not parse. A page that sets one of them (`html { caret-shape:
+//! block }`) reads the value that it set in Chromium. This module keeps
 //! the value for the properties whose value is one keyword of the grammar
 //! (and for the CSS-wide keywords): the declaration goes through the cascade
 //! as [`PropertyDeclaration::Keyword`] (origins, layers, specificity,

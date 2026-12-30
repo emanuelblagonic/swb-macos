@@ -43,7 +43,6 @@ use super::lazy::VERTICAL_DISTANCE;
 use super::{DocumentState, View};
 use crate::forms::{ControlType, InputType, display_offset};
 use crate::scrollers::Align;
-use crate::snap::SnapFrom;
 
 /// How many children of a node the search for the caret position at a point
 /// looks at, and how many levels it descends
@@ -885,7 +884,10 @@ impl DocumentState {
             return;
         }
         let current = self.scrollers.offset(node);
-        self.script_scroll(node, current, request);
+        let target = scroll_target(current, request);
+        self.pending_scroll = None;
+        let from = snap_from(request, current);
+        self.scroll_container(node, target, from, request.motion);
     }
 
     /// Scrolls the viewport as `window.scrollTo` and `scrollBy` do.
@@ -893,18 +895,10 @@ impl DocumentState {
         if !self.geometry_layout() {
             return;
         }
-        self.script_scroll(NodeId::DOCUMENT, self.scroll, request);
-    }
-
-    /// Scrolls a scroll container from `current` as a script asks.
-    fn script_scroll(&mut self, node: NodeId, current: Point, request: ScrollRequest) {
-        let from = if request.by {
-            SnapFrom::Offset(current)
-        } else {
-            SnapFrom::Position
-        };
-        let target = scroll_target(current, request);
-        self.scroll_container(node, target, from, request.motion);
+        let target = scroll_target(self.scroll, request);
+        self.pending_scroll = None;
+        let from = snap_from(request, self.scroll);
+        self.scroll_container(NodeId::DOCUMENT, target, from, request.motion);
     }
 
     /// `scrollIntoView` (CSSOM View "scroll an element into view"): every
@@ -1496,4 +1490,14 @@ fn byte_of_utf16(text: &str, offset: u32) -> Option<usize> {
         units += u32::try_from(c.len_utf16()).ok()?;
     }
     (units >= offset).then_some(text.len())
+}
+
+/// Where a scroll of a script comes from, for the snap position: `scrollBy`
+/// goes in the direction of its delta, `scrollTo` to the nearest position.
+fn snap_from(request: ScrollRequest, current: Point) -> crate::snap::SnapFrom {
+    if request.by {
+        crate::snap::SnapFrom::Offset(current)
+    } else {
+        crate::snap::SnapFrom::Position
+    }
 }

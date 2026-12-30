@@ -83,6 +83,10 @@ number that the original repository gives to one of its own.
 | 0071 | [The rest of the 2D canvas](0071-the-rest-of-the-2d-canvas.md) | 2026-12-27 | accepted |
 | 0072 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0072-websocket-event-source-broadcast-channel.md) | 2026-12-28 | accepted (M27 steps 2 and 3: `WebSocket`, `EventSource`, `BroadcastChannel`) |
 | 0073 | [Editable content](0073-editable-content.md) | 2026-12-28 | accepted (M27 step 4: the core) |
+| 0074 | [CSS nesting](0074-css-nesting.md) | 2026-12-29 | accepted (M28 step 1) |
+| 0075 | [A scroll moves the pixels of the last frame](0075-scroll-moves-pixels.md) | 2026-12-29 | accepted (M28 step 2) |
+| 0076 | [The Web Animations API](0076-web-animations-api.md) | 2026-12-29 | accepted (M28 steps 3a and 3b: the model, `Element.animate()`, the rest of the interface, the late phase of the collector) |
+| 0077 | [The second set of CSS properties](0077-css-properties-second-set.md) | 2026-12-29 | accepted (M28 step 4: `aspect-ratio` on controls, flex and grid containers; step 5: the rare records and the small properties) |
 | 0162 | [The window on macOS](0162-macos-window.md) | 2026-12-22 | accepted |
 | 0163 | [Tabs and the browser UI on macOS](0163-browser-ui-macos.md) | 2026-12-22 | accepted |
 | 0164 | [The profile on macOS: history, bookmarks, cookies, downloads](0164-profile.md) | 2026-12-22 | accepted |

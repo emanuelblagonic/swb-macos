@@ -26,7 +26,7 @@ pub(crate) fn is_tiled(area: Rect, tile: Rect) -> bool {
 /// the tile size, rounded. A size above [`MAX_RENDER_PIXELS`] or
 /// [`MAX_DIMENSION`] is reduced, keeping its proportions; the drawing then
 /// scales the rendering up. `None` for an empty tile.
-pub(super) fn vector_render_size(device: Rect) -> Option<IntSize> {
+pub(crate) fn vector_render_size(device: Rect) -> Option<IntSize> {
     render_size(device, MAX_RENDER_PIXELS)
 }
 
@@ -70,12 +70,14 @@ pub(super) fn clip_mask(clip: Rect, surface: Rect) -> Option<Mask> {
     Some(mask)
 }
 
-/// Rounds the edges of a rectangle to whole pixels. A rectangle that is
-/// not empty stays at least one pixel wide and high.
+/// Rounds the edges of a rectangle to whole pixels, halves up (also left of
+/// and above the target, so that an edge moved by whole px snaps to the
+/// pixel moved by them; ADR 0075). A rectangle that is not empty stays at
+/// least one pixel wide and high.
 pub(crate) fn snap(r: Rect) -> Rect {
     let snap_axis = |start: f32, size: f32| {
-        let a = start.round();
-        let mut b = (start + size).round();
+        let a = round_half_up(start);
+        let mut b = round_half_up(start + size);
         if size > 0.0 && b <= a {
             b = a + 1.0;
         }
@@ -86,13 +88,17 @@ pub(crate) fn snap(r: Rect) -> Rect {
     Rect::new(x, y, width, height)
 }
 
-/// Rounds the origin and the size of a rectangle to whole pixels, each by
-/// itself (a video frame; [`super::ImageSource::rounds_size`]). A rectangle
+/// Rounds the origin (halves up, as [`snap`]) and the size of a rectangle to
+/// whole pixels, each by itself (a video frame;
+/// [`super::ImageSource::rounds_size`]). A rectangle
 /// that is not empty stays at least one pixel wide and high.
 pub(crate) fn snap_by_size(r: Rect) -> Rect {
     let snap_axis = |start: f32, size: f32| {
         let width = size.round();
-        (start.round(), if size > 0.0 { width.max(1.0) } else { 0.0 })
+        (
+            round_half_up(start),
+            if size > 0.0 { width.max(1.0) } else { 0.0 },
+        )
     };
     let (x, width) = snap_axis(r.x, r.width);
     let (y, height) = snap_axis(r.y, r.height);
@@ -108,6 +114,15 @@ pub(crate) fn snap_out(r: Rect) -> Rect {
 
 pub(super) fn skia_rect(r: Rect) -> Option<tiny_skia::Rect> {
     tiny_skia::Rect::from_xywh(r.x, r.y, r.width, r.height)
+}
+
+/// `v` rounded to the nearest whole number, halves up: as `f32::round` for
+/// values from 0 up, and also for negative values the result moves by
+/// exactly `n` when `v` moves by a whole `n` (ADR 0075). The floor and the
+/// fraction are exact in `f32`.
+pub(crate) fn round_half_up(v: f32) -> f32 {
+    let floor = v.floor();
+    if v - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
 /// The pixel column and the subpixel offset in quarter pixels (0 to 3) of

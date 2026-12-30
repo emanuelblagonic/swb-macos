@@ -403,7 +403,8 @@ enum ReadByOthers {
     /// `disabled`, `contenteditable`).
     SubtreeStates,
     /// The ordinals of list items (`ol` `start` and `reversed`, `li`
-    /// `value`).
+    /// `value`) and the language of the quotation marks (`lang`, ADR 0077
+    /// section 4): the counter pass runs again.
     Counters,
 }
 
@@ -419,7 +420,10 @@ fn read_by_others(data: &ElementData, name: &str) -> Option<ReadByOthers> {
         ("body", "link") => Some(ReadByOthers::Links),
         ("table", "cellpadding" | "border") => Some(ReadByOthers::Cells),
         ("fieldset" | "optgroup", "disabled") => Some(ReadByOthers::SubtreeStates),
-        ("ol", "start" | "reversed") | ("li", "value") => Some(ReadByOthers::Counters),
+        // And the language of the quotation marks of `quotes: auto` (`lang`).
+        ("ol", "start" | "reversed") | ("li", "value") | (_, "lang") => {
+            Some(ReadByOthers::Counters)
+        }
         _ => None,
     }
 }

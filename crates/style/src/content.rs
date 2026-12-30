@@ -10,8 +10,8 @@ use crate::values::{Content, ContentItem};
 /// `attr()` is already replaced by the attribute value in the computed
 /// style, and `counter()` and `counters()` by their text in the styles of
 /// a [`crate::StyleMap`] (see `counters.rs`), which also sets the nesting
-/// levels of the quotation marks. Images, and counters in a style that
-/// is not part of a style map, produce no text.
+/// level and the language of the quotation marks. Images, and counters in a
+/// style that is not part of a style map, produce no text.
 pub fn content_text(style: &ComputedStyle) -> Option<String> {
     let Content::Items(items) = &style.content else {
         return None;
@@ -20,8 +20,8 @@ pub fn content_text(style: &ComputedStyle) -> Option<String> {
     for item in items.iter() {
         match item {
             ContentItem::String(s) => text.push_str(s),
-            ContentItem::Quote { kind, level } => {
-                text.push_str(style.rare_inherited().quotes.mark(*kind, *level));
+            ContentItem::Quote { kind, level, lang } => {
+                text.push_str(style.rare_inherited().quotes.mark(*kind, *level, *lang));
             }
             ContentItem::Counter { .. } | ContentItem::Image(_) => {}
         }
@@ -45,6 +45,7 @@ mod tests {
             ContentItem::Quote {
                 kind: crate::values::QuoteKind::Open,
                 level: Some(0),
+                lang: crate::values::QuoteLang::default(),
             },
             ContentItem::String("a".into()),
             ContentItem::Counter {
@@ -56,6 +57,7 @@ mod tests {
             ContentItem::Quote {
                 kind: crate::values::QuoteKind::Close,
                 level: Some(0),
+                lang: crate::values::QuoteLang::default(),
             },
         ]));
         assert_eq!(content_text(&style).as_deref(), Some("\u{201C}ab\u{201D}"));

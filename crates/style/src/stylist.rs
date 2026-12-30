@@ -378,6 +378,8 @@ pub struct Stylist {
     /// The components of the resolved selectors of the nested rules
     /// ([`MAX_NESTED_COMPONENTS`]).
     nested_components: usize,
+    /// True once the stylist has warned about nested rules that it ignores.
+    nested_warned: bool,
     rules: Vec<Rule>,
     element_rules: RuleMap,
     before_rules: RuleMap,
@@ -548,6 +550,7 @@ impl Stylist {
             container_units: false,
             pseudo_transitions: false,
             nested_components: 0,
+            nested_warned: false,
             layers: LayerTree::default(),
             next_order: 0,
             state_dependencies: ElementState::empty(),
@@ -796,6 +799,7 @@ impl Stylist {
         let resolved = selectors.nested_in(parent);
         if resolved.is_none() {
             debug!("CSS nesting: the selectors `{selectors}` get too large; rule ignored");
+            self.warn_nested("a nested rule has selectors that are too large and is ignored");
         }
         resolved
             .filter(|list| self.charge_nested(list))
@@ -804,6 +808,8 @@ impl Stylist {
 
     /// Counts the resolved selectors `list` of a nested rule. False, with one warning, if
     /// the stylist has too many of them; it ignores the rule and all nested rules after it.
+    /// The list is counted before the check, so the total can pass
+    /// [`MAX_NESTED_COMPONENTS`] by one list (at most 2^14 components, the cap of a list).
     fn charge_nested(&mut self, list: &SelectorList) -> bool {
         if self.nested_components > MAX_NESTED_COMPONENTS {
             return false;
@@ -811,9 +817,16 @@ impl Stylist {
         self.nested_components += list.total_components();
         let fits = self.nested_components <= MAX_NESTED_COMPONENTS;
         if !fits {
-            warn!("CSS nesting: too many selectors; the nested rules from here on are ignored");
+            self.warn_nested("too many selectors; the nested rules from here on are ignored");
         }
         fits
+    }
+
+    /// Logs `what` as a warning, once for each stylist.
+    fn warn_nested(&mut self, what: &str) {
+        if !std::mem::replace(&mut self.nested_warned, true) {
+            warn!("CSS nesting: {what}");
+        }
     }
 
     /// The node of the layer that a block opens inside `scope`, declared at
@@ -1474,6 +1487,34 @@ mod tests {
             assert_eq!(largest, Some(SMALL_BUCKET));
             assert_eq!(classes.values().map(Vec::len).sum::<usize>(), 1000);
         }
+    }
+
+    /// One rule for each selector of each nested rule and one for the declarations after them.
+    #[test]
+    fn nested_rules_are_resolved_in_the_stylist() {
+        let mut stylist = Stylist::new(swb_dom::QuirksMode::NoQuirks);
+        let base = Url::parse("https://example.com/").unwrap();
+        let before = stylist.rule_count();
+        let css = ".a { .b, .c { top: 0 } & .d { top: 1px } left: 2px }";
+        stylist.add_author_sheet(&parse_stylesheet(css), &base);
+        // `.a .b`, `.a .c`, `.a .d` and the declarations after the nested rules (`.a` has
+        // no declarations of its own and gives no rule).
+        assert_eq!(stylist.rule_count() - before, 4);
+    }
+
+    /// The resolved selectors of all nested rules have a bound; the stylist keeps what comes
+    /// before it and ignores the rest, and logs one warning.
+    #[test]
+    fn nested_selectors_are_bounded() {
+        let mut stylist = Stylist::new(swb_dom::QuirksMode::NoQuirks);
+        let base = Url::parse("https://example.com/").unwrap();
+        let inner = ".b{top:0}".repeat(100_000);
+        let css = format!(".a{{{inner}}} p {{ top: 1px }}");
+        stylist.add_author_sheet(&parse_stylesheet(&css), &base);
+        assert!(stylist.nested_warned);
+        assert!(stylist.nested_components <= MAX_NESTED_COMPONENTS + 4);
+        assert!(stylist.rule_count() < 100_000);
+        assert!(stylist.rule_count() > 1000);
     }
 
     #[test]

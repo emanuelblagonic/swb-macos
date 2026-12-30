@@ -208,8 +208,9 @@ that it had when the styles were computed (section 3):
    `part` and `exportparts` when the stylist has `::part()` rules (E and
    its flat descendants); `open` of a `details` (E and its flat
    descendants); `start`, `reversed` and `type` of an `ol` and `value` of
-   an `li` (a counter input, section 4). The fixture oracle changes every
-   attribute of the table.
+   an `li` (a counter input, section 4); `lang` of any element (the language
+   of the quotation marks of `quotes: auto`, a counter input: ADR 0077
+   section 4). The fixture oracle changes every attribute of the table.
 
 **Children change** of a connected parent P (added and removed nodes):
 

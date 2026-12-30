@@ -6,7 +6,9 @@
 //!
 //! swb parses them with their grammar, cascades and computes them, and
 //! shows them to scripts (`element.style`, `getComputedStyle`,
-//! `CSS.supports`). Layout reads the perspective (ADR 0175). Pages test and write these
+//! `CSS.supports`). Since M28 step 7 layout and paint read `perspective` and
+//! `perspective-origin` (3D transforms, ADR 0077 section 10); they stay in
+//! this record because few elements set them. Pages test and write these
 //! properties (Leaflet's tests for the 3D support). The scroll margin and padding
 //! are read by the scroll to a fragment, `scrollIntoView()` and focus
 //! scrolling ([`InertStyle::scroll_margin`], [`InertStyle::scroll_padding`]).
@@ -219,6 +221,16 @@ fn update(style: &mut ComputedStyle, f: impl FnOnce(&mut InertStyle)) {
     if **record == INITIAL {
         style.inert = None;
     }
+}
+
+/// Sets the computed `perspective` of `style` (an interpolated value).
+pub(crate) fn set_perspective(style: &mut ComputedStyle, value: Option<f32>) {
+    update(style, |r| r.perspective = value);
+}
+
+/// Sets the computed `perspective-origin` of `style` (an interpolated value).
+pub(crate) fn set_perspective_origin(style: &mut ComputedStyle, value: [PositionComponent; 2]) {
+    update(style, |r| r.perspective_origin = Some(value));
 }
 
 /// True if `a` and `b` have the same computed value of the longhand `id`.

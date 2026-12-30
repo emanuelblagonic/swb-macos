@@ -183,7 +183,7 @@ pub(crate) fn interpolate_longhand(
 ///
 /// `add` puts lists of functions and shadows after those of the underlying
 /// value; `accumulate` adds them item by item. All other values have one
-/// sum for both (measured in Chrome 159).
+/// sum for both (measured in Chromium 148).
 pub(crate) fn compose_longhand(
     id: LonghandId,
     composite: Composition,
@@ -279,7 +279,7 @@ fn interpolate_typed(
         ($field:ident, $lo:expr, $hi:expr) => {{
             // A sum can be out of the range: it is a keyframe value or an
             // underlying value, and the value between two is clamped
-            // (measured in Chrome 159: 0.2, with 0.9 added at 50%, is 0.65).
+            // (measured in Chromium 148: 0.2, with 0.9 added at 50%, is 0.65).
             s.$field = match (p, lerp(a.$field, b.$field, p)) {
                 (Blend::Between(_), value) => value.clamp($lo, $hi),
                 (Blend::Sum, value) => value,
@@ -331,6 +331,31 @@ fn interpolate_typed(
             true
         }
         L::TapHighlightColor => color!(tap_highlight_color),
+        // `auto` and a color are discrete to each other (CSS Color Adjust 1 §2, CSS UI 4 §6.3).
+        L::CaretColor => {
+            let (x, y) = (
+                a.rare_inherited().caret_color,
+                b.rare_inherited().caret_color,
+            );
+            let (Some(x), Some(y)) = (x, y) else {
+                return false;
+            };
+            let mixed = color::mix(x, y, current, p);
+            rare::update(&mut s.rare_inherited, |r| r.caret_color = Some(mixed));
+            true
+        }
+        L::ScrollbarColor => {
+            let colors = (
+                a.rare_inherited().scrollbar_color,
+                b.rare_inherited().scrollbar_color,
+            );
+            let (Some(x), Some(y)) = colors else {
+                return false;
+            };
+            let mixed = [0, 1].map(|i| color::mix(x[i], y[i], current, p));
+            rare::update(&mut s.rare_inherited, |r| r.scrollbar_color = Some(mixed));
+            true
+        }
         L::TextStrokeColor => color!(text_stroke_color),
         L::TextFillColor => color!(text_fill_color),
         L::BorderTopColor => color!(border_top_color),
@@ -501,6 +526,26 @@ fn interpolate_typed(
             s.transform_origin = crate::values::TransformOrigin { x, y, z };
             true
         }
+        L::Perspective => {
+            let (Some(x), Some(y)) = (a.perspective(), b.perspective()) else {
+                return false;
+            };
+            crate::properties::inert::set_perspective(s, Some(lerp(x, y, p).max(0.0)));
+            true
+        }
+        L::PerspectiveOrigin => {
+            let origin = |style: &ComputedStyle| {
+                style
+                    .inert
+                    .as_deref()
+                    .and_then(|i| i.perspective_origin.clone())
+                    .unwrap_or([PositionComponent::CENTER, PositionComponent::CENTER])
+            };
+            let (x, y) = (origin(a), origin(b));
+            let mixed = [position(&x[0], &y[0], p), position(&x[1], &y[1], p)];
+            crate::properties::inert::set_perspective_origin(s, mixed);
+            true
+        }
         L::ObjectPosition => {
             let x = position(&a.object_position[0], &b.object_position[0], p);
             let y = position(&a.object_position[1], &b.object_position[1], p);
@@ -626,9 +671,9 @@ fn round_integer(v: f32) -> i32 {
 }
 
 /// A border or outline width: not negative, snapped as at compute time at
-/// scale 1. Equal end values (snapped at the page scale) stay as they are.
-/// Not done: the snapping in device px of a width between two other widths
-/// at a page scale other than 1 (ADR 0063 section 5).
+/// scale 1. Equal end values of a mix (snapped at the page scale) stay as
+/// they are. Not done: the snapping in device px of a width between two
+/// other widths at a page scale other than 1 (ADR 0063 section 5).
 fn border_width(out: &mut f32, a: f32, b: f32, p: Blend) -> bool {
     *out = if a == b && matches!(p, Blend::Between(_)) {
         a

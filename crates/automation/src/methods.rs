@@ -108,6 +108,7 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "page.frames" => Ok(frames(page)),
         "page.setJavaScript" => set_javascript(page, params),
         "page.setAnimations" => set_animations(page, params),
+        "page.setSmoothScrolling" => set_smooth_scrolling(page, params),
         "page.evaluate" => return evaluate(page, params),
         "page.consoleMessages" => Ok(console_messages(page)),
         "page.setViewport" => set_viewport(page, params),
@@ -459,6 +460,14 @@ fn set_animations(page: &mut Page, params: Value) -> MethodResult {
     Ok(json!({}))
 }
 
+/// `page.setSmoothScrolling`: the wheel and the keys scroll over some frames
+/// (as in a browser window) or at once (ADR 0077). Off by default.
+fn set_smooth_scrolling(page: &mut Page, params: Value) -> MethodResult {
+    let params: JavaScriptParams = parse(params)?;
+    page.set_smooth_user_scroll(params.enabled);
+    Ok(json!({}))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EvaluateParams {
@@ -746,7 +755,8 @@ struct ScrollElementParams {
 
 /// Scrolls an element (a scroll container, or the element that scrolls the
 /// page: the root element, in quirks mode the body if it is not a scroll
-/// container), as the DOM's `scrollTo`.
+/// container), as the DOM's `scrollTo`: a scroll container that snaps goes
+/// to the snap position nearest to the offset and stays there.
 fn scroll_element_to(page: &mut Page, params: Value) -> MethodResult {
     let p: ScrollElementParams = parse(params)?;
     let node = node(page, p.node_id)?;

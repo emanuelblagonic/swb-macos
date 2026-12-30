@@ -597,9 +597,10 @@ impl View {
         self.give(Order::Motion(dx, dy));
     }
 
-    /// The wheel turned at `place`; without one the page itself scrolls.
-    pub(super) fn wheel(&mut self, place: Option<Place>, by: (f32, f32)) {
-        self.give(Order::Wheel { place, by });
+    /// The wheel turned at `place`; without one the page itself scrolls. `notches`: see
+    /// [`Order::Wheel`].
+    pub(super) fn wheel(&mut self, place: Option<Place>, by: (f32, f32), notches: bool) {
+        self.give(Order::Wheel { place, by, notches });
     }
 
     /// The files that the user chose; `None` if they canceled the panel.

@@ -239,6 +239,50 @@ fn miter_apex(outer: &[(f32, f32); 4], inner: &[(f32, f32); 4], side: usize) -> 
     reaches.then(|| lateral_depth(horizontal, (ls + ks * dd, d0 + dd)))
 }
 
+/// The first side of a border that has a width, and whether all sides with
+/// a width have its color and style; `None` if no side has a width.
+fn first_side(
+    widths: [f32; 4],
+    colors: [Rgba; 4],
+    styles: [BorderStyle; 4],
+) -> Option<(usize, bool)> {
+    let has_width = |i: usize| widths[i] > 0.0 && !styles[i].has_no_width();
+    let first = (0..4).find(|&i| has_width(i))?;
+    let uniform = (0..4)
+        .filter(|&i| has_width(i))
+        .all(|i| colors[i] == colors[first] && styles[i] == styles[first]);
+    Some((first, uniform))
+}
+
+/// True if a box has rounded and square corners.
+fn has_mixed(radii: &Radii) -> bool {
+    has_rounded_corner(radii) && radii.iter().any(|&(h, v)| h <= 0.0 || v <= 0.0)
+}
+
+/// True if the rasterizer draws a border as one ring between its outer and
+/// inner edge (two rings for `double`): all sides with a width have one
+/// color and a solid or double style. Else it fills the sides one by one
+/// (`Rasterizer::border_sides`), also a solid border whose box has rounded
+/// and square corners: Chromium paints its sides one by one, and the
+/// diagonal between two sides, anti-aliased twice, covers 0.75 of its
+/// pixels here, 0.79 in Chromium (a corner pixel of a square corner of a
+/// link of a pagination, for example).
+pub(crate) fn draws_rings(
+    widths: [f32; 4],
+    colors: [Rgba; 4],
+    styles: [BorderStyle; 4],
+    radii: &Radii,
+) -> bool {
+    first_side(widths, colors, styles).is_some_and(|(first, uniform)| {
+        uniform
+            && match styles[first] {
+                BorderStyle::Double => true,
+                BorderStyle::Solid => !has_mixed(radii),
+                _ => false,
+            }
+    })
+}
+
 /// Appends a closed polygon to a path.
 fn push_polygon(pb: &mut PathBuilder, points: &[(f32, f32)]) {
     let Some((first, rest)) = points.split_first() else {
@@ -266,25 +310,14 @@ impl Rasterizer<'_> {
             widths.map(|w| w.max(0.0) * s),
             scale_radii(radii, s),
         );
-        let has_width = |i: usize| widths[i] > 0.0 && !styles[i].has_no_width();
-        let first = (0..4).find(|&i| has_width(i));
-        let Some(first) = first else {
+        let Some((first, uniform)) = first_side(widths, colors, styles) else {
             return;
         };
-        let uniform = (0..4)
-            .filter(|&i| has_width(i))
-            .all(|i| colors[i] == colors[first] && styles[i] == styles[first]);
-        // A box with rounded and square corners paints its sides one by
-        // one in Chromium: the diagonal between two sides, anti-aliased
-        // twice, covers 0.75 of its pixels here, 0.79 in Chromium (a corner
-        // pixel of a square corner of a link of a pagination, for example).
-        let mixed = geometry.has_radius && radii.iter().any(|&(h, v)| h <= 0.0 || v <= 0.0);
-        if uniform && styles[first] == BorderStyle::Solid && mixed {
-            geometry.seams = true;
-            self.border_sides(&geometry, colors, styles);
-        } else if uniform && matches!(styles[first], BorderStyle::Solid | BorderStyle::Double) {
+        if draws_rings(widths, colors, styles, radii) {
             self.uniform_border(&geometry, colors[first], styles[first]);
         } else {
+            // See `draws_rings`.
+            geometry.seams = uniform && styles[first] == BorderStyle::Solid && has_mixed(radii);
             self.border_sides(&geometry, colors, styles);
         }
     }

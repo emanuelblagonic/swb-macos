@@ -46,7 +46,10 @@ pub use easing::{Easing, LinearPoint, MAX_STEPS, StepPosition, easing_of_text, p
 pub use events::{AnimationEventKind, PendingAnimationEvent, PlaybackTimes};
 pub use interpolate::{interpolate, interpolate_custom};
 pub use keyframes::{Interval, Keyframe, KeyframeSet, PropertyKeyframes};
-pub use properties::{AnimationEntry, AnimationName, AnimationStyle, Composition, PlayState};
+pub use properties::{
+    AnimationEntry, AnimationName, AnimationStyle, Composition, PlayState, composition_of,
+    composition_text,
+};
 pub use records::{
     AnimationError, AnimationId, AnimationOwner, AnimationPlayState, AnimationRecord,
     DocumentAnimations, MAX_RECORDS, RecordRoom, ReplaceState, ScriptEffect, TimingUpdate,

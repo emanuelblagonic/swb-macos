@@ -1209,6 +1209,22 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// `text-align-last` (CSS Text 3 §7.2,
+    /// <https://drafts.csswg.org/css-text-3/#text-align-last-property>). Chromium 148
+    /// has no `match-parent` here.
+    TextAlignLast {
+        Auto = "auto",
+        Start = "start",
+        End = "end",
+        Left = "left",
+        Right = "right",
+        Center = "center",
+        Justify = "justify",
+    }
+    default Auto
+}
+
+keyword_enum! {
     /// The `backface-visibility` property (CSS Transforms 2 §6,
     /// <https://drafts.csswg.org/css-transforms-2/#backface-visibility-property>).
     BackfaceVisibility {
@@ -1229,76 +1245,9 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// The `scroll-behavior` property (CSS Overflow 3 §3.4,
-    /// <https://drafts.csswg.org/css-overflow-3/#smooth-scrolling>).
-    ScrollBehavior {
-        Auto = "auto",
-        Smooth = "smooth",
-    }
-    default Auto
-}
-
-keyword_enum! {
-    /// The axis of `scroll-snap-type` (CSS Scroll Snap 1 §4.1,
-    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
-    SnapAxis {
-        X = "x",
-        Y = "y",
-        Block = "block",
-        Inline = "inline",
-        Both = "both",
-    }
-    default Both
-}
-
-keyword_enum! {
-    /// One value of `scroll-snap-align` (CSS Scroll Snap 1 §5.1).
-    SnapAlign {
-        None = "none",
-        Start = "start",
-        End = "end",
-        Center = "center",
-    }
-    default None
-}
-
-keyword_enum! {
-    /// The `scroll-snap-stop` property (CSS Scroll Snap 1 §5.2).
-    SnapStop {
-        Normal = "normal",
-        Always = "always",
-    }
-    default Normal
-}
-
-keyword_enum! {
-    /// One axis of `border-image-repeat`.
-    BorderImageRepeat {
-        Stretch = "stretch",
-        Repeat = "repeat",
-        Round = "round",
-        Space = "space",
-    }
-    default Stretch
-}
-
-keyword_enum! {
-    /// `text-align-last`.
-    TextAlignLast {
-        Auto = "auto",
-        Start = "start",
-        End = "end",
-        Left = "left",
-        Right = "right",
-        Center = "center",
-        Justify = "justify",
-    }
-    default Auto
-}
-
-keyword_enum! {
-    /// `scrollbar-gutter`. The scroll indicators of swb lie over the
-    /// content, so it has no effect (CSS Overflow 3 §3.1).
+    /// `scrollbar-gutter` (CSS Overflow 4 §3.2,
+    /// <https://drafts.csswg.org/css-overflow-4/#scrollbar-gutter-property>). The scroll
+    /// indicators of swb lie over the content, so it has no effect.
     ScrollbarGutter {
         Auto = "auto",
         Stable = "stable",
@@ -1308,8 +1257,9 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `paint-order`, in its shortest form: the parts that are not named
-    /// follow in the order fill, stroke, markers.
+    /// `paint-order` (SVG 2 §13.5, <https://svgwg.org/svg2-draft/painting.html#PaintOrder>)
+    /// in the shortest form that Chromium 148 writes: the parts that are not named follow
+    /// in the order fill, stroke, markers (`fill stroke markers` is `fill`, not `normal`).
     PaintOrder {
         Normal = "normal",
         Fill = "fill",
@@ -1333,8 +1283,9 @@ impl PaintOrder {
 }
 
 keyword_enum! {
-    /// `break-before` and `break-after`. Only column breaks have an effect:
-    /// swb does not print.
+    /// `break-before` and `break-after` (CSS Fragmentation 3 §3.1,
+    /// <https://drafts.csswg.org/css-break-3/#break-between>). Only column breaks have an
+    /// effect: swb does not print. `page-break-before: always` is `page`.
     BreakBetween {
         Auto = "auto",
         Avoid = "avoid",
@@ -1346,6 +1297,80 @@ keyword_enum! {
         Verso = "verso",
         AvoidColumn = "avoid-column",
         Column = "column",
+    }
+    default Auto
+}
+
+impl BreakBetween {
+    /// The value of the legacy property `page-break-before` or `-after` that
+    /// writes this break (CSS Fragmentation 3 §3.4); `None` for a break that
+    /// the legacy name does not have.
+    pub fn legacy(self) -> Option<&'static str> {
+        match self {
+            BreakBetween::Auto => Some("auto"),
+            BreakBetween::Avoid => Some("avoid"),
+            BreakBetween::Page => Some("always"),
+            BreakBetween::Left => Some("left"),
+            BreakBetween::Right => Some("right"),
+            _ => None,
+        }
+    }
+}
+
+keyword_enum! {
+    /// `scroll-behavior` (CSSOM View 1 §10,
+    /// <https://drafts.csswg.org/cssom-view/#smooth-scrolling>): how the scrolls of scripts,
+    /// links, the history and `focus()` move a scroll container. Not inherited. Chromium 148
+    /// has no `instant` here (the keyword is only a value of the `behavior` option).
+    ScrollBehavior {
+        Auto = "auto",
+        Smooth = "smooth",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// The axis of `scroll-snap-type` (CSS Scroll Snap 1 §4.1,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+    SnapAxis {
+        X = "x",
+        Y = "y",
+        Block = "block",
+        Inline = "inline",
+        Both = "both",
+    }
+    default Both
+}
+
+keyword_enum! {
+    /// One value of `scroll-snap-align` (CSS Scroll Snap 1 §5.1,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-align>).
+    SnapAlign {
+        None = "none",
+        Start = "start",
+        End = "end",
+        Center = "center",
+    }
+    default None
+}
+
+keyword_enum! {
+    /// `scroll-snap-stop` (CSS Scroll Snap 1 §5.2,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-stop>).
+    SnapStop {
+        Normal = "normal",
+        Always = "always",
+    }
+    default Normal
+}
+
+keyword_enum! {
+    /// `break-inside` (CSS Fragmentation 3 §3.2). `avoid-page` has no effect.
+    BreakInside {
+        Auto = "auto",
+        Avoid = "avoid",
+        AvoidPage = "avoid-page",
+        AvoidColumn = "avoid-column",
     }
     default Auto
 }
@@ -1369,26 +1394,6 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `break-inside`. `avoid-page` has no effect.
-    BreakInside {
-        Auto = "auto",
-        Avoid = "avoid",
-        AvoidPage = "avoid-page",
-        AvoidColumn = "avoid-column",
-    }
-    default Auto
-}
-
-keyword_enum! {
-    /// `print-color-adjust` (no effect: swb does not print).
-    PrintColorAdjust {
-        Economy = "economy",
-        Exact = "exact",
-    }
-    default Economy
-}
-
-keyword_enum! {
     /// `font-kerning`.
     FontKerning {
         Auto = "auto",
@@ -1399,7 +1404,27 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `text-rendering` (no effect: swb always kerns and shapes).
+    /// One axis of `border-image-repeat` (CSS Backgrounds 3 §6.4).
+    BorderImageRepeat {
+        Stretch = "stretch",
+        Repeat = "repeat",
+        Round = "round",
+        Space = "space",
+    }
+    default Stretch
+}
+
+keyword_enum! {
+    /// `print-color-adjust` (CSS Color Adjust 1 §2.1): no effect, swb does not print.
+    PrintColorAdjust {
+        Economy = "economy",
+        Exact = "exact",
+    }
+    default Economy
+}
+
+keyword_enum! {
+    /// `text-rendering` (SVG 1.1 §10.8): no effect, swb always kerns and shapes.
     TextRendering {
         Auto = "auto",
         OptimizeSpeed = "optimizespeed",
@@ -1410,7 +1435,7 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `font-optical-sizing` (no effect).
+    /// `font-optical-sizing` (CSS Fonts 4 §9.5): no effect, swb has no `opsz` axis fonts.
     FontOpticalSizing {
         Auto = "auto",
         None = "none",
@@ -1419,13 +1444,25 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `forced-color-adjust` (no effect: swb has no forced colors).
+    /// `forced-color-adjust` (CSS Color Adjust 1 §3): no effect, swb has no forced colors.
     ForcedColorAdjust {
         Auto = "auto",
         None = "none",
         PreserveParentColor = "preserve-parent-color",
     }
     default Auto
+}
+
+keyword_enum! {
+    /// The quote keywords of `content` (CSS Generated Content 3 §3.2,
+    /// <https://drafts.csswg.org/css-content-3/#quote-values>).
+    QuoteKind {
+        Open = "open-quote",
+        Close = "close-quote",
+        NoOpen = "no-open-quote",
+        NoClose = "no-close-quote",
+    }
+    default Open
 }
 
 #[cfg(test)]

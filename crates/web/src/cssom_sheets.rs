@@ -857,7 +857,7 @@ impl g::css_style_rule::CSSStyleRuleImpl for WebState {
     fn delete_rule(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<()> {
         let rule = rule_of(cx.rt, this)?;
         model::delete_from_group(&rule, index).map_err(|_| {
-            // Chrome 159 words this one differently for a grouping rule.
+            // Chromium words this one differently for a grouping rule.
             let text = format!("the index {index} is greater than the length of the rule list.");
             b::Exception::dom("IndexSizeError", text)
         })?;

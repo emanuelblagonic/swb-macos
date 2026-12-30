@@ -1,5 +1,5 @@
 //! Tests of the playback of an animation of a script: the numbers are
-//! those of Chrome 159 for the same calls (ADR 0044 section 24).
+//! those of Chromium 148 for the same calls (ADR 0076).
 
 use super::*;
 

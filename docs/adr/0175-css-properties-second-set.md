@@ -1,6 +1,8 @@
 # ADR 0175: CSS properties, second set
 
 - Status: accepted (2026-12-23); amends ADR 0016 (transforms), ADR 0019 and 0028 (scrolling)
+- Since the merge of 2026-12-30 the parts that ADR 0077 covers too follow ADR 0077; this ADR holds for the rest
+  (see "Update (2026-12-30)")
 - Applies to: `crates/style`, `crates/layout`, `crates/paint`, `crates/engine`, `crates/web`
 
 ## Context
@@ -99,3 +101,21 @@ measurements in Chrome 159 (headless, macOS); the tests hold them.
 Multi-column layout came after this set (ADR 0177). `zoom`, `text-emphasis`, `shape-outside` and
 `image-orientation: none` (the decoder has turned the pixels already) are in the roadmap
 backlog.
+
+## Update (2026-12-30): what holds since the merge
+
+The original measured this set again in Chromium 148 (ADR 0077), and its version of sections 1 to 9 is in the code now.
+Three rules of sections 2 and 3 are different there: a smooth scroll starts in the frame after the call, the
+turns of a mouse wheel and the keys move the content over some frames in a window, and after the wheel a container snaps
+in the direction of the wheel.
+
+What stays from this ADR is the trackpad of macOS, which gives the phases of a gesture:
+
+- The page follows the fingers and the momentum at once, without frames of its own
+  (`DocumentState::gesture_scroll`). A smooth scroll that runs in the same container ends.
+- Nothing snaps and no `scrollend` comes while the gesture runs. At its end each container that the gesture moved goes
+  to the nearest snap position, whatever the direction, or fires its `scrollend` (`settle_gesture`). Chromium does the
+  same with a wheel that gives pixels (ADR 0077 section 13, `head-wheel-*`).
+- A mouse that gives pixels without phases moves the page at once too; its gesture ends with a pause (ADR 0077).
+
+A real trackpad was not tried by hand.

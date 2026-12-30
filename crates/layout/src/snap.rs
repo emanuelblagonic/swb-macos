@@ -1,11 +1,14 @@
 //! The snap containers of a layout and their snap areas (CSS Scroll Snap 1,
-//! <https://drafts.csswg.org/css-scroll-snap-1/>; ADR 0175): where the
-//! boxes with `scroll-snap-align` are in the content of the nearest scroll
+//! <https://drafts.csswg.org/css-scroll-snap-1/>; ADR 0077 section 13): where
+//! the boxes with `scroll-snap-align` are in the content of the nearest scroll
 //! container above them. The engine chooses the snap position
 //! (`swb-engine`, `snap.rs`).
 //!
 //! The walk runs only for a document that has a scroll container with
-//! `scroll-snap-type` ([`has_snap_containers`]).
+//! `scroll-snap-type` (the engine looks for one with [`is_snap_container`]
+//! first). The root element's `scroll-snap-type` is the viewport's; the
+//! `body`'s counts for nothing unless it is a scroll container itself
+//! (measured in Chromium 148).
 
 use swb_dom::NodeId;
 use swb_style::{InertStyle, Position, SnapAlign, SnapAxis, SnapStop, SnapType};
@@ -82,8 +85,7 @@ struct Place {
     matrix: Matrix,
 }
 
-/// The snap containers of `tree` with their snap areas. `viewport` is the
-/// size of the viewport.
+/// The snap containers of `tree` with their snap areas.
 pub fn snap_containers(tree: &FragmentTree) -> Vec<SnapContainer> {
     let mut out = Vec::new();
     for root in tree.roots() {
@@ -273,6 +275,37 @@ mod tests {
             (c.areas[0].x, c.areas[0].y),
             (SnapAlign::End, SnapAlign::Start)
         );
+    }
+
+    /// The engine looks for a snap container with [`is_snap_container`] while it walks the
+    /// tree for the scroll containers anyway; a document without one pays no more.
+    #[test]
+    fn a_document_without_a_snap_container_has_none() {
+        let laid_out = layout_html(
+            "<style>body{margin:0} .a{scroll-snap-align:start;height:50px} \
+             .s{overflow:auto;height:100px} #t{scroll-snap-type:x mandatory}</style>
+             <div class=s><div class=a></div><div class=a style='height:300px'></div></div>
+             <div id=t style='height:100px'><div class=a></div></div>",
+        );
+        let mut found = 0;
+        laid_out.tree.walk(|fragment, _| {
+            if let crate::fragment::FragmentRef::Box(b) = fragment {
+                found += usize::from(is_snap_container(b));
+            }
+        });
+        // Areas without a container, and a type on a box that does not scroll.
+        assert_eq!(found, 0);
+        assert_eq!(snap_containers(&laid_out.tree).len(), 0);
+    }
+
+    /// The `body`'s type is not the viewport's (Chromium 148: `viewport-body-only`).
+    #[test]
+    fn the_type_of_the_body_is_not_the_viewports() {
+        let found = containers(
+            "<style>body{margin:0;scroll-snap-type:y mandatory} div{scroll-snap-align:start;height:500px}</style>
+             <div></div><div></div>",
+        );
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]

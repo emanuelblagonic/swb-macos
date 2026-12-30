@@ -75,16 +75,6 @@ pub struct Rect {
 }
 
 impl Rect {
-    /// The corners, clockwise from the top left.
-    pub fn corners(&self) -> [Point; 4] {
-        [
-            Point::new(self.x, self.y),
-            Point::new(self.right(), self.y),
-            Point::new(self.right(), self.bottom()),
-            Point::new(self.x, self.bottom()),
-        ]
-    }
-
     /// Creates a rectangle.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Rect {
@@ -93,6 +83,16 @@ impl Rect {
             width,
             height,
         }
+    }
+
+    /// The corners, clockwise from the top left.
+    pub fn corners(&self) -> [Point; 4] {
+        [
+            Point::new(self.x, self.y),
+            Point::new(self.right(), self.y),
+            Point::new(self.right(), self.bottom()),
+            Point::new(self.x, self.bottom()),
+        ]
     }
 
     /// The top-left corner.
@@ -292,8 +292,24 @@ impl Matrix {
                 .map(|v| std::array::from_fn(|r| m[0][r] * v[0] + m[1][r] * v[1] + m[2][r] * v[2]));
             return Matrix::projective(x, y, one);
         }
-        let [[a, b, _], [c, d, _], [e, f, _]] = self.columns();
-        let [[oa, ob, _], [oc, od, _], [oe, of, _]] = other.columns();
+        // The affine path of the matrices without a perspective, as before
+        // 3D transforms.
+        let (a, b, c, d, e, f) = (
+            f64::from(self.a),
+            f64::from(self.b),
+            f64::from(self.c),
+            f64::from(self.d),
+            f64::from(self.e),
+            f64::from(self.f),
+        );
+        let (oa, ob, oc, od, oe, of) = (
+            f64::from(other.a),
+            f64::from(other.b),
+            f64::from(other.c),
+            f64::from(other.d),
+            f64::from(other.e),
+            f64::from(other.f),
+        );
         Matrix::new(
             (a * oa + c * ob) as f32,
             (b * oa + d * ob) as f32,
@@ -313,14 +329,18 @@ impl Matrix {
     /// The image of a point. (A point behind the eye has one too, which
     /// nobody sees; `getBoundingClientRect` of Chrome counts it.)
     pub fn apply(&self, p: Point) -> Point {
-        let image = Point::new(
-            self.a * p.x + self.c * p.y + self.e,
-            self.b * p.x + self.d * p.y + self.f,
-        );
+        let image = self.apply_affine(p);
         if self.is_affine() {
             return image;
         }
+        // A point on the eye plane (w = 0) divides by a tiny w of its
+        // sign, so that it goes far away like in Chromium, not to 0.
         let w = self.w(p);
+        let w = if w.abs() < 1e-9 {
+            1e-9_f32.copysign(w)
+        } else {
+            w
+        };
         Point::new(finite(image.x / w), finite(image.y / w))
     }
 
@@ -334,7 +354,32 @@ impl Matrix {
         if self.is_translation() {
             return r.translate(Point::new(self.e, self.f));
         }
-        bounding_box(r.corners().map(|p| self.apply(p))).unwrap_or_default()
+        if !self.is_affine() {
+            return bounding_box(r.corners().map(|p| self.apply(p))).unwrap_or_default();
+        }
+        let corners = [
+            self.apply_affine(Point::new(r.x, r.y)),
+            self.apply_affine(Point::new(r.right(), r.y)),
+            self.apply_affine(Point::new(r.x, r.bottom())),
+            self.apply_affine(Point::new(r.right(), r.bottom())),
+        ];
+        let (mut x0, mut y0) = (corners[0].x, corners[0].y);
+        let (mut x1, mut y1) = (x0, y0);
+        for p in &corners[1..] {
+            x0 = x0.min(p.x);
+            y0 = y0.min(p.y);
+            x1 = x1.max(p.x);
+            y1 = y1.max(p.y);
+        }
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
+    /// The affine part of [`Matrix::apply`].
+    fn apply_affine(&self, p: Point) -> Point {
+        Point::new(
+            self.a * p.x + self.c * p.y + self.e,
+            self.b * p.x + self.d * p.y + self.f,
+        )
     }
 
     /// The bounding box of the part of the image of a rectangle that the
@@ -344,8 +389,11 @@ impl Matrix {
         /// The nearest that a point comes to the eye: w is 1 in the plane
         /// of the page.
         const NEAR: f32 = 1.0 / 1024.0;
+        if self.is_affine() {
+            return self.map_rect(r);
+        }
         let corners = r.corners();
-        if self.is_affine() || corners.iter().all(|p| self.w(*p) >= NEAR) {
+        if corners.iter().all(|p| self.w(*p) >= NEAR) {
             return self.map_rect(r);
         }
         // The edges, cut where w is NEAR.
@@ -603,6 +651,14 @@ mod tests {
             m.map_visible(&Rect::new(-100.0, 0.0, 20.0, 5.0)),
             Rect::default()
         );
+        // A corner on the eye plane (w = 0) goes far away on the side of its
+        // sign, not to the page origin.
+        let flat = Matrix::projective([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.01, 0.0, 0.0]);
+        let on_plane = Rect::new(0.0, 5.0, 100.0, 10.0);
+        let bounds = flat.map_rect(&on_plane);
+        assert!(bounds.right() > 1e6 || bounds.x < -1e6, "{bounds:?}");
+        let corner = flat.apply(Point::new(0.0, 5.0));
+        assert!(corner.x.abs() > 1e6 || corner.y.abs() > 1e6, "{corner:?}");
         // Affine again: a scale from a constant w.
         let near = Matrix::projective([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.5]);
         assert_eq!(near, Matrix::new(2.0, 0.0, 0.0, 2.0, 0.0, 0.0));

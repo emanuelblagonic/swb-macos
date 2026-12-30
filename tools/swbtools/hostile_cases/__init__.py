@@ -55,6 +55,7 @@ MODULES = (
     "static_css",
     "animations",
     "transitions",
+    "web_animations",
     "damage",
     "raster_cache",
     "media",
@@ -96,6 +97,14 @@ MODULES = (
     "editing",
     "editing_clipboard",
     "editing_commands",
+    "css_nesting",
+    "aspect_ratio",
+    "css_small_properties",
+    "scroll_shift",
+    "border_image",
+    "transforms_3d",
+    "smooth_scrolling",
+    "scroll_snap",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

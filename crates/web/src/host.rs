@@ -247,7 +247,7 @@ pub struct CaretHit {
     pub control: Option<(NodeId, u32)>,
 }
 
-/// How a scroll moves (`ScrollBehavior`).
+/// How a script scroll moves (`ScrollBehavior`, CSSOM View 1 §10).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollMotion {
     /// `"auto"`: as `scroll-behavior` of the scroll container says.
@@ -883,7 +883,7 @@ pub enum MseError {
     Type(String),
 }
 
-/// The state of an animation for the bindings (ADR 0044 sections 7 and 24).
+/// The state of an animation for the bindings (ADR 0044 section 7, ADR 0076).
 #[derive(Clone, Debug)]
 pub struct AnimationInfo {
     /// `animationName`, or the `transitionProperty` of a transition.
@@ -912,10 +912,10 @@ pub struct AnimationInfo {
     pub keyframe_easing: String,
     /// The timing at the current time (`getComputedTiming()`).
     pub computed: swb_style::animation::ComputedTiming,
-    /// `playbackRate`.
-    pub playback_rate: f64,
     /// `replaceState`.
     pub replace_state: swb_style::animation::ReplaceState,
+    /// `playbackRate`.
+    pub playback_rate: f64,
 }
 
 /// What decides the `ready` and `finished` promises of an animation.
@@ -944,7 +944,7 @@ pub enum SvgTimelineCommand {
     Seek(f32),
 }
 
-/// A change of an animation by a script (ADR 0044 sections 7 and 24).
+/// A change of an animation by a script (ADR 0044 section 7, ADR 0076).
 #[derive(Clone, Debug)]
 pub enum AnimationCommand {
     /// `play()`.
@@ -975,8 +975,15 @@ pub enum AnimationCommand {
     UpdateTiming(swb_style::animation::TimingUpdate),
     /// `cancel()`.
     Cancel,
+    /// `cancel()` of an animation that has no listener or handler for
+    /// `cancel`: queues no event at the animation (Chromium decides at the
+    /// call).
+    CancelUnheard,
     /// `finish()`.
     Finish,
+    /// `finish()` of an animation that has no listener or handler for
+    /// `finish`: queues no event for this finish.
+    FinishUnheard,
     /// `persist()`.
     Persist,
     /// The microtask of a finish notification.
@@ -2674,7 +2681,7 @@ pub trait EngineHost: Any {
     }
 
     /// `element.scrollIntoView` with the alignments on the block and the
-    /// inline axis.
+    /// inline axis, and the `behavior`.
     fn scroll_into_view(
         &mut self,
         element: NodeId,

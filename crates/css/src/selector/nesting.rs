@@ -198,7 +198,7 @@ fn resolve_component(component: &Component, parent: &SelectorList) -> Component 
             PseudoClass::NthChild(n) => PseudoClass::NthChild(nth(n)),
             PseudoClass::NthLastChild(n) => PseudoClass::NthLastChild(nth(n)),
             PseudoClass::Has(relative) => {
-                // `:has()` in `:has()` matches nothing, also through `&` (Chrome 159).
+                // `:has()` in `:has()` matches nothing, also through `&` (Chromium 148).
                 let is_has =
                     |c: &Component| matches!(c, Component::PseudoClass(PseudoClass::Has(_)));
                 let mut parent = parent.clone();

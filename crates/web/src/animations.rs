@@ -1,6 +1,6 @@
 //! Animations for scripts (Web Animations 1 §6,
 //! <https://drafts.csswg.org/web-animations-1/#programming-interface>; CSS
-//! Animations 2 §6.1, CSS Transitions 2 §6.1; ADR 0044 sections 7 and 24):
+//! Animations 2 §6.1, CSS Transitions 2 §6.1; ADR 0044 section 7, ADR 0076):
 //! `Element.animate()`, `getAnimations()` of documents and elements,
 //! `Animation` with its subclasses `CSSAnimation` and `CSSTransition`, and
 //! the document timeline. The effects are in `animations/effect.rs`, the
@@ -480,7 +480,7 @@ pub(crate) fn animate(
     b::keep(cx.rt, animation.into());
     effect::associate(cx.rt, effect, Some(animation))?;
     data_mut(cx.rt, animation)?.name = name;
-    // Without a timeline it stays idle (measured in Chrome 159).
+    // Without a timeline it stays idle (measured in Chromium 148).
     if !matches!(timeline, TimelineSlot::Set(None)) {
         command(cx.rt, animation, id, AnimationCommand::Play)?;
     }
@@ -543,7 +543,7 @@ fn command_on(cx: &mut Cx<'_>, this: Platform, change: AnimationCommand) -> b::R
     command(cx.rt, this.object, id, change)
 }
 
-/// The exception of a refused command, with the messages of Chrome 159.
+/// The exception of a refused command, with the messages of Chromium 148.
 fn exception(error: AnimationError) -> b::Exception {
     let message = match error {
         AnimationError::InfiniteEnd => {
@@ -806,8 +806,15 @@ impl g::animation::AnimationImpl for WebState {
         let id = animation_id(cx, this)?;
         // An idle animation keeps its promises.
         let idle = info(cx, this)?.is_none_or(|i| i.play_state == AnimationPlayState::Idle);
+        // Chromium decides at the call whether the event comes.
+        let heard = crate::events::has_listener_for(cx.rt, this.object, &["cancel"]);
+        let command = if heard {
+            AnimationCommand::Cancel
+        } else {
+            AnimationCommand::CancelUnheard
+        };
         engine_mut(cx.rt)?
-            .animation_command(id, AnimationCommand::Cancel)
+            .animation_command(id, command)
             .map_err(exception)?;
         if !idle {
             cancel_promises(cx.rt, this.object, id)?;
@@ -840,7 +847,14 @@ impl g::animation::AnimationImpl for WebState {
     }
 
     fn finish(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        command_on(cx, this, AnimationCommand::Finish)
+        // Chromium decides at the call whether the event comes.
+        let heard = crate::events::has_listener_for(cx.rt, this.object, &["finish"]);
+        let command = if heard {
+            AnimationCommand::Finish
+        } else {
+            AnimationCommand::FinishUnheard
+        };
+        command_on(cx, this, command)
     }
 
     fn play(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {

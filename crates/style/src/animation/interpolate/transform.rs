@@ -26,7 +26,7 @@
 //! a value with more than [`MAX_NODES`] interpolated values in it would cost
 //! too much per frame, and such a pair is discrete instead.
 //!
-//! 3D functions (ADR 0175, measured in Chrome 159): a 2D function and its
+//! 3D functions (ADR 0077 section 11, measured in Chromium 148): a 2D function and its
 //! 3D form are one primitive; two rotations around different axes go the
 //! short way over the sphere, unless one of the angles is 0; the
 //! reciprocals of the distances of `perspective()` interpolate; and two
@@ -627,7 +627,7 @@ mod tests {
         }
     }
 
-    /// The values between 3D transforms (Chrome 159, a 100 x 80 px box).
+    /// The values between 3D transforms (Chromium 148, a 100 x 80 px box).
     #[test]
     #[allow(clippy::too_many_lines)] // One row per case.
     fn chrome_3d_matrices() {

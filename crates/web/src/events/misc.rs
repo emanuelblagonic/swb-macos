@@ -71,7 +71,7 @@ pub(crate) enum Other {
         elapsed_time: f64,
         pseudo_element: String,
     },
-    /// `AnimationPlaybackEvent` (ADR 0044 section 24).
+    /// `AnimationPlaybackEvent` (ADR 0076).
     AnimationPlayback {
         current_time: Option<f64>,
         timeline_time: Option<f64>,

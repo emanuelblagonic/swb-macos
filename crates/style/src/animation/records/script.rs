@@ -1,5 +1,5 @@
 //! The animations and effects of scripts in the records of a document (Web
-//! Animations 1, ADR 0044 section 24).
+//! Animations 1, ADR 0076).
 //!
 //! An animation that a script made (`Element.animate()`, `new
 //! Animation()`) is an [`AnimationRecord`] without an owning element: its
@@ -625,6 +625,31 @@ impl DocumentAnimations {
         Ok(())
     }
 
+    /// `finish()` by a script when nothing listens for the `finish` event
+    /// of the animation: no event is queued for this finish, also if a
+    /// listener comes before the next update (Chromium decides at the call;
+    /// the cases `events: the listeners of the moment of finish()` of the
+    /// probe `web-animations.json`).
+    pub fn finish_unheard(&mut self, id: AnimationId) -> Result<(), AnimationError> {
+        self.command(id, AnimationRecord::finish)?;
+        let tracked = self.records.get(&id).map(|r| r.tracked);
+        self.set_tracked(id, false);
+        self.notify_finished(id);
+        self.set_tracked(id, tracked.unwrap_or(false));
+        Ok(())
+    }
+
+    /// Sets the flag `tracked` of the record `id` (see [`DocumentAnimations::track`]).
+    fn set_tracked(&mut self, id: AnimationId, tracked: bool) {
+        if let Some(record) = self
+            .records
+            .get_mut(&id)
+            .or_else(|| self.resting.get_mut(&id))
+        {
+            record.tracked = tracked;
+        }
+    }
+
     /// Runs a procedure that takes the play state out of the hands of
     /// `animation-play-state` (CSS Animations 2 §2).
     fn command(
@@ -832,6 +857,8 @@ impl DocumentAnimations {
                 });
             }
         }
+        // `change` above marks the node for a restyle; the node has left
+        // the document, so no restyle can use the mark.
         self.marked.remove(&node);
     }
 
@@ -881,6 +908,18 @@ impl DocumentAnimations {
     /// `animationcancel` event is queued if it was in its before or active
     /// phase, and a `cancel` event at the animation.
     pub fn cancel(&mut self, id: AnimationId) {
+        self.cancel_with(id, true);
+    }
+
+    /// `cancel()` by a script when nothing listens for the `cancel` event of
+    /// the animation: no event at the animation (Chromium decides at the
+    /// call, as for [`DocumentAnimations::finish_unheard`]); the CSS events
+    /// are queued as before.
+    pub fn cancel_unheard(&mut self, id: AnimationId) {
+        self.cancel_with(id, false);
+    }
+
+    fn cancel_with(&mut self, id: AnimationId, heard: bool) {
         let time = self.time;
         let record = self.records.get(&id).or_else(|| self.resting.get(&id));
         let Some(record) = record.filter(|r| r.play_state(time) != AnimationPlayState::Idle) else {
@@ -902,11 +941,13 @@ impl DocumentAnimations {
             {
                 self.events.push(cancel_event(record, elapsed, Some(time)));
             }
-            self.events.extend(playback_event(
-                record,
-                AnimationEventKind::PlaybackCancel,
-                time,
-            ));
+            if heard {
+                self.events.extend(playback_event(
+                    record,
+                    AnimationEventKind::PlaybackCancel,
+                    time,
+                ));
+            }
         }
         if transition {
             // A cancelled transition is no longer running: it leaves its
@@ -946,7 +987,7 @@ fn set_source(record: &mut AnimationRecord, effect: Option<ScriptEffect>) {
 /// The `finish`, `cancel` or `remove` event of `record` at the timeline
 /// time `time`, if a script has its object. Its scheduled time is `time`,
 /// so that the events of one update come in composite order, after the
-/// events of CSS animations (measured in Chrome 159).
+/// events of CSS animations (measured in Chromium 148).
 pub(super) fn playback_event(
     record: &AnimationRecord,
     kind: AnimationEventKind,

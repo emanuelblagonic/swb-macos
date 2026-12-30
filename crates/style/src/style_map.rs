@@ -603,8 +603,7 @@ impl StyleMap {
         self.pseudos.entry(id).or_default()[slot(kind)] = Some(style);
     }
 
-    /// The absolute URLs of all `background-image`, `mask-image` and
-    /// `list-style-image` and
+    /// The absolute URLs of all `background-image`, `mask-image`, `list-style-image` and
     /// `border-image-source` `url()` values, without duplicates: those of
     /// element styles in document order, then those of pseudo-element
     /// styles (in no particular order).
@@ -636,8 +635,7 @@ fn style_difference(a: Option<&Arc<ComputedStyle>>, b: Option<&Arc<ComputedStyle
     }
 }
 
-/// The absolute URLs of the `background-image`, `mask-image` and
-/// `list-style-image` and
+/// The absolute URLs of the `background-image`, `mask-image`, `list-style-image` and
 /// `border-image-source` `url()` values of `styles`, without duplicates, in
 /// order.
 pub(crate) fn image_urls_of<'a>(

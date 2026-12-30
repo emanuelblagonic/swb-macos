@@ -14,9 +14,9 @@
 //! Deviations and limitations:
 //!
 //! - Inside `@media`, `@supports`, `@layer` and `@container` blocks
-//!   outside of style rules, the parser does not try declarations first (declarations are not valid
-//!   there). The result is the same, because nested rules there stop at
-//!   `;`.
+//!   outside of style rules, the parser does not try declarations first
+//!   (declarations are not valid there). The result is the same, because
+//!   nested rules there stop at `;`.
 //! - Blocks nested deeper than [`MAX_NESTING_DEPTH`] are skipped, so that
 //!   hostile input cannot overflow the stack.
 

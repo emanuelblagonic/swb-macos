@@ -253,7 +253,8 @@ fn values_as_in_chrome() {
             "background-blend-mode",
             "multiply, screen",
             "multiply, screen",
-            "multiply, screen",
+            // One mode for each background layer.
+            "multiply",
         ),
         ("background-blend-mode", "plus-lighter", "", "normal"),
         ("caret-color", "red", "red", "rgb(255, 0, 0)"),

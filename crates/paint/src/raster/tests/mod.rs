@@ -809,6 +809,7 @@ fn rasterizer<'a>(
             viewport_scroll: Point::default(),
             scale: 1.0,
         },
+        whole_scroll: Some(Point::default()),
         layers: Vec::new(),
         budget: Budget {
             max_layer_pixels,
@@ -902,7 +903,10 @@ fn hostile_tile_plans_do_not_overflow() {
         let _ = plan.work();
         if let TilePlan::Copies { columns, rows, .. } = plan {
             let count = (columns.1 - columns.0) * (rows.1 - rows.0);
-            assert!((1..=MAX_GRADIENT_TILES).contains(&count), "{tile:?}");
+            assert!(
+                (1..=gradient_layer::MAX_GRADIENT_TILES).contains(&count),
+                "{tile:?}"
+            );
         }
     }
 }

@@ -1064,7 +1064,16 @@ impl LineBuilder<'_, '_> {
             self.apply_ellipsis(&mut state, width);
         }
         let line_width = state.x - state.trailing_space;
-        let offset = left + self.align_offset(line_width, width, !soft_wrap);
+        // A line that `text-overflow: ellipsis` cut overflows: it aligns to the start, as it
+        // does without the cut (Chromium 148). (The ellipsis of `-webkit-line-clamp` is
+        // another matter: Chromium aligns the text without it, and puts it after the text,
+        // also outside the box; swb aligns both, see ADR 0077 section 5.)
+        let aligned = if overflows {
+            line_width.max(uncut_width)
+        } else {
+            line_width
+        };
+        let offset = left + self.align_offset(aligned, width, !soft_wrap);
         self.content_right = self.content_right.max(offset + line_width.max(uncut_width));
         let line_top = self.y;
         let baseline_y = line_top - state.extent.top;
@@ -1115,7 +1124,7 @@ impl LineBuilder<'_, '_> {
         left: f32,
         width: f32,
     ) -> Vec<usize> {
-        let left = left + self.align_offset(0.0, width, true);
+        let left = left + text_align_offset(self.container_style, width);
         for fragment in &mut state.top_level {
             collapse_to_line_top(fragment);
             fragment.move_by(left, self.y);
@@ -1303,7 +1312,8 @@ impl LineBuilder<'_, '_> {
     /// The horizontal offset of a line for `text-align`. `justify` is not
     /// supported and aligns to the start. `last` is true for a line that
     /// ends the block or that ends at a forced break: `text-align-last`
-    /// (CSS Text 3 §7.2) aligns it, if it is not `auto`.
+    /// (CSS Text 3 §7.2, <https://drafts.csswg.org/css-text-3/#text-align-last-property>)
+    /// aligns it, if it is not `auto`.
     pub(super) fn align_offset(&self, line_width: f32, width: f32, last: bool) -> f32 {
         let free = width - line_width;
         let style = self.container_style;

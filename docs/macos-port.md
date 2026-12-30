@@ -27,7 +27,7 @@ on macOS 26.4 with Rust 1.99.
 | `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0169) |
 | WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
 | HTTP cache | in the window only (ADR 0172) |
-| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0175, ADR 0177) |
+| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0175, ADR 0177) |
 | `<select>` | its list opens as a menu of macOS |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
@@ -196,7 +196,7 @@ GPU process; without it the accelerated renderer is first.
 - **`Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: at first on macOS only, because
   they change what sites see; on all systems since the original has them (ADR 0064).
   facebook.com refuses navigations without them.
-- **Features that the original took from this port** (its M25 to M27): since the merge of
+- **Features that the original took from this port** (its M25 to M28): since the merge of
   2026-12-29 this repository has the original's version, because it was measured
   again and reviewed there, and one version is easier to keep. What the original left out
   was put back on top of it; docs/port-differences.md has the list.
@@ -205,8 +205,10 @@ GPU process; without it the accelerated renderer is first.
   clipboard (`swb/src/gui/clipboard.rs`).
 - **Undo in a text field** selects the text that comes back, as Chrome does on macOS; on Linux
   the selection from before the edit returns, as in Chromium 148.
-- **CSS nesting** is on all systems: it is a new feature by the specification, and the
-  rules that it reads were dropped before.
+- **Wheel and trackpad**: since the merge of M28 a notch of a mouse wheel moves the page over some
+  frames (ADR 0077 section 13). On macOS only events that count lines are notches; events in
+  pixels (a trackpad, a mouse with fine steps) move the page at once, also without phases, so
+  that it stays under the fingers (`wheel_notches` in `swb/src/gui/mod.rs`).
 - **Languages of `Intl`**: `DateTimeFormat`, `NumberFormat`,
   `RelativeTimeFormat`, `DurationFormat` and the `toLocaleString` methods have
   77 locales on macOS only (`swb_js`: `intl::locale::EXTENDED`), because
@@ -262,7 +264,7 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 - Linux on x86-64, on a real GPU and in a real desktop session. The checks of
   the original ran in a container on 2026-12-25 (aarch64, llvmpipe;
   docs/port-differences.md, "What changes on Linux"). They did not run again
-  after the merge of 2026-12-29; only the window code was compiled and linted
+  after the merges of 2026-12-29 and 2026-12-30; only the window code was compiled and linted
   as on Linux.
 - The signature of the FFmpeg download: the machine had no `gpg`
   in its `PATH`. The pinned SHA-256 was checked.

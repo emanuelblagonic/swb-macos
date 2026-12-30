@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use swb_style::{BoxSizing, Clear, ComputedStyle, Display, LengthPercentageOrAuto, MaxSize, Size};
 
+use crate::aspect::GivenHeight;
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, Marker,
 };
@@ -1304,7 +1305,7 @@ fn compute_block_box<'a>(
     // A height from the aspect ratio is definite (percentage heights of the
     // children resolve against it), but the box can still grow.
     let ratio_height = crate::aspect::auto_height(style, &edges, width, cb.height);
-    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+    let grows = crate::aspect::grows(style, ratio_height);
     let specified_height = specified_height.or(ratio_height);
     let options = collapse_options(style, &edges, cb, specified_height);
     let clearance = ctx.bfc().exclusions.clearance(style.clear);
@@ -1681,11 +1682,12 @@ fn compute_sized(
         }
         _ => None,
     };
-    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+    let grows = crate::aspect::grows(style, ratio_height);
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
-        let height = (content_height.or(ratio_height).or(contained), grows);
-        return crate::grid::layout(ctx, &ib.base, children, content_width, height, cb);
+        let content_height = content_height.or(ratio_height).or(contained);
+        let given = GivenHeight::new(content_height, grows);
+        return crate::grid::layout(ctx, &ib.base, children, content_width, given, cb);
     }
     let specified_height = content_height
         .or_else(|| {
@@ -1753,25 +1755,31 @@ fn compute_sized(
         fragment.record_flow(flow, specified_height.is_some() && !grows);
     }
     if let IndependentContents::Replaced(r) = &ib.contents {
-        fragment.content = match (r.media, &r.svg) {
-            (Some(media), _) => BoxContent::Media(Arc::new(crate::media::content(
-                ctx,
-                r.node,
-                media,
-                crate::geom::Size::new(content_width, height),
-            ))),
-            (None, Some(svg)) => {
-                BoxContent::Svg(crate::svg::SvgContent::with_text_shaped(svg, ctx.fonts))
-            }
-            // A canvas paints its bitmap as the image of its node (ADR
-            // 0051): nothing while it has no context.
-            (None, None) if r.frame => BoxContent::Frame(r.node),
-            (None, None) => BoxContent::Image(r.node),
-        };
+        fragment.content = replaced_content(ctx, r, crate::geom::Size::new(content_width, height));
     } else if crate::scroll::is_scroll_container(style) {
         crate::scroll::set_scrollable_overflow(&mut fragment, inflow);
     }
     fragment
+}
+
+/// What a replaced element of the content size `size` shows.
+fn replaced_content(
+    ctx: &mut LayoutContext<'_>,
+    r: &crate::box_tree::Replaced,
+    size: crate::geom::Size,
+) -> BoxContent {
+    match (r.media, &r.svg) {
+        (Some(media), _) => {
+            BoxContent::Media(Arc::new(crate::media::content(ctx, r.node, media, size)))
+        }
+        (None, Some(svg)) => {
+            BoxContent::Svg(crate::svg::SvgContent::with_text_shaped(svg, ctx.fonts))
+        }
+        // A canvas paints its bitmap as the image of its node (ADR
+        // 0051): nothing while it has no context.
+        (None, None) if r.frame => BoxContent::Frame(r.node),
+        (None, None) => BoxContent::Image(r.node),
+    }
 }
 
 /// Lays out the contents of an independent box in its content box `cb`,

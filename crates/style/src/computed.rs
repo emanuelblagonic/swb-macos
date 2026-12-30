@@ -36,7 +36,7 @@ use crate::values::{
 };
 
 /// What a style with values of the effects of scripts is without them
-/// (`Element.animate()`, ADR 0044 section 24).
+/// (`Element.animate()`, ADR 0076).
 #[derive(Clone, Debug)]
 pub struct Unscripted {
     /// The style without the effects, before its fix-ups.
@@ -396,8 +396,8 @@ pub struct ComputedStyle {
     /// The not inherited properties that few elements set (`None`: all
     /// initial). Read it with [`ComputedStyle::rare`].
     pub(crate) rare: Option<Arc<RareStyle>>,
-    /// The inherited properties that few elements set (`None`: all
-    /// initial). Read it with [`ComputedStyle::rare_inherited`].
+    /// The inherited properties that few elements set (`None`: all initial).
+    /// Read it with [`ComputedStyle::rare_inherited`].
     pub(crate) rare_inherited: Option<Arc<RareInherited>>,
     /// The `animation-*` properties (`animation/properties.rs`). `None`
     /// while all are initial, so an element without animations pays one
@@ -415,7 +415,7 @@ pub struct ComputedStyle {
     pub contents_hidden: bool,
     /// The style without the effects of scripts, if some of them have a
     /// value now. Not a CSS property and not inherited: the before-change
-    /// style of the transitions (ADR 0044 section 24).
+    /// style of the transitions (ADR 0076).
     pub unscripted: Option<Arc<Unscripted>>,
 }
 
@@ -713,16 +713,29 @@ impl ComputedStyle {
         self.modal_inert = parent.modal_inert;
     }
 
-    /// The computed values of the not inherited properties that few
-    /// elements set.
+    /// The computed values of the not inherited properties that few elements
+    /// set.
     pub fn rare(&self) -> &RareStyle {
         rare::get(self.rare.as_ref())
     }
 
-    /// The computed values of the inherited properties that few elements
-    /// set.
+    /// The computed values of the inherited properties that few elements set.
     pub fn rare_inherited(&self) -> &RareInherited {
         rare::get(self.rare_inherited.as_ref())
+    }
+
+    /// The used `caret-color`: the color of the caret of a text field or of
+    /// editable content (`auto` is the `color` of the element).
+    pub fn caret_color(&self) -> Rgba {
+        let color = self.rare_inherited().caret_color;
+        color.map_or(self.color, |c| c.resolve(self.color))
+    }
+
+    /// The used `scrollbar-color`: the thumb and the track; `None` for
+    /// `auto`.
+    pub fn scrollbar_colors(&self) -> Option<[Rgba; 2]> {
+        let colors = self.rare_inherited().scrollbar_color?;
+        Some(colors.map(|c| c.resolve(self.color)))
     }
 
     /// True if the user can select the element's text: `user-select` is not
@@ -1024,6 +1037,7 @@ impl ComputedStyle {
     /// (also an identity value: it still makes a stacking context and a
     /// containing block). Transforms do not apply to inline boxes (only to
     /// block-level and atomic boxes); layout and paint check that.
+    #[inline]
     pub fn has_transform(&self) -> bool {
         !self.transform.is_empty()
             || self.translate.is_some()
@@ -1032,6 +1046,7 @@ impl ComputedStyle {
     }
 
     /// The `perspective` in px, if it is not `none`.
+    #[inline]
     pub fn perspective(&self) -> Option<f32> {
         self.inert.as_deref().and_then(|i| i.perspective)
     }
@@ -1054,36 +1069,33 @@ impl ComputedStyle {
 
     /// True for `transform-style: preserve-3d` (the used value can be
     /// `flat`: `preserves_3d` of `swb-layout`).
+    #[inline]
     pub fn has_preserve_3d(&self) -> bool {
-        self.rare().transform_style == TransformStyle::Preserve3d
-    }
-
-    /// The used `caret-color`: the color of the caret of a text field or of
-    /// editable content.
-    pub fn caret_color(&self) -> Rgba {
-        let color = self.rare_inherited().caret_color;
-        color.map_or(self.color, |c| c.resolve(self.color))
-    }
-
-    /// The used `scrollbar-color`: the thumb and the track; `None` for
-    /// `auto`.
-    pub fn scrollbar_colors(&self) -> Option<[Rgba; 2]> {
-        let colors = self.rare_inherited().scrollbar_color?;
-        Some(colors.map(|c| c.resolve(self.color)))
+        // Most styles have no record: no look at the initial one.
+        self.rare
+            .as_ref()
+            .is_some_and(|r| r.transform_style == TransformStyle::Preserve3d)
     }
 
     /// True for `backface-visibility: hidden`.
+    #[inline]
     pub fn hides_back(&self) -> bool {
-        self.rare().backface_visibility == BackfaceVisibility::Hidden
+        self.rare
+            .as_ref()
+            .is_some_and(|r| r.backface_visibility == BackfaceVisibility::Hidden)
     }
 
     /// True if a property of CSS Transforms makes the box the containing
     /// block of its absolutely positioned and fixed descendants and a
     /// stacking context: a transform, `perspective`, or `transform-style:
-    /// preserve-3d` (measured in Chrome 159; `backface-visibility` does
-    /// neither).
+    /// preserve-3d` (CSS Transforms 2 §4 and §5; measured in Chromium 148,
+    /// `backface-visibility` does neither).
+    #[inline]
     pub fn is_transform_containing_block(&self) -> bool {
-        self.has_transform() || self.perspective().is_some() || self.has_preserve_3d()
+        self.has_transform()
+            // Most styles have neither record.
+            || ((self.inert.is_some() || self.rare.is_some())
+                && (self.perspective().is_some() || self.has_preserve_3d()))
     }
 
     /// True if the transform needs a 4 x 4 matrix also without a

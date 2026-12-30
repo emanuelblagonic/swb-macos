@@ -59,6 +59,35 @@ fn videojs(javascript: bool, ticks: usize) -> Option<String> {
     Some(format!("videojs (js {javascript}): {}", oracle.summary()))
 }
 
+/// The comparison of the oracle is exact: a pair that differs by one level in one channel of one
+/// pixel is found (with its place and values), an equal pair and a pair of other sizes are not
+/// equal, and a loosened comparison fails here (the M28 exit guard counts this test).
+#[test]
+fn first_difference_finds_one_level_in_one_channel_of_one_pixel() {
+    use swb_engine::Pixmap;
+    let mut a = Pixmap::new(3, 2).expect("a pixmap");
+    let b = a.clone();
+    assert!(common::damage::first_difference(&a, &b).is_none());
+    for channel in 0..4 {
+        let mut c = b.clone();
+        // Pixel (2, 1).
+        let i = (3 + 2) * 4 + channel;
+        c.data_mut()[i] = 1;
+        let want = a.data()[(3 + 2) * 4..(3 + 2) * 4 + 4].try_into().unwrap();
+        let mut got: [u8; 4] = want;
+        got[channel] = 1;
+        assert_eq!(
+            common::damage::first_difference(&a, &c),
+            Some((2, 1, want, got)),
+            "channel {channel}"
+        );
+    }
+    a.data_mut()[0] = 255;
+    assert!(common::damage::first_difference(&a, &b).is_some());
+    let wide = Pixmap::new(2, 2).expect("a pixmap");
+    assert!(common::damage::first_difference(&wide, &b).is_some());
+}
+
 #[test]
 fn videojs_animations_without_scripts() {
     let summary = on_page_thread(|| videojs(false, 130)).expect("the page fixture is here");

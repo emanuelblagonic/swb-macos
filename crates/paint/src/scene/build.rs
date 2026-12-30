@@ -814,20 +814,28 @@ impl Build<'_> {
     /// An animation of the scale must not draw the layer again in each frame, so
     /// the scale is rounded up to a power of two. A large layer would have up to
     /// four times the pixels that show: it has four steps between these powers.
+    /// With a perspective, the nearest corner decides, and the scale is at least
+    /// that of the page, as for the layers of a raster.
     fn layer_scale(&self, space: usize) -> f32 {
         let resampled = self.scene.spaces.get(space).filter(|s| s.resampled);
         let place = self.placed_at.get(space);
         let Some((space, place)) = resampled.zip(place) else {
             return self.scale;
         };
-        let Some(coarse) = group_layer_scale(self.scale, place) else {
+        let factor = if place.is_affine() {
+            place.max_scale()
+        } else {
+            place.max_scale_in(&space.bounds).max(1.0)
+        };
+        let even = Matrix::new(factor, 0.0, 0.0, factor, 0.0, 0.0);
+        let Some(coarse) = group_layer_scale(self.scale, &even) else {
             return self.scale;
         };
         if space.bounds.width * space.bounds.height * coarse * coarse <= MAX_COARSE {
             return coarse;
         }
         // A little less, so that a scale of 1 with a rounding error stays 1.
-        let steps = (place.max_scale().log2() * 4.0 - 0.01).ceil().max(0.0);
+        let steps = (factor.log2() * 4.0 - 0.01).ceil().max(0.0);
         (self.scale * (steps / 4.0).exp2()).min(coarse)
     }
 

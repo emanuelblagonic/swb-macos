@@ -93,6 +93,9 @@ shorthands! {
     BorderImage "border-image" [
         BorderImageSource, BorderImageSlice, BorderImageWidth, BorderImageOutset, BorderImageRepeat
     ];
+    WebkitBorderImage "-webkit-border-image" [
+        BorderImageSource, BorderImageSlice, BorderImageWidth, BorderImageOutset, BorderImageRepeat
+    ];
     BorderTop "border-top" [BorderTopWidth, BorderTopStyle, BorderTopColor];
     BorderRight "border-right" [BorderRightWidth, BorderRightStyle, BorderRightColor];
     BorderBottom "border-bottom" [BorderBottomWidth, BorderBottomStyle, BorderBottomColor];
@@ -140,7 +143,7 @@ shorthands! {
     Font "font" [
         FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric, FontWeight,
         FontStretch, FontSize, LineHeight, FontFamily, FontVariationSettings, FontFeatureSettings,
-        FontKerning
+        FontKerning, FontOpticalSizing
     ];
     FontVariant "font-variant" [FontVariantLigatures, FontVariantCaps, FontVariantNumeric];
     ListStyle "list-style" [ListStyleType, ListStylePosition, ListStyleImage];
@@ -246,7 +249,8 @@ impl ShorthandId {
                 | S::BorderInlineWidth
                 | S::BorderInlineStyle
                 | S::BorderInlineColor
-                | S::BorderImage => parse_border_shorthand(self, p, cx, out),
+                | S::BorderImage
+                | S::WebkitBorderImage => parse_border_shorthand(self, p, cx, out),
                 S::GridRow | S::GridColumn | S::GridArea | S::GridTemplate | S::Grid => {
                     parse_grid_shorthand(self, p, out)
                 }
@@ -448,7 +452,8 @@ fn parse_border_shorthand(
             out.extend(super::border_image::initial_values());
             Ok(())
         }
-        S::BorderImage => super::border_image::parse_shorthand(p, cx, out),
+        S::BorderImage => super::border_image::parse_shorthand(p, cx, false, out),
+        S::WebkitBorderImage => super::border_image::parse_shorthand(p, cx, true, out),
         S::BorderTop | S::BorderRight | S::BorderBottom | S::BorderLeft => {
             let side = match id {
                 S::BorderTop => Side::Top,
@@ -1095,6 +1100,7 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
             LonghandValue::FontVariationSettings(Arc::from([])),
             LonghandValue::FontFeatureSettings(Arc::from([])),
             LonghandValue::FontKerning(FontKerning::Auto),
+            LonghandValue::FontOpticalSizing(crate::values::FontOpticalSizing::Auto),
         ]);
         return Ok(());
     }
@@ -1149,10 +1155,12 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
         LonghandValue::FontSize(size),
         LonghandValue::LineHeight(line_height),
         LonghandValue::FontFamily(family),
-        // Measured in Chromium 148: `font` resets these too.
+        // Measured in Chromium 148: `font` resets these too (also `font-optical-sizing` and
+        // `font-kerning`).
         LonghandValue::FontVariationSettings(Arc::from([])),
         LonghandValue::FontFeatureSettings(Arc::from([])),
         LonghandValue::FontKerning(FontKerning::Auto),
+        LonghandValue::FontOpticalSizing(crate::values::FontOpticalSizing::Auto),
     ]);
     Ok(())
 }

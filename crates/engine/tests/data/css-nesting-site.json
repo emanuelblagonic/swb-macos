@@ -1,0 +1,61 @@
+{
+  "cases": [
+    {
+      "name": "css-nesting",
+      "viewport": [
+        1280,
+        800
+      ],
+      "results": [
+        {
+          "kind": "boxes",
+          "label": "(#a, #b, #c, #d)[1]",
+          "tag": "div",
+          "index": 4,
+          "rect": [
+            8.0,
+            8.0,
+            10.0,
+            4.0
+          ]
+        },
+        {
+          "kind": "boxes",
+          "label": "(#a, #b, #c, #d)[2]",
+          "tag": "span",
+          "index": 5,
+          "rect": [
+            8.0,
+            8.0,
+            20.0,
+            4.0
+          ]
+        },
+        {
+          "kind": "boxes",
+          "label": "(#a, #b, #c, #d)[3]",
+          "tag": "span",
+          "index": 6,
+          "rect": [
+            8.0,
+            12.0,
+            30.0,
+            4.0
+          ]
+        },
+        {
+          "kind": "boxes",
+          "label": "(#a, #b, #c, #d)[4]",
+          "tag": "span",
+          "index": 7,
+          "rect": [
+            8.0,
+            16.0,
+            40.0,
+            4.0
+          ]
+        }
+      ]
+    }
+  ]
+}

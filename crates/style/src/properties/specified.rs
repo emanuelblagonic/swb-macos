@@ -9,12 +9,11 @@ use std::sync::Arc;
 
 use super::compute::ComputeContext;
 use crate::parse::image::SpecifiedImage;
-use crate::values::QuoteKind;
 use crate::values::{
     BackgroundSize, ContainIntrinsic, Content, ContentItem, FlexBasis, FontSizeKeyword,
     FontSizeOrigin, LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight,
-    ListStyleType, MaxSize, PositionComponent, Size, SpecifiedLengthPercentage as Lp, TextAlign,
-    VerticalAlign, VerticalAlignKeyword,
+    ListStyleType, MaxSize, PositionComponent, QuoteKind, QuoteLang, Size,
+    SpecifiedLengthPercentage as Lp, TextAlign, VerticalAlign, VerticalAlignKeyword,
 };
 
 /// The ratio between adjacent font sizes for `larger` and `smaller`.
@@ -407,6 +406,7 @@ impl SpecifiedContent {
                             SpecifiedContentItem::Quote(kind) => ContentItem::Quote {
                                 kind: *kind,
                                 level: Some(0),
+                                lang: QuoteLang::default(),
                             },
                         })
                     })

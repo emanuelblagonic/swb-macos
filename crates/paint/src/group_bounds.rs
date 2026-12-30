@@ -141,6 +141,8 @@ fn close(item: &mut DisplayItem, areas: Areas, sticky: &mut StickyCache) -> Area
             fixed_bounds,
             ..
         } => {
+            // A filter inside grows the painted area and not the hit area.
+            let fixed = union_areas(areas.fixed_hit, areas.fixed_paint);
             let moved = |f: &dyn Fn(Rect) -> Rect| Areas {
                 paint: areas.paint.map(f),
                 hit: areas.hit.map(f),
@@ -166,13 +168,13 @@ fn close(item: &mut DisplayItem, areas: Areas, sticky: &mut StickyCache) -> Area
                 GroupTransform::Matrix(m) => {
                     *bounds = areas.paint.unwrap_or_default();
                     *hit_bounds = areas.hit.unwrap_or_default();
-                    *fixed_bounds = areas.fixed_hit;
+                    *fixed_bounds = fixed;
                     moved(&|r| m.map_visible(&r))
                 }
                 GroupTransform::Sticky(constraints) => {
                     *bounds = areas.paint.unwrap_or_default();
                     *hit_bounds = areas.hit.unwrap_or_default();
-                    *fixed_bounds = areas.fixed_hit;
+                    *fixed_bounds = fixed;
                     let (low, high) = constraints.offset_range_with(sticky);
                     moved(&|r| {
                         Rect::new(
@@ -451,5 +453,37 @@ mod tests {
                 if bounds == Rect::new(0.0, 1000.0, 10.0, 10.0)
                     && fixed == Rect::new(0.0, 0.0, 100.0, 100.0)
         ));
+    }
+
+    /// The blur of fixed content draws outside its hit regions: the bounds
+    /// of the group around it hold both.
+    #[test]
+    fn the_bounds_of_fixed_content_hold_what_its_filters_draw() {
+        let mut items = vec![
+            push(GroupTransform::Matrix(Matrix::IDENTITY)),
+            DisplayItem::PushViewportClip,
+            push(GroupTransform::Fixed),
+            DisplayItem::PushFilter {
+                filter: Arc::from(vec![swb_style::FilterFunction::Blur(4.0)]),
+                current_color: swb_style::Rgba::BLACK,
+                bounds: Rect::default(),
+                fixed_bounds: None,
+                escapes_clips: false,
+            },
+            rect(20.0, 20.0, 10.0, 10.0),
+            DisplayItem::PopFilter,
+            DisplayItem::PopTransform,
+            DisplayItem::PopClip,
+            DisplayItem::PopTransform,
+        ];
+        finish_groups(&mut items);
+        let DisplayItem::PushTransform {
+            fixed_bounds: Some(fixed),
+            ..
+        } = &items[0]
+        else {
+            panic!("no fixed content: {:?}", items[0]);
+        };
+        assert!(fixed.x < 12.0 && fixed.right() > 38.0, "{fixed:?}");
     }
 }

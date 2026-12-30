@@ -1,0 +1,2101 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": false,
+ "cases": [
+  {
+   "name": "g-caret-color",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"caret-color\"], values = [\"auto\", \"AUTO\", \"red\", \"currentcolor\", \"currentColor\", \"transparent\", \"#f00\", \"#f008\", \"rgb(1 2 3 / 50%)\", \"rgba(1, 2, 3, 0.5)\", \"hsl(120 100% 50%)\", \"color-mix(in srgb, red, blue)\", \"light-dark(red, blue)\", \"color(srgb 1 0 0)\", \"inherit\", \"initial\", \"unset\", \"revert\", \"foo\", \"1\", \"10px\", \"red blue\", \"calc(1)\", \"var(--x)\", \"-webkit-link\", \"Canvas\", \"AccentColor\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-scrollbar-color",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"scrollbar-color\"], values = [\"auto\", \"red blue\", \"red\", \"red blue green\", \"currentcolor red\", \"#00f8 #f00\", \"transparent transparent\", \"auto auto\", \"auto red\", \"red auto\", \"rgb(1,2,3) #fff\", \"color-mix(in srgb, red, blue) blue\", \"light-dark(red, blue) green\", \"inherit\", \"initial\", \"unset\", \"none\", \"foo bar\", \"red, blue\", \"1 2\", \"var(--x)\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-text-align-last",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"text-align-last\"], values = [\"auto\", \"start\", \"end\", \"left\", \"right\", \"center\", \"justify\", \"match-parent\", \"justify-all\", \"AUTO\", \"Center\", \"start end\", \"foo\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"-webkit-center\", \"-webkit-left\", \"-webkit-right\", \"var(--x)\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-quotes",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"quotes\"], values = [\"auto\", \"none\", \"\\\"a\\\" \\\"b\\\"\", \"'a' 'b'\", \"\\\"a\\\" \\\"b\\\" \\\"c\\\" \\\"d\\\"\", \"\\\"a\\\"\", \"\\\"a\\\" \\\"b\\\" \\\"c\\\"\", \"auto \\\"a\\\" \\\"b\\\"\", \"\\\"a\\\" \\\"b\\\" auto\", \"\\\"'\\\" \\\"'\\\"\", \"\\\"\\\\\\\"\\\" \\\"\\\\\\\"\\\"\", \"\\\"\\\" \\\"\\\"\", \"none none\", \"\\\"\\\\201C\\\" \\\"\\\\201D\\\"\", \"\\\"\\\\\\\\\\\" \\\"x\\\"\", \"\\\"a\\nb\\\" \\\"c\\\"\", \"match-parent\", \"inherit\", \"initial\", \"unset\", \"revert\", \"foo\", \"1\", \"a b\", \"AUTO\", \"NONE\", \"\\\"a\\\" 1\", \"var(--x)\", \"\\\"a\\\" \\\"b\\\" \\\"c\\\" \\\"d\\\" \\\"e\\\" \\\"f\\\"\", \"\\\"\\ud83d\\ude00\\\" \\\"\\ud83d\\ude00\\\"\", \"\\\"<\\\" \\\">\\\"\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-paint-order",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"paint-order\"], values = [\"normal\", \"fill\", \"stroke\", \"markers\", \"fill stroke\", \"fill markers\", \"stroke fill\", \"stroke markers\", \"markers fill\", \"markers stroke\", \"fill stroke markers\", \"fill markers stroke\", \"stroke fill markers\", \"stroke markers fill\", \"markers fill stroke\", \"markers stroke fill\", \"stroke stroke\", \"fill fill\", \"normal fill\", \"fill normal\", \"foo\", \"1\", \"fill stroke markers foo\", \"inherit\", \"initial\", \"unset\", \"revert\", \"STROKE\", \"Stroke Fill\", \"var(--x)\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-background-blend-mode",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"background-blend-mode\"], values = [\"normal\", \"multiply\", \"screen\", \"overlay\", \"darken\", \"lighten\", \"color-dodge\", \"color-burn\", \"hard-light\", \"soft-light\", \"difference\", \"exclusion\", \"hue\", \"saturation\", \"color\", \"luminosity\", \"plus-lighter\", \"plus-darker\", \"MULTIPLY\", \"multiply, screen\", \"multiply,screen,normal\", \"multiply  ,  screen\", \"normal multiply\", \"foo\", \"multiply, foo\", \"multiply,\", \",multiply\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"multiply, inherit\", \"multiply, initial\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-scrollbar-gutter",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"scrollbar-gutter\"], values = [\"auto\", \"stable\", \"stable both-edges\", \"both-edges stable\", \"both-edges\", \"auto stable\", \"stable stable\", \"stable both-edges both-edges\", \"STABLE\", \"Stable Both-Edges\", \"foo\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"stable auto\", \"mirror\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-break-before",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"break-before\", \"break-after\"], values = [\"auto\", \"avoid\", \"always\", \"all\", \"page\", \"left\", \"right\", \"recto\", \"verso\", \"column\", \"avoid-page\", \"avoid-column\", \"avoid-region\", \"region\", \"AVOID\", \"foo\", \"1\", \"avoid page\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"-webkit-auto\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-break-inside",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"break-inside\"], values = [\"auto\", \"avoid\", \"always\", \"all\", \"page\", \"left\", \"right\", \"recto\", \"verso\", \"column\", \"avoid-page\", \"avoid-column\", \"avoid-region\", \"region\", \"AVOID\", \"foo\", \"1\", \"avoid page\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"-webkit-auto\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-page-break",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"page-break-before\", \"page-break-after\", \"page-break-inside\"], values = [\"auto\", \"always\", \"avoid\", \"left\", \"right\", \"page\", \"column\", \"recto\", \"verso\", \"avoid-page\", \"avoid-column\", \"all\", \"foo\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-page-break-reverse",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const out = {}; const d = document.createElement('div'); document.body.append(d);\n  for (const n of ['break-before', 'break-after', 'break-inside'])\n    for (const v of ['auto', 'avoid', 'page', 'left', 'right', 'column', 'avoid-page', 'recto',\n        'verso', 'avoid-column']) {\n      d.style.cssText = ''; d.style.setProperty(n, v);\n      const legacy = n.replace('break-', 'page-break-');\n      out[n + ': ' + v] = [d.style.getPropertyValue(legacy), d.style.cssText,\n        getComputedStyle(d).getPropertyValue(legacy), getComputedStyle(d).getPropertyValue(n)];\n    }\n  for (const [a, b] of [['pageBreakBefore', 'breakBefore'], ['pageBreakAfter', 'breakAfter'],\n      ['pageBreakInside', 'breakInside'], ['webkitPrintColorAdjust', 'printColorAdjust']]) {\n    d.style.cssText = ''; d.style[a] = a.endsWith('Inside') ? 'avoid' : (a[0] == 'w' ? 'exact' : 'always');\n    out['camel ' + a] = [d.style[a], d.style[b], d.style.cssText, a in d.style, b in d.style];\n  }\n  d.style.cssText = 'page-break-before: always; break-before: avoid';\n  out['order1'] = [d.style.cssText, getComputedStyle(d).breakBefore];\n  d.style.cssText = 'break-before: avoid; page-break-before: always';\n  out['order2'] = [d.style.cssText, getComputedStyle(d).breakBefore];\n  d.style.cssText = 'page-break-before: always !important; break-before: avoid';\n  out['order3'] = [d.style.cssText, getComputedStyle(d).breakBefore];\n  d.style.cssText = 'page-break-after: left';\n  out['shorthandness'] = [d.style.length, d.style[0], d.style.cssText, d.style.pageBreakAfter,\n    d.style.breakAfter, d.style.removeProperty('break-after'), d.style.cssText];\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-orphans",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"orphans\", \"widows\"], values = [\"1\", \"2\", \"0\", \"-1\", \"1.5\", \"3.0\", \"2e0\", \"10\", \"99999999999\", \"2147483647\", \"2147483648\", \"+3\", \"auto\", \"calc(1 + 1)\", \"calc(2 * 2)\", \"calc(1.5)\", \"calc(0.4 + 0.2)\", \"inherit\", \"initial\", \"unset\", \"revert\", \"foo\", \"1px\", \"1 2\", \"var(--x)\", \"1e1\", \"-0\", \"0x3\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-print-color-adjust",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"print-color-adjust\", \"-webkit-print-color-adjust\"], values = [\"economy\", \"exact\", \"EXACT\", \"foo\", \"auto\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"economy exact\", \"var(--x)\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-text-rendering",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"text-rendering\"], values = [\"auto\", \"optimizeSpeed\", \"optimizespeed\", \"optimizeLegibility\", \"optimizelegibility\", \"geometricPrecision\", \"geometricprecision\", \"GEOMETRICPRECISION\", \"foo\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"auto auto\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-font-optical-sizing",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"font-optical-sizing\"], values = [\"auto\", \"none\", \"AUTO\", \"foo\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"auto none\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-forced-color-adjust",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const names = [\"forced-color-adjust\"], values = [\"auto\", \"none\", \"preserve-parent-color\", \"PRESERVE-PARENT-COLOR\", \"foo\", \"1\", \"inherit\", \"initial\", \"unset\", \"revert\", \"var(--x)\", \"auto none\", \"preserve\"], out = {};\n  const host = document.createElement('div'); document.body.append(host);\n  host.style.color = 'rgb(1, 2, 3)';\n  const d = document.createElement('div'); host.append(d);\n  for (const n of names) for (const v of values) {\n    d.style.cssText = '';\n    d.style.setProperty(n, v);\n    out[n + ': ' + v] = [CSS.supports(n, v), d.style.getPropertyValue(n), d.style.cssText,\n      getComputedStyle(d).getPropertyValue(n)];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-inheritance",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const props = {\"caret-color\": \"rgb(9, 8, 7)\", \"scrollbar-color\": \"red blue\", \"text-align-last\": \"center\", \"quotes\": \"\\\"a\\\" \\\"b\\\"\", \"paint-order\": \"stroke\", \"print-color-adjust\": \"exact\", \"text-rendering\": \"optimizelegibility\", \"font-optical-sizing\": \"none\", \"forced-color-adjust\": \"none\", \"orphans\": \"5\", \"widows\": \"6\", \"background-blend-mode\": \"multiply\", \"scrollbar-gutter\": \"stable\", \"break-before\": \"page\", \"break-after\": \"avoid\", \"break-inside\": \"avoid\"}, out = {};\n  for (const [n, v] of Object.entries(props)) {\n    const parent = document.createElement('div'); parent.style.color = 'rgb(1, 2, 3)';\n    parent.style.setProperty(n, v); document.body.append(parent);\n    const kids = {};\n    for (const how of ['none', 'inherit', 'initial', 'unset']) {\n      const c = document.createElement('div');\n      if (how != 'none') c.style.setProperty(n, how);\n      parent.append(c);\n      kids[how] = getComputedStyle(c).getPropertyValue(n);\n    }\n    out[n] = [getComputedStyle(parent).getPropertyValue(n), kids.none, kids.inherit, kids.initial, kids.unset];\n  }\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-resets",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const props = {\"caret-color\": \"rgb(9, 8, 7)\", \"scrollbar-color\": \"red blue\", \"text-align-last\": \"center\", \"quotes\": \"\\\"a\\\" \\\"b\\\"\", \"paint-order\": \"stroke\", \"print-color-adjust\": \"exact\", \"text-rendering\": \"optimizelegibility\", \"font-optical-sizing\": \"none\", \"forced-color-adjust\": \"none\", \"orphans\": \"5\", \"widows\": \"6\", \"background-blend-mode\": \"multiply\", \"scrollbar-gutter\": \"stable\", \"break-before\": \"page\", \"break-after\": \"avoid\", \"break-inside\": \"avoid\"}, out = {};\n  const d = document.createElement('div'); document.body.append(d);\n  const all = () => Object.keys(props).map(n => getComputedStyle(d).getPropertyValue(n)).join(' | ');\n  const set = Object.entries(props).map(([n, v]) => n + ':' + v).join(';');\n  for (const sh of ['background: red', 'font: 12px serif', 'all: initial', 'all: unset',\n      'all: revert', 'text-align: left', 'border-image: none', 'outline: 0', 'margin: 0']) {\n    d.style.cssText = set + ';' + sh;\n    out[sh] = all();\n  }\n  d.style.cssText = set + ';all: initial; quotes: \"x\" \"y\"';\n  out['all then own'] = all();\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-supports",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const q = ['caret-color: red', 'scrollbar-color: red blue', 'text-align-last: justify',\n    'quotes: none', 'paint-order: stroke', 'background-blend-mode: multiply',\n    'scrollbar-gutter: stable', 'break-before: page', 'page-break-before: always',\n    'orphans: 3', 'widows: 3', 'print-color-adjust: exact', '-webkit-print-color-adjust: exact',\n    'text-rendering: optimizeSpeed', 'font-optical-sizing: none', 'forced-color-adjust: none',\n    'caret-color: foo', 'quotes: foo', 'orphans: 0', 'break-inside: always'];\n  const out = {};\n  for (const s of q) {\n    const [n, ...v] = s.split(': ');\n    out[s] = [CSS.supports(s), CSS.supports(n, v.join(': ')), CSS.supports('(' + s + ')'),\n      CSS.supports('(' + s + ') and (color: red)'), CSS.supports('not (' + s + ')')];\n  }\n  const st = document.createElement('style');\n  st.textContent = '@supports (caret-color: red) and (quotes: none) { #t { color: red } } '\n    + '@supports not (paint-order: stroke) { #t { color: blue } }';\n  document.head.append(st);\n  const t = document.createElement('div'); t.id = 't'; document.body.append(t);\n  out['@supports'] = getComputedStyle(t).color;\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "g-names",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const d = document.createElement('div'); document.body.append(d);\n  const names = ['caretColor', 'scrollbarColor', 'textAlignLast', 'quotes', 'paintOrder',\n    'backgroundBlendMode', 'scrollbarGutter', 'breakBefore', 'breakAfter', 'breakInside',\n    'pageBreakBefore', 'pageBreakAfter', 'pageBreakInside', 'orphans', 'widows',\n    'printColorAdjust', 'webkitPrintColorAdjust', 'textRendering', 'fontOpticalSizing',\n    'forcedColorAdjust'];\n  const out = {};\n  for (const n of names) out[n] = [n in d.style, typeof d.style[n], d.style[n]];\n  const cs = getComputedStyle(d);\n  const list = Array.from(cs);\n  out['in list'] = ['caret-color', 'scrollbar-color', 'text-align-last', 'quotes', 'paint-order',\n    'background-blend-mode', 'scrollbar-gutter', 'break-before', 'break-after', 'break-inside',\n    'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows',\n    'print-color-adjust', '-webkit-print-color-adjust', 'text-rendering', 'font-optical-sizing',\n    'forced-color-adjust'].map(n => list.includes(n));\n  out['computed defaults'] = names.map(n => cs[n]);\n  return out;\n})()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-blue",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='caret-color:blue'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-currentcolor",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='caret-color:currentcolor;color:#0a0'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-transparent",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='caret-color:transparent'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-alpha",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='caret-color:rgb(0 0 255 / 50%)'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-inherited",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div style='caret-color:#0c0'><input id=a></div>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-inherited-reset",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div style='caret-color:#0c0'><input id=a style='caret-color:auto'></div>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-color-change",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='color:#a0a'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-textarea",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><textarea id=a style='caret-color:blue'></textarea>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-textarea-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><textarea id=a></textarea>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-editable",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div id=e contenteditable style='caret-color:blue'></div>",
+   "measure": [
+    {
+     "js": "(e.focus(), 1)"
+    },
+    {
+     "pixels": "#e",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-editable-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div id=e contenteditable></div>",
+   "measure": [
+    {
+     "js": "(e.focus(), 1)"
+    },
+    {
+     "pixels": "#e",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-editable-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div id=e contenteditable style='caret-color:blue'>xx</div>",
+   "measure": [
+    {
+     "js": "(e.focus(), 1)"
+    },
+    {
+     "pixels": "#e",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-editable-child",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><div id=e contenteditable style='caret-color:blue'><span style='caret-color:lime'>x</span></div>",
+   "measure": [
+    {
+     "js": "(e.focus(), 1)"
+    },
+    {
+     "pixels": "#e",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-input-no-focus",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a style='caret-color:blue'><input id=b>",
+   "measure": [
+    {
+     "js": "(b.focus(), 1)"
+    },
+    {
+     "pixels": "#b",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "caret-password",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;background:#fff}input,textarea,#e{appearance:none;outline:0;border:0;padding:0;margin:0;font:40px/50px Arial;display:block;width:300px;height:50px;color:rgb(255,0,0);background:#fff}textarea{resize:none;overflow:hidden}</style><input id=a type=password style='caret-color:blue'>",
+   "measure": [
+    {
+     "js": "(a.focus(), 1)"
+    },
+    {
+     "pixels": "#a",
+     "caret": true,
+     "points": [
+      [
+       0,
+       5
+      ],
+      [
+       0,
+       15
+      ],
+      [
+       0,
+       25
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       0,
+       45
+      ],
+      [
+       1,
+       25
+      ],
+      [
+       2,
+       25
+      ],
+      [
+       3,
+       25
+      ],
+      [
+       -1,
+       25
+      ]
+     ]
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "tal-left-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:auto}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-left-right",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:right}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-left-center",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:center}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-left-start",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:start}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-left-end",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:end}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-right-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:right;text-align-last:auto}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-right-left",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:right;text-align-last:left}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-center-end",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:center;text-align-last:end}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-center-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:center;text-align-last:auto}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-justify-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:justify;text-align-last:auto}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-justify-right",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:justify;text-align-last:right}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-justify-center",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:justify;text-align-last:center}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-justify-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:justify;text-align-last:justify}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-start-end",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:start;text-align-last:end}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-end-start",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:end;text-align-last:start}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-left-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:left;text-align-last:justify}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-center-left",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px/1.2 Arial}div{width:300px;text-align:center;text-align-last:left}span{background:#ccc}</style><div id=d><span>one</span> aaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbb <span>two</span> aaaaaaaaaaaaaaaaaa<br><span>three</span><br><br><span>four</span></div><div id=e style='height:2em'><span>short</span></div><div id=f><span>a</span> b <span>c</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-rtl",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:300px;direction:rtl;text-align-last:left}</style><div><span>one</span> two<br><span>three</span></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-inherit",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}.p{width:300px;text-align-last:right}.c{width:200px}i{display:block}</style><div class=p><i class=c><span>a</span></i><i style='text-align-last:auto'><span>b</span></i><i style='text-align-last:inherit'><span>c</span></i></div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-block-children",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}.p{width:300px;text-align-last:center}p{margin:0}</style><div class=p><p><span>a</span></p><p><span>b</span> c<br>d</p><div style='display:inline-block;width:100px;background:#ccc'><span>in</span></div><div style='display:flex'><span>f1</span><span>f2</span></div></div>",
+   "measure": [
+    {
+     "rects": "span"
+    },
+    {
+     "boxes": ".p > div"
+    }
+   ]
+  },
+  {
+   "name": "tal-ellipsis-and-nowrap",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align-last:right;background:#eee}.n{white-space:nowrap}.o{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pre{white-space:pre}</style><div class=n><span>nowrap long text here</span></div><div class=o><span>ellipsis long text here</span></div><div class=pre><span>pre</span>\nline <span>two</span>\n</div>",
+   "measure": [
+    {
+     "rects": "span"
+    }
+   ]
+  },
+  {
+   "name": "tal-justify-fill",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:300px;text-align:justify;text-align-last:justify}</style><div id=a><span>one</span> two three</div><div id=b>aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm</div>",
+   "measure": [
+    {
+     "rects": "span"
+    },
+    {
+     "boxes": "#a, #b"
+    },
+    {
+     "js": "(() => { const r = document.createRange(); const t = document.getElementById('a').lastChild; const out = []; for (let i = 0; i < t.length; i++) { r.setStart(t, i); r.setEnd(t, i + 1); out.push(Math.round(r.getBoundingClientRect().left * 10) / 10); } return out; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "tal-static-position",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:300px;position:relative;text-align:left;text-align-last:right}i{position:absolute}</style><div id=a><i id=ia>x</i></div><div id=b>text <i id=ib>y</i></div><div id=c><i id=ic>z</i><br>w</div>",
+   "measure": [
+    {
+     "boxes": "i"
+    },
+    {
+     "boxes": "div"
+    }
+   ]
+  },
+  {
+   "name": "quotes-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-default",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-none",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:none}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-pairs2",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:\"[\" \"]\" \"{{\" \"}}\"}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-pairs5",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:\"1\" \"2\" \"33\" \"44\" \"555\" \"666\" \"7777\" \"8888\" \"99999\" \"00000\"}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-pairs1",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:\"<<\" \">>\"}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-pairs-empty",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:\"\" \"\"}</style><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-de",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=de><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-fr",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=fr><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-ja",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=ja><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-en-gb",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=en-GB><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-ru",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=ru><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-zh",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=zh><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-xx",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=xx><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-sv",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=sv><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-es",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=es><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-it",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=it><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-pl",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=pl><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-nl",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=nl><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-ko",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=ko><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-pt",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=pt><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-tr",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><div lang=tr><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-nested",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><q id=q1 lang=de><q id=q2 lang=fr><q id=q3 lang=en></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-inherit",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{quotes:\"a\" \"b\" \"cc\" \"dd\"}</style><div><q id=q1><q id=q2><q id=q3><q id=q4><q id=q5></q></q></q></q></q></div>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-own-level",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:\"a\" \"b\"}.x{quotes:\"[[\" \"]]\" \"((\" \"))\"}</style><q id=q1><q id=q2 class=x><q id=q3></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-no-open",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><b class=no id=x1></b><b class=o id=x2></b><b class=c id=x3></b><b class=c id=x4></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-no-close",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><b class=o id=x1></b><b class=o id=x2></b><b class=nc id=x3></b><b class=o id=x4></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-close-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><b class=c id=x1></b><b class=o id=x2></b><b class=c id=x3></b><b class=c id=x4></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-same-element",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><b class=oc id=x1></b><b class=o2 id=x2></b><b class=oc id=x3></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-strings-mixed",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}b::before{content:\"s\" open-quote \"t\" counter(n) close-quote}</style><i><b id=x1></b><b id=x2></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-depth-limit",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><b class=o id=x1></b><b class=o id=x2></b><b class=o id=x3></b><b class=o id=x4></b><b class=o id=x5></b><b class=o id=x6></b><b class=c id=x7></b><b class=c id=x7></b><b class=c id=x7></b><b class=c id=x7></b><b class=c id=x7></b><b class=c id=x7></b><b class=c id=x7></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-pseudo-own-quotes",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q::before{quotes:\"[\" \"]\";content:open-quote}q::after{quotes:\"<\" \">\";content:close-quote}</style><q id=x1>a</q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-display-none-skip",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}.h{display:none}</style><i><b class='o h' id=x1></b><b class=o id=x2></b><b class=c id=x3></b></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-after-quote",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}i{quotes:\"1\" \"22\" \"333\" \"4444\"}q::before{content:open-quote}q::after{content:close-quote}.o::before{content:open-quote}.c::after{content:close-quote}.no::before{content:no-open-quote}.nc::after{content:no-close-quote}.oc::before{content:open-quote 'x' close-quote}.o2::before{content:open-quote open-quote}</style><i><q id=x1></q><q id=x2></q><b class=o id=x3></b><q id=x4></q></i>",
+   "measure": [
+    {
+     "boxes": "i > *"
+    }
+   ]
+  },
+  {
+   "name": "quotes-gen-q-display",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{display:block;quotes:'(' ')' '[' ']'}</style><q id=x1><q id=x2><q id=x3></q></q></q>",
+   "measure": [
+    {
+     "boxes": "q"
+    }
+   ]
+  },
+  {
+   "name": "quotes-computed-content",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q::before{content:open-quote}.n::before{content:no-open-quote}.m::before{content:'a' open-quote counter(c) close-quote}.k::after{content:'b' no-close-quote}</style><q id=q1>x</q><b class=n id=b1></b><b class=m id=b2></b><b class=k id=b3></b>",
+   "measure": [
+    {
+     "js": "['q1','b1','b2','b3'].map(i => [getComputedStyle(document.getElementById(i), '::before').content, getComputedStyle(document.getElementById(i), '::after').content])"
+    }
+   ]
+  },
+  {
+   "name": "quotes-dynamic",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q::before{content:open-quote}q::after{content:close-quote}span{quotes:\"[\" \"]\" \"((((\" \"))))\"}</style><span id=s><u id=u></u><i><q id=q>x</q></i></span>",
+   "measure": [
+    {
+     "js": "document.getElementById('s').getBoundingClientRect().width"
+    },
+    {
+     "js": "(document.getElementById('u').className = 'o', document.getElementById('s').getBoundingClientRect().width)"
+    },
+    {
+     "js": "(document.getElementById('u').innerHTML = '<q><q></q></q>', document.getElementById('s').getBoundingClientRect().width)"
+    },
+    {
+     "js": "(document.getElementById('s').style.quotes = '\"A\" \"B\"', document.getElementById('s').getBoundingClientRect().width)"
+    },
+    {
+     "js": "(document.getElementById('u').innerHTML = '', document.getElementById('s').getBoundingClientRect().width)"
+    }
+   ]
+  },
+  {
+   "name": "paint-order-stems",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:bold 60px Arial}b{position:absolute;top:0;-webkit-text-stroke:8px red;color:blue}</style><b style='left:10px;paint-order:normal'>I</b><b style='left:110px;paint-order:stroke'>I</b><b style='left:210px;paint-order:fill'>I</b><b style='left:310px;paint-order:markers'>I</b><b style='left:410px;paint-order:markers stroke'>I</b><b style='left:510px;paint-order:stroke markers'>I</b><b style='left:610px;paint-order:fill stroke'>I</b><b style='left:710px;paint-order:stroke fill markers'>I</b><b style='left:810px;paint-order:fill markers'>I</b>",
+   "measure": [
+    {
+     "ink": "b"
+    },
+    {
+     "pixels": "b",
+     "points": [
+      [
+       -6,
+       35
+      ],
+      [
+       -4,
+       35
+      ],
+      [
+       -2,
+       35
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       2,
+       35
+      ],
+      [
+       4,
+       35
+      ],
+      [
+       6,
+       35
+      ],
+      [
+       8,
+       35
+      ],
+      [
+       10,
+       35
+      ],
+      [
+       12,
+       35
+      ],
+      [
+       14,
+       35
+      ],
+      [
+       16,
+       35
+      ],
+      [
+       18,
+       35
+      ],
+      [
+       20,
+       35
+      ],
+      [
+       22,
+       35
+      ],
+      [
+       24,
+       35
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "paint-order-inherit-and-wide",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:bold 60px Arial}b{position:absolute;top:0;-webkit-text-stroke:8px red;color:blue}div{paint-order:stroke}.w{-webkit-text-stroke-width:20px}</style><div><b style='left:10px'>I</b><b style='left:110px;paint-order:normal'>I</b><b class=w style='left:210px'>I</b><b style='left:310px;-webkit-text-fill-color:green'>I</b><b style='left:410px;-webkit-text-stroke-color:transparent'>I</b></div>",
+   "measure": [
+    {
+     "ink": "b"
+    },
+    {
+     "pixels": "b",
+     "points": [
+      [
+       -6,
+       35
+      ],
+      [
+       -4,
+       35
+      ],
+      [
+       -2,
+       35
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       2,
+       35
+      ],
+      [
+       4,
+       35
+      ],
+      [
+       6,
+       35
+      ],
+      [
+       8,
+       35
+      ],
+      [
+       10,
+       35
+      ],
+      [
+       12,
+       35
+      ],
+      [
+       14,
+       35
+      ],
+      [
+       16,
+       35
+      ],
+      [
+       18,
+       35
+      ],
+      [
+       20,
+       35
+      ],
+      [
+       22,
+       35
+      ],
+      [
+       24,
+       35
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "paint-order-decoration-shadow",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:bold 60px Arial}b{position:absolute;top:0;-webkit-text-stroke:8px red;color:blue}b{text-decoration:underline;text-shadow:10px 10px 0 #0a0}</style><b style='left:10px;paint-order:stroke'>I</b><b style='left:110px'>I</b><b style='left:210px;paint-order:stroke;opacity:.5'>I</b>",
+   "measure": [
+    {
+     "ink": "b"
+    },
+    {
+     "pixels": "b",
+     "points": [
+      [
+       -6,
+       35
+      ],
+      [
+       -3,
+       35
+      ],
+      [
+       0,
+       35
+      ],
+      [
+       3,
+       35
+      ],
+      [
+       6,
+       35
+      ],
+      [
+       9,
+       35
+      ],
+      [
+       12,
+       35
+      ],
+      [
+       15,
+       35
+      ],
+      [
+       18,
+       35
+      ],
+      [
+       21,
+       35
+      ],
+      [
+       24,
+       35
+      ],
+      [
+       27,
+       35
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "paint-order-svg",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><svg width=300 height=100 style='display:block'><g stroke=red stroke-width=10 fill=blue><rect x=10 y=10 width=60 height=60 style='paint-order:stroke'/><rect x=110 y=10 width=60 height=60 /><rect x=210 y=10 width=60 height=60 style='paint-order:fill'/><text x=10 y=95 font-size=20 style='paint-order:stroke'>T</text></g></svg>",
+   "measure": [
+    {
+     "pixels": "rect",
+     "points": [
+      [
+       -4,
+       30
+      ],
+      [
+       -2,
+       30
+      ],
+      [
+       0,
+       30
+      ],
+      [
+       2,
+       30
+      ],
+      [
+       4,
+       30
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "blend-boxes",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0}b{position:absolute;width:40px;height:40px;}</style><div style='position:absolute;left:0;top:0;width:600px;height:300px;background:rgb(250,200,0);z-index:-1'></div><b id='b-normal' style='left:0px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:normal'></b><b id='b-multiply' style='left:50px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply'></b><b id='b-screen' style='left:100px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:screen'></b><b id='b-overlay' style='left:150px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:overlay'></b><b id='b-darken' style='left:200px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:darken'></b><b id='b-lighten' style='left:250px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:lighten'></b><b id='b-color-dodge' style='left:300px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:color-dodge'></b><b id='b-color-burn' style='left:350px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:color-burn'></b><b id='b-hard-light' style='left:400px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:hard-light'></b><b id='b-soft-light' style='left:450px;top:0px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:soft-light'></b><b id='b-difference' style='left:0px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:difference'></b><b id='b-exclusion' style='left:50px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:exclusion'></b><b id='b-hue' style='left:100px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:hue'></b><b id='b-saturation' style='left:150px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:saturation'></b><b id='b-color' style='left:200px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:color'></b><b id='b-luminosity' style='left:250px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:luminosity'></b><b id='two-lists' style='left:300px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)) rgb(60,120,180);background-blend-mode:multiply,screen'></b><b id='three-layers' style='left:350px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:multiply,screen'></b><b id='three-layers-3modes' style='left:400px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:difference,multiply,hue'></b><b id='three-layers-1mode' style='left:450px;top:50px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:multiply'></b><b id='only-top' style='left:0px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:multiply,normal,normal'></b><b id='only-middle' style='left:50px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:normal,multiply,normal'></b><b id='only-bottom' style='left:100px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)) rgb(60,120,180);background-blend-mode:normal,normal,multiply'></b><b id='no-color' style='left:150px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90));background-blend-mode:multiply'></b><b id='alone' style='left:200px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50));background-blend-mode:multiply'></b><b id='alpha' style='left:250px;top:100px;background:linear-gradient(rgba(200,100,50,.5),rgba(200,100,50,.5)) rgba(60,120,180,.5);background-blend-mode:multiply'></b><b id='radius' style='left:300px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply;border-radius:20px'></b><b id='shorthand-after' style='left:350px;top:100px;background-blend-mode:multiply;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180)'></b><b id='shorthand-before' style='left:400px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply'></b><b id='over-page' style='left:450px;top:100px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50));background-blend-mode:multiply;'></b><b id='with-opacity' style='left:0px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply;opacity:.5'></b><b id='with-mix-blend' style='left:50px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply;mix-blend-mode:screen'></b><b id='clip-padding' style='left:100px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply;border:5px solid rgba(0,0,0,.5);background-clip:padding-box'></b><b id='border-clip' style='left:150px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply;border:5px solid rgba(0,0,0,.5)'></b><b id='plus-lighter' style='left:200px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:plus-lighter'></b><b id='bad-mode' style='left:250px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply,foo'></b><b id='image-and-gradient' style='left:300px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)) rgb(60,120,180);background-blend-mode:screen,hue'></b><b id='blend-with-text' style='left:350px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:difference;color:#fff'></b><b id='repeat-modes' style='left:400px;top:150px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)),linear-gradient(rgb(20,220,90),rgb(20,220,90)),linear-gradient(rgb(200,200,90),rgb(200,200,90)),linear-gradient(rgb(10,10,250),rgb(10,10,250)) rgb(60,120,180);background-blend-mode:multiply,screen'></b>",
+   "measure": [
+    {
+     "pixels": "b",
+     "points": [
+      [
+       20,
+       20
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       37,
+       37
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "blend-nobackdrop",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0}b{position:absolute;width:40px;height:40px;}</style><div style='position:absolute;left:0;top:0;width:200px;height:100px;background:rgb(250,0,0)'></div><b style='left:10px;top:10px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50));background-blend-mode:multiply'></b><b style='left:60px;top:10px;background:linear-gradient(rgb(200,100,50),rgb(200,100,50)) rgb(60,120,180);background-blend-mode:multiply'></b>",
+   "measure": [
+    {
+     "pixels": "b",
+     "points": [
+      [
+       20,
+       20
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "scrollbar-gutter-layout",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>div{width:100px;height:100px;font:10px Arial}.o{overflow:scroll}.a{overflow:auto}.h{overflow:hidden}.s{scrollbar-gutter:stable}.b{scrollbar-gutter:stable both-edges}.t{scrollbar-width:thin}.n{scrollbar-width:none}</style><div id=d0 class=a>x</div><div id=d1 class='a s'>x</div><div id=d2 class='a b'>x</div><div id=d3 class='h s'>x</div><div id=d4 class='o s'>x</div><div id=d5 class='o'>x</div><div id=d6 style='overflow:visible;scrollbar-gutter:stable'>x</div><div id=d7 class='a s t'>x</div><div id=d8 class='a s n'>x</div><div id=d9 class='a s' style='height:30px'><p style='height:300px;margin:0'>x</p></div>",
+   "measure": [
+    {
+     "js": "[...document.querySelectorAll('div')].map(d => [d.clientWidth, d.clientHeight, d.offsetWidth, d.scrollWidth])"
+    },
+    {
+     "js": "[innerWidth, document.documentElement.clientWidth]"
+    }
+   ]
+  },
+  {
+   "name": "scrollbar-gutter-root",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>html{scrollbar-gutter:stable}</style><div style='height:2000px'>x</div>",
+   "measure": [
+    {
+     "js": "[innerWidth, document.documentElement.clientWidth, document.body.getBoundingClientRect().width]"
+    }
+   ]
+  },
+  {
+   "name": "scrollbar-color-pixels",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>#a{width:100px;height:100px;overflow:auto;scrollbar-color:red blue}#a div{height:400px;width:50px;background:#ddd}#b{width:100px;height:100px;overflow:auto}#b div{height:400px;width:50px;background:#ddd}</style><div id=a><div></div></div>",
+   "measure": [
+    {
+     "pixels": "#a",
+     "points": [
+      [
+       92,
+       5
+      ],
+      [
+       92,
+       30
+      ],
+      [
+       92,
+       70
+      ],
+      [
+       92,
+       95
+      ],
+      [
+       95,
+       5
+      ],
+      [
+       95,
+       30
+      ],
+      [
+       95,
+       70
+      ],
+      [
+       95,
+       95
+      ],
+      [
+       97,
+       5
+      ],
+      [
+       97,
+       30
+      ],
+      [
+       97,
+       70
+      ],
+      [
+       97,
+       95
+      ],
+      [
+       99,
+       5
+      ],
+      [
+       99,
+       30
+      ],
+      [
+       99,
+       70
+      ],
+      [
+       99,
+       95
+      ]
+     ]
+    },
+    {
+     "js": "[a.clientWidth, a.offsetWidth, a.clientHeight]"
+    }
+   ]
+  },
+  {
+   "name": "transition-scrollbar-color",
+   "javascript": true,
+   "animations": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>#p{scrollbar-color:red blue;color:rgb(1,2,3)}kbd{transition:all 1s linear}</style><div id=p><kbd id=k>x</kbd></div>",
+   "measure": [
+    {
+     "js": "(() => {\n  const k = document.getElementById('k'), p = document.getElementById('p');\n  const prop = \"scrollbar-color\";\n  const read = () => getComputedStyle(k).getPropertyValue(prop);\n  const out = [read()];\n  p.style.setProperty(prop, \"blue red\");\n  const animations = k.getAnimations();\n  out.push(animations.map(a => a.transitionProperty));\n  animations.forEach(a => { a.pause(); a.currentTime = 500; });\n  out.push(read());\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "transition-scrollbar-color-auto",
+   "javascript": true,
+   "animations": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>#p{scrollbar-color:auto;color:rgb(1,2,3)}kbd{transition:all 1s linear}</style><div id=p><kbd id=k>x</kbd></div>",
+   "measure": [
+    {
+     "js": "(() => {\n  const k = document.getElementById('k'), p = document.getElementById('p');\n  const prop = \"scrollbar-color\";\n  const read = () => getComputedStyle(k).getPropertyValue(prop);\n  const out = [read()];\n  p.style.setProperty(prop, \"blue red\");\n  const animations = k.getAnimations();\n  out.push(animations.map(a => a.transitionProperty));\n  animations.forEach(a => { a.pause(); a.currentTime = 500; });\n  out.push(read());\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "transition-caret-color",
+   "javascript": true,
+   "animations": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>#p{caret-color:red;color:rgb(1,2,3)}kbd{transition:all 1s linear}</style><div id=p><kbd id=k>x</kbd></div>",
+   "measure": [
+    {
+     "js": "(() => {\n  const k = document.getElementById('k'), p = document.getElementById('p');\n  const prop = \"caret-color\";\n  const read = () => getComputedStyle(k).getPropertyValue(prop);\n  const out = [read()];\n  p.style.setProperty(prop, \"blue\");\n  const animations = k.getAnimations();\n  out.push(animations.map(a => a.transitionProperty));\n  animations.forEach(a => { a.pause(); a.currentTime = 250; });\n  out.push(read());\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "transition-caret-color-auto",
+   "javascript": true,
+   "animations": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>#p{caret-color:auto;color:rgb(1,2,3)}kbd{transition:all 1s linear}</style><div id=p><kbd id=k>x</kbd></div>",
+   "measure": [
+    {
+     "js": "(() => {\n  const k = document.getElementById('k'), p = document.getElementById('p');\n  const prop = \"caret-color\";\n  const read = () => getComputedStyle(k).getPropertyValue(prop);\n  const out = [read()];\n  p.style.setProperty(prop, \"blue\");\n  const animations = k.getAnimations();\n  out.push(animations.map(a => a.transitionProperty));\n  animations.forEach(a => { a.pause(); a.currentTime = 750; });\n  out.push(read());\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ellipsis-align-left",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align:left}.e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style><div class=e><span>long text here that overflows</span></div><div class=e style='width:300px'><span>fits</span></div><div class=e style='text-align-last:center'><span>long text here that overflows</span></div><div class=e style='width:300px;text-align-last:right'><span>fits</span></div>",
+   "measure": [
+    {
+     "js": "[...document.querySelectorAll('span')].map(s => Math.round(s.getClientRects()[0].x * 100) / 100)"
+    }
+   ]
+  },
+  {
+   "name": "ellipsis-align-right",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align:right}.e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style><div class=e><span>long text here that overflows</span></div><div class=e style='width:300px'><span>fits</span></div><div class=e style='text-align-last:center'><span>long text here that overflows</span></div><div class=e style='width:300px;text-align-last:right'><span>fits</span></div>",
+   "measure": [
+    {
+     "js": "[...document.querySelectorAll('span')].map(s => Math.round(s.getClientRects()[0].x * 100) / 100)"
+    }
+   ]
+  },
+  {
+   "name": "ellipsis-align-center",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align:center}.e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style><div class=e><span>long text here that overflows</span></div><div class=e style='width:300px'><span>fits</span></div><div class=e style='text-align-last:right'><span>long text here that overflows</span></div><div class=e style='width:300px;text-align-last:right'><span>fits</span></div>",
+   "measure": [
+    {
+     "js": "[...document.querySelectorAll('span')].map(s => Math.round(s.getClientRects()[0].x * 100) / 100)"
+    }
+   ]
+  },
+  {
+   "name": "ellipsis-align-end",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align:end}.e{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style><div class=e><span>long text here that overflows</span></div><div class=e style='width:300px'><span>fits</span></div><div class=e style='text-align-last:center'><span>long text here that overflows</span></div><div class=e style='width:300px;text-align-last:right'><span>fits</span></div>",
+   "measure": [
+    {
+     "js": "[...document.querySelectorAll('span')].map(s => Math.round(s.getClientRects()[0].x * 100) / 100)"
+    }
+   ]
+  },
+  {
+   "name": "quotes-lang-table",
+   "javascript": true,
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}q{quotes:auto}</style><body></body>",
+   "measure": [
+    {
+     "js": "(() => {\n  const tags = [\"am\", \"fa\", \"ar\", \"ur\", \"bg\", \"lt\", \"ca\", \"el\", \"it\", \"cs\", \"de\", \"et\", \"hr\", \"sk\", \"sl\", \"fi\", \"he\", \"sv\", \"fr\", \"hu\", \"ja\", \"nb\", \"nn\", \"no\", \"nl\", \"pl\", \"ro\", \"ru\", \"uk\", \"sr\", \"fr-CA\", \"fr-CH\", \"fr-ca\", \"fr-BE\", \"zh-Hant\", \"zh-Hant-TW\", \"zh-TW\", \"zh-Hans\", \"zh\", \"pt-PT\", \"pt-BR\", \"pt\", \"es\", \"da\", \"ko\", \"tr\", \"en\", \"en-GB\", \"sr-Latn\", \"de-CH\", \"no-NO\", \"fr-x-foo\", \"de-x-foo\", \"en-x-foo\", \"ja-x-foo\", \"x-foo\", \"xx\", \"\", \"fr_CA\"], out = {};\n  for (const t of tags) {\n    const d = document.createElement('div'); d.lang = t;\n    d.innerHTML = '<q><q></q></q>';\n    document.body.append(d);\n    const q = d.querySelectorAll('q');\n    out[t] = [q[0].getBoundingClientRect().width, q[1].getBoundingClientRect().width];\n    d.remove();\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "line-clamp-ellipsis-right",
+   "html": "<!DOCTYPE html><style>body{margin:0;background:#fff}</style><style>body{margin:0;font:20px Arial}div{width:100px;text-align:right;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}</style><div><span>long text here that overflows</span></div>",
+   "measure": [
+    {
+     "js": "(() => { const r = document.querySelector('span').getClientRects(); const f = n => Math.round(n * 100) / 100; return [f(r[0].x), f(r[0].width), r.length]; })()"
+    }
+   ],
+   "javascript": true
+  }
+ ]
+}

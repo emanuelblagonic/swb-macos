@@ -15,6 +15,7 @@ mod keywords;
 mod length;
 mod mask;
 pub(crate) mod matrix4;
+mod quotes;
 mod radial;
 mod shape;
 mod svg;
@@ -44,6 +45,7 @@ pub use length::{
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};
 pub use matrix4::Matrix4;
+pub use quotes::{QuoteLang, Quotes};
 pub use radial::{GradientItem, RadialExtent, RadialGradient, RadialShape, RadialSize};
 pub use shape::{
     BasicShape, GeometryBox, Inset, MAX_PATH_DATA_BYTES, MAX_RELATIVE_SHAPE_POINTS,
@@ -407,57 +409,13 @@ pub enum ContentItem {
     Quote {
         /// The keyword.
         kind: QuoteKind,
-        /// The nesting level of the mark, from the style map
-        /// (`counters.rs`); `None` for a `close-quote` without an open one.
+        /// The nesting level of the mark, from the counter pass (`counters.rs`); `None` for
+        /// a `close-quote` without an open one.
         level: Option<u32>,
+        /// The marks of `quotes: auto` for the language of the element, from the counter
+        /// pass.
+        lang: QuoteLang,
     },
-}
-
-keyword_enum! {
-    /// The quote keywords of `content`.
-    QuoteKind {
-        Open = "open-quote",
-        Close = "close-quote",
-        NoOpen = "no-open-quote",
-        NoClose = "no-close-quote",
-    }
-    default Open
-}
-
-/// `quotes` (CSS Generated Content 3 §3.1,
-/// <https://drafts.csswg.org/css-content-3/#quotes>).
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum Quotes {
-    /// The marks of the language; swb has the English ones only.
-    #[default]
-    Auto,
-    /// No marks.
-    None,
-    /// The opening and closing mark of each level; deeper levels use the
-    /// last pair.
-    Pairs(Arc<[[Arc<str>; 2]]>),
-}
-
-impl Quotes {
-    /// The mark for `kind` at `level`.
-    pub(crate) fn mark(&self, kind: QuoteKind, level: Option<u32>) -> &str {
-        const ENGLISH: [[&str; 2]; 2] = [["\u{201C}", "\u{201D}"], ["\u{2018}", "\u{2019}"]];
-        let side = match kind {
-            QuoteKind::Open => 0,
-            QuoteKind::Close => 1,
-            QuoteKind::NoOpen | QuoteKind::NoClose => return "",
-        };
-        let Some(level) = level.map(|l| l as usize) else {
-            return "";
-        };
-        match self {
-            Quotes::None => "",
-            Quotes::Auto => ENGLISH[level.min(1)][side],
-            Quotes::Pairs(pairs) => pairs
-                .get(level.min(pairs.len().saturating_sub(1)))
-                .map_or("", |pair| &pair[side]),
-        }
-    }
 }
 
 /// The computed `counter-reset`, `counter-increment` or `counter-set`:

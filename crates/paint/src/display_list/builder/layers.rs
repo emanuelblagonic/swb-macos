@@ -162,30 +162,18 @@ impl Builder<'_> {
         }
     }
 
-    /// Paints one layer, blended with those below it.
+    /// Paints one layer, blended with those below it (CSS Compositing 1 §8.1: the layers
+    /// of a background blend with each other, not with what is below the box; the caller
+    /// makes the group of the whole background): a layer with a blend mode is a group of its
+    /// own.
     fn emit_item(&mut self, item: DisplayItem, blend: MixBlendMode) {
-        let bounds = match blend {
-            MixBlendMode::Normal => None,
-            _ => item.bounds(),
-        };
-        let Some(bounds) = bounds else {
+        if blend == MixBlendMode::Normal || item.bounds().is_none() {
             self.list.push(item);
             return;
-        };
-        self.list.push(blend_group(blend, bounds));
+        }
+        self.list.push(DisplayItem::opacity_group(1.0, blend));
         self.list.push(item);
         self.list.push(DisplayItem::PopOpacity);
-    }
-}
-
-/// The start of a group that blends with `blend`.
-pub(super) fn blend_group(blend: MixBlendMode, bounds: Rect) -> DisplayItem {
-    DisplayItem::PushOpacity {
-        opacity: 1.0,
-        blend,
-        bounds,
-        fixed_bounds: None,
-        escapes_clips: false,
     }
 }
 

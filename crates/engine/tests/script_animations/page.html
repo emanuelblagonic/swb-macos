@@ -4,11 +4,15 @@ body { margin: 0 }
 #box { width: 100px; height: 100px; opacity: .8 }
 #pseudo::before { content: "x" }
 @keyframes move { from { left: 0 } to { left: 100px } }
+@keyframes low { from { opacity: .2 } to { opacity: .6 } }
+@keyframes high { to { opacity: 1 } }
 </style>
 <div id="box"></div><div id="pseudo"></div>
 <script>
-// The cases of the script animation tests: `test(name, function)`, the
-// value of each case as JSON in `results`. The same page ran in Chrome 159.
+// The harness of the Web Animations probe (`tools/probes/web-animations.json`,
+// M28 step 3a; from the swb-macos fork): `cases.js` calls `test(name,
+// function)`, `runCases()` runs the cases in order and keeps the value of
+// each as JSON in `results`; `done()` waits for the end.
 const cases = [], results = {};
 const test = (name, run) => cases.push([name, run]);
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -45,6 +49,9 @@ async function runCases() {
   }
   results.done = true;
 }
+const done = async () => {
+  while (!results.done) await wait(20);
+};
 </script>
-<script>/*CASES*/</script>
+<script src="cases.js"></script>
 <script>runCases()</script>

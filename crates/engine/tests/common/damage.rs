@@ -4,32 +4,16 @@
 //! bug of the display list diff, of an input of the render that gives no
 //! damage, or of the region raster.
 //!
-//! After a scroll that moved the kept pixels, the frames are equal up to
-//! rounding (ADR 0044 section 23): a kept pixel was drawn at another offset,
-//! where the `f32` positions of curves, scaled images and gradients round
-//! differently. The tolerance: few pixels ([`ROUNDED_SHARE`]) can be off, by at
-//! most [`ROUNDING`] levels; and [`EDGE_PIXELS`] pixels on the edges of curves by
-//! one step of the antialiasing ([`EDGE_STEP`]).
+//! After a scroll of the viewport, `render_update` moves the kept pixels
+//! first (ADR 0075). The frame must still equal a full render bit for bit:
+//! there is no tolerance for rounding.
 //!
-//! Each frame is also drawn in layers (`Page::render_layers`, ADR 0187), with the
-//! same textures from frame to frame, and put together in software. What is turned,
-//! scaled or moved by a part of a pixel has other edges there: a pixel is wrong if
-//! it is outside the range of the 9 pixels around its place in the full render
+//! The frame in layers (ADR 0187) is compared too. It is not equal bit for
+//! bit: a pixel is wrong if it is outside the range of the pixels around it
 //! ([`LAYER_LEVELS`]), and few may be ([`LAYER_PIXELS`]).
 
 use swb_engine::{FrameDamage, Page, PageLayers, Pixmap};
 use swb_paint::scene::software::Software;
-
-/// The levels by which a pixel can be off after a scroll.
-const ROUNDING: u8 = 2;
-/// One pixel in this many can be off.
-const ROUNDED_SHARE: usize = 100;
-/// One sample of the antialiasing: a 16th of the 256 levels. The last bit of a
-/// position decides whether the edge of a curve covers it.
-const EDGE_STEP: u8 = 16;
-/// The pixels of a frame that can be off by one sample, at scale 1.25: 4 of 750,000
-/// were on Linux, and 3 on macOS since the layout rounds differently (ADR 0190).
-const EDGE_PIXELS: usize = 8;
 
 /// A pixel of the layers is wrong if a channel is so many levels outside the
 /// range of the pixels around it.
@@ -50,11 +34,6 @@ pub(crate) struct DamageOracle {
     pub(crate) full_frames: usize,
     /// Frames whose kept pixels moved with a scroll (region frames too).
     pub(crate) scrolled_frames: usize,
-    /// True while the pixmap holds pixels that a scroll moved.
-    moved: bool,
-    /// The most pixels of a frame that differed after a scroll, those by
-    /// more than [`ROUNDING`] levels, and the largest difference.
-    pub(crate) inexact: (usize, usize, u8),
     /// Frames without damage.
     pub(crate) empty_frames: usize,
     /// The device pixels of the region frames.
@@ -66,6 +45,9 @@ pub(crate) struct DamageOracle {
     textures: Software,
     /// Frames drawn in layers, and the most wrong pixels of one.
     pub(crate) layered: (usize, usize),
+    /// More wrong pixels that a frame of layers may have, for a page whose images are
+    /// sampled in another way there.
+    pub(crate) sampled: usize,
 }
 
 impl DamageOracle {
@@ -90,7 +72,6 @@ impl DamageOracle {
         if damage.shift.is_some() {
             self.scrolled_frames += 1;
         }
-        self.moved = !damage.full && (self.moved || damage.shift.is_some());
         if damage.full {
             self.full_frames += 1;
         } else if damage.rects.is_empty() {
@@ -100,21 +81,11 @@ impl DamageOracle {
             self.region_pixels += damage.pixels();
         }
         let full = page.screenshot(false).expect("a viewport screenshot");
-        let rounded = self.moved.then(|| differences(&full, kept));
-        if let Some(d) = rounded {
-            let (pixels, beyond, largest) = self.inexact;
-            self.inexact = (
-                pixels.max(d.pixels),
-                beyond.max(d.beyond),
-                largest.max(d.largest),
-            );
-        }
-        let all = full.data().len() / 4;
-        let allowed = rounded.is_some_and(|d| d.allowed(all));
-        if let Some((x, y, want, got)) = first_difference(&full, kept).filter(|_| !allowed) {
+        if let Some((x, y, want, got)) = first_difference(&full, kept) {
+            let all = differences(&full, kept);
             panic!(
                 "{label}: pixel ({x}, {y}) is {got:?} after the damage {damage:?}, a full \
-                 render gives {want:?} (after a scroll: {rounded:?})"
+                 render gives {want:?} ({all})"
             );
         }
         // The raster caches (ADR 0044 section 19) give the pixels of a raster
@@ -145,7 +116,7 @@ impl DamageOracle {
             LAYER_PIXELS
         } else {
             LAYER_PIXELS_FRACTIONAL
-        };
+        } + self.sampled;
         self.layered.0 += 1;
         self.layered.1 = self.layered.1.max(wrong.len());
         assert!(
@@ -160,15 +131,11 @@ impl DamageOracle {
     /// A line with the counts.
     pub(crate) fn summary(&self) -> String {
         format!(
-            "{} region frames ({} px, {} with a scroll, up to {} px not exact, {} beyond, {} \
-             levels), {} full, {} \
+            "{} region frames ({} px, {} after a scroll that moved the pixels), {} full, {} \
              without damage, {} in layers ({} px)",
             self.region_frames,
             self.region_pixels,
             self.scrolled_frames,
-            self.inexact.0,
-            self.inexact.1,
-            self.inexact.2,
             self.full_frames,
             self.empty_frames,
             self.layered.0,
@@ -177,56 +144,35 @@ impl DamageOracle {
     }
 }
 
-/// What two pixmaps differ in.
-#[derive(Clone, Copy, Debug)]
-struct Differences {
-    pixels: usize,
-    /// The pixels that differ by more than [`ROUNDING`] levels.
-    beyond: usize,
-    largest: u8,
-    /// The edges of the box of the pixels beyond: left, top, right, bottom.
-    area: (usize, usize, usize, usize),
-}
-
-impl Differences {
-    /// True within the tolerance after a scroll.
-    fn allowed(self, all: usize) -> bool {
-        let edges = self.beyond <= EDGE_PIXELS && self.largest <= EDGE_STEP;
-        (self.largest <= ROUNDING || edges) && self.pixels <= all / ROUNDED_SHARE
-    }
-}
-
-fn differences(full: &Pixmap, kept: &Pixmap) -> Differences {
-    let mut found = Differences {
-        pixels: 0,
-        beyond: 0,
-        largest: 0,
-        area: (usize::MAX, usize::MAX, 0, 0),
-    };
-    let width = full.width() as usize;
-    let want = full.data().as_chunks::<4>().0;
-    let got = kept.data().as_chunks::<4>().0;
-    for (i, (p, q)) in want.iter().zip(got).enumerate() {
+/// What two pixmaps of the same size differ in, as a text for a failure:
+/// the number of pixels, the largest difference of a channel and the box of
+/// the pixels (left, top, right, bottom).
+fn differences(a: &Pixmap, b: &Pixmap) -> String {
+    let width = a.width() as usize;
+    let (mut pixels, mut largest) = (0, 0);
+    let mut area = (usize::MAX, usize::MAX, 0, 0);
+    let pairs = a
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.data().as_chunks::<4>().0);
+    for (i, (p, q)) in pairs.enumerate() {
         if p == q {
             continue;
         }
-        let largest = p.iter().zip(q).map(|(p, q)| p.abs_diff(*q)).max();
-        let largest = largest.unwrap_or(0);
-        found.pixels += 1;
-        found.largest = found.largest.max(largest);
-        if largest > ROUNDING {
-            found.beyond += 1;
-            let (column, row) = (i % width, i / width);
-            let (left, top, right, bottom) = found.area;
-            found.area = (
-                left.min(column),
-                top.min(row),
-                right.max(column),
-                bottom.max(row),
-            );
-        }
+        pixels += 1;
+        let most = p.iter().zip(q).map(|(p, q)| p.abs_diff(*q)).max();
+        largest = largest.max(most.unwrap_or(0));
+        let (column, row) = (i % width, i / width);
+        area = (
+            area.0.min(column),
+            area.1.min(row),
+            area.2.max(column),
+            area.3.max(row),
+        );
     }
-    found
+    format!("{pixels} pixels differ, by up to {largest} levels, in {area:?}")
 }
 
 /// The places of the pixels of `got` that are outside the range of the 9 pixels

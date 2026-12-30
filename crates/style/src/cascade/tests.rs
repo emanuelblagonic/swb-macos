@@ -938,16 +938,13 @@ fn replaced_elements_and_edge_cases() {
         q.border_spacing_horizontal, 0.0,
         "internal names are not valid"
     );
-    // It has no text, but it counts for the levels of the quotation marks.
-    let Content::Items(items) = &q.content else {
-        panic!("{:?}", q.content);
-    };
+    // `no-open-quote` counts the nesting of the quotation marks: it is an item.
     assert!(matches!(
-        items.as_ref(),
-        [ContentItem::Quote {
-            kind: QuoteKind::NoOpen,
-            ..
-        }]
+        &q.content,
+        Content::Items(items) if matches!(
+            items[..],
+            [ContentItem::Quote { kind: QuoteKind::NoOpen, .. }]
+        )
     ));
 }
 

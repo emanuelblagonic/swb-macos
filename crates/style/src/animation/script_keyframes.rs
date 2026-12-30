@@ -6,7 +6,7 @@
 //! the easings; [`parse_script_keyframes`] parses the property values and
 //! makes the [`KeyframeSet`] that the cascade uses.
 //!
-//! The rules, measured in Chrome 159:
+//! The rules, measured in Chromium 148:
 //!
 //! - A value that does not parse, with `!important` too, is dropped (its
 //!   keyframe stays).
@@ -58,7 +58,7 @@ pub struct ParsedKeyframes {
 /// The CSS property that the member `name` of a keyframe object names, by
 /// the "animation property name to IDL attribute name" of Web Animations 1
 /// §6.6.3: a custom property, or the camel-cased name of a property that a
-/// script can animate. `None` for a member that Chrome 159 ignores: a name
+/// script can animate. `None` for a member that Chromium 148 ignores: a name
 /// with a hyphen, an alias (`webkitTransform`), `all`, the `animation-*` and
 /// `transition-*` properties, and the properties that decide the writing
 /// mode.
@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn the_texts_of_values() {
-        // `getKeyframes()` of Chrome 159.
+        // `getKeyframes()` of Chromium 148.
         for (name, value, want) in [
             ("margin", "2px 3px", Some("2px 3px")),
             ("border", "1px solid red", Some("1px solid red")),

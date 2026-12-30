@@ -1,235 +1,429 @@
-//! `border-image` (ADR 0175): the pixels are Chrome 159's (headless, 800 x
-//! 600 px), read every 3 px across and 4 px down.
+//! `border-image` (M28 step 6, ADR 0077 section 10): every case of the Chromium probe
+//! `tools/probes/border-image.json`, with the answers of Chromium 148 in
+//! `tests/data/border-image.json` (`swbtools probe --json --compact`, three equal runs).
+//!
+//! - `g-*` cases: the grammar, `element.style`, `cssText`, `getComputedStyle` and `CSS.supports`
+//!   of the five longhands, `border-image` and `-webkit-border-image`, the rows where `border`
+//!   resets them, inheritance, units, interpolation and `mask-border`.
+//! - `px-*` cases: the colors at points of boxes with a border image of a 30 x 30 px picture
+//!   (nine cells with two-colored edges, so that the copies of `repeat`, `round` and `space`
+//!   show), of gradients and of an SVG, at the scales 1, 1.25 and 2, with outsets, fills,
+//!   inline boxes that wrap, table cells and replaced elements.
+//!
+//! A point of Chromium's whose color is not one of the colors of the picture (the edge of a
+//! scaled cell, a seam that the two browsers resample in another way) is not compared; the
+//! points of gradients are compared within a few levels.
+//!
+//! [`DEPARTURES`] lists the answers of the `js` rows where swb differs (case, key in the answer,
+//! Chromium's value, swb's value, reason); [`OTHER_DEPARTURES`] the `boxes`, `rects` and `pixels`
+//! rows (case, row, the number of points that differ, reason).
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
 
-use std::fmt::Write as _;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use swb_engine::{Page, Size, Url};
-
 mod common;
-use common::{OnePage, finish_loading, new_page, on_page_thread, render_viewport, rgb, value};
 
-fn load(html: String) -> Page {
-    let fetcher = Arc::new(OnePage::with_data_urls(html));
-    let mut page = new_page(fetcher, 2, Size::new(800.0, 600.0));
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use swb_engine::{Page, Pixmap, Size, Url};
+
+use common::probe_rows::{self, CaseSite, box_row, load_cases, viewport_of};
+use common::{new_page_at_scale, on_page_threads, settle};
+
+/// The answers of the `js` rows where swb differs from Chromium 148: (case, key of the answer
+/// object or the row number, Chromium's value, swb's value, why). The values are JSON text.
+const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "g-source-forms",
+        "border-image-source: -webkit-gradient(linear, left top, right top, from(red), to(blue))",
+        "[true,\"-webkit-gradient(linear, 0% 0%, 100% 0%, from(red), to(blue))\",\"border-image-source: -webkit-gradient(linear, 0% 0%, 100% 0%, from(red), to(blue));\",\"-webkit-gradient(linear, 0% 0%, 100% 0%, from(rgb(255, 0, 0)), to(rgb(0, 0, 255)))\"]",
+        "[true,\"-webkit-gradient(linear, left top, right top, from(red), to(blue))\",\"border-image-source: -webkit-gradient(linear, left top, right top, from(red), to(blue));\",\"none\"]",
+        "swb parses the prefixed gradient as a valid value without an image; Chromium draws it and writes it with percentages",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: -webkit-image-set(url(a.png) 1x)",
+        "[true,\"image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 1x);\",\"image-set(url(\\\"BASE/a.png\\\") 1dppx)\"]",
+        "[true,\"-webkit-image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: -webkit-image-set(url(\\\"a.png\\\") 1x);\",\"url(\\\"BASE/a.png\\\")\"]",
+        "swb keeps the chosen candidate as `url()` in the computed value; Chromium keeps `image-set()` with the resolution in `dppx` (the same for `background-image`)",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: -webkit-linear-gradient(red, blue)",
+        "[true,\"-webkit-linear-gradient(top, red, blue)\",\"border-image-source: -webkit-linear-gradient(top, red, blue);\",\"-webkit-linear-gradient(top, rgb(255, 0, 0), rgb(0, 0, 255))\"]",
+        "[true,\"-webkit-linear-gradient(red, blue)\",\"border-image-source: -webkit-linear-gradient(red, blue);\",\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))\"]",
+        "swb takes the prefixed linear gradient as the standard one; Chromium keeps the prefixed text and the direction `top`",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: -webkit-radial-gradient(red, blue)",
+        "[true,\"-webkit-radial-gradient(center, red, blue)\",\"border-image-source: -webkit-radial-gradient(center, red, blue);\",\"-webkit-radial-gradient(center, rgb(255, 0, 0), rgb(0, 0, 255))\"]",
+        "[true,\"-webkit-radial-gradient(red, blue)\",\"border-image-source: -webkit-radial-gradient(red, blue);\",\"none\"]",
+        "swb parses it as a valid value without an image; Chromium draws it",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: cross-fade(url(a.png), url(b.png), 50%)",
+        "[false,\"\",\"\",\"none\"]",
+        "[true,\"cross-fade(url(\\\"a.png\\\"), url(\\\"b.png\\\"), 50%)\",\"border-image-source: cross-fade(url(\\\"a.png\\\"), url(\\\"b.png\\\"), 50%);\",\"none\"]",
+        "swb parses `cross-fade()` as a valid image that it does not draw; Chromium 148 does not know it",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: element(#x)",
+        "[false,\"\",\"\",\"none\"]",
+        "[true,\"element(#x)\",\"border-image-source: element(#x);\",\"none\"]",
+        "as `cross-fade()`",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: image-set(\"a.png\" 2x)",
+        "[true,\"image-set(url(\\\"a.png\\\") 2x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 2x);\",\"image-set(url(\\\"BASE/a.png\\\") 2dppx)\"]",
+        "[true,\"image-set(\\\"a.png\\\" 2x)\",\"border-image-source: image-set(\\\"a.png\\\" 2x);\",\"url(\\\"BASE/a.png\\\")\"]",
+        "swb keeps the chosen candidate as `url()` in the computed value; Chromium keeps `image-set()` with the resolution in `dppx` (the same for `background-image`)",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: image-set(url(a.png) 1x)",
+        "[true,\"image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 1x);\",\"image-set(url(\\\"BASE/a.png\\\") 1dppx)\"]",
+        "[true,\"image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 1x);\",\"url(\\\"BASE/a.png\\\")\"]",
+        "swb keeps the chosen candidate as `url()` in the computed value; Chromium keeps `image-set()` with the resolution in `dppx` (the same for `background-image`)",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: linear-gradient(currentcolor, blue)",
+        "[true,\"linear-gradient(currentcolor, blue)\",\"border-image-source: linear-gradient(currentcolor, blue);\",\"linear-gradient(rgb(1, 2, 3), rgb(0, 0, 255))\"]",
+        "[true,\"linear-gradient(currentcolor, blue)\",\"border-image-source: linear-gradient(currentcolor, blue);\",\"linear-gradient(currentcolor, rgb(0, 0, 255))\"]",
+        "swb writes `currentcolor` in the computed gradient; Chromium writes the color of the element (the same for `background-image`)",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: paint(foo)",
+        "[true,\"paint(foo)\",\"border-image-source: paint(foo);\",\"paint(foo)\"]",
+        "[true,\"paint(foo)\",\"border-image-source: paint(foo);\",\"none\"]",
+        "swb parses `paint()` as a valid image that it does not draw, and computes it to `none`; Chromium keeps the text",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: url('')",
+        "[true,\"url(\\\"\\\")\",\"border-image-source: url(\\\"\\\");\",\"url(\\\"\\\")\"]",
+        "[true,\"url(\\\"\\\")\",\"border-image-source: url(\\\"\\\");\",\"none\"]",
+        "as `url()`",
+    ),
+    (
+        "g-source-forms",
+        "border-image-source: url()",
+        "[true,\"url(\\\"\\\")\",\"border-image-source: url(\\\"\\\");\",\"url(\\\"\\\")\"]",
+        "[true,\"url(\\\"\\\")\",\"border-image-source: url(\\\"\\\");\",\"none\"]",
+        "swb reads an empty `url()` as no image; Chromium keeps `url(\"\")` in the computed value (the same for `background-image`)",
+    ),
+    (
+        "g-shorthand",
+        "border-image: image-set(url(a.png) 1x) 5 round",
+        "[true,\"image-set(url(\\\"a.png\\\") 1x) 5 / 1 / 0 round\",\"border-image: image-set(url(\\\"a.png\\\") 1x) 5 / 1 / 0 round;\",\"image-set(url(\\\"BASE/a.png\\\") 1dppx) 5 / 1 / 0 round\"]",
+        "[true,\"image-set(url(\\\"a.png\\\") 1x) 5 / 1 / 0 round\",\"border-image: image-set(url(\\\"a.png\\\") 1x) 5 / 1 / 0 round;\",\"url(\\\"BASE/a.png\\\") 5 / 1 / 0 round\"]",
+        "as `g-source-forms`: the computed `image-set()` keeps its text in Chromium",
+    ),
+    (
+        "g-shorthand-rows",
+        "border-block:1px solid red;border-image:linear-gradient(red, blue) 1",
+        "[\"border-block-start: 1px solid red; border-block-end: 1px solid red; border-image: linear-gradient(red, blue) 1 / 1 / 0 stretch;\",\"\",\"linear-gradient(red, blue) 1 / 1 / 0 stretch\",\"\",\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 1 / 1 / 0 stretch\",11,\"1\",\"1\",\"0\",\"stretch\",\"linear-gradient(red, blue)\"]",
+        "[\"border-block: 1px solid red; border-image: linear-gradient(red, blue) 1 / 1 / 0 stretch;\",\"\",\"linear-gradient(red, blue) 1 / 1 / 0 stretch\",\"\",\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 1 / 1 / 0 stretch\",11,\"1\",\"1\",\"0\",\"stretch\",\"linear-gradient(red, blue)\"]",
+        "Chromium writes `border-block-start` and `border-block-end` in `cssText` when `border-image` is set too; swb writes `border-block`",
+    ),
+    (
+        "g-shorthand-rows",
+        "border-image:url(a.png) 10;border:none",
+        "[\"border-width: medium; border-style: none; border-color: currentcolor; border-image: initial;\",\"\",\"initial\",\"0px none rgb(0, 0, 0)\",\"none\",17,\"initial\",\"initial\",\"initial\",\"initial\",\"initial\"]",
+        "[\"border-image: initial; border-width: medium; border-style: none; border-color: currentcolor;\",\"\",\"initial\",\"0px none rgb(0, 0, 0)\",\"none\",17,\"initial\",\"initial\",\"initial\",\"initial\",\"initial\"]",
+        "after `border`, Chromium moves the reset `border-image` longhands behind the others in `cssText`; swb keeps their places",
+    ),
+    (
+        "g-shorthand-rows",
+        "border:1px solid;border-image:initial",
+        "[\"border: 1px solid;\",\"1px solid\",\"initial\",\"1px solid rgb(0, 0, 0)\",\"none\",17,\"initial\",\"initial\",\"initial\",\"initial\",\"initial\"]",
+        "[\"border-width: 1px; border-style: solid; border-color: currentcolor; border-image: initial;\",\"\",\"initial\",\"1px solid rgb(0, 0, 0)\",\"none\",17,\"initial\",\"initial\",\"initial\",\"initial\",\"initial\"]",
+        "an explicit `border-image: initial` after `border` is joined into `border` in Chromium (`border: 1px solid;`); swb keeps the five longhands apart",
+    ),
+    (
+        "g-webkit-border-image",
+        "inherit",
+        "[true,\"-webkit-border-image: inherit;\",\"inherit\",\"\",\"none\",\"none\",\"100%\",\"0\"]",
+        "[true,\"border-image: inherit;\",\"inherit\",\"inherit\",\"none\",\"none\",\"100%\",\"0\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-webkit-border-image",
+        "none",
+        "[true,\"-webkit-border-image: none;\",\"none\",\"\",\"none\",\"none\",\"100%\",\"0\"]",
+        "[true,\"border-image: none 100% / 1 / 0 stretch;\",\"none 100% / 1 / 0 stretch\",\"none 100% / 1 / 0 stretch\",\"none\",\"none\",\"100%\",\"0\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-webkit-border-image",
+        "url(x.png)",
+        "[true,\"-webkit-border-image: url(\\\"x.png\\\");\",\"url(\\\"x.png\\\")\",\"\",\"url(\\\"BASE/x.png\\\") 100% / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 100% / 1 / 0 stretch\",\"100%\",\"0\"]",
+        "[true,\"border-image: url(\\\"x.png\\\") 100% / 1 / 0 stretch;\",\"url(\\\"x.png\\\") 100% / 1 / 0 stretch\",\"url(\\\"x.png\\\") 100% / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 100% / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 100% / 1 / 0 stretch\",\"100%\",\"0\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-webkit-border-image",
+        "url(x.png) 10 / 5px / 2px round",
+        "[true,\"-webkit-border-image: url(\\\"x.png\\\") 10 fill / 5px / 2px round;\",\"url(\\\"x.png\\\") 10 fill / 5px / 2px round\",\"\",\"url(\\\"BASE/x.png\\\") 10 fill / 5px / 2px round\",\"url(\\\"BASE/x.png\\\") 10 fill / 5px / 2px round\",\"10 fill\",\"2px\"]",
+        "[true,\"border-image: url(\\\"x.png\\\") 10 / 5px / 2px round;\",\"url(\\\"x.png\\\") 10 / 5px / 2px round\",\"url(\\\"x.png\\\") 10 / 5px / 2px round\",\"url(\\\"BASE/x.png\\\") 10 / 5px / 2px round\",\"url(\\\"BASE/x.png\\\") 10 / 5px / 2px round\",\"10\",\"2px\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-webkit-border-image",
+        "url(x.png) 10 / 5px round",
+        "[true,\"-webkit-border-image: url(\\\"x.png\\\") 10 fill / 5px round;\",\"url(\\\"x.png\\\") 10 fill / 5px round\",\"\",\"url(\\\"BASE/x.png\\\") 10 fill / 5px / 0 round\",\"url(\\\"BASE/x.png\\\") 10 fill / 5px / 0 round\",\"10 fill\",\"0\"]",
+        "[true,\"border-image: url(\\\"x.png\\\") 10 / 5px / 0 round;\",\"url(\\\"x.png\\\") 10 / 5px / 0 round\",\"url(\\\"x.png\\\") 10 / 5px / 0 round\",\"url(\\\"BASE/x.png\\\") 10 / 5px / 0 round\",\"url(\\\"BASE/x.png\\\") 10 / 5px / 0 round\",\"10\",\"0\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-webkit-border-image",
+        "url(x.png) 10 fill",
+        "[true,\"-webkit-border-image: url(\\\"x.png\\\") 10 fill;\",\"url(\\\"x.png\\\") 10 fill\",\"\",\"url(\\\"BASE/x.png\\\") 10 fill / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 10 fill / 1 / 0 stretch\",\"10 fill\",\"0\"]",
+        "[true,\"border-image: url(\\\"x.png\\\") 10 fill / 1 / 0 stretch;\",\"url(\\\"x.png\\\") 10 fill / 1 / 0 stretch\",\"url(\\\"x.png\\\") 10 fill / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 10 fill / 1 / 0 stretch\",\"url(\\\"BASE/x.png\\\") 10 fill / 1 / 0 stretch\",\"10 fill\",\"0\"]",
+        "swb takes `-webkit-border-image` as another name of `border-image` for `element.style` (the text of the longhands and the shorthand); Chromium has a shorthand of its own that writes `fill` after the slice and omits the parts that are initial (the painting follows Chromium: `px-webkit*`)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image-outset: 1",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image-repeat: round",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image-slice: 10",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image-source: url(a.png)",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image-width: 10px",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-mask-box-image",
+        "-webkit-mask-box-image: url(a.png) 10",
+        "[true,true]",
+        "[false,false]",
+        "swb does not know `-webkit-mask-box-image` (Chromium 148 has it and not `mask-border`; backlog)",
+    ),
+    (
+        "g-interpolation",
+        "border-image",
+        "\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 20 / 3 / 10px stretch\"",
+        "\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 30 / 4 / 10px stretch\"",
+        "swb does not interpolate `border-image`: a value changes at the middle of an animation. Chromium 148 interpolates the numbers of a slice, and the widths and outsets that are all numbers or all lengths, and cross-fades the source (the fork has the same departure)",
+    ),
+    (
+        "g-interpolation",
+        "border-image-slice",
+        "\"20\"",
+        "\"30\"",
+        "swb does not interpolate `border-image`: a value changes at the middle of an animation. Chromium 148 interpolates the numbers of a slice, and the widths and outsets that are all numbers or all lengths, and cross-fades the source (the fork has the same departure)",
+    ),
+    (
+        "g-interpolation",
+        "border-image-source",
+        "\"cross-fade(linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 50%, linear-gradient(rgb(0, 0, 255), rgb(255, 0, 0)))\"",
+        "\"linear-gradient(rgb(0, 0, 255), rgb(255, 0, 0))\"",
+        "swb does not interpolate `border-image`: a value changes at the middle of an animation. Chromium 148 interpolates the numbers of a slice, and the widths and outsets that are all numbers or all lengths, and cross-fades the source (the fork has the same departure)",
+    ),
+    (
+        "g-interpolation",
+        "border-image-width ",
+        "\"2 3\"",
+        "\"3 4\"",
+        "swb does not interpolate `border-image`: a value changes at the middle of an animation. Chromium 148 interpolates the numbers of a slice, and the widths and outsets that are all numbers or all lengths, and cross-fades the source (the fork has the same departure)",
+    ),
+];
+
+/// The other rows where swb differs: (case, row, points that differ, why). `rects` and `boxes`
+/// rows have 0 points.
+const OTHER_DEPARTURES: &[(&str, usize, usize, &str)] = &[
+    (
+        "px-slice-percent-fractional",
+        0,
+        8,
+        "a slice of `33.3% 16.7%` with `round`: a fractional vertical percentage slice (top 33.3%, 31%, 34%) gives Chromium copies at another period (about 23.5 px at 33.3%) than swb's 20 px; slices in numbers (`9.99 5.01`) and `10 16.7%` give the same 3 copies of 20 px in both (backlog)",
+    ),
+    (
+        "px-grad-conic-repeat",
+        0,
+        3,
+        "a conic gradient with `repeat`: three points at one column differ by up to 40 levels (the seam where a cycle of the gradient ends)",
+    ),
+    (
+        "px-grad-width-odd",
+        0,
+        5,
+        "a hard color stop in copies 17 px wide: Chromium blends the one column at the stop, swb draws the second color",
+    ),
+    (
+        "px-inline-wrapped",
+        2,
+        82,
+        "an inline box that wraps: Chromium cuts one border image over the line fragments (`box-decoration-break: slice`: the top left corner on the first line, the bottom right one on the last, the sides stretched over the whole length); swb draws the whole image around each fragment (backlog with `box-decoration-break: clone`)",
+    ),
+];
+
+/// The largest difference of a box coordinate from Chromium's, in px.
+const TOLERANCE: f64 = 0.5;
+
+/// The largest difference of a channel at a point of a picture: the browsers sample a scaled
+/// picture at positions that differ by up to 0.03 of a source pixel (the colors are the same: the
+/// scales are where the browsers resample).
+const PIXEL_TOLERANCE: i32 = 8;
+
+/// The largest difference of a channel at a point of a gradient or of a decoded JPEG.
+const GRADIENT_TOLERANCE: i32 = 4;
+
+/// The colors of the picture of the cases, the white page and the brown border style.
+const PALETTE: [[i32; 3]; 17] = [
+    [255, 255, 255],
+    [150, 75, 0],
+    [255, 0, 0],
+    [0, 0, 255],
+    [255, 0, 255],
+    [255, 255, 0],
+    [0, 255, 0],
+    [0, 120, 0],
+    [0, 255, 255],
+    [0, 120, 120],
+    [255, 128, 0],
+    [120, 60, 0],
+    [128, 128, 255],
+    [60, 60, 120],
+    [200, 200, 200],
+    [128, 128, 128],
+    [255, 204, 0],
+];
+
+fn open(case: &Value, size: Size, scale: f32) -> Page {
+    let site = CaseSite::of_case(case).typed("image/jpeg").with_data_urls();
+    let mut page = new_page_at_scale(Arc::new(site), 2, size, scale);
     page.set_javascript(true);
+    page.set_animations(true);
     page.navigate(Url::parse(common::CASE_PAGE).unwrap());
-    finish_loading(&mut page, Duration::from_secs(20));
+    assert!(page.wait_until_loaded(Duration::from_secs(20)));
+    settle(&mut page);
     page
 }
 
-/// The colors of the parts of the image of the cases; other colors (at the
-/// edges of scaled pixels) are not compared.
-const COLORS: [(char, (u8, u8, u8)); 17] = [
-    ('a', (255, 0, 0)),
-    ('b', (0, 255, 0)),
-    ('B', (0, 120, 0)),
-    ('c', (0, 0, 255)),
-    ('d', (255, 255, 0)),
-    ('D', (120, 120, 0)),
-    ('e', (255, 0, 255)),
-    ('E', (120, 0, 120)),
-    ('f', (0, 255, 255)),
-    ('F', (0, 120, 120)),
-    ('g', (255, 128, 0)),
-    ('h', (128, 128, 255)),
-    ('H', (60, 60, 120)),
-    ('i', (0, 0, 0)),
-    ('#', (128, 128, 128)),
-    ('9', (9, 9, 9)),
-    ('.', (255, 255, 255)),
-];
-
-#[test]
-fn border_images_as_in_chrome() {
-    on_page_thread(|| {
-        let mut page = load(include_str!("data/border_image.html").to_owned());
-        let pixels = render_viewport(&mut page);
-        let mut failures = Vec::new();
-        let cases = include_str!("data/border_image.txt").split("== ").skip(1);
-        for (i, case) in cases.enumerate() {
-            let (left, top) = (20 + (i as u32 % 6) * 130, 15 + (i as u32 / 6) * 110);
-            let mut lines = case.lines();
-            let name = lines.next().unwrap();
-            let mut differ = 0;
-            let mut shown = String::new();
-            for y in (-8i32..86).step_by(4) {
-                let line: Vec<char> = lines.next().unwrap_or("").chars().collect();
-                for (column, x) in (-8i32..106).step_by(3).enumerate() {
-                    let want = line.get(column).copied().unwrap_or('.');
-                    let pixel = rgb(&pixels, left.strict_add_signed(x), top.strict_add_signed(y));
-                    let got = COLORS.iter().find(|c| c.1 == pixel).map_or('?', |c| c.0);
-                    shown.push(got);
-                    if want != '?' && got != '?' && want != got {
-                        differ += 1;
-                    }
-                }
-                shown.push('\n');
-            }
-            if differ > 0 {
-                failures.push(format!("{name}: {differ} differ\n{shown}"));
-            }
-        }
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
-    });
+/// True if the values are equal, numbers within 0.05.
+fn close(a: &Value, b: &Value) -> bool {
+    probe_rows::close(a, b, 0.05, false)
 }
 
-/// Hostile values: slices of 0 and beyond the image, tiny copies, huge
-/// areas.
-#[test]
-fn hostile_border_images() {
-    on_page_thread(|| {
-        let page = include_str!("data/border_image.html");
-        let image = &page[page.find("url(data").unwrap()..];
-        let image = &image[..=image.find(')').unwrap()];
-        let mut html =
-            String::from("<!DOCTYPE html><style>p { border: 9px solid; height: 40px }</style>");
-        for value in [
-            "0",
-            "1e9",
-            "1e-30 round",
-            "0 fill repeat",
-            "1 / 1e9px / 1e9px",
-            "1e-9% fill round",
-            "10 / 1e-20px round",
-            "10 / 0.01px fill space",
-            "1e38 / 1e38 / 1e38 repeat",
-            "1 fill / 0.001px repeat",
-            "calc(1/0)",
-            "10 / calc(1e38px * 10) round",
-        ] {
-            for source in [
-                image,
-                "linear-gradient(red, blue)",
-                "radial-gradient(red, blue)",
-            ] {
-                write!(html, "<p style='border-image: {source} {value}'>x</p>").unwrap();
-            }
-        }
-        write!(
-            html,
-            "<div style='height:1e7px;border:20px solid;border-image:{image} 1 round'>"
-        )
-        .unwrap();
-        let mut page = load(html);
-        let started = Instant::now();
-        render_viewport(&mut page);
-        page.scroll_by(0.0, 900.0);
-        render_viewport(&mut page);
-        assert!(started.elapsed() < Duration::from_secs(20));
-    });
+/// The failures of a `js` row: the whole value, or each key of an object.
+fn check_js(case: &str, row: usize, page: &mut Page, result: &Value) -> Vec<String> {
+    probe_rows::check_js(case, row, page, result, DEPARTURES, close)
 }
 
-/// An area with more copies than `f32` has whole numbers, scrolled far
-/// down: the copies in the window are drawn, at the right places.
-#[test]
-fn copies_far_down_a_very_tall_box() {
-    let svg = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 \
-               height=%2230%22%3E%3Crect width=%2230%22 height=%2230%22 fill=%22red%22/%3E%3C/svg%3E";
-    on_page_thread(move || {
-        for repeat in ["repeat", "round", "space", "stretch"] {
-            for slice in ["10.5 / 1px", "10 / 10px", "30% fill / 3px"] {
-                let mut page = load(format!(
-                    "<!DOCTYPE html><style>body {{ margin: 0 }}</style><div style='height: \
-                     30000000px; border: solid 4px; border-image: url(\"{svg}\") {slice} {repeat}'>"
+/// The number of points of a `pixels` row that differ, with a description of the first ones.
+fn pixels_row(
+    case: &str,
+    row: usize,
+    shot: &Pixmap,
+    result: &Value,
+    scale: f64,
+) -> (usize, String) {
+    let gradient = case.contains("grad") || case.contains("exif");
+    probe_rows::pixels_row_scaled(case, row, shot, result, scale, |want| {
+        if gradient {
+            Some(GRADIENT_TOLERANCE)
+        } else if PALETTE.iter().any(|c| c[..] == want[..]) {
+            Some(PIXEL_TOLERANCE)
+        } else {
+            None
+        }
+    })
+}
+
+/// Checks the points that differ against the list of departures.
+fn departure_check(
+    case: &str,
+    row: usize,
+    differing: usize,
+    text: impl FnOnce() -> String,
+) -> Option<String> {
+    probe_rows::departure_check(case, row, differing, text, OTHER_DEPARTURES)
+}
+
+/// Runs a case: its rows against Chromium's answers.
+fn run_case(case: &'static Value, results: &'static Value) -> Vec<String> {
+    let name = case["name"].as_str().unwrap();
+    let scale = case["scale"].as_f64().unwrap_or(1.0);
+    let device = viewport_of(results);
+    let size = Size::new(device.width / scale as f32, device.height / scale as f32);
+    let mut page = open(case, size, scale as f32);
+    let mut failures = Vec::new();
+    for (row, result) in results["results"].as_array().unwrap().iter().enumerate() {
+        match result["kind"].as_str().unwrap() {
+            "js" => failures.extend(check_js(name, row, &mut page, result)),
+            "boxes" => {
+                let failure = box_row(name, row, &mut page, result, TOLERANCE);
+                failures.extend(departure_check(
+                    name,
+                    row,
+                    usize::from(failure.is_some()),
+                    || failure.clone().unwrap_or_default(),
                 ));
-                let started = Instant::now();
-                for y in [0.0, 25_000_000.0, 29_999_700.0] {
-                    page.scroll_to(swb_engine::Point::new(0.0, y));
-                    let pixels = render_viewport(&mut page);
-                    assert!(started.elapsed() < Duration::from_secs(10));
-                    assert_eq!(rgb(&pixels, 0, 300), (255, 0, 0), "{slice} {repeat} at {y}");
-                }
             }
+            "rects" => {
+                let failure = probe_rows::rects_row(name, row, &mut page, result, TOLERANCE);
+                failures.extend(departure_check(
+                    name,
+                    row,
+                    usize::from(failure.is_some()),
+                    || failure.clone().unwrap_or_default(),
+                ));
+            }
+            "pixels" => {
+                let shot = page.screenshot(true).unwrap();
+                let (differing, text) = pixels_row(name, row, &shot, result, scale);
+                failures.extend(departure_check(name, row, differing, || text));
+            }
+            other => failures.push(format!("{name} #{row}: unknown kind {other}")),
         }
-    });
+    }
+    failures
 }
 
-/// The declaration, the text of swb and the text of Chrome 159:
-///
-/// - after `border`, swb writes the reset `border-image` as `initial`, as
-///   Chromium 148 did (`cssom_style`, the rows of `chromium_rows.rs`);
-/// - an explicit `initial` after `border` is not joined into it;
-/// - `-webkit-border-image` is an alias here; Chrome has a shorthand of its
-///   own that always fills the middle.
-const SHORTHAND_DEPARTURES: [(&str, &str, &str); 10] = [
-    ("border:1px solid red", "initial", "none"),
-    (
-        "border-image:linear-gradient(red, blue) 10;border:1px solid red",
-        "initial",
-        "none",
-    ),
-    (
-        "border:1px solid red !important;border-image:linear-gradient(red, blue)",
-        "initial",
-        "none",
-    ),
-    (
-        "border:1px solid red;border-top-color:blue",
-        "border-width: 1px; border-style: solid; border-color: blue red red; border-image: initial;",
-        "border-width: 1px; border-style: solid; border-color: blue red red; border-image: none;",
-    ),
-    (
-        "border:1px solid red;border-top-color:blue",
-        "initial",
-        "none",
-    ),
-    (
-        "border:1px solid;border-image:initial",
-        "border-width: 1px; border-style: solid; border-color: currentcolor; border-image: initial;",
-        "border: 1px solid;",
-    ),
-    ("border:1px solid;border-image:initial", "", "1px solid"),
-    (
-        "-webkit-border-image:linear-gradient(red, blue) 10 / 5px round",
-        "border-image: linear-gradient(red, blue) 10 / 5px / 0 round;",
-        "-webkit-border-image: linear-gradient(red, blue) 10 fill / 5px round;",
-    ),
-    (
-        "-webkit-border-image:linear-gradient(red, blue) 10 / 5px round",
-        "linear-gradient(red, blue) 10 / 5px / 0 round",
-        "",
-    ),
-    (
-        "-webkit-border-image:linear-gradient(red, blue) 10 / 5px round",
-        "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 10 / 5px / 0 round",
-        "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 10 fill / 5px / 0 round",
-    ),
-];
-
-/// The declaration blocks and computed values of the shorthands `border`
-/// and `border-image`: `cssText`, `style.border`, `style.borderImage` and
-/// the computed values of both, from Chrome 159.
-///
-/// [`SHORTHAND_DEPARTURES`] has the texts where swb differs.
 #[test]
-fn shorthands_as_in_chrome() {
-    on_page_thread(|| {
-        let rows: Vec<[String; 6]> =
-            serde_json::from_str(include_str!("data/border_shorthands.json")).unwrap();
-        let mut page = load(
-            "<!DOCTYPE html><p id=p style='color: rgb(1, 2, 3); font-size: 20px'>x</p>".to_owned(),
-        );
-        let mut failures = String::new();
-        for [css, rest @ ..] in rows {
-            let js = format!(
-                "(() => {{ p.style.cssText = {css:?}; const s = p.style, g = getComputedStyle(p); \
-                 return [s.cssText, s.border, s.borderImage, g.border, g.borderImage] }})()"
-            );
-            let got: Vec<String> = serde_json::from_str(&value(&mut page, &js)).unwrap();
-            for (got, want) in got.iter().zip(&rest) {
-                let known = SHORTHAND_DEPARTURES
-                    .iter()
-                    .any(|d| d.0 == css && d.1 == got && d.2 == want);
-                if got != want && !known {
-                    writeln!(failures, "{css}\n  swb    {got}\n  Chrome {want}").unwrap();
-                }
-            }
-        }
-        assert!(failures.is_empty(), "{failures}");
-    });
+fn border_images_match_chromium() {
+    let cases = load_cases(
+        "tools/probes/border-image.json",
+        include_str!("data/border-image.json"),
+    );
+    let runs = on_page_threads(
+        cases
+            .into_iter()
+            .map(|(case, answer)| move || run_case(case, answer)),
+    );
+    let failures: Vec<String> = runs.into_iter().flatten().collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

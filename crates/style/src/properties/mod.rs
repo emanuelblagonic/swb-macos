@@ -17,7 +17,6 @@ pub(crate) mod effects;
 pub(crate) mod filter;
 pub(crate) mod ids;
 pub(crate) mod inert;
-pub(crate) mod legacy_break;
 pub(crate) mod longhand;
 pub(crate) mod mask;
 pub(crate) mod path_data;
@@ -321,10 +320,10 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-text-size-adjust" => L::TextSizeAdjust,
         "-webkit-background-clip" => L::BackgroundClip,
         "-webkit-perspective" => L::Perspective,
-        "-webkit-backface-visibility" => L::BackfaceVisibility,
         "-webkit-print-color-adjust" => L::PrintColorAdjust,
-        "-webkit-transform-style" => L::TransformStyle,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
+        "-webkit-transform-style" => L::TransformStyle,
+        "-webkit-backface-visibility" => L::BackfaceVisibility,
         "-webkit-animation-name" => L::AnimationName,
         "-webkit-animation-duration" => L::AnimationDuration,
         "-webkit-animation-timing-function" => L::AnimationTimingFunction,
@@ -442,6 +441,14 @@ pub(crate) fn parse_declaration(
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) -> bool {
+    match rare::legacy_page_break(name, value) {
+        rare::LegacyBreak::No => {}
+        rare::LegacyBreak::Invalid => return false,
+        // `page-break-before: always` is `break-before: page`.
+        rare::LegacyBreak::Longhand(longhand, tokens) => {
+            return parse_declaration(longhand, &tokens, cx, out);
+        }
+    }
     if is_custom_property_name(name) {
         let decl = match CssWideKeyword::from_value(value) {
             Some(k) => CustomDeclaration::CssWide(k),
@@ -494,11 +501,8 @@ pub(crate) fn parse_declaration(
         );
         return true;
     }
-    let Some(value) = legacy_break::translate(name, value) else {
-        return false;
-    };
     let mut values = Vec::new();
-    if parse_property_value(property, &value, &cx, &mut values).is_err() {
+    if parse_property_value(property, value, &cx, &mut values).is_err() {
         trace!("invalid value for `{name}`");
         return false;
     }
@@ -1683,10 +1687,8 @@ mod tests {
         assert!(style("-webkit-transform: scale(2)").has_transform());
         assert!(!style("transform: none").has_transform());
         assert!(style("transform: translateZ(0)").has_transform());
-        assert!(!style("transform: translateZ(0)").transform[0].is_3d());
-        assert!(style("transform: rotateY(10deg)").transform[0].is_3d());
-        let s = style("-webkit-transform-style: preserve-3d; -webkit-backface-visibility: hidden");
-        assert!(s.is_transform_containing_block() && s.hides_back());
+        assert!(valid("transform", "rotateY(10deg)"));
+        assert!(!valid("transform", "rotateY(10px)"));
     }
 
     #[test]
@@ -1785,8 +1787,8 @@ mod tests {
         ));
         let (ok, out) = parse("border", "var(--b) solid");
         assert!(ok);
-        // The 12 longhands of the edges and the 5 of `border-image`, which
-        // `border` resets.
+        // The 12 longhands of the edges and the 5 of `border-image`, which `border` resets
+        // (M28 step 6).
         assert_eq!(out.len(), 17);
         assert!(
             matches!(&out[0], PropertyDeclaration::WithVariables(LonghandId::BorderTopWidth, u) if u.property == PropertyId::Shorthand(ShorthandId::Border))

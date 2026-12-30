@@ -48,7 +48,7 @@ impl GradientRef<'_> {
 /// and end points and its length. The line goes through the center of
 /// `rect` at the gradient angle, with the length that CSS Images 3 §3.1.1
 /// defines (<https://www.w3.org/TR/css-images-3/#linear-gradient-syntax>).
-pub(super) fn gradient_line(rect: Rect, angle_deg: f32) -> (Point, Point, f32) {
+pub(crate) fn gradient_line(rect: Rect, angle_deg: f32) -> (Point, Point, f32) {
     let (sin, cos) = angle_deg.to_radians().sin_cos();
     let half_len = f32::midpoint(rect.width * sin.abs(), rect.height * cos.abs());
     let cx = rect.x + rect.width / 2.0;
@@ -137,22 +137,6 @@ pub(super) fn spread(given: &[Option<f64>]) -> Vec<f64> {
         i = end;
     }
     out
-}
-
-/// True if a color of `gradient` in the box `rect` changes within a
-/// twentieth of a px (a hard stop; a repeating gradient has one between its
-/// copies): the color of a pixel there depends on the rounding of its
-/// position.
-pub(crate) fn has_hard_stop(gradient: &swb_style::LinearGradient, rect: Rect) -> bool {
-    let (_, _, line_len) = gradient_line(rect, gradient.angle_deg);
-    let (stops, hints) = stop_positions(gradient, line_len);
-    let near = |a: f32, b: f32| (b - a) * line_len < 0.05;
-    gradient.repeating
-        || stops.windows(2).any(|w| near(w[0], w[1]))
-        // A hint at a stop makes a step there.
-        || hints.iter().any(|&(i, hint)| {
-            matches!(stops.get(i..=i + 1), Some(&[a, b]) if near(a, hint) || near(hint, b))
-        })
 }
 
 /// The color of a gradient that has no shader ([`gradient_shader`] gives
