@@ -5844,7 +5844,7 @@ findings to the area where they belong.
   purpose; no hostile case has an AAC configuration with many channels.
   (M15 maintenance review)
 - A panic outside `catch_unwind` in `Worker::fetch` (the reservation code)
-  would leave `Loader::unsent_requests` one too high, and virtual time
+  would leave `Loader::unread_requests` one too high, and virtual time
   would then wait in real time until the caller's deadline. No such panic
   is known. (M15 step 6b review)
 - Hostile hover cases: hover over a 10,000-deep tree or 100,000 list items
@@ -6367,34 +6367,44 @@ findings to the area where they belong.
   each test with what fails, the cause if known and every false failure (ADR
   0078; the list was here until then). `just test-crates` reads it. A failure
   of a test that is not in the file is real until shown otherwise.
-  - Most of them have one of three causes: a time limit in real time stops
-    work that is only slow; the test waits a fixed time instead of for the
-    event; the order of the network threads.
-  - Fixed, so a failure is real: `script_location.rs`
-    `at_most_sixty_four_traversals_wait_and_reloads_are_one` and the 5 s
-    task limit in tests that compare values (`AgentLimits::for_tests`,
-    `ScriptLimits`, `STRESS_TIME`; `range.rs` `probe_cases`,
-    `craigslist_posting.rs`, `race_frames.rs`, `race_game.rs`), M22 step
-    3.5; `css_transitions.rs` `transition_probe_rows` (virtual time);
+  - The repairs of 2026-12-30 (docs/testing.md, "Tests in parallel", has the
+    causes and what to do about each) removed 44 of the 48 entries: a
+    failure of one of those tests is real. Four tests stay, each seen once.
+  - Fixed before: `script_location.rs`
+    `at_most_sixty_four_traversals_wait_and_reloads_are_one`;
+    `css_transitions.rs` `transition_probe_rows` (virtual time);
     `videojs_player.rs`
     `the_settings_menu_and_the_mute_button_give_chromiums_states` (a real
     bug, M15 step 7b2); `swb-net`
-    `media::tests::a_failed_resource_still_serves_its_cache` (the full checks
-    of M27 step 2, step 3, step 5, M27 step 6 and step 7 and 3 of the 10 of
-    M28; the M28 maintenance fixed it: the test waits until the request has
-    failed and the cache holds the three blocks).
+    `media::tests::a_failed_resource_still_serves_its_cache` (it failed in
+    the full checks of M27 step 2 to step 5, M27 step 6 and later; the M28
+    maintenance: the test waits until the request has failed and the cache
+    holds the three blocks).
   - Not in the file, because nobody noted which test of the program failed:
     `network_frames.rs`, `bbc.rs` and `rts_game.rs` (once each, M16 step 2c,
     load 16). `race_frames.rs`: before M22 step 3.5, four copies at once
     failed 3 tests (the race never started). Python:
     `test_probe_reads_pixels_in_chromium` (`KeyError: 'pixels'`, beside a
-    cargo build).
-  - `race_game.rs` takes about 6 minutes of `just check` (each case boots the
-    game: 3 s of interpreter in release, more in the test profile);
+    cargo build); `test_live_cpu.py`
+    `test_chromium_plays_a_live_stream_and_the_run_measures_it` (a stall of
+    0.055 s, beside `just repeat`, 2026-12-30).
+  - A virtual page clock in the slow replay delays answers, not errors (a
+    missing fixture, a refused request): their order stays that of the
+    network threads. No test needs it now. (2026-12-30)
+  - Some tests still have a bound in real time that no load has broken yet
+    (`rg 'elapsed\(\) <' crates/*/tests`; the closest is
+    `script_processing.rs`, a stopped script within 1.4 s). `cpu_time` of the
+    shared helpers fits most of them. (2026-12-31)
+  - `wait_until_loaded` uses the whole CPU while a request is in flight and a
+    frame or an idle period is due, in real time: `next_task_instant` is
+    "now" then, and this loop runs neither. The result is right. (Review of
+    2026-12-31)
+  - `race_game.rs` takes about 4 minutes alone with 6 cases at once (9 with
+    3; each case boots the game: 3 s of interpreter in release, more in the
+    test profile);
     near-duplicate cases (`demo-t1`, `demo-t2`, `demo-t5`, the three
-    `loading-*` cases, some `drive-*` variants) could go; it retries a case
-    that reached a limit; `demo-t75-finish` and `demo-track-4` run only in
-    the ignored release test. (M18 step 5)
+    `loading-*` cases, some `drive-*` variants) could go; `demo-t75-finish`
+    and `demo-track-4` run only in the ignored release test. (M18 step 5)
   - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
     the page exits and asks for the lock again at the 1,000th motion, and
     the steps send the later motions while the new lock is pending, so they

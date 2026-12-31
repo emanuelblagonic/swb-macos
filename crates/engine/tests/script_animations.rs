@@ -21,7 +21,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock, Size, Url};
@@ -30,8 +30,8 @@ use swb_net::Fetcher;
 mod common;
 use common::probe_rows::load_cases;
 use common::{
-    TestSite, answer, differences, finish_loading, new_page, on_page_thread, on_page_threads,
-    repo_root, value,
+    TestSite, answer, cpu_time, differences, finish_loading, new_page, on_page_thread,
+    on_page_threads, repo_root, value,
 };
 
 const URL: &str = "https://site.test/page.html";
@@ -271,7 +271,7 @@ fn a_script_sees_every_frame_of_its_animation() {
 #[test]
 fn the_most_animations_of_a_page() {
     on_page_thread(|| {
-        let started = Instant::now();
+        let started = cpu_time();
         let mut page = load(&page_with(
             "const all = []; let error = ''; try {\
              for (let i = 0; i < 100010; i++) all.push(a.animate({opacity: [0, 1]}, 50));\
@@ -295,7 +295,7 @@ fn the_most_animations_of_a_page() {
             ),
             "[0,\"finished\",\"1\"]"
         );
-        assert!(started.elapsed() < Duration::from_secs(60));
+        assert!(cpu_time().saturating_sub(started) < Duration::from_secs(60));
     });
 }
 
@@ -597,7 +597,7 @@ fn a_moving_getter_animates_the_element_where_it_is() {
 #[test]
 fn many_keyframes_and_properties() {
     on_page_thread(|| {
-        let started = Instant::now();
+        let started = cpu_time();
         let mut page = load(&page_with(
             "const frames = Array.from({length: 100000}, (_, i) => ({opacity: i / 1e5}));\
              const x = a.animate(frames, 1000); x.pause(); x.currentTime = 500;\
@@ -607,6 +607,6 @@ fn many_keyframes_and_properties() {
                getComputedStyle(a).getPropertyValue('--p19999')]",
         ));
         assert_eq!(value(&mut page, "log"), r#"[100000,"0.499995","2"]"#);
-        assert!(started.elapsed() < Duration::from_secs(60));
+        assert!(cpu_time().saturating_sub(started) < Duration::from_secs(60));
     });
 }

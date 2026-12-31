@@ -28,8 +28,9 @@ const CASE_TIME: Duration = Duration::from_secs(300);
 /// The limits of real time for the scripts of a case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScriptLimits {
-    /// [`AgentLimits::for_tests`]: the test compares values, and no limit ends a script that makes
-    /// progress, also on a busy machine.
+    /// [`CASE_TIME`] for a task: the test compares values, and no limit ends a script that makes
+    /// progress, also on a busy machine (a boot of a game is one task of 3 to 4 s of one core, more
+    /// than the 60 s of [`AgentLimits::for_tests`] with 8 copies of the test on that core).
     Long,
     /// The browser's own limits: the test also checks that the game stays within them.
     Browser,
@@ -169,16 +170,17 @@ pub(crate) fn open_site(
     page.set_javascript(true);
     page.set_clock(clock);
     if limits == ScriptLimits::Long {
-        page.set_agent_limits(AgentLimits::for_tests());
+        page.set_agent_limits(AgentLimits {
+            long_tasks: 4 * CASE_TIME,
+            page_long_tasks: 8 * CASE_TIME,
+            task_time: Some(CASE_TIME),
+            top_task_time: Some(CASE_TIME),
+            ..AgentLimits::for_tests()
+        });
     }
     page.navigate(Url::parse(url).unwrap());
     assert!(page.wait_until_loaded(CASE_TIME));
     page
-}
-
-/// Takes the steps of a case through the step runner, with [`CASE_TIME`] for the tasks after each.
-pub(crate) fn take_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
-    swb_automation::run_steps_within(page, steps, CASE_TIME)
 }
 
 /// The JSON value of a `js` row of a case, or its error as a string ([`super::answer`], which

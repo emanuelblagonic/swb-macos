@@ -33,9 +33,9 @@ mod common;
 use common::game_probe::{
     CASE_PAGE, CaseSite, Measure, PixelRule, Row, ScriptLimits, add_console_errors, assert_verdict,
     case_files, check_outcomes, color_difference, game_answer, open_site, run_cases,
-    state_differences, take_steps,
+    state_differences,
 };
-use common::{iso_utc_ms, repo_root};
+use common::{iso_utc_ms, repo_root, take_steps};
 use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock, TimeZone};
 
@@ -357,12 +357,12 @@ fn check_cases(excluded: bool) {
             (case, answer)
         })
         .collect();
-    // Each case boots the game (3 to 4 s of one core in this profile): few cases at once.
-    // `SWB_RACE_WORKERS=n` changes it.
+    // Each case boots the game (3 to 4 s of one core in this profile) and runs on one thread: at
+    // most 6 at once. `SWB_RACE_WORKERS=n` changes it.
     let workers = std::env::var("SWB_RACE_WORKERS")
         .ok()
         .and_then(|n| n.parse().ok())
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(3)));
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(6)));
     // The excluded cases run to see that the game stays within the browser's limits.
     let limits = if excluded {
         ScriptLimits::Browser

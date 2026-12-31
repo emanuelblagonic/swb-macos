@@ -98,8 +98,13 @@ fn the_runtime_starts_small() {
         // The goal of the lazy creation: about 500 KB (1,197,385 bytes
         // before it). Each interface name adds about 1 KB (M25 step 3a:
         // `CompressionStream` and `DecompressionStream` took it past 520,000).
+        // The 17 names of WebGL are in its own build only.
+        let webgl = if cfg!(feature = "webgl") { 2_000 } else { 0 };
         let size = rt.heap_size();
-        assert!(size < 525_000, "a new runtime has {size} bytes of heap");
+        assert!(
+            size < 525_000 + webgl,
+            "a new runtime has {size} bytes of heap"
+        );
     });
 }
 

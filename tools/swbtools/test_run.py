@@ -44,7 +44,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "tmp" / "test-run"
-LOAD_SENSITIVE = ROOT / "tools" / "load_sensitive.toml"
+LIST_NAME = "tools/load_sensitive.toml"
+LOAD_SENSITIVE = ROOT / LIST_NAME
 
 JOBS = max(1, min(6, (os.cpu_count() or 1) // 3))
 """Programs at a time: 6 on the development machine (20 threads), 1 on a small machine (CI)."""
@@ -508,13 +509,14 @@ def tree_of_files() -> str:
 
 
 def changed_files(before: str, after: str) -> list[str]:
-    """The files that differ, without docs. (The notices are in the program.)"""
+    """The files that differ, without docs and the list of load-sensitive tests: CLAUDE.md,
+    "Checks", names the few tests that read those. (The notices are in the program.)"""
     names = git("diff", "--name-only", before, after).splitlines()
     return [
         name
         for name in names
         if name == "THIRD_PARTY_NOTICES.md"
-        or not (name.startswith("docs/") or name.endswith(".md"))
+        or not (name.startswith("docs/") or name.endswith(".md") or name == LIST_NAME)
     ]
 
 
@@ -700,7 +702,7 @@ def wait_until_quiet() -> bool:
 
 
 def runs_of_these_files() -> dict[Path, Start]:
-    """The kept runs of the files of now (docs may differ); of the runs with the same tests only
+    """The kept runs of the files of now (`changed_files`); of the runs with the same tests only
     the newest."""
     tree = tree_of_files()
     newest: dict[str, tuple[Path, Start]] = {}

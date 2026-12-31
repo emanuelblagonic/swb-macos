@@ -2,7 +2,8 @@
 //! case of `tools/probes/web-lazy-loading.json` runs in the engine against
 //! a simulated server (as the probe server answers: the `resources` of a
 //! case under `/case-N/`, a delay per resource, `404` for the rest, and
-//! `__log`, the requests since the page loaded), with the values of
+//! `__log`, the requests since the page loaded) in virtual time, so that the
+//! waits and the delays of a case do not depend on the machine, with the values of
 //! Chromium 148 (`cases.rs`, written by `swbtools lazy-cases` from the
 //! output of `swbtools probe --json`, three equal runs; docs/testing.md,
 //! "Lazy loading tests"). `DEPARTURES` lists the queries where swb differs
@@ -29,8 +30,11 @@ use std::time::Duration;
 use common::on_page_thread;
 use serde_json::Value;
 use swb_automation::run_steps;
-use swb_engine::{Evaluation, FontContext, JsonForm, Page, PageConfig, Size, Url};
-use swb_net::{Fetcher, Headers, NetError, Request, Response};
+use swb_engine::{
+    AgentLimits, ClockMode, Evaluation, FontContext, JsonForm, Page, PageClock, PageConfig, Size,
+    Url,
+};
+use swb_net::{Fetcher, Headers, NetError, Request, Response, SlowFetcher, SlowRules};
 
 #[path = "lazy_loading/cases.rs"]
 mod cases;
@@ -138,8 +142,6 @@ impl Fetcher for Sim {
         let Some(resource) = self.case.resources.iter().find(|r| r.path == name) else {
             return Ok(reply(404, "text/html", b"<!DOCTYPE HTML>".to_vec()));
         };
-        // A real server needs some time even without a delay.
-        std::thread::sleep(Duration::from_millis(resource.delay_ms.max(30)));
         let by_extension = match name.rsplit('.').next() {
             Some("svg") => "image/svg+xml",
             Some("png") => "image/png",
@@ -151,6 +153,20 @@ impl Fetcher for Sim {
             resource.text.as_bytes().to_vec(),
         ))
     }
+}
+
+/// The delays of the server's answers for `case`, in page time.
+fn slow_rules(case: &Case) -> SlowRules {
+    let rules: Vec<String> = case
+        .resources
+        .iter()
+        .map(|r| {
+            // A real server needs some time even without a delay.
+            let delay = r.delay_ms.max(30);
+            format!("delay={delay},match=/{}$", r.path.replace('.', "\\."))
+        })
+        .collect();
+    SlowRules::parse_all(&rules.iter().map(String::as_str).collect::<Vec<_>>()).unwrap()
 }
 
 /// The value of a query of a case without scripting, from the log of the
@@ -195,7 +211,7 @@ fn run_case(case: &'static Case) -> Vec<String> {
         log: Mutex::new(Vec::new()),
     });
     let config = PageConfig {
-        fetcher: Arc::clone(&sim) as Arc<dyn Fetcher>,
+        fetcher: Arc::new(SlowFetcher::new(sim.clone(), slow_rules(case))),
         notify: Arc::new(|| {}),
         network_threads: 3,
         scripts_allowed: true,
@@ -206,7 +222,9 @@ fn run_case(case: &'static Case) -> Vec<String> {
         Size::new(case.viewport.0, case.viewport.1),
         1.0,
     );
+    page.set_agent_limits(AgentLimits::for_tests());
     page.set_javascript(case.javascript);
+    page.set_clock(PageClock::new(ClockMode::Virtual, None));
     page.navigate(Url::parse(&format!("{MAIN}/{folder}/{folder}.html")).unwrap());
     assert!(page.wait_until_loaded(Duration::from_secs(20)));
     let steps: Vec<Value> = serde_json::from_str(case.steps).unwrap();

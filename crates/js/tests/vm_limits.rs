@@ -916,9 +916,8 @@ fn handler_tables_are_verified() {
 //
 // Each script runs an endless loop whose single iteration is big work for
 // one native call or one operator. A deadline of 100 ms must end it. Bound
-// of the test: 2 x the deadline + 50 ms in a release build; 1 s in a
-// debug build (the dev profile is optimised, but it checks overflow and
-// the machine may be loaded).
+// of the test, in CPU time: 2 x the deadline + 50 ms in a release build; 1 s
+// in a debug build (the dev profile is optimised, but it checks overflow).
 
 fn ends_by_deadline(src: &str) -> Duration {
     let deadline = Duration::from_millis(100);
@@ -928,10 +927,7 @@ fn ends_by_deadline(src: &str) -> Duration {
         deadline * 2 + Duration::from_millis(50)
     };
     let mut rt = runtime(false);
-    rt.set_deadline(Some(Instant::now() + deadline));
-    let start = Instant::now();
-    let result = rt.eval(src);
-    let took = start.elapsed();
+    let (result, took) = eval_within(&mut rt, src, deadline);
     assert!(
         matches!(result, Err(ScriptError::Terminated(Termination::TimeLimit))),
         "{result:?} for {src}"

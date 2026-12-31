@@ -96,7 +96,8 @@ def workers_message_floods() -> Page:
     "within 256 MiB for all workers of the page together (ADR 0057 section 9)",
     time_limit_s=30,
     rss_limit_mib=2048,
-    swb_args=real_run(4000),
+    # 128 threads share the CPU with the page: its report can come seconds late.
+    swb_args=real_run(10_000),
     expect_log=("messages (", "workers done"),
 )
 def workers_large_messages_at_the_same_time() -> Page:

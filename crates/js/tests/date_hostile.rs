@@ -95,7 +95,7 @@ fn long_strings_to_parse() {
             ("new Date('\\u0100'.repeat(30_000_000)).getTime()", "=> NaN"),
         ];
         for (source, expected) in cases {
-            let (result, elapsed) = eval_with_deadline(&mut rt, source);
+            let (result, elapsed) = eval_within(&mut rt, source, LONG);
             assert!(result.is_ok(), "{source}: {result:?}");
             assert!(elapsed < DEADLINE + SLACK, "{source}: took {elapsed:?}");
             assert_eq!(run_in(&mut rt, source), expected, "{source}");

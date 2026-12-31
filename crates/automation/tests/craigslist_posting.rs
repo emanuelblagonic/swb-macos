@@ -50,9 +50,10 @@ mod common;
 
 use std::time::Duration;
 
-use common::{console_errors, fixture, load_at_capture, on_page_thread, step_groups, value};
+use common::{
+    console_errors, fixture, load_at_capture, on_page_thread, step_groups, take_steps, value,
+};
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::Page;
 
 /// The record of the page (`window.__s()`).
@@ -117,7 +118,7 @@ fn craigslist_posting_works_with_javascript_on() {
                 // The reload starts a new page with its own console.
                 check_script_errors(&page);
             }
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             // The mouse events: see the module comment.
             let skip: &[&str] = if matches!(name.as_str(), "double click" | "context menu") {
                 &[]

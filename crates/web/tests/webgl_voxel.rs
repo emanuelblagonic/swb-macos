@@ -22,6 +22,10 @@ use common::{TestDocument, answer};
 
 const PAGE: &str = include_str!("../../../fixtures/js/sunvale/files/907eec3b62daf9b0.html");
 
+/// How long the scripts of the page and its tasks may run, in real time (the browser's limit of
+/// 5 s for a task depends on the load of the machine).
+const LOAD_TIME: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The fixture's page loaded with its scripts, its contexts recording into
 /// the returned recorder.
 fn voxel_page() -> (ScriptRuntime, Rc<RefCell<Recorder>>) {
@@ -40,9 +44,12 @@ fn voxel_page() -> (ScriptRuntime, Rc<RefCell<Recorder>>) {
     let sink: Rc<RefCell<dyn GpuSink>> = recorder.clone();
     rt.set_webgl_sink(sink, Arc::new(HostBudget::default()));
     rt.lend(Box::new(doc));
+    rt.set_time_limit(LOAD_TIME);
+    rt.set_script_budget(LOAD_TIME);
     rt.start_document();
     rt.fire_load_event();
-    rt.run_due_tasks(std::time::Duration::from_secs(5));
+    // The page's setup, however slow the machine is (the first frame draws nothing before its end).
+    rt.run_due_tasks(LOAD_TIME);
     (rt, recorder)
 }
 

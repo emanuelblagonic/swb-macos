@@ -44,23 +44,42 @@ fn virtual_clock() -> PageClock {
 #[test]
 fn timers_fire_through_the_pump_in_real_time() {
     on_page_thread(|| {
-        let mut page = load(
-            "<!DOCTYPE html><title>a</title><script>setTimeout(() => { document.title = 'b'; }, 30);</script>",
-            PageClock::real(),
+        let mut page = load("<!DOCTYPE html><title>a</title>", PageClock::real());
+        // The timer starts after the load, whose time depends on the machine.
+        let started = Instant::now();
+        value(
+            &mut page,
+            "setTimeout(() => { document.title = 'b'; }, 1000)",
         );
         assert_eq!(page.title(), "a");
         let pump = page.pump();
         assert!(pump.next.is_some(), "the timer is due later");
-        let started = Instant::now();
-        while page.title() != "b" && started.elapsed() < Duration::from_secs(5) {
+        while page.title() != "b" && started.elapsed() < Duration::from_secs(60) {
             let next = page.pump().next;
             if let Some(next) = next {
                 std::thread::sleep(next.saturating_duration_since(Instant::now()));
             }
         }
         assert_eq!(page.title(), "b");
-        assert!(started.elapsed() >= Duration::from_millis(20));
+        assert!(started.elapsed() >= Duration::from_millis(990));
         assert_eq!(page.pump().next, None);
+    });
+}
+
+/// A run of the event loop in real time whose page time is over before its first turn still runs
+/// the due tasks: after each step, the automation runs them with 1 us of page time.
+#[test]
+fn a_very_short_run_of_the_event_loop_runs_the_due_tasks() {
+    on_page_thread(|| {
+        let mut page = load(
+            "<!DOCTYPE html><script>window.ran = 0;</script>",
+            PageClock::real(),
+        );
+        for expected in 1..=20 {
+            value(&mut page, "setTimeout(() => ran++, 0), 0");
+            page.run_event_loop(Duration::from_nanos(1), Duration::from_secs(20));
+            assert_eq!(value(&mut page, "ran"), expected.to_string());
+        }
     });
 }
 

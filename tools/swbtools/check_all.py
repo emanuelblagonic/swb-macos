@@ -7,7 +7,8 @@ them, because a compiler beside them makes tests with a time limit fail. Every
 check runs, also after one that failed.
 
 The result belongs to the state of the files: the summary names their git tree,
-and a file that changed during the run (other than docs) makes it red.
+and a file that changed during the run (other than docs
+and the list of load-sensitive tests) makes it red.
 
 Only the standard library, so that it runs without the environment of `tools/`.
 """
@@ -131,7 +132,10 @@ def report(results: list[Result], changed: list[str], tree: str, seconds: float)
     if state == "UNDECIDED":
         print("`just retry-undecided` repeats the undecided tests; the other checks passed.")
     if state != "FAILED":
-        print(f"Before the commit: `git diff --cached --stat {tree[:12]}` may show only docs.")
+        print(
+            f"Before the commit: `git diff --cached --stat {tree[:12]}` may show only docs and"
+            " tools/load_sensitive.toml."
+        )
     return EXIT_FAILED if failed else EXIT_UNDECIDED if undecided else 0
 
 

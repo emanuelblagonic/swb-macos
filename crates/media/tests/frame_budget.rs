@@ -154,7 +154,9 @@ fn a_waiter_for_frame_bytes_is_not_failed_by_the_no_progress_limit() {
         },
         None,
     );
-    let limit = Duration::from_millis(200);
+    // The limit also holds while the run opens: long enough for a busy
+    // machine.
+    let limit = Duration::from_secs(1);
     let mut o = options(&waker);
     o.slots = slots.clone();
     o.capture_audio = false;
@@ -169,7 +171,7 @@ fn a_waiter_for_frame_bytes_is_not_failed_by_the_no_progress_limit() {
     drop(go);
     wait_until("b waits for frame bytes", || b.waits_for_frame_budget());
     assert!(waker.count() > seen, "the owner learns of the wait");
-    std::thread::sleep(limit * 5);
+    std::thread::sleep(limit * 3);
     assert!(
         !b.has_unread_reports(),
         "no failure while b waits: {:?}",

@@ -239,6 +239,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just job NAME COMMAND...`, `just wait NAME`, `just jobs`, `just stop-job NAME` | | Long commands without `sleep` (see "Long commands: `just job`"). |
 | `just t FILE [FILTER]`, `just t-lib CRATE [FILTER]` |                 | The edit loop: the tests of one test file (of every crate that has it), the unit tests of one crate. With media: `just features=swb/media t FILE` (also for `t-lib` and `test-crates`). |
 | `just test-crates CRATE...`, `just retry-undecided` |                 | All tests of some crates, 6 programs at a time (see "Tests in parallel"). |
+| `just repeat FILE TEST...`   |                                        | Runs each named test 20 times alone and 10 times beside busy loops (see "Tests in parallel"). |
 | `just tools-check`           |                                        | ruff lint, ruff format check and pytest of `tools/`, 4 tests at a time. |
 | `just tools-check-data`      |                                        | The same with only the tests that read `tools/probes/` or `tools/swbtools/hostile_cases/`, when nothing else in `tools/` changed (otherwise it runs `tools-check`). |
 | `just link-fixtures`         |                                        | In a new worktree: links the page fixtures and the FFmpeg build that git ignores from the main repository. |
@@ -9079,14 +9080,38 @@ also after a failed one. First the checks without Rust tests run, in two
 lanes at the same time; then `just test`, and with `--media` and `--webgl`
 their tests. The logs are in `tmp/check/latest/`. Its last line is `PASSED`,
 `UNDECIDED` (exit code 3; all other checks passed) or `FAILED`, with the git
-tree of the checked files. A file other than docs that changes during the run
-makes it red. Before the commit, `git diff --cached --stat TREE` may show only
-docs. The exit tests read the docs: run `just t 'm*_exit'` when they changed
-after the check.
+tree of the checked files. A file other than docs and
+`tools/load_sensitive.toml` that changes during the run makes it red. Before
+the commit, `git diff --cached --stat TREE` may show only these. The exit tests
+read the docs: run `just t 'm*_exit'` when they changed after the check, and
+`tools/tests/test_test_run.py` when the list changed.
 
 A test that fails falsely a second time is repaired in the same milestone.
 A repaired test leaves the list. A test with `alone = true` runs after all
 others, one at a time: for tests that measure real time.
+
+The proof of a repair is `just repeat FILE TEST [FILE TEST]...`
+(`tools/swbtools/test_repeat.py`): it runs each test 20 times alone, then 10
+times while busy loops use every CPU thread of the slice (a test that takes
+more than 20 s: 5 and 3 times), and prints how often it passed and the
+message of the first failure. FILE is a test file (`slow_replay`) or a
+program as the list names it (`engine/slow_replay`; unit tests:
+`net/swb_net`). `just features=swb/media repeat ...` builds with media. `--jobs N` runs N
+of the runs alone at the same time; the output says so.
+
+Repairs that worked, by the cause:
+
+| Cause | Repair |
+|---|---|
+| Real delays in the test's server; the order of two answers | A virtual page clock, and the delays as rules of the slow replay (`swb_net::SlowRules`): answers of one delay then come in the order of their requests (`crates/engine/tests/probe_net.rs`). |
+| The browser's limit of 5 s for a task | The limits for tests (`AgentLimits::for_tests`), when the test compares values. The shared helpers of `engine` and `web` still fail a script that uses more than 10 s of CPU time (`SCRIPT_CPU_TIME`): the guard against work that grew. |
+| A fixed wait | A wait for the event, with a limit of 30 s or more. |
+| The step runner ends a `wait` or `eval` step after 5 or 30 s of real time | `common::take_steps` in place of `run_steps` for a page with much script: it gives each step 300 s. |
+| A bound of the work in real time | The CPU time of the thread (`common::cpu_time`), or a part of the time of the whole. |
+
+To reproduce such a failure, run 6 or more copies of the test at once on one
+or two CPUs (`taskset -c 3,5`): that found faults that the busy loops do not
+show.
 
 ## Python tools: development
 

@@ -80,9 +80,11 @@ use std::time::{Duration, Instant};
 use common::console;
 use common::departures::Departures;
 use common::records::{Difference, paced, pixel_problems};
-use common::{Recording, fixture, load_at_capture_with, on_page_thread, step_groups, value};
+use common::{
+    Recording, fixture, in_request_order, load_at_capture_with, on_page_thread, step_groups,
+    take_steps, value,
+};
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::ReplayFetcher;
 
@@ -390,7 +392,10 @@ fn check(sequence: &Sequence, dir: &std::path::Path) {
     let mut departures = Departures::load(sequence.departures);
 
     let fetcher = Arc::new(Recording::new(ReplayFetcher::load(dir).unwrap()));
-    let mut page = load_at_capture_with(dir, Duration::from_millis(1500), fetcher.clone());
+    // The search asks several services at the same time, and the order of
+    // their answers is the order of the markers.
+    let ordered = in_request_order(fetcher.clone());
+    let mut page = load_at_capture_with(dir, Duration::from_millis(1500), ordered);
     assert!(page.has_script_runtime());
     page.evaluate(
         include_str!("data/osm-zagreb.js"),
@@ -405,7 +410,7 @@ fn check(sequence: &Sequence, dir: &std::path::Path) {
         .collect::<Vec<_>>();
     for (number, label) in labels.iter().enumerate() {
         if number > 0 {
-            run_steps(&mut page, &paced(&groups[number - 1].1, PAUSE_MS))
+            take_steps(&mut page, &paced(&groups[number - 1].1, PAUSE_MS))
                 .unwrap_or_else(|e| panic!("group {label}: {e}"));
         }
         problems.extend(record_problems(

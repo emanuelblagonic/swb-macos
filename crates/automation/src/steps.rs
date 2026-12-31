@@ -49,6 +49,9 @@ use crate::methods::{Outcome, execute};
 /// How long the due tasks after a step may run, in real time ([`run_steps`]).
 const STEP_PATIENCE: Duration = Duration::from_secs(5);
 
+/// How long an `eval` step waits for its promise at least, in real time.
+const EVAL_TIME: Duration = Duration::from_secs(30);
+
 /// Runs the steps in order. Returns the first error with its step number.
 /// The tasks that are due run after each step, as they do in Chromium while
 /// Playwright waits for its next call (a `javascript:` URL of a link, a
@@ -57,8 +60,8 @@ pub fn run_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
     run_steps_within(page, steps, STEP_PATIENCE)
 }
 
-/// [`run_steps`], where the due tasks after a step may run for `patience` of real time (and a
-/// `wait` step for that much more than its own time). A test of a slow page gives more than the
+/// [`run_steps`], where the due tasks after a step and the promise of an `eval` step may run for
+/// `patience` of real time (and a `wait` step for that much more than its own time). A test of a slow page gives more than the
 /// default, so that a busy machine does not end a step early.
 pub fn run_steps_within(
     page: &mut Page,
@@ -417,7 +420,14 @@ fn run_step(
         }
         "eval" => {
             let source = argument.as_str().ok_or("eval needs an expression")?;
-            page.evaluate(source, JsonForm::Strict);
+            // A promise of the step may take as long as the tasks after a
+            // step: the step runner of a slow page gives more than the 30 s
+            // of `Page::evaluate`.
+            let time = patience.max(EVAL_TIME);
+            let value = page.evaluate_with_timeout(source, JsonForm::Strict, time);
+            if let Some(Evaluation::Error(error)) = value {
+                log::warn!("the step eval {source}: {error}");
+            }
         }
         "record" => {
             let source = argument.as_str().ok_or("record needs an expression")?;

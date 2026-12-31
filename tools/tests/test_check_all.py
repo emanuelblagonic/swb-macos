@@ -106,7 +106,7 @@ def test_a_file_that_changes_during_the_run_makes_it_red(tree, capsys):
     tree(test="echo 'fn f() {}' >lib.rs")
     assert check_all.main([]) == test_run.EXIT_FAILED
     assert "files changed during the run: lib.rs" in capsys.readouterr().out
-    tree(test="mkdir -p docs && echo new >docs/devlog.md")
+    tree(test="mkdir -p docs tools; echo new >docs/devlog.md; echo new >tools/load_sensitive.toml")
     assert check_all.main([]) == 0
 
 

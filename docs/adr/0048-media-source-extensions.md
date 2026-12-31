@@ -2148,15 +2148,16 @@ and the page thread must not sleep. The delay is on the page's side, in page tim
 - `Loader::enqueue` asks the rules once per request, on the caller's thread, so that `after` and
   `count` follow the order of the requests and not the order in which the threads end. The worker
   fetches at once and marks the `Completion` (`late`: `After(duration)` once the size of the body is
-  known, or `Never`). The loader counts the requests whose completion is not in the channel yet
-  (`unsent_requests`).
+  known, or `Never`). The loader counts the requests whose completion the page has not read
+  (`unread_requests`; until 2026-12-30 it counted until the worker had sent the completion, and a
+  worker that lost the CPU after the send left the page waiting for ever).
 - The page holds a late completion (`page/late.rs`) until its clock has passed the delay, counted
   from the completion's arrival, and then handles it as if it had just come (the held completions
   of `completions.rs` follow). Its due time is part of `next_task_time`, so the loops of the GUI and
   of the headless runs wake for it as for a timer, and `is_idle` is false while one waits.
 - In virtual time the clock jumps to the due time when nothing else can happen: `late_wait` reads
-  `unsent_requests` first (0: every completion that is still to come is in the channel), then drains
-  the channel (a completion that comes in between is handled and the loop runs again), and only
+  `unread_requests` first (0: no completion is still to come), then drains
+  the channel (after a wake-up the loop runs again), and only
   then, with only late completions pending and no media pipeline or frame busy, `run_until` and
   `wait_until_loaded` treat the page as not loading and jump to the next task or due time. A frame
   whose own request (its document, or a subresource of it) is in the late list is not busy (every
@@ -2200,7 +2201,7 @@ Without `--replay-slow` the added cost is one `None` check per request.
 
 Tests: `crates/net` (`slow.rs`: the rule text, the window of `after` and `count`, the first rule,
 the rate, `stall`, the fragment, non-http URLs, a runaway pattern, a long URL, the shared examples;
-`loader.rs`: a late request completes at once with its mark and `unsent_requests`),
+`loader.rs`: a late request completes at once with its mark and `unread_requests`),
 `crates/engine/tests/slow_replay.rs` (17 tests: 6 s late is 6 s of page time and no real time, the
 same page time in every run, the rate, `after` and `count`, a timer between request and answer, a
 stall that neither answers nor hangs the loop, a late script that delays `load` in page time, a real

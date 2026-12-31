@@ -45,10 +45,9 @@ use std::time::Duration;
 use common::records::paced;
 use common::{
     console_errors, fixture, load_at_capture_animated, load_at_capture_real_time, on_page_thread,
-    pixel_mismatches, replay_with_init_script, step_groups, value,
+    pixel_mismatches, replay_with_init_script, step_groups, take_steps, value,
 };
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::{Fetcher, RouteFetcher};
 
@@ -301,7 +300,7 @@ fn play_stop_and_play_again_go_as_in_chromium() {
         let chromium: Value = serde_json::from_str(CHROMIUM).unwrap();
         let mut problems = Vec::new();
         for (name, steps) in step_groups(STEPS) {
-            run_steps(&mut page, &paced(&steps, PAUSE_MS)).unwrap();
+            take_steps(&mut page, &paced(&steps, PAUSE_MS)).unwrap();
             let got = dump(&mut page);
             problems.extend(phase_problems(
                 &name,

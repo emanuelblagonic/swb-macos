@@ -54,9 +54,8 @@ use common::player::{
     CHROMIUM, PLAYER_LOG, STEPS, buffer_kinds, buffer_of, fullscreen_events, group_records,
     group_steps, hero, hero_slow, moments, player_log, round, snapshot, state,
 };
-use common::{console_errors, fixture, on_page_thread, replay_with_init_script, value};
+use common::{console_errors, fixture, on_page_thread, replay_with_init_script, take_steps, value};
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::{Fetcher, ReplayFetcher};
 
@@ -72,7 +71,7 @@ const AUDIO_SEGMENT_0_OF_LO: &str = "append 51283";
 fn run_scenario(page: &mut Page, scenario: &str) {
     let steps: Value = serde_json::from_str(STEPS).unwrap();
     let steps = steps[scenario].as_array().unwrap();
-    run_steps(page, steps).unwrap();
+    take_steps(page, steps).unwrap();
 }
 
 /// `tools/player/plog.py`'s `expected` for the log of a run: the parts that the tests compare.
@@ -330,7 +329,7 @@ fn the_time_slider_shows_the_storyboard_thumbnails() {
         assert_eq!(groups.len(), want.len());
         for (group, want) in groups.iter().zip(&want) {
             let steps = group["steps"].as_array().unwrap();
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             let got = value(&mut page, THUMBNAIL_STATE);
             let name = group["name"].as_str().unwrap();
             // The popup of a hidden preview sits at a sub-pixel position that Chromium
@@ -400,7 +399,7 @@ fn the_fullscreen_scenario_gives_chromiums_states() {
         let mut seen = 0;
         for (group, want) in groups.iter().zip(&want) {
             let name = group["name"].as_str().unwrap();
-            run_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
+            take_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
             let state = state(&mut page);
             assert_eq!(
                 state["fsEl"], want["fsEl"],
@@ -693,7 +692,7 @@ fn run_and_compare_slow(
     assert_eq!(groups.len(), want.len(), "{scenario}: the groups");
     let mut snapshots = vec![snapshot(&mut page)];
     for group in &groups {
-        run_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
+        take_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
         snapshots.push(snapshot(&mut page));
     }
     let log = player_log(&mut page);
@@ -982,6 +981,11 @@ const MEDIA_CLOCK_LAG: f64 = 0.15;
 /// the video's at the click on play) are answered 6 s late.
 const SLOW_RULE: &str = "count=2,delay=6000,match=/1\\.m4s";
 
+/// Every other answer comes 1 ms late: in the order of the requests, not in that of the network
+/// threads. hls.js estimates the bandwidth from each answer in turn, so another order of an audio
+/// and a video segment gave other renditions after the stall (3 of 20 runs).
+const IN_REQUEST_ORDER: &str = "delay=1,match=^";
+
 /// What `plog.py groups --media` made of Chromium's first run of `slow` without
 /// picture-in-picture (`out/m15-f6b/chromium-slow-nopip-1.json`, run with
 /// `--slow 'count=2,delay=6000,match=/1\.m4s'`; the six runs agree, plain and `nopip`, in the
@@ -1263,7 +1267,8 @@ fn a_slow_replay_stalls_the_hero_and_shows_the_spinner() {
         };
         // The page runs 7.8 s before the first step, as Chromium's (the harness waits for the
         // answer of the first late request, which was asked at the load).
-        let Some(mut page) = run_and_compare_slow("slow", SLOW, 7800, &compare, &[SLOW_RULE])
+        let Some(mut page) =
+            run_and_compare_slow("slow", SLOW, 7800, &compare, &[SLOW_RULE, IN_REQUEST_ORDER])
         else {
             return;
         };
@@ -1296,7 +1301,7 @@ fn without_a_slow_rule_the_same_scenario_does_not_stall() {
         };
         let all = group_steps("slow");
         for group in &all[..3] {
-            run_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
+            take_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
         }
         let log = player_log(&mut page);
         let m = moments(&log);
@@ -1478,7 +1483,7 @@ fn the_costs_of_the_hero_on_the_page_thread() {
         println!("load times (ms since the navigation): {load}");
         let before = page.media_counters();
         let counters = std::cell::RefCell::new(Vec::new());
-        run_steps(
+        take_steps(
             &mut page,
             &[
                 json!({"hover": [640, 300]}),

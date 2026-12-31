@@ -437,7 +437,7 @@ fn a_handle_on_another_thread_gets_its_completions_and_the_page_does_not() {
     });
     // The page's numbers do not know the requests.
     assert_eq!(loader.next_request_id(), first);
-    assert_eq!((loader.unsent_requests(), loader.cancellations()), (0, 0));
+    assert_eq!((loader.unread_requests(), loader.cancellations()), (0, 0));
     assert!(loader.try_recv().is_none());
     assert_eq!(notified.load(Ordering::Relaxed), 0);
     assert_eq!(loader.tracked_requests(), 0);
@@ -518,8 +518,14 @@ fn a_handle_cancels_its_own_requests() {
     assert!(matches!(results[&first], Err(NetError::Aborted)));
     assert!(results[&second].is_ok());
     wait_for("the page's request is dropped", || {
-        loader.unsent_requests() == 0
+        loader.unread_requests() == 0
     });
+    // No completion of a request, only the wake-up of the dropped one.
+    assert!(
+        loader
+            .recv_timeout(WAIT)
+            .is_some_and(|c| c.client == WAKE_CLIENT)
+    );
     assert!(loader.try_recv().is_none());
     // The drop of a handle cancels the rest: the pool has its threads again.
     drop(other);
@@ -629,7 +635,7 @@ fn a_pool_without_threads_fails_its_requests() {
     assert_eq!(completion.id, id);
     assert!(matches!(completion.result, Err(NetError::Internal(_))));
     assert_eq!(loader.tracked_requests(), 0);
-    assert_eq!(loader.unsent_requests(), 0);
+    assert_eq!(loader.unread_requests(), 0);
 }
 
 /// A slow rule marks the completion; the loader does not wait (M15 step
@@ -657,7 +663,7 @@ fn a_slow_rule_marks_the_completion_without_waiting() {
     for (id, want) in ids.iter().zip(want) {
         assert_eq!(late[id], want, "request {id}");
     }
-    wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+    assert_eq!(loader.unread_requests(), 0);
 }
 
 /// The body of `/stream` blocks in its read until `release` gets a
@@ -830,17 +836,54 @@ fn every_cancel_call_is_counted() {
 }
 
 #[test]
-fn the_unsent_count_covers_queued_and_running_requests() {
+fn the_unread_count_covers_queued_and_running_requests() {
     let (fetcher, release) = echo();
     let loader = Loader::new(fetcher, 1, no_notify());
     loader.start(request("/block"));
     loader.start(request("/x"));
-    assert_eq!(loader.unsent_requests(), 2);
+    assert_eq!(loader.unread_requests(), 2);
     release.send(()).unwrap();
     for _ in 0..2 {
         loader.recv_timeout(Duration::from_secs(10)).unwrap();
     }
-    wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+    assert_eq!(loader.unread_requests(), 0);
+}
+
+/// The worker is still in the call that sent the last completion (here in
+/// `notify`; without the block it can lose the CPU there) when the owner has
+/// read it: the owner must not see an open request, because nothing comes
+/// that would end its wait.
+#[test]
+fn a_read_completion_counts_no_more_while_its_worker_still_sends() {
+    let (fetcher, _release) = echo();
+    let (go, blocked) = mpsc::channel::<()>();
+    let blocked = Mutex::new(blocked);
+    let notify: Notify = Arc::new(move || {
+        let _ = blocked.lock().unwrap().recv();
+    });
+    let loader = Loader::new(fetcher, 1, notify);
+    loader.start(request("/x"));
+    assert!(loader.recv_timeout(Duration::from_secs(10)).is_some());
+    assert_eq!(loader.unread_requests(), 0);
+    drop(go);
+}
+
+/// An owner that waits because a request counts wakes up when the request
+/// goes without a completion.
+#[test]
+fn a_request_that_cancel_all_dropped_wakes_the_owner() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let running = loader.start(request("/block"));
+    wait_for("the worker is busy", || self::running(&loader, running));
+    loader.start(request("/dropped"));
+    loader.cancel_all();
+    release.send(()).unwrap();
+    let first = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(first.id, running);
+    let wake = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(wake.client, WAKE_CLIENT);
+    assert_eq!(loader.unread_requests(), 0);
 }
 
 /// Answers `/a` with a body, `/tao` with `Timing-Allow-Origin`, and every

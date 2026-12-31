@@ -135,10 +135,10 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    PIXEL_TOLERANCE, console_errors, fixture, load_at_capture, on_page_thread, step_groups, value,
+    PIXEL_TOLERANCE, console_errors, fixture, load_at_capture, on_page_thread, step_groups,
+    take_steps, value,
 };
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::Page;
 
 /// The record of the page (`window.__s()`).
@@ -208,7 +208,7 @@ fn wikipedia_web_browser_works_with_javascript_on() {
             serde_json::from_str(include_str!("data/wikipedia-web-browser-pixels.json")).unwrap();
         let mut sampled = 0;
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             let got = record(&mut page);
             problems.extend(common::differences(
                 name,

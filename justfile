@@ -13,7 +13,7 @@ export TMPDIR := justfile_directory() + "/tmp"
 # machine go first (ADR 0078).
 low := justfile_directory() + "/tools/low"
 
-# The Cargo features of `just t`, `just t-lib` and `just test-crates`, for media and WebGL code. Example: just features=swb/media t media_element
+# The Cargo features of `just t`, `just t-lib`, `just repeat` and `just test-crates`, for media and WebGL code. Example: just features=swb/media t media_element
 features := ""
 feature_args := if features == "" { "" } else { "--features " + features }
 
@@ -55,6 +55,11 @@ t-lib CRATE *FILTER:
 # Run all tests of some crates, 6 programs at a time; a failed test runs again alone (docs/testing.md, "Tests in parallel"). Example: just job tests just test-crates style web engine
 test-crates +CRATES:
     {{low}} python3 tools/swbtools/test_run.py run {{prepend("--crate ", CRATES)}} -- {{feature_args}}
+
+# Does a test pass every time? Runs each test 20 times alone and 10 times beside busy loops on every thread of the slice (a test over 20 s: 5 and 3): the proof for a repaired load-sensitive test. Example: just job rep just repeat slow_replay without_a_rule_nothing_changes; with media: just features=swb/media repeat media_element TEST
+[positional-arguments]
+repeat *ARGS:
+    @PYTHONPATH=tools {{low}} python3 -m swbtools.test_repeat {{feature_args}} "$@"
 
 # Run the tests again that a test run could not decide, because other programs kept the machine busy. Waits until the machine is quiet.
 retry-undecided:

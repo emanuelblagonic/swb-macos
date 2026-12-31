@@ -4,6 +4,52 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: Faster checks, part 3: the load-sensitive tests
+
+- 44 of the 48 entries left `tools/load_sensitive.toml`: a failure of one of
+  those tests is real again. Four stay, each seen once.
+- The proof is the new `just repeat FILE TEST...`: 20 runs alone and 10
+  beside busy loops (5 and 3 for a test over 20 s). The busy loops did not
+  show every fault; 6 to 60 copies of a test on one or two CPUs did.
+- Four causes were in the product code, not in the tests:
+  - `swb-net`: the loader lowered its count of unsent requests after it sent
+    the completion. When the network thread lost the CPU between the two, a
+    page in virtual time waited for an answer that it already had. The owner
+    of the loader now lowers the count when it reads the completion
+    (`unread_requests`).
+  - `wait_until_loaded` jumped the virtual clock to due frames and idle
+    periods, which it does not run: a page with one of them waited, at full
+    CPU, until the deadline. It jumps to script tasks only.
+  - `run_event_loop` with a very short time could end before its first turn.
+    It now takes at least one.
+  - The automation step `eval` gave a promise 30 s of real time and hid the
+    time-out. It now has the patience of the step runner and logs the error.
+- The other causes were in the tests: a fixed wait, a limit in real time, two
+  network threads in a race. docs/testing.md has the table of causes and
+  repairs. `race_game` runs 6 cases at once instead of 3: 229 s alone, 532 s
+  before.
+- The review found no fault in the product code, but one loss in the tests:
+  the longer limits of the shared helpers also removed a guard, the 5 s after
+  which a script that became too slow failed its test. The helpers of `engine`
+  and `web` now fail a script that uses more than 10 s of CPU time, which
+  does not depend on the load.
+- The test run beside the review found one more: `websocket_probe` `talk`
+  closed its connection before the last echoes had come. The case now waits
+  for them; Chromium gives the same values.
+- The WebGL checks, which no commit of M27 and M28 needed, showed a limit
+  that had been passed unseen: a new script runtime has 525,351 bytes with
+  the names of WebGL (524 KB without). The limit of that build is now
+  527,000.
+- The full check with media on this code: the 398 programs in 6.5 minutes
+  and the media tests in 6, both green without one false failure.
+- The hostile set: 9 minutes with 4 cases at a time on a quiet machine (31
+  one after another). The 10 cases that stopped early in part 2 pass.
+  `workers-large-messages-at-the-same-time` stopped early in 1 of 6 runs of
+  the last commit and 3 of 6 of this one: the page had 4 s beside its 128
+  busy workers. With 10 s both pass 10 of 10.
+- Next: M29 (multi-column layout), when the owner says so. It is measured
+  after two feature steps and at its end (ADR 0078).
+
 ## 2026-12-30: Faster checks, part 2: the full check in parallel
 
 - `just check-all` (ADR 0078 sections 7 and 8) runs every check of a commit

@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use swb_engine::{
-    ElementBox, Evaluation, FontContext, JsonForm, Key, Modifiers, NodeId, Page, PageConfig,
-    Pixmap, Rect, Size, Url,
+    AgentLimits, ElementBox, Evaluation, FontContext, JsonForm, Key, Modifiers, NodeId, Page,
+    PageConfig, Pixmap, Rect, Size, Url,
 };
 use swb_net::{
     Fetcher, Headers, Method, NetError, NetworkFetcher, ReplayFetcher, Request, Response,
@@ -241,10 +241,24 @@ pub(crate) fn on_page_threads<T: Send + 'static>(
         .collect()
 }
 
+/// The CPU time that one script of a test may use (the browser's limit is 5 s of real time, and
+/// the tests lift it). A script of the tests that needs more shows work that grew.
+const SCRIPT_CPU_TIME: Duration = Duration::from_secs(10);
+
+/// [`Page::evaluate`] (strict form); fails the test if this thread needs more than
+/// [`SCRIPT_CPU_TIME`] for it.
+fn evaluate(page: &mut Page, source: &str) -> Option<Evaluation> {
+    let start = cpu_time();
+    let value = page.evaluate(source, JsonForm::Strict);
+    let used = cpu_time().saturating_sub(start);
+    assert!(used < SCRIPT_CPU_TIME, "{used:?} of CPU time: {source}");
+    value
+}
+
 /// The JSON text of the value of `source` (strict form); fails the test
 /// if the script throws or the page has no script runtime.
 pub(crate) fn value(page: &mut Page, source: &str) -> String {
-    match page.evaluate(source, JsonForm::Strict) {
+    match evaluate(page, source) {
         Some(Evaluation::Value(text)) => text,
         other => panic!("{source}: {other:?}"),
     }
@@ -253,7 +267,7 @@ pub(crate) fn value(page: &mut Page, source: &str) -> String {
 /// The answer to `expression` as JSON (strict form): an error is the
 /// string `error: MESSAGE`, as in the probe cases.
 pub(crate) fn answer(page: &mut Page, expression: &str) -> serde_json::Value {
-    match page.evaluate(expression, JsonForm::Strict) {
+    match evaluate(page, expression) {
         Some(Evaluation::Value(text)) => serde_json::from_str(&text).expect("valid JSON"),
         Some(Evaluation::Error(text)) => serde_json::Value::String(format!("error: {text}")),
         None => serde_json::Value::String("error: no script runtime".to_owned()),
@@ -294,7 +308,7 @@ pub(crate) fn wait_for(what: &str, deadline: Duration, mut test: impl FnMut() ->
 /// gives `no evaluation`.
 pub(crate) fn evaluate_json(page: &mut Page, source: &str) -> serde_json::Value {
     use serde_json::Value as Json;
-    match page.evaluate(source, JsonForm::Strict) {
+    match evaluate(page, source) {
         Some(Evaluation::Value(text)) => serde_json::from_str(&text).unwrap_or(Json::String(text)),
         Some(Evaluation::Error(text)) => Json::String(format!("error: {text}")),
         None => Json::String("no evaluation".to_owned()),
@@ -404,7 +418,29 @@ pub(crate) fn new_page_at_scale(
     // The tests of a binary run in parallel: each page has its own places
     // for open media pipelines, not the process's.
     page.isolate_media(Duration::ZERO);
+    // The browser's limit of 5 s for a task counts real time: whether a slow script reaches it
+    // depends on the load of the machine. A test of the limits sets its own.
+    page.set_agent_limits(AgentLimits::for_tests());
     page
+}
+
+/// The CPU time that this thread has used (accurate to a tick of the scheduler, 1 to 4 ms), for
+/// a bound of the work that a page does on its thread. Real time would also count the time in
+/// which other programs had the CPU.
+pub(crate) fn cpu_time() -> Duration {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat")
+        .expect("the tests run on Linux with scheduler statistics");
+    let numbers: Vec<u64> = text
+        .split_whitespace()
+        .map(|n| n.parse().expect("schedstat has numbers"))
+        .collect();
+    // The time on a CPU (0 in the first moments of a thread), the time in the queue, and how often
+    // the thread got a CPU.
+    let &[time, _, turns] = &numbers[..] else {
+        panic!("schedstat has three numbers: {text}");
+    };
+    assert!(turns > 0, "the kernel has no scheduler statistics");
+    Duration::from_nanos(time)
 }
 
 /// Renders the viewport of `page` into a new pixmap of its size.

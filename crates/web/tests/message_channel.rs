@@ -288,8 +288,10 @@ fn window_and_port_messages_share_the_budget() {
 #[test]
 fn a_ping_pong_leaves_room_for_timers() {
     on_big_stack(|| {
-        let page = "<!DOCTYPE html><script>window.k = 0; window.ticks = 0; const c = new MessageChannel(); c.port1.onmessage = (e) => c.port2.postMessage(0); c.port2.onmessage = (e) => { k++; c.port1.postMessage(0); }; c.port1.postMessage(0); setInterval(() => ticks++, 10); window.t5 = 0; setTimeout(() => { t5 = k; }, 5);</script>";
+        let page = "<!DOCTYPE html><script>window.k = 0; window.ticks = 0; window.start = () => { const c = new MessageChannel(); c.port1.onmessage = (e) => c.port2.postMessage(0); c.port2.onmessage = (e) => { k++; c.port1.postMessage(0); }; c.port1.postMessage(0); setInterval(() => ticks++, 10); window.t5 = 0; setTimeout(() => { t5 = k; }, 5); return 'on'; };</script>";
         let mut rt = load_in(page, false, ClockMode::Real);
+        // After the load: the load runs its due tasks until there are none.
+        assert_eq!(answer(&mut rt, "start()"), expected(r#""on""#));
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(300) {
             let before = Instant::now();

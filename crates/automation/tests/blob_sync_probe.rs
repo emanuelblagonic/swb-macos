@@ -77,6 +77,14 @@ fn wanted(probe: Probe, case: &str, index: usize, chromium: &Value) -> Value {
         )
 }
 
+/// The case `script-referrer` starts a fetch and an XHR in one task and then reads the server's
+/// log. Two network threads send them, as in Chromium, so the log has the two lines in either
+/// order: the comparison sorts them. (The query's value is `[load event, log lines]`.)
+fn sort_the_parallel_requests(value: &mut Value) {
+    let log = value[1].as_array_mut().expect("the lines of the log");
+    log.sort_by_key(ToString::to_string);
+}
+
 /// Runs the case and compares each query with the wanted value.
 fn check(probe: Probe, name: &str) -> Vec<String> {
     let case = probe.case(name);
@@ -85,8 +93,12 @@ fn check(probe: Probe, name: &str) -> Vec<String> {
     let mut failures = Vec::new();
     for (index, q) in case["measure"].as_array().unwrap().iter().enumerate() {
         let source = q["js"].as_str().unwrap();
-        let got = normalize(&query(&mut page, source, None));
-        let expected = wanted(probe, name, index, &want[index]);
+        let mut got = normalize(&query(&mut page, source, None));
+        let mut expected = wanted(probe, name, index, &want[index]);
+        if name == "script-referrer" {
+            sort_the_parallel_requests(&mut got);
+            sort_the_parallel_requests(&mut expected);
+        }
         if got != expected {
             failures.push(format!(
                 "{name} #{index}: {source}\n  expected: {expected}\n  actual:   {got}"

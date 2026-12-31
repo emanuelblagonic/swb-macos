@@ -5,7 +5,7 @@
 #![allow(dead_code, reason = "each test crate uses a part")]
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -251,11 +251,32 @@ pub(crate) fn load_in(html: &str, stress: bool, mode: ClockMode) -> ScriptRuntim
     load_with(TestDocument::parsing(html), stress, mode)
 }
 
-/// How long a script may run in the GC stress mode, in real time (the browser's limits are 5 s for
-/// a task and 30 s for all long tasks). The collector runs at every allocation there: a case that
-/// takes 0.1 s without it can take seconds, and on a busy machine it passes the browser's limit. A
-/// test of the limits sets its own after the load.
-const STRESS_TIME: std::time::Duration = std::time::Duration::from_secs(120);
+/// How long a script may run in these tests, in real time (the browser's limits are 5 s for a task
+/// and 30 s for all long tasks). The limits count real time: a script that takes seconds in the
+/// test profile, or in the GC stress mode (a collection at every allocation), passes the browser's
+/// limit on a busy machine. A test of the limits sets its own after the load.
+const SCRIPT_TIME: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The CPU time that one script of a test, or the scripts of a page's load, may use without the GC
+/// stress mode ([`SCRIPT_TIME`] is no guard against work that grew).
+const SCRIPT_CPU_TIME: std::time::Duration = std::time::Duration::from_secs(10);
+
+thread_local! {
+    /// The last runtime of this thread runs in the GC stress mode.
+    static STRESS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `script`; fails the test if this thread needs more than [`SCRIPT_CPU_TIME`] for it.
+fn within_cpu_time<T>(what: &str, script: impl FnOnce() -> T) -> T {
+    let start = cpu_time();
+    let value = script();
+    let used = cpu_time().saturating_sub(start);
+    assert!(
+        used < SCRIPT_CPU_TIME || STRESS.get(),
+        "{used:?} of CPU time: {what}"
+    );
+    value
+}
 
 /// [`load_in`] with a document of the caller's.
 pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> ScriptRuntime {
@@ -269,24 +290,44 @@ pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> Scr
     };
     let clock = PageClock::new(mode, None);
     let mut rt = ScriptRuntime::with_config(config, clock).expect("a runtime");
-    if stress {
-        rt.set_time_limit(STRESS_TIME);
-        rt.set_script_budget(STRESS_TIME);
-    }
+    rt.set_time_limit(SCRIPT_TIME);
+    rt.set_script_budget(SCRIPT_TIME);
     rt.lend(Box::new(doc));
-    rt.start_document();
-    // Nothing delays the load event of the test document.
-    rt.fire_load_event();
-    // The tasks that the scripts queued for now (notifications of
-    // rejected promises; timers of 0 ms).
-    rt.run_due_tasks(std::time::Duration::from_secs(5));
+    STRESS.set(stress);
+    within_cpu_time("the load of the page", || {
+        rt.start_document();
+        // Nothing delays the load event of the test document.
+        rt.fire_load_event();
+        // The tasks that the scripts queued for now (notifications of
+        // rejected promises; timers of 0 ms).
+        rt.run_due_tasks(SCRIPT_TIME);
+    });
     rt
+}
+
+/// The CPU time that this thread has used (accurate to a tick of the scheduler, 1 to 4 ms), for
+/// a bound of the work of a script. Real time would also count the time in which other programs
+/// had the CPU.
+pub(crate) fn cpu_time() -> std::time::Duration {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat")
+        .expect("the tests run on Linux with scheduler statistics");
+    let numbers: Vec<u64> = text
+        .split_whitespace()
+        .map(|n| n.parse().expect("schedstat has numbers"))
+        .collect();
+    // The time on a CPU (0 in the first moments of a thread), the time in the queue, and how often
+    // the thread got a CPU.
+    let &[time, _, turns] = &numbers[..] else {
+        panic!("schedstat has three numbers: {text}");
+    };
+    assert!(turns > 0, "the kernel has no scheduler statistics");
+    std::time::Duration::from_nanos(time)
 }
 
 /// The value of an evaluation as the probe prints it: parsed JSON, or
 /// `error: ...`.
 pub(crate) fn answer(rt: &mut ScriptRuntime, expression: &str) -> serde_json::Value {
-    match rt.evaluate(expression, JsonForm::Strict) {
+    match within_cpu_time(expression, || rt.evaluate(expression, JsonForm::Strict)) {
         Evaluation::Value(text) => serde_json::from_str(&text)
             .unwrap_or_else(|e| panic!("{expression}: invalid JSON {text}: {e}")),
         Evaluation::Error(text) => serde_json::Value::String(format!("error: {text}")),

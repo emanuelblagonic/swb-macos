@@ -10,11 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::{Fetcher, SlowFetcher, SlowRules};
 
-use super::{fixture, load_at_capture_animated, replay_with_init_script, value};
+use super::{fixture, load_at_capture_animated, replay_with_init_script, take_steps, value};
 
 /// The player log, run before the page's scripts.
 pub(crate) const PLAYER_LOG: &str = include_str!("../../../../tools/player/player-log.js");
@@ -117,7 +116,7 @@ pub(crate) fn run_groups(page: &mut Page, groups: &[Value]) -> Vec<Group> {
     let mut seen = player_log(page).len();
     let mut out = Vec::new();
     for group in groups {
-        run_steps(page, group["steps"].as_array().unwrap()).unwrap();
+        take_steps(page, group["steps"].as_array().unwrap()).unwrap();
         let log = player_log(page);
         let part = &log[seen.min(log.len())..];
         seen = log.len();

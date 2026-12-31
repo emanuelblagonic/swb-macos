@@ -104,8 +104,8 @@ with the release binary, the sanitizers). The Rust tests come after them, becaus
 them makes tests with a time limit fail. The WebGL tests still run one program after another: only
 commits that change WebGL code need them, and they took 3.6 minutes in M23.
 
-The result belongs to a git tree, which the summary names. A file (other than docs) that changes
-during the run makes it red.
+The result belongs to a git tree, which the summary names. A file (other than docs and
+`tools/load_sensitive.toml`) that changes during the run makes it red.
 
 `just hostile` runs 4 cases at a time. A case past its time or memory limit, or stopped before the
 limit that it is for, runs again alone, and that run counts. A panic or an error counts at once.
