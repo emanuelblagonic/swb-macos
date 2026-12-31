@@ -437,7 +437,7 @@ impl DocumentState {
         self.style_states = self.states.clone();
         self.styles_stale = false;
         self.clear_element_styles();
-        self.queried_styles.clear();
+        self.end_change_event();
         if path == RestylePath::Dom {
             self.dom_changes.clear();
         }
@@ -464,6 +464,8 @@ impl DocumentState {
     /// else the layout goes if `layout` says so, is refreshed for paint
     /// properties, and after DOM changes is put back otherwise.
     fn after_targeted(&mut self, layout: LayoutAfter, path: RestylePath) {
+        self.styles_serial += 1;
+        self.finish_top_layer_removals();
         if self.frame && self.update_canvas_text() {
             self.compute_styles();
             self.invalidate_layout();
@@ -478,6 +480,24 @@ impl DocumentState {
             }
             LayoutAfter::Paint(changes) => self.refresh_for_paint(&changes, path),
         }
+    }
+
+    /// A style change event ended: the styles that scripts read before it do not count any more.
+    fn end_change_event(&mut self) {
+        self.queried_styles.clear();
+        self.animations.get_mut().end_change_event();
+    }
+
+    /// The elements that left the top layer are drawn there only while a transition keeps their
+    /// `overlay` (ADR 0211).
+    fn finish_top_layer_removals(&mut self) {
+        let styles = self.styles.as_ref();
+        self.dom.finish_top_layer_removals(|node| {
+            styles.and_then(|s| s.get(node)).is_some_and(|style| {
+                style.overlay == swb_style::Overlay::Auto
+                    && style.display != swb_style::Display::None
+            })
+        });
     }
 
     /// The paint-only path (ADR 0044 section 9): the styles of the layout's
@@ -523,7 +543,7 @@ impl DocumentState {
         self.layout_serial += 1;
         self.client_rects = None;
         if let Some(fragments) = &self.fragments {
-            self.scrollers.update(fragments, self.view.scale);
+            self.scrollers.update(&self.dom, fragments, self.view.scale);
         }
     }
 
@@ -639,12 +659,9 @@ impl DocumentState {
         let (Some(tree), Some(styles)) = (&self.fragments, &self.styles) else {
             return false;
         };
-        let inert = std::iter::once(node)
-            .chain(self.dom.shadow_including_ancestors(node))
-            .any(|n| self.dom.element(n).is_some_and(|e| e.has_attr("inert")));
         let can_hold_focus =
             crate::focus::is_focusable(&self.dom, node) || self.dom.is_shown_dialog(node);
-        inert || !can_hold_focus || !super::queries::is_rendered_in(&self.dom, tree, styles, node)
+        !can_hold_focus || !super::queries::is_rendered_in(&self.dom, tree, styles, node)
     }
 
     /// The end of a script task (`EngineHost::focus_fixup_due`): true if a
@@ -896,6 +913,7 @@ impl DocumentState {
                 break;
             }
         }
+        self.animations.get_mut().end_first_styles();
         if laid_out && self.fragments.is_some() {
             // The scroll target is applied after every layout until the
             // document is loaded, because images that arrive later move it.
@@ -923,6 +941,14 @@ impl DocumentState {
     /// query container whose size changes them, or the whole document if the
     /// targeted restyle cannot handle it. Returns true if a style changed.
     fn restyle_container_readers(&mut self) -> bool {
+        self.animations.get_mut().set_container_pass(true);
+        let changed = self.restyle_containers();
+        self.animations.get_mut().set_container_pass(false);
+        changed
+    }
+
+    /// See [`Self::restyle_container_readers`].
+    fn restyle_containers(&mut self) -> bool {
         let Some(mut map) = self.styles.take() else {
             return false;
         };
@@ -1071,7 +1097,8 @@ impl DocumentState {
         self.layout_memory = memory;
         self.flushes.layout(self.timings.layout, self.in_query);
         log::debug!("layout: {:?}", self.timings.layout);
-        self.scrollers.update(&fragments, self.view.scale);
+        self.scrollers
+            .update(&self.dom, &fragments, self.view.scale);
         self.fragments = Some(fragments);
         self.layout_serial += 1;
         self.update_media_visibility();
@@ -1101,7 +1128,7 @@ impl DocumentState {
 
     /// Brings the display list up to date.
     pub(crate) fn update_display_list(&mut self, fonts: &mut FontContext) {
-        self.update_layout(fonts);
+        self.update_layout_for_paint(fonts);
 
         // A change of the selection (also a script's) shows when the page
         // selection that the list shows changed.
@@ -1373,24 +1400,29 @@ impl DocumentState {
             &self.container_sizes,
             previous,
             &self.animations,
-            (change_event && (previous.is_some() || !self.queried_styles.is_empty())).then_some(
-                swb_style::TransitionInputs {
-                    queried: Some(&self.queried_styles),
-                    inherited_only: false,
-                },
-            ),
+            (change_event
+                && (previous.is_some()
+                    || !self.queried_styles.is_empty()
+                    || stylist.has_starting_rules()
+                    || stylist.has_container_dependence()))
+            .then_some(swb_style::TransitionInputs {
+                queried: Some(&self.queried_styles),
+                inherited_only: false,
+            }),
         );
         if let Some(previous) = previous {
             styles.keep_equal(previous);
         }
         if change_event {
-            self.queried_styles.clear();
+            self.end_change_event();
         }
         self.timings.style = started.elapsed();
         self.flushes.style(self.timings.style, self.in_query);
         log::debug!("style: {:?}", self.timings.style);
         let image_urls = styles.image_urls();
         self.styles = Some(styles);
+        self.styles_serial += 1;
+        self.finish_top_layer_removals();
         self.style_states = self.states.clone();
         self.styles_stale = false;
         self.clear_element_styles();

@@ -11,7 +11,8 @@
 //! The model keeps the layer structure; the style crate's stylist decides
 //! the order (CSS Cascade 5, <https://www.w3.org/TR/css-cascade-5/#layering>).
 //! `@container` ([`ContainerRule`], ADR 0038) keeps its condition and rules, and
-//! `@scope` ([`ScopeRule`], ADR 0201) its selectors and rules.
+//! `@scope` ([`ScopeRule`], ADR 0201) its selectors and rules,
+//! `@starting-style` ([`StartingStyleRule`], ADR 0211) its rules.
 //! `@charset` is ignored. All other at-rules (`@page`, `@namespace`,
 //! `@counter-style` and unknown ones) are dropped.
 
@@ -59,6 +60,8 @@ pub enum CssRule {
     Property(PropertyRule),
     /// `@scope`.
     Scope(ScopeRule),
+    /// `@starting-style`.
+    StartingStyle(StartingStyleRule),
     /// Declarations inside a style rule, after or inside a nested rule, or directly
     /// inside `@scope`.
     NestedDeclarations(NestedDeclarationsRule),
@@ -132,6 +135,14 @@ pub struct ScopeRule {
     pub end: Option<SelectorList>,
     /// The rules inside the block. The selectors of the style rules are relative to
     /// the root ([`SelectorList::parse_scoped`]).
+    pub rules: Vec<CssRule>,
+}
+
+/// An `@starting-style` rule (ADR 0211).
+/// <https://drafts.csswg.org/css-transitions-2/#defining-before-change-style>
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartingStyleRule {
+    /// The rules inside the block.
     pub rules: Vec<CssRule>,
 }
 
@@ -321,12 +332,77 @@ pub struct KeyframesRule {
 /// One keyframe of an `@keyframes` rule.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keyframe {
-    /// The offsets in percent (`from` is 0, `to` 100), in source order, in
-    /// `f64` as Chromium keeps them (`33.3%` is the offset
-    /// 0.33299999999999996).
-    pub keys: Vec<f64>,
+    /// The offsets, in source order.
+    pub keys: Vec<KeyframeSelector>,
     /// The declarations.
     pub declarations: Vec<Declaration>,
+}
+
+/// One offset of a keyframe: `from`, `to`, `50%`, or in a named range of a
+/// view timeline `entry 50%`
+/// (<https://drafts.csswg.org/scroll-animations-1/#named-range-keyframes>).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyframeSelector {
+    /// The range that the offset counts in; `None`: the whole animation.
+    pub range: Option<TimelineRange>,
+    /// The offset in percent (`from` is 0, `to` 100), in `f64` as Chromium
+    /// keeps it (`33.3%` is the offset 0.33299999999999996). In a named
+    /// range it may lie outside of it.
+    pub percent: f64,
+}
+
+/// The names of the ranges of a view timeline
+/// (<https://drafts.csswg.org/scroll-animations-1/#view-timelines-ranges>).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TimelineRange {
+    /// `cover`: from the first visible pixel of the subject to the last.
+    Cover,
+    /// `contain`: while the subject is completely visible, or fills the
+    /// scrollport.
+    Contain,
+    /// `entry`: from the start of `cover` to the start of `contain`.
+    Entry,
+    /// `exit`: from the end of `contain` to the end of `cover`.
+    Exit,
+    /// `entry-crossing`: while the subject crosses the end edge.
+    EntryCrossing,
+    /// `exit-crossing`: while the subject crosses the start edge.
+    ExitCrossing,
+    /// `scroll`: the whole scroll range of the container.
+    Scroll,
+}
+
+impl TimelineRange {
+    /// Every name.
+    pub const ALL: [TimelineRange; 7] = [
+        TimelineRange::Cover,
+        TimelineRange::Contain,
+        TimelineRange::Entry,
+        TimelineRange::Exit,
+        TimelineRange::EntryCrossing,
+        TimelineRange::ExitCrossing,
+        TimelineRange::Scroll,
+    ];
+
+    /// The keyword.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimelineRange::Cover => "cover",
+            TimelineRange::Contain => "contain",
+            TimelineRange::Entry => "entry",
+            TimelineRange::Exit => "exit",
+            TimelineRange::EntryCrossing => "entry-crossing",
+            TimelineRange::ExitCrossing => "exit-crossing",
+            TimelineRange::Scroll => "scroll",
+        }
+    }
+
+    /// The range of the keyword `ident`.
+    pub fn of(ident: &str) -> Option<TimelineRange> {
+        TimelineRange::ALL
+            .into_iter()
+            .find(|name| ident.eq_ignore_ascii_case(name.as_str()))
+    }
 }
 
 #[cfg(test)]

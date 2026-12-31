@@ -884,7 +884,8 @@ pub(crate) fn mark_as_ready(
 /// fires `error` for a failed fetch; runs the classic script with
 /// `document.currentScript` set, with a microtask checkpoint after it when
 /// no other script runs (HTML "clean up after running script"; Chromium's
-/// microtasks see the `currentScript` of the script, measured); then fires
+/// microtasks see the `currentScript` of the script, measured; it is null
+/// for a script in a shadow tree); then fires
 /// `load` for an external script. The exception of the script is
 /// reported; a termination goes up.
 pub(crate) fn execute(rt: &mut Runtime, node: NodeId) -> Result<(), ScriptError> {
@@ -892,10 +893,9 @@ pub(crate) fn execute(rt: &mut Runtime, node: NodeId) -> Result<(), ScriptError>
     // run, and fires nothing (HTML "execute the script element", step 2;
     // measured).
     let moved = crate::state::has_moved(rt, node).map_err(crate::runtime::task_error)?;
-    let in_document = !moved
-        && dom(rt)
-            .map(|d| d.node_document(node) == NodeId::DOCUMENT)
-            .map_err(crate::runtime::task_error)?;
+    let doc = dom(rt).map_err(crate::runtime::task_error)?;
+    let in_document = !moved && doc.node_document(node) == NodeId::DOCUMENT;
+    let current = (!doc.in_shadow_tree(node)).then_some(node);
     let scripts = scripts_mut(rt).map_err(crate::runtime::task_error)?;
     let Some(el) = scripts.elements.get_mut(&node) else {
         return Ok(());
@@ -924,7 +924,7 @@ pub(crate) fn execute(rt: &mut Runtime, node: NodeId) -> Result<(), ScriptError>
         }
         ScriptResult::Uninitialized | ScriptResult::Done => return Ok(()),
     };
-    let old = scripts.current_script.replace(node);
+    let old = std::mem::replace(&mut scripts.current_script, current);
     let realm = crate::state::doc_realm(rt).map_err(crate::runtime::task_error)?;
     // The Script Record number: `import()` in the script resolves against
     // its base URL (ADR 0034 "3b-2 implementation notes").

@@ -22,7 +22,11 @@ on macOS 26.4 with Rust 1.99.
 | `@scope` | works, with its interface for scripts (ADR 0201) |
 | Gradients | the color spaces of CSS Images 4, and the angle toward a corner, as in Chrome 159 (ADR 0206) |
 | Math in styles, colors made of other colors | `round()`, `sin()` and the other functions, relative colors, `contrast-color()` (ADR 0208) |
+| Animations that follow the scroll offset | `animation-timeline: scroll()` and `view()`, named timelines and ranges (ADR 0210) |
+| Entry and exit animations | `@starting-style`; dialogs and popovers stay until their transitions end (ADR 0211) |
+| `inert` | the attribute and the property `interactivity` act (ADR 0211) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
+| Web components in the HTML of the server | `<template shadowrootmode>` becomes the shadow root while the page is parsed (ADR 0205) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
@@ -370,7 +374,7 @@ Candidates for the next round:
    sound, menus. No automatic check covers these.
 3. What pages miss most: the `<image>` element and filters of
    inline SVG, `visualViewport` and
-   `document.open()` after the load, `@starting-style`.
+   `document.open()` after the load.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and

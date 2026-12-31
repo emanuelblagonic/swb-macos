@@ -31,9 +31,10 @@ use crate::media::MediaQueryList;
 use crate::selector::SelectorList;
 use crate::serialize::{DisplayValues, serialize_component_values};
 use crate::stylesheet::{
-    ContainerRule, CssRule, Declaration, FontFaceRule, ImportRule, Keyframe, KeyframesRule,
-    LayerBlockRule, LayerName, LayerStatementRule, MediaRule, NestedDeclarationsRule, PropertyRule,
-    ScopeRule, StyleRule, Stylesheet, SupportsRule,
+    ContainerRule, CssRule, Declaration, FontFaceRule, ImportRule, Keyframe, KeyframeSelector,
+    KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
+    NestedDeclarationsRule, PropertyRule, ScopeRule, StartingStyleRule, StyleRule, Stylesheet,
+    SupportsRule, TimelineRange,
 };
 use crate::supports::SupportsCondition;
 use crate::tokenizer::{Token, Tokenizer, preprocess};
@@ -473,6 +474,11 @@ impl<'a> RuleParser<'a> {
                 }
             }
             ("scope", true) if groups => out.extend(self.consume_scope(prelude, context)),
+            // https://drafts.csswg.org/css-transitions-2/#at-ruledef-starting-style
+            ("starting-style", true) if groups && trim_whitespace(prelude).is_empty() => {
+                let rules = self.consume_rule_block(inside);
+                out.push(CssRule::StartingStyle(StartingStyleRule { rules }));
+            }
             // https://www.w3.org/TR/css-cascade-5/#layer-empty
             ("layer", false) if holds_rules => match layer_statement_names(prelude) {
                 Some(names) => out.push(CssRule::LayerStatement(LayerStatementRule { names })),
@@ -882,16 +888,29 @@ fn property_name(prelude: &[ComponentValue]) -> Option<String> {
 }
 
 /// The keyframe selectors of a keyframe rule's prelude: a comma-separated
-/// list of `from`, `to` and percentages from 0% to 100%.
+/// list of `from`, `to`, percentages from 0% to 100%, and any percentages
+/// after the name of a timeline's range.
 /// <https://drafts.csswg.org/css-animations-1/#typedef-keyframe-selector>
-fn keyframe_selectors(prelude: &[ComponentValue]) -> Option<Vec<f64>> {
+fn keyframe_selectors(prelude: &[ComponentValue]) -> Option<Vec<KeyframeSelector>> {
+    let whole = |percent| KeyframeSelector {
+        range: None,
+        percent,
+    };
     split_on_commas(prelude)
         .map(|part| match trim_whitespace(part) {
-            [ComponentValue::Ident(word)] if word.eq_ignore_ascii_case("from") => Some(0.0),
-            [ComponentValue::Ident(word)] if word.eq_ignore_ascii_case("to") => Some(100.0),
+            [ComponentValue::Ident(word)] if word.eq_ignore_ascii_case("from") => Some(whole(0.0)),
+            [ComponentValue::Ident(word)] if word.eq_ignore_ascii_case("to") => Some(whole(100.0)),
             [ComponentValue::Percentage(n)] if (0.0..=100.0).contains(&n.value_f64) => {
-                Some(n.value_f64)
+                Some(whole(n.value_f64))
             }
+            [
+                ComponentValue::Ident(word),
+                ComponentValue::Whitespace,
+                ComponentValue::Percentage(n),
+            ] => Some(KeyframeSelector {
+                range: Some(TimelineRange::of(word)?),
+                percent: n.value_f64,
+            }),
             _ => None,
         })
         .collect()
@@ -959,6 +978,7 @@ pub(crate) const RULE_AT_RULES: &[&str] = &[
     "layer",
     "property",
     "scope",
+    "starting-style",
 ];
 
 /// Parses exactly one rule (CSS Syntax "parse a rule", for CSSOM
@@ -1066,7 +1086,7 @@ fn is_dropped_rule(name: &str, prelude: &[ComponentValue], has_block: bool) -> b
         // A prefix can come before the URL.
         ("namespace", Some(first), None) => !has_block && is_url(first),
         ("namespace", Some(ComponentValue::Ident(_)), Some(second)) => !has_block && is_url(second),
-        ("starting-style" | "view-transition", first, _) => has_block && first.is_none(),
+        ("view-transition", first, _) => has_block && first.is_none(),
         ("page", ..) => has_block,
         (
             "counter-style"
@@ -1313,6 +1333,7 @@ mod tests {
             CssRule::NestedDeclarations(r) => names(&r.declarations),
             CssRule::Media(r) => format!("@media[{}]", text(&r.rules)),
             CssRule::LayerBlock(r) => format!("@layer[{}]", text(&r.rules)),
+            CssRule::StartingStyle(r) => format!("@starting-style[{}]", text(&r.rules)),
             CssRule::Scope(r) => {
                 let list = |l: &Option<SelectorList>| l.as_ref().map(ToString::to_string);
                 let start = list(&r.start).map_or(String::new(), |s| format!("({s})"));
@@ -1345,6 +1366,15 @@ mod tests {
             (
                 "a{b{c{x:0}}} @media all{x:0; d{} e{}}",
                 "a[& b[& c[x;]]] @media[e[]]",
+            ),
+            // `@starting-style` holds rules, in a style rule also declarations; it has no prelude.
+            (
+                "@starting-style{x:0; d{} e{y:0} @media all{f{}}} @starting-style q{g{}}",
+                "@starting-style[e[y;] @media[f[]]]",
+            ),
+            (
+                "a{x:0;@starting-style{y:0;b{} z:0} @starting-style q{y:0} u:0}",
+                "a[x;@starting-style[y; & b[] z;] u;]",
             ),
         ] {
             assert_eq!(text(&parse_stylesheet(css).rules), expected, "{css}");
@@ -1488,6 +1518,7 @@ mod tests {
                 CssRule::Container(_) => "container",
                 CssRule::Property(_) => "property",
                 CssRule::Scope(_) => "scope",
+                CssRule::StartingStyle(_) => "starting-style",
                 CssRule::NestedDeclarations(_) => "declarations",
             })
             .collect();
@@ -1509,7 +1540,7 @@ mod tests {
         };
         assert_eq!(spin.name, "spin");
         assert_eq!(spin.keyframes.len(), 2);
-        assert_eq!(spin.keyframes[1].keys, vec![100.0]);
+        assert_eq!(percents(&spin.keyframes[1]), vec![100.0]);
         let CssRule::Import(import) = &sheet.rules[0] else {
             panic!("expected @import");
         };
@@ -1936,6 +1967,34 @@ mod tests {
         assert_eq!(s.text, "(a:b)");
     }
 
+    /// The offsets of `keyframe`.
+    fn percents(keyframe: &Keyframe) -> Vec<f64> {
+        keyframe.keys.iter().map(|k| k.percent).collect()
+    }
+
+    /// Offsets in the ranges of a view timeline: a name needs a percentage,
+    /// which may lie outside of the range (measured in Chrome 159).
+    #[test]
+    fn keyframes_in_named_ranges() {
+        let sheet = parse_stylesheet(
+            "@keyframes a { ENTRY 5%, 50% { top: 0 } exit-crossing -20% { top: 1px } entry { x: y } \
+             foo 10% { x: y } 10% entry { x: y } entry 0 { x: y } }",
+        );
+        let CssRule::Keyframes(rule) = &sheet.rules[0] else {
+            panic!("expected @keyframes");
+        };
+        let key = |range, percent| KeyframeSelector { range, percent };
+        let keys: Vec<Vec<KeyframeSelector>> =
+            rule.keyframes.iter().map(|k| k.keys.clone()).collect();
+        assert_eq!(
+            keys,
+            vec![
+                vec![key(Some(TimelineRange::Entry), 5.0), key(None, 50.0)],
+                vec![key(Some(TimelineRange::ExitCrossing), -20.0)],
+            ]
+        );
+    }
+
     #[test]
     fn keyframes() {
         let sheet = parse_stylesheet(
@@ -1946,8 +2005,8 @@ mod tests {
         };
         assert_eq!(k.name, "q");
         assert!(!k.webkit_prefixed);
-        let keys: Vec<&[f64]> = k.keyframes.iter().map(|f| &f.keys[..]).collect();
-        assert_eq!(keys, vec![&[0.0, 50.0][..], &[100.0][..]]);
+        let keys: Vec<Vec<f64>> = k.keyframes.iter().map(percents).collect();
+        assert_eq!(keys, vec![vec![0.0, 50.0], vec![100.0]]);
         assert_eq!(
             decl_summary(&k.keyframes[1].declarations),
             vec![s("top", "2px", false)]
@@ -1966,8 +2025,8 @@ mod tests {
         };
         assert!(k.webkit_prefixed);
         assert_eq!(k.name, "Up");
-        assert_eq!(k.keyframes[0].keys, vec![33.3]);
-        assert_eq!(k.keyframes[1].keys, vec![12.345_678]);
+        assert_eq!(percents(&k.keyframes[0]), vec![33.3]);
+        assert_eq!(percents(&k.keyframes[1]), vec![12.345_678]);
         assert!(matches!(
             parse_rule("@-webkit-keyframes ins { from { top: 0px } }"),
             Ok(CssRule::Keyframes(_))

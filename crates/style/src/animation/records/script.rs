@@ -59,6 +59,8 @@ pub struct ScriptEffect {
     pub composite: Composition,
     /// The timing.
     pub timing: Timing,
+    /// True if `duration` is `auto`, which is 0 in `timing`.
+    pub auto_duration: bool,
 }
 
 /// Where the keyframes of a record come from.
@@ -110,6 +112,8 @@ pub struct TimingUpdate {
     pub end_delay: Option<f64>,
     /// `duration`.
     pub duration: Option<f64>,
+    /// True if `duration` is `auto`, which is 0 there.
+    pub auto_duration: bool,
     /// `iterations`.
     pub iterations: Option<f64>,
     /// `iterationStart`.
@@ -149,7 +153,10 @@ impl TimingUpdate {
         }
         set(&mut self.delay, later.delay);
         set(&mut self.end_delay, later.end_delay);
-        set(&mut self.duration, later.duration);
+        if later.duration.is_some() {
+            self.duration = later.duration;
+            self.auto_duration = later.auto_duration;
+        }
         set(&mut self.iterations, later.iterations);
         set(&mut self.iteration_start, later.iteration_start);
         set(&mut self.direction, later.direction);
@@ -263,6 +270,11 @@ impl AnimationRecord {
             || self.replace_state == ReplaceState::Removed
         {
             return false;
+        }
+        // The offset can go back into the range at any time, and an inactive timeline can get a
+        // time (Chrome 159 lists both).
+        if self.follows_scroll() {
+            return true;
         }
         let timing = self.computed_timing(timeline);
         matches!(timing.phase, Phase::Before | Phase::Active) || timing.active_time.is_some()
@@ -594,7 +606,8 @@ impl DocumentAnimations {
     pub fn update_css_timing(&mut self, id: AnimationId, update: TimingUpdate) {
         self.change(id, |record, time| {
             record.previous = record.current_time(time);
-            update.apply(&mut record.timing);
+            let auto = update.duration.map(|_| update.auto_duration);
+            record.change_timing(auto, |timing| update.apply(timing));
             record
                 .timing_overrides
                 .get_or_insert_default()
@@ -696,7 +709,8 @@ impl DocumentAnimations {
     /// Sets the timeline: `active` is false for null; `shift` is what a
     /// start time gains on the document timeline when its timeline changes.
     pub fn set_timeline(&mut self, id: AnimationId, active: bool, shift: f64) {
-        self.change(id, |record, _| record.set_timeline(!active, shift));
+        self.change(id, |record, time| record.set_timeline(!active, shift, time));
+        self.note_scroll_driven(id);
     }
 
     /// `persist()` by a script: the animation is not removed, and a removed
@@ -959,6 +973,13 @@ impl DocumentAnimations {
             }
         }
         if transition {
+            // The value before the next change is the one that the transition went to.
+            let state = self.records.get(&id).and_then(|r| r.transition.as_deref());
+            if let Some((target, end)) = state.map(|s| (s.target.clone(), s.end.clone())) {
+                let list = self.completed.entry(owner).or_default();
+                list.retain(|(t, _)| *t != target);
+                list.push((target, end));
+            }
             // A cancelled transition is no longer running: it leaves its
             // owner and goes at the next update (after its promises).
             if let Some(list) = self.transitions.get_mut(&owner) {
@@ -980,7 +1001,7 @@ fn set_source(record: &mut AnimationRecord, effect: Option<ScriptEffect>) {
     record.reach = Reach::default();
     record.inherited_due = false;
     if let Some(effect) = effect {
-        record.timing = effect.timing;
+        record.change_timing(Some(effect.auto_duration), |timing| *timing = effect.timing);
         record.keyframe_easing = Easing::Linear;
         record.source = EffectSource::Script {
             target: effect.target,
@@ -988,7 +1009,7 @@ fn set_source(record: &mut AnimationRecord, effect: Option<ScriptEffect>) {
             composite: effect.composite,
         };
     } else {
-        record.timing = Timing::default();
+        record.change_timing(Some(false), |timing| *timing = Timing::default());
         record.source = EffectSource::None;
     }
 }
@@ -1013,7 +1034,7 @@ pub(super) fn playback_event(
         generation: record.transition_generation(),
         playback: Some(PlaybackTimes {
             current: record.current_time(time),
-            timeline: (!record.detached).then_some(time),
+            timeline: record.timeline_time(time),
             scripted: record.scripted,
         }),
     })

@@ -68,14 +68,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "events",
-        "events: a style change and getTiming() without a flush",
-        "[2000,2000]",
-        "[1000,1000]",
-        "swb reads the timing of a CSS animation from the last style computation; Chromium \
-         computes the style first (backlog item)",
-    ),
-    (
-        "events",
         "events: the start time while a pause is pending",
         r#"[[true,"paused",true,true],[false,"paused",false],["paused",false,"resolved","pending"],["resolved","pending"]]"#,
         r#"[[true,"paused",false,true],[false,"paused",false],["paused",false,"resolved","pending"],["resolved","pending"]]"#,

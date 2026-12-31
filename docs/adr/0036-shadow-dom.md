@@ -451,7 +451,8 @@ document.
 4. If E is assigned to slots (after flattening, each slot's scope from the
    innermost outward): the `::slotted(compound)` rules of those slots'
    scopes whose argument matches E (a compound only; measured: descendants
-   of slotted elements do not match).
+   of slotted elements do not match). A slot of a shadow tree has none:
+   what is assigned to it counts (measured in Chrome 159, 2026-12-31).
 5. `::part(name)` rules of outer scopes on an element with that part name
    (`part` attribute), and through `exportparts` (both measured in
    Chromium; section 11 and open question 4 for the scope).
@@ -627,7 +628,7 @@ DOM §2.9 "dispatch", with the parts swb leaves out today:
 ### 10. Declarative shadow roots
 
 Amended by ADR 0173 section 4: `getHTML()`, `setHTMLUnsafe()` and
-`Document.parseHTMLUnsafe()` exist. The parser of the page still makes no such roots.
+`Document.parseHTMLUnsafe()` exist. Amended by ADR 0205: the parser of the page makes these roots too.
 
 - No fixture has one (grep above). html5ever 0.40 calls
   `TreeSink::allow_declarative_shadow_roots` and
@@ -642,8 +643,8 @@ Amended by ADR 0173 section 4: `getHTML()`, `setHTMLUnsafe()` and
   they bring `setHTMLUnsafe`, `parseHTMLUnsafe`, `getHTML` and the
   serialization of roots with them. Open question 7.
 - (M26 step 6 added the roots of scripts: `setHTMLUnsafe()`,
-  `Document.parseHTMLUnsafe()` and `getHTML()`. The parser of the page
-  still makes none; see "Amendment: M26 step 6" at the end.)
+  `Document.parseHTMLUnsafe()` and `getHTML()`; see "Amendment: M26 step 6"
+  at the end. ADR 0205 added those of the parser of the page.)
 
 ### 11. Scope and departures
 
@@ -654,8 +655,7 @@ scoping with `:host`, `:host()`, `:host-context()`, `::slotted()`,
 and `adoptedStyleSheets`; retargeting, `composedPath`, `relatedTarget`;
 `activeElement`, `:focus`, `:focus-within`, `delegatesFocus`, the Tab order.
 
-Out (backlog): declarative shadow roots of the parser of the page (the
-roots and the HTML serialization of roots of scripts came with M26 step 6);
+Out (backlog; the declarative shadow roots came with M26 step 6 and ADR 0205):
 `exportparts`; scoped custom
 element registries; `ElementInternals.shadowRoot`; `:has-slotted` (Chromium
 148: invalid); `slotchange` timing relative to Chromium's other microtasks
@@ -2014,11 +2014,10 @@ for each of at most 64 levels.
 templates, `setHTMLUnsafe()` in a loop on a tree of 20,000 elements,
 `getHTML()` of 20,000 nested roots, the view members in a loop on a large
 page). The probe rows of `shadow-dom.json` `api-surface` changed by the new
-members; `declarative-js-on` and `-off` stay backlog (the parser of the
-page).
+members; `declarative-js-on` and `-off` stayed backlog until ADR 0205 (the
+parser of the page).
 
-**Backlog.** The parser of the page with declarative roots (the layout cases
-`declarative-js-on` and `-off`); `Element.setHTML()` and the Sanitizer API;
+**Backlog.** `Element.setHTML()` and the Sanitizer API;
 `Element.part`; `shadowrootcustomelementregistry` and scoped registries;
 `Last-Modified` in `lastModified`; `Document.clear()`, `captureEvents()` and
 `releaseEvents()`; the `x` and `y` of `SVGImageElement`; `dir` set by a

@@ -217,7 +217,7 @@ the tracer, with `crates/js/tests/late_roots.rs`.
   target, the composite) pins its whole timing; Chromium keeps following the `animation-*` properties
   that no script set through `updateTiming()` (`events: a CSS effect that a script changed`).
 - `getTiming()` and `getComputedTiming()` of a CSS animation read the last style computation; Chromium
-  computes the style first (`events: a style change and getTiming() without a flush`). Backlog.
+  computes the style first (`events: a style change and getTiming() without a flush`). Done in ADR 0211.
 - `startTime` is null as soon as a pause is pending; Chromium keeps it until the pause is done
   (`events: the start time while a pause is pending`).
 - The effect of an element that a script moves to another document has no target (section 7).

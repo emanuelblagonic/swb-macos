@@ -582,13 +582,14 @@ const PROMISE_ORDER: &str = "<!DOCTYPE html><style>@keyframes a { to { opacity: 
     setTimeout(() => { d1.style.display = 'none'; d2.style.animationName = 'none'; \
       d3.remove(); }, 300);</script>";
 
-/// Promises settle in the order of the animations' creation, in every run
-/// (the waiting list is not a hash map; with virtual time a run repeats).
+/// The animations of an element that leaves the document end at once, as in Chrome 159; the
+/// promises of the others settle in the order of the animations' creation, in every run (the
+/// waiting list is not a hash map; with virtual time a run repeats).
 #[test]
 fn promises_settle_in_the_order_of_creation() {
     on_page_thread(|| {
-        let expected = "\"ready0 ready1 ready2 ready3 rej0 AbortError rej1 AbortError \
-                        rej2 AbortError\"";
+        let expected = "\"ready0 ready1 ready2 ready3 rej2 AbortError rej0 AbortError \
+                        rej1 AbortError\"";
         for run in 0..8 {
             let mut page = load(PROMISE_ORDER, true, true);
             page.run_event_loop(Duration::from_millis(600), Duration::from_secs(30));

@@ -708,7 +708,8 @@ impl Update {
             return Ok(not_intersecting(zero));
         }
         let mut bounding = bounding_client_rect(rt, target)?;
-        // The containing block chain from the target up to the root.
+        // The containing block chain from the target up to the root, in the flat tree: a component
+        // observes the content of its own shadow tree, or a scroller in it what is slotted there.
         let own = engine_mut(rt)?.observed_box(target);
         // A box in several columns counts as one high box in its first
         // column (measured in Chrome 159).
@@ -725,7 +726,7 @@ impl Update {
         let body = crate::state::dom(rt)?.body();
         let mut clip: Option<DomRect> = Some(bounding);
         let mut root_rect = None;
-        let mut node = crate::state::dom(rt)?.parent_element(target);
+        let mut node = crate::state::dom(rt)?.flat_parent_element(target);
         while let Some(current) = node {
             if config.root == Some(current) && !config.root_is_document {
                 let Some(ancestor) = self.ancestor(rt, current)? else {
@@ -737,7 +738,7 @@ impl Update {
                 break;
             }
             if Some(current) == document_element || Some(current) == body {
-                node = crate::state::dom(rt)?.parent_element(current);
+                node = crate::state::dom(rt)?.flat_parent_element(current);
                 continue;
             }
             if let Some(ancestor) = self.ancestor(rt, current)?
@@ -748,7 +749,7 @@ impl Update {
                 }
                 mode = ancestor.layout.position;
             }
-            node = crate::state::dom(rt)?.parent_element(current);
+            node = crate::state::dom(rt)?.flat_parent_element(current);
         }
         let root_rect = match config.root {
             Some(_) if !config.root_is_document => match root_rect {

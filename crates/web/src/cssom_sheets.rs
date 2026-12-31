@@ -271,6 +271,7 @@ pub(crate) fn wrap_rule(cx: &mut Cx<'_>, rule: RuleRef) -> b::Result<Gc<Object>>
         RuleKind::Property(_) => g::CSS_PROPERTY_RULE,
         RuleKind::NestedDeclarations(_) => g::CSS_NESTED_DECLARATIONS,
         RuleKind::Scope { .. } => g::CSS_SCOPE_RULE,
+        RuleKind::StartingStyle { .. } => g::CSS_STARTING_STYLE_RULE,
     };
     let realm = cx.realm();
     let data = cx.rt.alloc_host_data(RuleData {

@@ -147,6 +147,19 @@ struct Scope {
     container: Option<u32>,
     /// The index of the `@scope` rule.
     within: Option<u32>,
+    /// True inside `@starting-style`.
+    starting: bool,
+}
+
+impl Scope {
+    /// The scope inside an `@starting-style` rule, `nested` in a style rule or not. One directly
+    /// in another has no effect outside style rules (measured in Chrome 159).
+    fn in_starting_style(self, nested: bool) -> Option<Scope> {
+        (nested || !self.starting).then_some(Scope {
+            starting: true,
+            ..self
+        })
+    }
 }
 
 impl Default for Scope {
@@ -156,6 +169,7 @@ impl Default for Scope {
             layer: UNLAYERED,
             container: None,
             within: None,
+            starting: false,
         }
     }
 }
@@ -197,6 +211,9 @@ pub(crate) struct Rule {
     pub(crate) sets_content: bool,
     /// True if a declaration of the rule sets a `transition-*` longhand.
     sets_transitions: bool,
+    /// True for a rule in `@starting-style`: it counts only for the style that the transitions
+    /// of an element without a before-change style start from (ADR 0211).
+    pub(crate) starting: bool,
 }
 
 /// The `@media` chain of a rule that is gone ([`Stylist::remove_rule`]): no
@@ -216,6 +233,7 @@ impl Rule {
             && self.media == other.media
             && self.container == other.container
             && self.origin == other.origin
+            && self.starting == other.starting
             && (Arc::ptr_eq(&self.block, &other.block) || self.block == other.block)
             && self.selector == other.selector
             && match (&self.scoped, &other.scoped) {
@@ -591,6 +609,8 @@ pub struct Stylist {
     container_units: bool,
     /// True if a rule for a pseudo-element sets a `transition-*` longhand.
     pseudo_transitions: bool,
+    /// True if a rule is in `@starting-style`.
+    starting_rules: bool,
     /// The cascade layers of the author origin.
     layers: LayerTree,
     next_order: u32,
@@ -764,6 +784,7 @@ impl Stylist {
             implicit_scope: ImplicitScope::None,
             container_units: false,
             pseudo_transitions: false,
+            starting_rules: false,
             nested_components: 0,
             scoped_components: 0,
             nested_warned: false,
@@ -1088,6 +1109,11 @@ impl Stylist {
                     };
                     self.add_rules(&c.rules, cx, origin, inner, parent);
                 }
+                CssRule::StartingStyle(s) => {
+                    if let Some(inner) = scope.in_starting_style(parent.is_some()) {
+                        self.add_rules(&s.rules, cx, origin, inner, parent);
+                    }
+                }
                 CssRule::Scope(s) => {
                     let (start, end) = (s.start.as_ref(), s.end.as_ref());
                     if let Some(inner) = self.enter_at_scope(start, end, scope, parent) {
@@ -1375,6 +1401,11 @@ impl Stylist {
                     };
                     self.add_cssom_rules(rules, cx, inner, parent);
                 }
+                RuleKind::StartingStyle { rules } => {
+                    if let Some(inner) = scope.in_starting_style(parent.is_some()) {
+                        self.add_cssom_rules(rules, cx, inner, parent);
+                    }
+                }
                 RuleKind::Scope { start, end, rules } => {
                     let (start, end) = (start.as_ref(), end.as_ref());
                     if let Some(inner) = self.enter_at_scope(start, end, scope, parent) {
@@ -1549,6 +1580,11 @@ impl Stylist {
         self.pseudo_transitions || self.scoped_stylists().any(Stylist::has_pseudo_transitions)
     }
 
+    /// True if a rule of the document or of a shadow tree is in `@starting-style` (ADR 0211).
+    pub fn has_starting_rules(&self) -> bool {
+        self.starting_rules || self.scoped_stylists().any(Stylist::has_starting_rules)
+    }
+
     /// Adds the registration of a valid `@property` rule. Rules in a
     /// shadow tree's sheet and inside `@container` are ignored.
     fn add_registration(&mut self, rule: &swb_css::PropertyRule, scope: Scope) {
@@ -1697,6 +1733,7 @@ impl Stylist {
                 uses_element_data,
                 sets_content,
                 sets_transitions,
+                starting: scope.starting,
             };
             if let Some(rules) = &mut self.collected {
                 rules.push(rule);
@@ -1752,6 +1789,7 @@ impl Stylist {
                     .insert_selector(selector, index, quirks);
             }
             self.pseudo_transitions |= rule.sets_transitions && target != RuleTarget::Element;
+            self.starting_rules |= rule.starting;
         }
         self.state_dependencies |= rule.state_dependencies();
         self.container_units |= rule.block.uses_container_units;

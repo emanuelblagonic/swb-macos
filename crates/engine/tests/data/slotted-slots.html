@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset=utf-8><!-- Read by declarative_roots.rs; the script is slotted-slots.js. --><body>
+<script>
+function T(n,outer,inner,light){ const h=document.createElement('div'); h.id=n; h.innerHTML=light; document.body.append(h); const a=h.attachShadow({mode:'open'}); a.innerHTML=outer; const b=a.querySelector('span').attachShadow({mode:'open'}); b.innerHTML=inner; return h; }
+// outer tree: <span><slot></slot></span>: the slot of the outer tree is assigned to the slot of the inner one.
+T('a','<span><slot id=mid></slot></span>','<style>::slotted(*){color:rgb(1,0,0);min-height:3px;display:grid}</style><slot id=in></slot>','<p id=p>x</p>');
+T('b','<span><slot id=mid class=k></slot></span>','<style>::slotted(.k){color:rgb(2,0,0)} ::slotted(slot){min-height:4px} ::slotted(p){color:rgb(3,0,0)}</style><slot id=in></slot>','<p id=p>x</p>');
+T('c','<style>::slotted(p){color:rgb(4,0,0)}</style><span><slot id=mid><i id=fb>fallback</i></slot></span>','<style>::slotted(*){background:rgb(5,0,0)} ::slotted(slot){margin-top:5px}</style><slot id=in></slot>','');
+T('d','<style>slot{color:rgb(6,0,0);display:block}</style><span><slot id=mid name=n slot=q></slot></span>','<style>::slotted([name=n]){min-height:6px} ::slotted([slot=q]){border-top:6px solid} ::slotted(*){margin-top:6px}</style><slot name=q id=in></slot>','<p id=p slot=n>x</p>');
+{ const h=document.createElement('div'); h.id='e'; h.innerHTML='<slot id=light><p>x</p></slot>'; document.body.append(h); h.attachShadow({mode:'open'}).innerHTML='<style>::slotted(slot){color:rgb(8,0,0)}</style><slot></slot>'; }
+</script>

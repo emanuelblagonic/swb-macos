@@ -1,0 +1,13 @@
+host is root, shadow targets = a true 1 [0,0,200,10 0,0,200,10 0,0,200,100] ; b false 0 [0,230,200,10 0,0,0,0 0,0,200,100]
+host is root, slotted target = l true 1 [0,10,200,20 0,10,200,20 0,0,200,100]
+host is root, outside = o false 0 [0,0,0,0 0,0,0,0 0,0,0,0]
+scroller in the shadow is root, slotted target = l true 1 [0,0,200,20 0,0,200,20 0,0,200,100]
+scroller in the shadow is root, shadow target = c true 1 [0,20,200,10 0,20,200,10 0,0,200,100]
+shadow root as root = TypeError: Failed to construct 'IntersectionObserver': Failed to read the 'root' property from 'IntersectionObserverInit': The provided value is not of type '(Document or Element)'.
+nested trees = e true 1 [0,20,200,5 0,20,200,5 0,0,800,100]
+nested trees, scroller = e true 1 [0,20,200,5 0,20,200,5 0,0,200,100]
+document as root = e true 1 [0,20,200,5 0,20,200,5 0,0,800,600] ; l true 1 [0,0,200,20 0,0,200,20 0,0,800,600]
+no root = e true 1 [0,20,200,5 0,20,200,5 0,0,800,600] ; l true 1 [0,0,200,20 0,0,200,20 0,0,800,600]
+body as root = e true 1 [0,20,200,5 0,20,200,5 0,0,800,109]
+hidden target = l false 0 [0,0,0,0 0,0,0,0 0,0,0,0]
+not slotted = l false 0 [0,0,0,0 0,0,0,0 0,0,0,0]

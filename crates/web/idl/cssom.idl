@@ -277,6 +277,13 @@ interface CSSScopeRule : CSSGroupingRule {
   readonly attribute CSSOMString? end;
 };
 
+// CSS Transitions 2 (https://drafts.csswg.org/css-transitions-2/#the-cssstartingstylerule-interface):
+// `type` is 0 (Chromium 159).
+
+[Exposed=Window]
+interface CSSStartingStyleRule : CSSGroupingRule {
+};
+
 // CSS Fonts 4 (https://drafts.csswg.org/css-fonts-4/, §16.1): without
 // `style`.
 

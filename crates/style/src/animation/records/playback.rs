@@ -19,6 +19,7 @@
 //! Every time that a script gives is made finite and at most [`MAX_TIME`]
 //! ([`finite_time`]), so that no sum of times is NaN.
 
+use super::script::EffectSource;
 use super::{AnimationPlayState, AnimationRecord, FRAME_MS, Pending, cancel_elapsed, round_noise};
 use crate::animation::Phase;
 use crate::animation::timing::ComputedTiming;
@@ -66,6 +67,18 @@ impl AnimationRecord {
             return Some(time);
         }
         let end = self.timing.end_time();
+        if self.follows_scroll() {
+            if matches!(self.source, EffectSource::None) && self.previous.is_some() {
+                // A script took the effect away: the time stands still.
+                return self.previous;
+            }
+            // The end can move at each layout.
+            return Some(if self.rate > 0.0 {
+                time.min(end)
+            } else {
+                time.max(0.0)
+            });
+        }
         if self.rate > 0.0 && time >= end {
             return Some(self.previous.map_or(end, |p| p.max(end)));
         }
@@ -77,10 +90,7 @@ impl AnimationRecord {
 
     /// The current time from the start time alone, also past the end.
     pub(super) fn unconstrained_time(&self, timeline: f64) -> Option<f64> {
-        if self.detached {
-            return None;
-        }
-        let elapsed = timeline - self.start_time?;
+        let elapsed = self.timeline_time(timeline)? - self.start_time?;
         Some(round_noise(if self.rate == 1.0 {
             elapsed
         } else {
@@ -100,7 +110,7 @@ impl AnimationRecord {
 
     /// The start time with which the current time is `local` at the
     /// timeline time `timeline`.
-    fn start_for(&self, local: f64, timeline: f64) -> f64 {
+    pub(super) fn start_for(&self, local: f64, timeline: f64) -> f64 {
         if self.rate == 1.0 {
             timeline - local
         } else if self.rate == 0.0 {
@@ -131,7 +141,7 @@ impl AnimationRecord {
         self.pending_rate.unwrap_or(self.rate)
     }
 
-    fn apply_pending_rate(&mut self) {
+    pub(super) fn apply_pending_rate(&mut self) {
         if let Some(rate) = self.pending_rate.take() {
             self.rate = rate;
         }
@@ -164,8 +174,7 @@ impl AnimationRecord {
 
     /// The timing of the effect at the timeline time `timeline`.
     pub fn computed_timing(&self, timeline: f64) -> ComputedTiming {
-        self.timing
-            .compute_in(self.current_time(timeline), self.rate < 0.0)
+        self.timing_on_scroll(self.current_time(timeline))
     }
 
     /// Plays ("play an animation"): with `rewind`, an animation that is idle
@@ -173,6 +182,10 @@ impl AnimationRecord {
     /// from its current time.
     /// <https://drafts.csswg.org/web-animations-1/#playing-an-animation-section>
     pub(super) fn play(&mut self, timeline: f64, rewind: bool) -> Result<(), AnimationError> {
+        if self.follows_scroll() {
+            self.play_aligned();
+            return Ok(());
+        }
         let current = self.current_time(timeline);
         let end = self.timing.end_time();
         let rate = self.effective_rate();
@@ -231,8 +244,12 @@ impl AnimationRecord {
         // The hold time loses the float noise of `timeline - start_time`
         // (about 1e-12 ms): scripts read a held time unchanged.
         self.hold_time = Some(round_noise(time));
-        self.start_time = None;
+        // On a scroll timeline the start time stays until the next sample (Chrome 159).
+        if !self.follows_scroll() {
+            self.start_time = None;
+        }
         self.pending = Some(Pending::Pause);
+        self.commanded(true);
         Ok(())
     }
 
@@ -264,17 +281,20 @@ impl AnimationRecord {
 
     /// "Silently set the current time".
     fn seek(&mut self, time: f64, timeline: f64) {
-        if self.hold_time.is_some()
-            || self.start_time.is_none()
-            || self.detached
-            || self.rate == 0.0
-        {
-            self.hold_time = Some(time);
-            if self.detached {
-                self.start_time = None;
+        self.commanded(false);
+        let now = self.timeline_time(timeline);
+        match now {
+            Some(now)
+                if self.hold_time.is_none() && self.start_time.is_some() && self.rate != 0.0 =>
+            {
+                self.start_time = Some(self.start_for(time, now));
             }
-        } else {
-            self.start_time = Some(self.start_for(time, timeline));
+            _ => {
+                self.hold_time = Some(time);
+                if now.is_none() {
+                    self.start_time = None;
+                }
+            }
         }
         self.previous = Some(time);
     }
@@ -315,13 +335,14 @@ impl AnimationRecord {
         let limit = if rate > 0.0 { end } else { 0.0 };
         self.cancelled = false;
         self.previous = Some(limit);
-        if self.detached {
+        self.commanded(false);
+        if let Some(now) = self.timeline_time(timeline) {
+            self.hold_time = None;
+            self.start_time = Some(self.start_for(limit, now));
+            self.pending = None;
+        } else {
             self.hold_time = Some(limit);
             self.start_time = None;
-        } else {
-            self.hold_time = None;
-            self.start_time = Some(self.start_for(limit, timeline));
-            self.pending = None;
         }
         Ok(())
     }
@@ -331,7 +352,8 @@ impl AnimationRecord {
     /// holds the current time. A pending play or pause is done.
     /// <https://drafts.csswg.org/web-animations-1/#setting-the-start-time-of-an-animation>
     pub(super) fn set_start_time(&mut self, start: Option<f64>, timeline: f64) {
-        if self.detached && start.is_some() {
+        self.commanded(false);
+        if self.timeline_time(timeline).is_none() && start.is_some() {
             self.hold_time = None;
         }
         let current = self.current_time(timeline);
@@ -355,6 +377,9 @@ impl AnimationRecord {
         let current = self.current_time(timeline);
         self.pending_rate = None;
         self.rate = rate;
+        if self.keeps_aligned() {
+            return;
+        }
         if let Some(current) = current {
             self.seek(current, timeline);
         }
@@ -374,8 +399,11 @@ impl AnimationRecord {
             AnimationPlayState::Finished => {
                 let time = self.unconstrained_time(timeline);
                 self.apply_pending_rate();
-                if let Some(time) = time {
-                    self.start_time = Some(self.start_for(time, timeline));
+                if self.keeps_aligned() {
+                    return;
+                }
+                if let (Some(time), Some(now)) = (time, self.timeline_time(timeline)) {
+                    self.start_time = Some(self.start_for(time, now));
                     self.previous = Some(time);
                 }
             }
@@ -390,7 +418,7 @@ impl AnimationRecord {
     /// Plays in the other direction ("reverse an animation").
     /// <https://drafts.csswg.org/web-animations-1/#reversing-an-animation-section>
     pub(super) fn reverse(&mut self, timeline: f64) -> Result<(), AnimationError> {
-        if self.detached {
+        if self.timeline_time(timeline).is_none() {
             return Err(AnimationError::NoTimeline);
         }
         let pending = self.pending_rate;
@@ -404,8 +432,14 @@ impl AnimationRecord {
 
     /// Connects the animation to the document timeline, or disconnects it
     /// ("set the timeline of an animation"); `shift` moves the start time
-    /// (two timelines with different origins).
-    pub(super) fn set_timeline(&mut self, detached: bool, shift: f64) {
+    /// (two timelines with different origins). An animation that leaves a
+    /// scroll timeline keeps its progress at the time `timeline` of the
+    /// document's.
+    pub(super) fn set_timeline(&mut self, detached: bool, shift: f64, timeline: f64) {
+        self.timeline_set = true;
+        if self.leave_scroll(detached, timeline) {
+            return;
+        }
         self.detached = detached;
         if let Some(start) = &mut self.start_time {
             *start = finite_time(*start + shift);
@@ -415,6 +449,10 @@ impl AnimationRecord {
 
     /// Resolves a pending play or pause at the ready time `timeline`.
     pub(super) fn resolve_pending(&mut self, timeline: f64) {
+        if self.follows_scroll() {
+            self.resolve_on_scroll();
+            return;
+        }
         if self.detached {
             return;
         }
@@ -449,6 +487,9 @@ impl AnimationRecord {
     /// `None` when idle, paused or finished, unless a script changed the
     /// phase of a CSS animation or transition since the last update.
     pub(super) fn next_time(&self, timeline: f64, frames: bool) -> Option<f64> {
+        if self.waits_for_sample() {
+            return Some(timeline);
+        }
         if self.detached {
             return None;
         }
@@ -461,6 +502,10 @@ impl AnimationRecord {
                 .is_some_and(|phase| phase != self.computed_timing(timeline).phase)
         {
             return Some(timeline);
+        }
+        if self.follows_scroll() {
+            // No clock moves it: the engine samples its timeline.
+            return None;
         }
         if self.pending.is_some()
             || (self.transition.is_some() && self.last_phase.is_none() && self.start_time.is_some())

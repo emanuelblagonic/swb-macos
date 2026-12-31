@@ -1,0 +1,11 @@
+display = 0,0,0,95,95
+overflow = 0,0,0,95,95
+hidden = 95,95,30,30,30
+clip = 0,0,0,95,95
+contents = 0,0,0,95,95
+parent hidden = 0
+parent shown = 95, events 0
+shorter = 50
+longer again = 50
+removed and back = 0
+removed while hidden = 0

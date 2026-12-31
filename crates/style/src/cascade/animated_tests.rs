@@ -212,7 +212,7 @@ fn a_record_keeps_its_identity_while_its_name_stays() {
 }
 
 #[test]
-fn display_none_has_animations_of_display_only() {
+fn display_none_has_no_animations() {
     let f = Fixture::new(
         "<div id=a></div><div id=b><p id=c></p></div>",
         "#a { display: none; animation: k 1s } #b { display: none } #c { animation: k 1s } \
@@ -224,8 +224,9 @@ fn display_none_has_animations_of_display_only() {
         "<div id=a></div>",
         "#a { display: none; animation: k 1s paused } @keyframes k { from { display: block } }",
     );
-    assert_eq!(f.ids("a").len(), 1);
-    assert_eq!(f.style("a").display, crate::values::Display::Block);
+    // One of `display` does not start either (measured in Chrome 159).
+    assert_eq!(f.ids("a"), Vec::<u64>::new());
+    assert_eq!(f.style("a").display, crate::values::Display::None);
 }
 
 #[test]

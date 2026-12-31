@@ -7,13 +7,13 @@
 use swb_css::{ComponentValue, Parser};
 
 use super::{
-    AnimationName, AnimationStyle, INITIAL, PlayState, RANGE_NAMES, composition_text, cycle,
-    parse_animation, parse_animation_range, parse_longhand, parse_range_pair, play_state_text,
-    range_text,
+    AnimationName, AnimationStyle, INITIAL, PlayState, composition_text, cycle, parse_animation,
+    parse_longhand, play_state_text, timelines,
 };
 use crate::ComputedStyle;
 use crate::animation::easing::Easing;
 use crate::animation::time::{Time, seconds_text};
+use crate::animation::timeline::{RangeBound, RangeName};
 use crate::animation::timing::{FillMode, PlaybackDirection};
 use crate::cssom::format_number;
 use crate::properties::ids::{LonghandId, LonghandValue};
@@ -34,7 +34,17 @@ pub(crate) fn computed_text(name: &str, style: &ComputedStyle) -> Option<String>
     let a = AnimationStyle::of(style);
     Some(match name {
         "animation-name" => join(&a.names, AnimationName::text),
-        "animation-duration" => join(&a.durations, |s| seconds_text(s.unwrap_or(0.0))),
+        // `auto` is 0s on the timeline of the document (Chrome 159).
+        "animation-duration" => join(&a.durations, |s| match s {
+            None if a
+                .timelines
+                .iter()
+                .any(|t| *t != super::AnimationTimeline::Auto) =>
+            {
+                "auto".to_owned()
+            }
+            s => seconds_text(s.unwrap_or(0.0)),
+        }),
         "animation-timing-function" => join(&a.timing_functions, Easing::computed_text),
         "animation-delay" => join(&a.delays, |s| seconds_text(*s)),
         "animation-iteration-count" => join(&a.iteration_counts, |c| count_text(*c)),
@@ -42,11 +52,19 @@ pub(crate) fn computed_text(name: &str, style: &ComputedStyle) -> Option<String>
         "animation-fill-mode" => join(&a.fill_modes, |f| f.as_str().to_owned()),
         "animation-play-state" => join(&a.play_states, |s| play_state_text(*s).to_owned()),
         "animation-composition" => join(&a.compositions, |c| composition_text(*c).to_owned()),
-        "animation-timeline" => join(&a.timelines, ToString::to_string),
-        "animation-range-start" => join(&a.range_starts, ToString::to_string),
-        "animation-range-end" => join(&a.range_ends, ToString::to_string),
+        "animation-timeline" => timelines::timelines_text(&a.timelines),
+        "animation-range-start" => range_texts(&a.range_starts, false).join(", "),
+        "animation-range-end" => range_texts(&a.range_ends, true).join(", "),
         _ => return None,
     })
+}
+
+/// The texts of the computed range starts, or of the ends (`end`).
+fn range_texts(bounds: &[RangeBound], end: bool) -> Vec<String> {
+    bounds
+        .iter()
+        .map(|bound| timelines::bound_text(bound, end))
+        .collect()
 }
 
 fn count_text(c: f64) -> String {
@@ -139,7 +157,10 @@ fn computed_layer(a: &AnimationStyle, i: usize) -> String {
 /// left out when it is what the start alone would give.
 pub(crate) fn computed_range(style: &ComputedStyle) -> String {
     let a = AnimationStyle::of(style);
-    range_pairs(&a.range_starts, &a.range_ends)
+    range_pairs(
+        &range_texts(&a.range_starts, false),
+        &range_texts(&a.range_ends, true),
+    )
 }
 
 /// `animation-range` from the texts of the start and end lists.
@@ -150,7 +171,7 @@ fn range_pairs<S: AsRef<str>>(starts: &[S], ends: &[S]) -> String {
             let start = starts.get(i).map_or("normal", AsRef::as_ref);
             let end = ends.get(i).map_or("normal", AsRef::as_ref);
             let name = start.split(' ').next().unwrap_or("");
-            let implied = if RANGE_NAMES.contains(&name) {
+            let implied = if RangeName::of(name).is_some() {
                 name
             } else {
                 "normal"
@@ -209,31 +230,13 @@ fn value_text(value: &LonghandValue, tokens: &[ComponentValue]) -> String {
         V::AnimationFillMode(v) => join(v, |f| f.as_str().to_owned()),
         V::AnimationPlayState(v) => join(v, |s| play_state_text(*s).to_owned()),
         V::AnimationComposition(v) => join(v, |c| composition_text(*c).to_owned()),
-        V::AnimationTimeline(v) => join(v, ToString::to_string),
+        V::AnimationTimeline(v) => timelines::declared_timelines(v, tokens),
         V::AnimationRangeStart(v) | V::AnimationRangeEnd(v) => {
             let end = matches!(value, V::AnimationRangeEnd(_));
-            let items = crate::cssom::split_commas(tokens);
-            v.iter()
-                .enumerate()
-                .map(|(i, item)| {
-                    let written = items.get(i).copied().unwrap_or(&[]);
-                    range_text(item, end, &|_| declared_offset(written))
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
+            timelines::declared_bounds(v, end, tokens)
         }
         _ => String::new(),
     }
-}
-
-/// The written offset of a range item (its last component value).
-fn declared_offset(item: &[ComponentValue]) -> String {
-    let item = swb_css::trim_whitespace(item);
-    let last = item.len().saturating_sub(1);
-    crate::cssom::serialize_value(
-        item.get(last..).unwrap_or(&[]),
-        crate::cssom::ValueStyle::LENGTH,
-    )
 }
 
 /// The expansion of an `animation` value for a declaration block: the
@@ -304,40 +307,4 @@ pub(crate) fn range_value(start: &str, end: &str) -> String {
         return String::new();
     }
     range_pairs(&starts, &ends)
-}
-
-/// The expansion of an `animation-range` value: the texts of the start
-/// and end lists. `None` if the value is not valid.
-pub(crate) fn expand_range(tokens: &[ComponentValue]) -> Option<Vec<String>> {
-    let mut values = Vec::new();
-    Parser::new(tokens)
-        .parse_entirely(|p| parse_animation_range(p, &mut values))
-        .ok()?;
-    let mut starts = Vec::new();
-    let mut ends = Vec::new();
-    for pair in crate::cssom::split_commas(tokens) {
-        let mut p = Parser::new(pair);
-        let (start, end) = p.parse_entirely(parse_range_pair).ok()?;
-        let parts = written_range_parts(pair);
-        starts.push(range_text(&start, false, &|_| {
-            parts.first().cloned().unwrap_or_default()
-        }));
-        ends.push(range_text(&end, true, &|_| {
-            parts.last().cloned().unwrap_or_default()
-        }));
-    }
-    Some(vec![starts.join(", "), ends.join(", ")])
-}
-
-/// The written offsets of a range pair, in order.
-fn written_range_parts(pair: &[ComponentValue]) -> Vec<String> {
-    pair.iter()
-        .filter(|v| {
-            !matches!(v, ComponentValue::Whitespace)
-                && !matches!(v, ComponentValue::Ident(i) if RANGE_NAMES.iter().any(|n| i.eq_ignore_ascii_case(n)) || i.eq_ignore_ascii_case("normal"))
-        })
-        .map(|v| {
-            crate::cssom::serialize_value(std::slice::from_ref(v), crate::cssom::ValueStyle::LENGTH)
-        })
-        .collect()
 }

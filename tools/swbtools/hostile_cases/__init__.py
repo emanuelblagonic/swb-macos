@@ -109,6 +109,8 @@ MODULES = (
     "smooth_scrolling",
     "scroll_snap",
     "math_and_colors",
+    "scroll_timelines",
+    "enter_and_leave",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -395,6 +395,7 @@ impl Page {
                     // Each frame, also without painted frames: scripts see
                     // the offsets (a smooth scroll takes at most 1.5 s).
                     d.scroll_animations.is_active().then_some(0.0),
+                    d.scroll_timelines_due().then_some(0.0),
                 ]
             })
             .flatten()
@@ -414,8 +415,18 @@ impl Page {
     /// takes the frame time, and the owners of animations whose values can
     /// have changed wait for a restyle. True if one does.
     fn update_animations(&mut self, due: f64) -> bool {
+        // The scroll timelines measure the layout (ADR 0210).
+        if self
+            .animated_documents()
+            .any(DocumentState::has_scroll_timelines)
+        {
+            self.update_layout();
+        }
         let mut marked = false;
         let update = |doc: &mut DocumentState| {
+            if doc.has_scroll_timelines() {
+                doc.sample_scroll_timelines();
+            }
             let animations = doc.animations.get_mut();
             let css = if animations.is_empty() {
                 animations.advance(due);
@@ -655,7 +666,8 @@ impl Page {
         // promises and events of the animations follow the media queries,
         // as HTML orders "update animations and send events". The smooth
         // scrolls move in the same step, before the `scroll` events.
-        let animated = self.update_animations(due) | self.step_scrolls(due);
+        let scrolled = self.step_scrolls(due);
+        let animated = self.update_animations(due) | scrolled;
         self.drop_scroll_ends();
         if !self.runs_rendering_updates() {
             // No script sees the events.
@@ -948,7 +960,7 @@ impl Page {
         let seen = std::mem::take(&mut self.input.scroll_seen);
         let current = ScrollSeen {
             document: doc.scroll,
-            elements: doc.scrollers.offsets().clone(),
+            elements: doc.scrollers.offsets_and_saved(),
         };
         let mut targets = std::mem::take(&mut self.input.scroll_order);
         // The scrolls of scripts and of the user; the others are clamps of

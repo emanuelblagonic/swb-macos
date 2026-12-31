@@ -163,6 +163,7 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
                 container.condition.to_string().len().saturating_mul(16)
                     + rules_bytes(&container.rules)
             }
+            CssRule::StartingStyle(starting) => rules_bytes(&starting.rules),
             CssRule::Scope(scope) => {
                 let selectors = scope.start.iter().chain(&scope.end);
                 selectors.map(selectors_bytes).sum::<usize>() + rules_bytes(&scope.rules)
@@ -176,7 +177,7 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
                         .keyframes
                         .iter()
                         .map(|k| {
-                            k.keys.len() * 8 + RULE_BYTES + declarations_bytes(&k.declarations)
+                            k.keys.len() * 16 + RULE_BYTES + declarations_bytes(&k.declarations)
                         })
                         .sum::<usize>()
             }

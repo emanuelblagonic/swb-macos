@@ -442,6 +442,9 @@ impl ScriptRuntime {
                 Ok(host) => host.parse_step(),
                 Err(_) => return,
             };
+            if let Err(error) = crate::dom::shadow::after_parse_step(&mut self.rt) {
+                log::warn!("the shadow roots of the parser are not watched: {error:?}");
+            }
             self.connect_parser_frames();
             self.start_parser_links();
             let (node, position) = match step {

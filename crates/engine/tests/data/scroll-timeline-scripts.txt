@@ -1,0 +1,58 @@
+1 = paused = 50px paused 25 null 50px 100px running 50 0 150px 150px 75
+2 = paused = 83.3281px paused 41.667 null 83.3281px 200px finished 100 0 200px 200px 100
+3 = pause() at once = 50px paused true 25 0
+4 = pause() = 50px paused false 25 null
+5 = pause() scrolled = 50px paused false 25 null
+6 = play() at once = 50px running true 25 null
+7 = play() = 100px running false 50 0
+8 = finish() at once = 200px finished false 100 -50
+9 = finish() = 200px finished false 100 -50
+10 = finish() scrolled = 150px running false 75 -50
+11 = cancel() = 50px idle false null null
+12 = play() after cancel = 50px running false 25 0
+13 = reverse() = 150px running false 75 100
+14 = reverse() scrolled = 50px running false 25 100
+15 = rate 1 = 150px running false 75 0
+16 = rate 2 = 200px finished false 100 0
+17 = rate 2 scrolled = 100px running false 50 0
+18 = document timeline = 200px finished false 0 clock
+19 = string auto
+20 =   ready
+21 = at 0
+22 =   finished
+23 = at 400
+24 = no name 50px
+25 = name comes 50px
+26 = name goes 50px
+27 = scroller goes 50px
+28 = scroller comes 50px 95
+29 = display none 50px
+30 = display again 50px
+31 = currentTime=500 throws TypeError
+32 = currentTime=500 = 50px running false 25 0
+33 = startTime=500 throws TypeError
+34 = startTime=500 = 50px running false 25 0
+35 = currentTime=null throws TypeError
+36 = currentTime=null = 50px running false 25 0
+37 = startTime=null = 50px paused false 25 null
+38 = timeline=null = 200px paused false 0 null
+39 = updateTiming = 0px paused false 0 null
+40 = updateTiming iterations = 0px paused false 0 null
+41 = no name = 50px running true null 0
+42 = name comes = 100px running false 50 0
+43 = name goes = 50px running false null 0
+44 = scroller goes = 50px running false null 0
+45 = 190
+46 = scroller comes = 100px running false 50 0
+47 = scrolled = 50px running false 25 0
+48 = display none = 50px running false null 0
+49 = display again = 50px running false 25 0
+50 = scope goes = 200px paused false 0 null
+51 = animation:w linear both;animation-timeline:--zz = 200px finished true 0 null
+52 = animation:w 1s linear both;animation-timeline:--zz = 0px running true 0 null
+53 = animation:w 1s linear both;animation-timeline:none = 0px running true 0 null
+54 = animation:w 1s linear -0.5s both;animation-timeline:--zz = 100px running true 0 null
+55 = animation:w 1s linear -0.5s both paused;animation-timeline:none = 100px paused true 0 null
+56 = animation:w linear both;animation-timeline:none = 200px finished true 0 null
+57 = root name = 65.7812px running false 32.895 0
+58 = scroll(root) = 65.7812px running false 32.895 0

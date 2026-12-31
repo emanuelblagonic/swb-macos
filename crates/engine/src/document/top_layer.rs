@@ -57,6 +57,12 @@ impl TopLayerHost for NoScriptHost<'_> {
         self.focus.then_some(self.state.states.focus).flatten()
     }
 
+    fn clear_focus(&mut self) {
+        if self.focus && self.state.states.focus.is_some() {
+            self.state.script_set_focus(None, false);
+        }
+    }
+
     fn focus(&mut self, element: NodeId) -> bool {
         if !self.focus || !self.state.script_can_focus(element) {
             return false;

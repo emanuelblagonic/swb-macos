@@ -24,6 +24,7 @@ use super::specified::{
     SpecifiedBackgroundSize, SpecifiedFlexBasis, SpecifiedFontSize, SpecifiedFontWeight,
     SpecifiedLineHeight, SpecifiedPosition, SpecifiedSize,
 };
+use crate::animation::timeline::values as timelines;
 use crate::parse::color::parse_color;
 use crate::parse::grid;
 use crate::parse::image::{SpecifiedImage, looks_like_image, parse_image};
@@ -179,6 +180,8 @@ shorthands! {
         AnimationTimeline, AnimationRangeStart, AnimationRangeEnd
     ];
     AnimationRange "animation-range" [AnimationRangeStart, AnimationRangeEnd];
+    ScrollTimeline "scroll-timeline" [ScrollTimelineName, ScrollTimelineAxis];
+    ViewTimeline "view-timeline" [ViewTimelineName, ViewTimelineAxis, ViewTimelineInset];
     GridTemplate "grid-template" [GridTemplateRows, GridTemplateColumns, GridTemplateAreas];
     Grid "grid" [
         GridTemplateRows, GridTemplateColumns, GridTemplateAreas, GridAutoRows, GridAutoColumns,
@@ -290,6 +293,26 @@ impl ShorthandId {
                 S::Transition => crate::animation::transition_properties::parse_transition(p, out),
                 S::Animation => crate::animation::properties::parse_animation(p, out),
                 S::AnimationRange => crate::animation::properties::parse_animation_range(p, out),
+                S::ScrollTimeline => {
+                    let items = p.parse_comma_separated(timelines::parse_scroll_timeline)?;
+                    let (names, axes): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+                    out.push(LonghandValue::ScrollTimelineName(names.into()));
+                    out.push(LonghandValue::ScrollTimelineAxis(axes.into()));
+                    Ok(())
+                }
+                S::ViewTimeline => {
+                    let items = p.parse_comma_separated(timelines::parse_view_timeline)?;
+                    out.push(LonghandValue::ViewTimelineName(
+                        items.iter().map(|i| i.0.clone()).collect(),
+                    ));
+                    out.push(LonghandValue::ViewTimelineAxis(
+                        items.iter().map(|i| i.1).collect(),
+                    ));
+                    out.push(LonghandValue::ViewTimelineInset(
+                        items.into_iter().map(|i| i.2).collect(),
+                    ));
+                    Ok(())
+                }
             }
         })
     }

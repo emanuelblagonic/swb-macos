@@ -59,8 +59,9 @@ pub use serialize::{serialize_component_values, serialize_identifier, serialize_
 pub use sizes::{allows_auto, source_size};
 pub use stylesheet::{
     ContainerRule, CssRule, Declaration, FontFaceRule, ImportLayer, ImportRule, Keyframe,
-    KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
-    NestedDeclarationsRule, PropertyRule, ScopeRule, StyleRule, Stylesheet, SupportsRule,
+    KeyframeSelector, KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
+    NestedDeclarationsRule, PropertyRule, ScopeRule, StartingStyleRule, StyleRule, Stylesheet,
+    SupportsRule, TimelineRange,
 };
 pub use supports::SupportsCondition;
 pub use tokenizer::{Number, Token, tokenize};

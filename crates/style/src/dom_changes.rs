@@ -288,9 +288,7 @@ impl DomChanges {
                 }
             }
             Change::TopLayer { element } => {
-                if !connected {
-                    return;
-                }
+                // Also for an element that left the document: it may have blocked it.
                 self.entries += 1;
                 self.layout_free = false;
                 self.top_layer.insert(element);

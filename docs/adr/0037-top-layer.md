@@ -497,7 +497,7 @@ primary and the other buttons (measured: a right click dismisses):
 - **The rule.** While `TopLayerState::blocking()` is a dialog, every node
   of the document that is not that dialog or a flat tree descendant of it
   is inert (HTML "blocked by a modal dialog"). The `inert` attribute is
-  not part of feature 6 (open question 5).
+  not part of feature 6 (open question 5; it came with ADR 0211).
 - **In style.** `ComputedStyle` gets an internal inherited flag `inert`
   (not a CSS property; Chromium's `interactivity` stays `auto`, measured):
   the style walk sets it at the root element when the document is
@@ -936,7 +936,7 @@ The orchestrator decided them on 2026-11-13: all as recommended.
    the targets' first views (GitHub's CSS has one `[inert]` rule). The
    mechanism of section 7 covers it with one more condition in the style
    walk. Recommendation: backlog, with a note that 6e's flag is the place.
-   Alternative: in 6e, with its own probe cases.
+   Alternative: in 6e, with its own probe cases. (Done 2026-12-31: ADR 0211.)
 6. **The `toggle` event of `<details>`.** swb fires none today. The
    coalesced toggle task of section 2 is the same mechanism (HTML uses it
    for `details` too). Recommendation: backlog (no target listens to it in

@@ -55,7 +55,9 @@ pub(crate) fn expand(
         }
         Kind::Animation => crate::animation::properties::expand_animation(tokens)
             .map(|texts| texts.into_iter().map(Value::Text).collect()),
-        Kind::AnimationRange => crate::animation::properties::expand_range(tokens)
+        Kind::AnimationRange => crate::animation::timeline::values::expand_range(tokens)
+            .map(|texts| texts.into_iter().map(Value::Text).collect()),
+        Kind::Timeline(view) => crate::animation::timeline::values::expand_timeline(view, tokens)
             .map(|texts| texts.into_iter().map(Value::Text).collect()),
         Kind::BorderImage => cx.border_image(tokens),
         Kind::Opaque => None,
@@ -812,6 +814,7 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
         Kind::Transition => transition_value(&t),
         Kind::Animation => crate::animation::properties::animation_value(&t),
         Kind::AnimationRange => crate::animation::properties::range_value(get(0), get(1)),
+        Kind::Timeline(_) => crate::animation::timeline::values::timeline_value(&t),
         Kind::BorderImage => border_image(&t),
         Kind::Opaque => String::new(),
     }

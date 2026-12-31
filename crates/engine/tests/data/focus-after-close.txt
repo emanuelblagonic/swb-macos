@@ -1,0 +1,10 @@
+shown = true 23 0
+hidden = false 0 0
+hidden, read = false 0 0
+back = true 23 0
+open = true 23 0
+outside = false 23 0
+closed = false 0 0
+closed at once = false 0 0
+outside = true 23 0
+closed, computed = false 0 0

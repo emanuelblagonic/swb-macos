@@ -208,6 +208,11 @@ pub enum RuleKind {
     /// (`CSSNestedDeclarations`): a style rule whose own selectors are
     /// empty, because it has those of the style rule around it.
     NestedDeclarations(StyleRule),
+    /// `@starting-style` (`CSSStartingStyleRule`, ADR 0211).
+    StartingStyle {
+        /// The rules inside.
+        rules: Vec<RuleRef>,
+    },
     /// `@scope` (`CSSScopeRule`, ADR 0201).
     Scope {
         /// The selectors of the scoping root, as written.
@@ -487,6 +492,7 @@ impl StyleSheet {
                     | RuleKind::Supports { rules, .. }
                     | RuleKind::Container { rules, .. }
                     | RuleKind::Scope { rules, .. }
+                    | RuleKind::StartingStyle { rules }
                     | RuleKind::LayerBlock { rules, .. } => {
                         clear(rules);
                     }
@@ -605,6 +611,7 @@ impl Rule {
             | RuleKind::LayerStatement { .. }
             | RuleKind::Container { .. }
             | RuleKind::Scope { .. }
+            | RuleKind::StartingStyle { .. }
             | RuleKind::NestedDeclarations(_) => rule_type::NONE,
         }
     }
@@ -621,6 +628,7 @@ impl Rule {
             | RuleKind::Supports { rules, .. }
             | RuleKind::Container { rules, .. }
             | RuleKind::Scope { rules, .. }
+            | RuleKind::StartingStyle { rules }
             | RuleKind::LayerBlock { rules, .. } => Some(rules),
             RuleKind::Style(style) => Some(&style.rules),
             _ => None,
@@ -634,6 +642,7 @@ impl Rule {
             | RuleKind::Supports { rules, .. }
             | RuleKind::Container { rules, .. }
             | RuleKind::Scope { rules, .. }
+            | RuleKind::StartingStyle { rules }
             | RuleKind::LayerBlock { rules, .. } => Some(rules),
             RuleKind::Style(style) => Some(&mut style.rules),
             _ => None,
@@ -726,6 +735,9 @@ impl Rule {
                     .as_ref()
                     .map_or_else(|| "@layer".to_owned(), |n| format!("@layer {n}"));
                 grouping_block(&keyword, "", rules, quirks)
+            }
+            RuleKind::StartingStyle { rules } => {
+                grouping_block("@starting-style", "", rules, quirks)
             }
             RuleKind::Scope { start, end, rules } => {
                 let mut prelude = "@scope".to_owned();
@@ -1206,6 +1218,10 @@ fn convert_one(
             },
             Some(container.rules),
         ),
+        CssRule::StartingStyle(starting) => (
+            RuleKind::StartingStyle { rules: Vec::new() },
+            Some(starting.rules),
+        ),
         CssRule::Scope(scope) => (
             RuleKind::Scope {
                 start: scope.start,
@@ -1273,7 +1289,12 @@ fn keyframes_text(rule: &KeyframesRule, quirks: bool) -> String {
         let keys: Vec<String> = keyframe
             .keys
             .iter()
-            .map(|k| format!("{}%", format_number(*k)))
+            .map(|k| {
+                let range = k
+                    .range
+                    .map_or(String::new(), |r| format!("{} ", r.as_str()));
+                format!("{range}{}%", format_number(k.percent))
+            })
             .collect();
         let block = StyleDeclarations::from_declarations(&keyframe.declarations, quirks).css_text();
         if block.is_empty() {

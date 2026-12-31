@@ -38,6 +38,9 @@ noframes, param, rp, script, style, template, title {
 
 embed[hidden] { display: inline; height: 0; width: 0; }
 
+/* 6.4.3 The `inert` attribute of HTML elements (no author style ends it: measured). */
+[inert]:not(svg, svg *:not(foreignObject *), math, math *) { interactivity: inert !important; }
+
 input[type=hidden i] { display: none !important; }
 
 /* `noscript { display: none !important }` applies with scripting enabled;
@@ -112,6 +115,8 @@ dialog:modal {
   max-width: calc(100% - 6px - 2em);
   max-height: calc(100% - 6px - 2em);
   visibility: visible;
+  user-select: text;
+  interactivity: auto;
 }
 
 /* `:popover-open, dialog:modal { overlay: auto !important }` is the

@@ -14,7 +14,7 @@
 //!   counter widths, and `elementFromPoint` and `elementsFromPoint` through
 //!   a host (also a host that the retargeting repeats).
 //!
-//! [`WAITING`] lists the cases that need a later sub-feature.
+//! The cases `declarative-*` have the shadow roots that the parser of the page makes (ADR 0205).
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -29,12 +29,6 @@ use swb_engine::{Page, Size, Url};
 
 use common::probe_rows::{box_row, number, viewport_of};
 use common::{OnePage, answer, differences, new_page, on_page_threads, repo_root};
-
-/// The cases that wait for a later sub-feature: (case, why).
-const WAITING: &[(&str, &str)] = &[
-    ("declarative-js-off", "declarative shadow roots (backlog)"),
-    ("declarative-js-on", "declarative shadow roots (backlog)"),
-];
 
 /// The largest difference of a box coordinate from Chromium's, in px.
 const TOLERANCE: f64 = 0.5;
@@ -116,7 +110,6 @@ fn run_case(case: &'static Value, results: &'static Value) -> Vec<String> {
     failures
 }
 
-/// Every case but the waiting ones.
 #[test]
 fn shadow_rendering_matches_chromium() {
     let (cases, answers) = load_cases();
@@ -124,7 +117,6 @@ fn shadow_rendering_matches_chromium() {
         cases
             .iter()
             .zip(answers)
-            .filter(|(case, _)| !WAITING.iter().any(|w| case["name"] == w.0))
             .map(|(case, answer)| move || run_case(case, answer)),
     );
     let failures: Vec<String> = runs.into_iter().flatten().collect();
@@ -420,13 +412,4 @@ fn shadow_sheet_changes_restyle() {
         let height = "s.getBoundingClientRect().height > 20";
         assert_eq!(answer(&mut page, height), true);
     });
-}
-
-/// The waiting cases name cases of the probe file.
-#[test]
-fn waiting_cases_exist() {
-    let (cases, _) = load_cases();
-    for (name, _) in WAITING {
-        assert!(cases.iter().any(|c| c["name"] == *name), "{name}");
-    }
 }

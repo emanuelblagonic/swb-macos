@@ -1,0 +1,45 @@
+<!DOCTYPE html><meta charset=utf-8><!-- Read by declarative_roots.rs; the script is declarative-roots.js. --><body>
+<script>window.log=[]; window.later=[]; customElements.define('c-a', class extends HTMLElement { constructor(){ super(); const i=this.attachInternals(); log.push('c-a ctor '+!!i.shadowRoot+' '+this.isConnected); } connectedCallback(){ log.push('c-a conn '+!!this.shadowRoot+' '+this.childNodes.length); setTimeout(()=>later.push(!!this.shadowRoot),0) } });
+customElements.define('c-s', class extends HTMLElement { constructor(){ super(); this.attachShadow({mode:'open'}).innerHTML='own'; } });
+customElements.define('c-d', class extends HTMLElement { static disabledFeatures=['shadow']; });
+document.write('<div id=w1><template shadowrootmode=open>written<\/template></div>');</script>
+<c-a id=ca><template shadowrootmode=open>in c-a<slot></slot></template>light</c-a>
+<c-s id=cs><template shadowrootmode=open>declared</template></c-s>
+<c-d id=cd><template shadowrootmode=open>disabled</template></c-d>
+<c-u id=cu><template shadowrootmode=open>late</template></c-u>
+<div id=m1><template shadowrootmode=OPEN>upper</template></div>
+<div id=m2><template shadowrootmode=" open">space</template></div>
+<div id=m3><template shadowrootmode>none</template></div>
+<div id=m4><template shadowrootmode=foo>foo</template></div>
+<div id=s1><template shadowrootmode=open shadowrootslotassignment=manual>s</template></div>
+<div id=s2><template shadowrootmode=open shadowrootcustomelementregistry>s</template></div>
+<div id=s3><template shadowrootmode=open shadowrootreferencetarget=x>s<input id=x></template></div>
+<table id=t1><template shadowrootmode=open>in table</template><tr><td id=t2><template shadowrootmode=open>in cell</template>x</td></tr></table>
+<div id=u1>text<template shadowrootmode=open>after text</template></div>
+<b><i id=u2><template shadowrootmode=open><p>unclosed <b>bold</template>after</i>rest</b>
+<div id=u3><template shadowrootmode=open><div id=deep><template shadowrootmode=closed>inner</template>light</div><style>:host{color:rgb(1,2,3)}</style></template></div>
+<div id=u4><p><template shadowrootmode=open>p host</template></div>
+<svg id=v1><template shadowrootmode=open>svg</template></svg>
+<div id=l1><template shadowrootmode=open><link rel=stylesheet href="data:text/css,p{color:rgb(4,5,6)}"><p>styled</p></template></div>
+<div id=n1><!--c--><template shadowrootmode=open id=tid class=k>attrs</template></div>
+<iframe id=f1 srcdoc="<div id=a><template shadowrootmode=open>srcdoc</template></div>"></iframe>
+<iframe id=f2></iframe>
+<select id=q1><template shadowrootmode=open>sel</template><option>o</select>
+<button id=q2><template shadowrootmode=open>btn</template>x</button>
+<article id=q3><template shadowrootmode=open>art</template></article>
+<h1 id=q4><template shadowrootmode=open>h1</template></h1>
+<a id=q5><template shadowrootmode=open>a</template></a>
+<main id=q6><template shadowrootmode=open><script>log.push('root '+(document.currentScript===null)+' '+document.scripts.length)</script></template></main>
+<div id=o1></div>
+<script>const note=r=>r.forEach(m=>log.push('mo '+m.target.id+' '+[...m.addedNodes].map(n=>n.nodeName))); const mo=new MutationObserver(note); mo.observe(document.getElementById('o1').parentNode,{childList:true,subtree:true})</script>
+<div id=o2><template shadowrootmode=open>observed</template>z</div><script>note(mo.takeRecords()); mo.disconnect()</script>
+<div id=b1><script>log.push('b1 before '+!!document.getElementById('b1').shadowRoot)</script><template shadowrootmode=open>a<script>log.push('b1 in '+document.getElementById('b1').shadowRoot.childNodes.length)</script>b</template><template shadowrootmode=closed>second</template></div>
+<div id=b2><template shadowrootmode=closed>hidden</template></div>
+<ul id=b3><template shadowrootmode=open>ul</template></ul>
+<template id=b4><div><template shadowrootmode=open>inside</template></div></template>
+<div id=b5><template shadowrootmode=open shadowrootdelegatesfocus shadowrootclonable shadowrootserializable>flags</template></div>
+<div id=b6><template shadowrootmode=open><slot></slot><slot name=a></slot></template><p>1</p><script>{const s=document.getElementById('b6').shadowRoot; s.addEventListener('slotchange',e=>log.push('slotchange '+e.target.name+' '+e.target.assignedNodes().length));}</script><p slot=a>2</p></div>
+<div id=b7><template shadowrootmode=open><c-n>x</c-n><c-a></c-a></template></div>
+<div id=b8><template shadowrootmode=open><form id=ff><table><tr><td><input name=q form=ff></table></template></div>
+<p id=b9><template shadowrootmode=open>in p<p>and another</template>rest
+<div id=c1><template shadowrootmode=open>open at the end<p>

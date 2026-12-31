@@ -404,7 +404,7 @@ pub(super) fn remove_popover(doc: &mut Document, element: NodeId) {
     let state = doc.top_layer_state();
     state.remove_from_list(element);
     if !fullscreen {
-        state.remove_from_layer(element);
+        state.request_removal(element);
     }
     if let Some(data) = state.popovers.get_mut(&element) {
         data.invoker = None;

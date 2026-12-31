@@ -1,0 +1,3 @@
+0 = after write 2
+1 = slotchange 2
+2 = microtask

@@ -289,17 +289,17 @@ mod item3_web_animations {
     //! most 2.6 s and 469 MiB. Cost: the animation stage of a stress page (2,000 elements with 2
     //! CSS animations each) within the noise of the base.
     //!
-    //! Departures: the 5 entries of `DEPARTURES` of `script_animations.rs`: `cssOffset` names no
+    //! Departures: the 4 entries of `DEPARTURES` of `script_animations.rs`: `cssOffset` names no
     //! property (swb has no `offset` shorthand); the composite order of a CSS animation that the
     //! next style change creates (swb keeps Web Animations 1 section 5.4.2 always, Chromium 148
     //! puts the CSS animation above the script's one when no style flush lies between; a decision
-    //! for the owner's review, ADR 0076 section 11); `getTiming()` of a CSS animation reads the
-    //! last style computation; the `animation-*` properties after `setKeyframes()`; `startTime`
-    //! while a pause is pending. Backlog lines: "Web Animations (M28 step 3b departures, ADR 0076
+    //! for the owner's review, ADR 0076 section 11); the `animation-*` properties after
+    //! `setKeyframes()`; `startTime` while a pause is pending. (`getTiming()` of a CSS animation
+    //! computes the style first since ADR 0211.) Backlog lines: "Web Animations (M28 step 3b departures, ADR 0076
     //! section 11)", and the harness order of `ready` and `finished` (step 3a).
     //!
     //! What no test checks: `offset` and `cssOffset` (not supported); scroll and view timelines
-    //! (not in M28).
+    //! for scripts (not in M28; those of style sheets: ADR 0210).
 
     use super::{ADR_0076, ANIMATIONS, ANIMATIONS_PY, Named};
 
@@ -1276,8 +1276,8 @@ mod guards {
         for (file, name, count) in [
             // Item 1: 5 entries, 6 rows (`insertRule` has two rows in one entry).
             (super::NESTING, "DEPARTURES", 5),
-            // Item 3: 5 entries.
-            (super::ANIMATIONS, "DEPARTURES", 5),
+            // Item 3: 4 entries; `getTiming()` reads the new style since ADR 0211.
+            (super::ANIMATIONS, "DEPARTURES", 4),
             // Item 4: 18 + 25 = 43 rows (none in place of the 25 on macOS).
             (super::ASPECT, "DEPARTURES", 18),
             (super::ASPECT, "FIELDS", 25),

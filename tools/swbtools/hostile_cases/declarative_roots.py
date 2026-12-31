@@ -36,6 +36,27 @@ def roots_100000_nested_templates() -> Page:
 
 
 @case(
+    "A page with 100,000 nested `<div><template shadowrootmode=open>` and 100,000 hosts beside "
+    "each other: the parser stops to make roots at a depth of 1,024 through the hosts, and the "
+    "page ends in seconds; a script counts the roots (ADR 0205)",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    expect_log="page roots nested",
+    swb_args=_JS,
+)
+def roots_of_the_parser_nested_and_many() -> Page:
+    many = "<div><template shadowrootmode=open><i>a</i></template></div>" * 100000
+    nested = "<div id=n><template shadowrootmode=open>" * 100000
+    script = (
+        "<script>addEventListener('load', () => { "
+        "let roots = 0, at = document.querySelector('#n'); "
+        "while (at && at.shadowRoot) { roots++; at = at.shadowRoot.firstElementChild; } "
+        "console.warn('page roots nested', roots > 0); });</script>"
+    )
+    return Page(doc(many + script + nested + "x"))
+
+
+@case(
     "A script that calls `setHTMLUnsafe()` 2,000 times on a tree of 20,000 elements (each call "
     "replaces the children of one element with markup that has declarative roots) and "
     "`getHTML({serializableShadowRoots: true})` of the whole tree 20 times: each call costs "

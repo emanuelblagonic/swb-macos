@@ -61,7 +61,7 @@ use crate::custom::{CustomPool, CustomProperties, Registered, compute_custom_pro
 use crate::properties::compute::ComputeContext;
 use crate::properties::set::LonghandSet;
 use crate::properties::{CssWideKeyword, CustomDeclaration, LonghandId, PropertyDeclaration};
-use crate::values::{Content, Display};
+use crate::values::{BorderStyle, Content, Display};
 
 /// The element or pseudo-element whose animations a cascade applies.
 pub(crate) struct AnimationTarget<'t> {
@@ -86,6 +86,18 @@ pub(crate) struct AnimationTarget<'t> {
     pub(crate) children: bool,
     /// The element whose style the owner inherits from (`None`: the root).
     pub(crate) parent: Option<NodeId>,
+}
+
+impl AnimationTarget<'_> {
+    /// True if transitions of the owner can start from its rules in `@starting-style`: this
+    /// is a style change event and it has no before-change style, or was `display: none`. The
+    /// document element never has them (measured in Chrome 159).
+    pub(crate) fn may_have_starting_style(&self) -> bool {
+        self.change.as_ref().is_some_and(|change| {
+            let before = change.before.as_ref();
+            !change.is_root && before.is_none_or(|b| b.display == Display::None)
+        })
+    }
 }
 
 /// The style that the after-change styles of the children of `node`
@@ -159,8 +171,13 @@ pub(crate) struct StyleChange {
 pub(crate) enum Fixup {
     /// No fix-ups (`::marker`, `::placeholder`).
     None,
-    /// The fix-ups, with the display of the parent box.
-    Parent(Option<Display>),
+    /// The fix-ups of a box.
+    Box {
+        /// The display of the parent box.
+        parent: Option<Display>,
+        /// `Some` for an element in the top layer (true) and for a `::backdrop` (false).
+        top_layer: Option<bool>,
+    },
 }
 
 /// One animation that has a value at its current time.
@@ -422,43 +439,70 @@ pub(crate) fn may_animate(target: &AnimationTarget<'_>, base: &ComputedStyle) ->
 /// A pseudo-element without a box has no transitions. An element without
 /// running transitions whose after-change style equals its before-change
 /// style has nothing to do: it costs one comparison and no allocation.
+/// `starting` is the style of the rules in `@starting-style`, for an element
+/// without a before-change style.
 pub(crate) fn transition_effects(
     target: &AnimationTarget<'_>,
     after: &ComputedStyle,
+    starting: Option<&ComputedStyle>,
     input: Option<&AnimationInput>,
 ) -> Vec<TransitionEffect> {
     let Ok(mut animations) = target.animations.try_borrow_mut() else {
         return Vec::new();
     };
+    if starting.is_some() {
+        // An element without a style before has no value from older transitions, and in a
+        // container pass none from those that the first pass started.
+        animations.forget_completed(target.owner);
+        animations.cancel_transitions(target.owner, None);
+    }
     let running = animations.has_transitions(target.owner);
     if let Some(change) = &target.change
         && pseudo_exists(target.owner, after)
-        && (change.before.is_some() || running)
+        && (change.before.is_some() || starting.is_some() || running)
     {
         // The before-change style went through the fix-ups of the element
         // (blockification, the border widths of `border-style: none`); the
         // after-change style must too, or their changes would show where
         // there are none.
         let fix = |style: &ComputedStyle| match change.fixup {
-            Fixup::Parent(layout_parent) if change.before.is_some() => {
+            Fixup::Box { parent, top_layer } if change.before.is_some() || starting.is_some() => {
                 let mut style = style.clone();
-                super::apply_fixups(&mut style, change.is_root, layout_parent);
+                if let Some(element) = top_layer {
+                    super::top_layer_fixup(&mut style, element);
+                }
+                super::apply_fixups(&mut style, change.is_root, parent);
                 Some(style)
             }
             _ => None,
         };
+        let starting = starting.map(|s| {
+            let mut fixed = fix(s).unwrap_or_else(|| s.clone());
+            // The style of a border has no part in the change: `border-style: none` in the
+            // starting style alone does not animate the width (measured in Chrome 159).
+            let width = |own: f32, style: BorderStyle| {
+                if style.has_no_width() { 0.0 } else { own }
+            };
+            fixed.border_top_width = width(s.border_top_width, after.border_top_style);
+            fixed.border_right_width = width(s.border_right_width, after.border_right_style);
+            fixed.border_bottom_width = width(s.border_bottom_width, after.border_bottom_style);
+            fixed.border_left_width = width(s.border_left_width, after.border_left_style);
+            fixed
+        });
+        let starting = starting.map(Arc::new);
+        let change_before = starting.as_ref().or(change.before.as_ref());
         let fixed = fix(after);
         let after = fixed.as_ref().unwrap_or(after);
-        let unscripted = change
-            .before
-            .as_ref()
-            .and_then(|before| before.unscripted.as_deref());
+        let unscripted = change_before.and_then(|before| before.unscripted.as_deref());
         let fixed_before = unscripted.and_then(|u| fix(&u.style));
         let before = fixed_before
             .as_ref()
             .or(unscripted.map(|u| &*u.style))
-            .or(change.before.as_deref());
-        if !running && before.is_some_and(|before| before == after) {
+            .or(change_before.map(|b| &**b));
+        // The value before the change of a property with a completed transition is not in the
+        // before-change style.
+        let completed = animations.has_completed(target.owner);
+        if !running && !completed && before.is_some_and(|before| before == after) {
             animations.forget_completed(target.owner);
             return Vec::new();
         }
@@ -472,9 +516,7 @@ pub(crate) fn transition_effects(
                     || unscripted.is_some_and(|u| u.custom.contains(name))
             }
         };
-        let before = change
-            .before
-            .as_ref()
+        let before = change_before
             .zip(before)
             .map(|(key, style)| BeforeChange { key, style });
         animations.sync_transitions(
@@ -509,7 +551,9 @@ fn effects(
     };
     let list: Vec<_> = if target.sync {
         let exists = pseudo_exists(target.owner, base);
-        let list = animations.sync(target.owner, base, exists, &mut lookup);
+        let before = target.change.as_ref().and_then(|c| c.before.as_ref());
+        let was_shown = before.is_some_and(|b| b.display != Display::None);
+        let list = animations.sync(target.owner, base, exists, was_shown, &mut lookup);
         if !target.children {
             animations.note_no_dependents(target.owner);
         }
@@ -532,9 +576,10 @@ fn effects(
                 return None;
             }
             let timing = animations.cascade_timing(id)?;
+            let progress = timing.progress?;
             Some(Effect {
-                set,
-                progress: timing.progress?,
+                set: record.keyframes_at(set, progress),
+                progress,
                 before: record.timing.keyframe_before_flag(&timing),
                 easing: record.keyframe_easing.clone(),
                 composite: Composition::Replace,

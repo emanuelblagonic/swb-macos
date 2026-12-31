@@ -11,15 +11,16 @@ use std::sync::Arc;
 use swb_dom::{ElementData, NodeId};
 
 use super::{
-    CascadeContext, ContainerBasis, ImportantPhase, Winners, animated, compute, drop_font_cycles,
+    CascadeContext, CascadeWinners, ContainerBasis, ImportantPhase, Winners, animated, compute,
+    drop_font_cycles,
 };
-use crate::ComputedStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::animation::{AnimationOwner, DocumentAnimations};
 use crate::computed::Unscripted;
 use crate::properties::LonghandId;
 use crate::properties::set::LonghandSet;
 use crate::style_map::StyleMap;
+use crate::{ComputedStyle, Display};
 
 /// The inputs of a style change event (CSS Transitions 1 §3, ADR 0044
 /// sections 3 and 20): a style pass with them starts, reverses and cancels
@@ -114,7 +115,7 @@ pub fn sweep_animations(map: &StyleMap, animations: &RefCell<DocumentAnimations>
 #[allow(clippy::too_many_arguments)]
 pub(super) fn compute_with_animations(
     cx: &CascadeContext<'_>,
-    mut winners: Winners<'_>,
+    all: CascadeWinners<'_>,
     important: &ImportantPhase<'_, '_>,
     parent: &ComputedStyle,
     element: Option<&ElementData>,
@@ -122,6 +123,10 @@ pub(super) fn compute_with_animations(
     units: ContainerBasis,
     target: Option<&animated::AnimationTarget<'_>>,
 ) -> ComputedStyle {
+    let CascadeWinners {
+        mut winners,
+        mut starting,
+    } = all;
     drop_font_cycles(cx, &mut winners, is_root);
     let run = Recompute {
         cx,
@@ -133,6 +138,12 @@ pub(super) fn compute_with_animations(
     let base = run.style(parent, None);
     let Some(target) = target else {
         return base;
+    };
+    // An element that only an animation or a transition shows is inert (ADR 0211).
+    let hidden = base.display == Display::None;
+    let mark = |mut style: ComputedStyle| {
+        style.is_inert |= hidden && style.display != Display::None;
+        style
     };
     // The parent's style without the animations and transitions of it and
     // its ancestors, if that differs from its style.
@@ -169,8 +180,19 @@ pub(super) fn compute_with_animations(
         scripted.as_ref(),
         keeps,
     );
+    // The style of the rules in `@starting-style` is a child of the after-change style of the
+    // parent, without animations.
+    let starting = starting
+        .as_mut()
+        .filter(|_| TransitionStyle::may_transition(styles.after_change()))
+        .map(|winners| {
+            drop_font_cycles(cx, winners, is_root);
+            let run = Recompute { winners, ..run };
+            run.style(parent_base.unwrap_or(parent), None)
+        });
+    let after = styles.after_change();
     let effects =
-        animated::transition_effects(target, styles.after_change(), styles.input.as_ref());
+        animated::transition_effects(target, after, starting.as_ref(), styles.input.as_ref());
     let TransitionStyles {
         after,
         unanimated,
@@ -182,19 +204,19 @@ pub(super) fn compute_with_animations(
             .filter(|_| keeps)
             .and_then(|u| unanimated_parent(u, &after, every));
         set_kept_style(target, kept);
-        return ComputedStyle {
+        return mark(ComputedStyle {
             unscripted,
             ..after
-        };
+        });
     }
     let after = Arc::new(after);
     let mut input =
         input.unwrap_or_else(|| animated::AnimationInput::transitions_only(Arc::clone(&after)));
     input.add_transitions(effects);
-    let style = ComputedStyle {
+    let style = mark(ComputedStyle {
         unscripted,
         ..run.style(parent, Some(&input))
-    };
+    });
     let kept = match unanimated {
         _ if !keeps => None,
         Some(unanimated) => unanimated_parent(unanimated, &style, every),
@@ -206,6 +228,7 @@ pub(super) fn compute_with_animations(
 
 /// The inputs of [`compute`] for one element, to compute its style from
 /// other parent styles and animation inputs.
+#[derive(Clone, Copy)]
 struct Recompute<'r, 'w> {
     cx: &'r CascadeContext<'r>,
     winners: &'r Winners<'w>,

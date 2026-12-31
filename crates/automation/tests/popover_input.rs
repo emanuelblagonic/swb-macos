@@ -67,20 +67,7 @@ const TEXT_IN_INVOKER: &str = "a click on a text field inside an invoking button
      the popover in the one click (two `beforetoggle` events, no change); swb does nothing (ADR 0037 \
      \"6c implementation notes\")";
 
-/// The reason of the rows of `inert-click` that read `interactivity`.
-const NO_INTERACTIVITY: &str = "`getComputedStyle(el).interactivity` is `undefined` in swb: the property is backlog \
-     (ADR 0037 section 11); the rest of the row (`inert` false everywhere, the frame's \
-     document) matches";
-
 const DEPARTURES: &[Departure] = &[
-    (
-        "inert-click",
-        3,
-        "button#ob:undefined:false dialog#d:undefined:false button#db:undefined:false \
-         html:undefined:false body:undefined:false iframe#fr:undefined:false",
-        NO_INTERACTIVITY,
-    ),
-    ("inert-click", 4, "undefined:button#fb", NO_INTERACTIVITY),
     (
         "invoker-inner-text",
         1,

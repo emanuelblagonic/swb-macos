@@ -299,3 +299,63 @@ fn many_keyframes() {
     );
     assert!(s.interval(0, 0.5, &Easing::Linear, false).is_some());
 }
+
+/// The few keyframes around a place give the interval that all of them give: offsets with many
+/// equal ones, before 0 and after 1, against a set with all keyframes at their places.
+#[test]
+fn keyframes_around_a_place_are_enough() {
+    let mut seed = 7_u32;
+    let mut random = |n: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 16) % n
+    };
+    for round in 0..300 {
+        let mut css = String::from("@keyframes k {");
+        for i in 0..=random(9) {
+            let part = f64::from(random(9)) * 12.5;
+            let range = ["entry ", "exit ", ""][random(3) as usize];
+            write!(css, "{range}{part}% {{ width: {i}px }}").expect("writes to a string");
+        }
+        css.push('}');
+        let set = set(&css, "k").expect("the rule");
+        let shift = f64::from(random(3)) * 0.5;
+        let place = |range: RangeName, part: f64| match range {
+            RangeName::Entry => Some(part - shift),
+            _ => Some(part + shift),
+        };
+        // All keyframes: those in ranges first at one offset.
+        let mut all: Vec<Keyframe> = Vec::new();
+        for r in &set.ranged {
+            for (k, range) in r.list.keyframes.iter().zip(&r.ranges) {
+                let offset = place(*range, k.offset).expect("a place");
+                let keyframe = Keyframe {
+                    offset,
+                    ..k.clone()
+                };
+                all.push(keyframe);
+            }
+        }
+        all.extend(set.properties.iter().flat_map(|p| p.keyframes.clone()));
+        all.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+        let mut list = PropertyKeyframes::new(AnimatedProperty::Longhand(LonghandId::Width), 0);
+        list.keyframes = all;
+        let full = KeyframeSet {
+            properties: vec![list],
+            ranged: Vec::new(),
+        };
+        for progress in [-0.5, 0.0, 0.125, 0.3, 0.5, 0.9, 1.0, 1.5] {
+            let around = set.placed_around(progress, place);
+            assert!(around.properties[0].keyframes.len() <= 6);
+            let interval = |set: &KeyframeSet| -> (Option<Keyframe>, Option<Keyframe>, u64) {
+                let i = set.interval(0, progress, &Easing::Linear, false);
+                let i = i.expect("one property");
+                (i.from.cloned(), i.to.cloned(), i.progress.to_bits())
+            };
+            assert_eq!(
+                interval(&around),
+                interval(&full),
+                "{round} {progress} {css}"
+            );
+        }
+    }
+}

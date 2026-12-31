@@ -91,6 +91,7 @@ CSSContainerRule:dwc
 CSSLayerBlockRule:dwc
 CSSLayerStatementRule:dwc
 CSSScopeRule:dwc
+CSSStartingStyleRule:dwc
 CSSFontFaceRule:dwc
 CSSKeyframesRule:dwc
 CSSPropertyRule:dwc

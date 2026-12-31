@@ -242,6 +242,7 @@ fn document_write_steps(rt: &mut swb_js::Runtime, document: NodeId, input: &str)
 fn read_written_text(rt: &mut swb_js::Runtime) -> VmResult<()> {
     loop {
         let step = engine_mut(rt)?.parse_written_step();
+        crate::dom::shadow::after_parse_step(rt)?;
         let inserted = engine_mut(rt)?.take_inserted_frames();
         crate::frames::parser_inserted(rt, inserted)?;
         crate::scripts::written_links(rt)?;

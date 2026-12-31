@@ -38,6 +38,7 @@ pub mod properties;
 pub mod records;
 pub mod script_keyframes;
 pub mod time;
+pub mod timeline;
 pub mod timing;
 pub mod transition_properties;
 pub mod visibility;
@@ -45,19 +46,23 @@ pub mod visibility;
 pub use easing::{Easing, LinearPoint, MAX_STEPS, StepPosition, easing_of_text, parse_easing};
 pub use events::{AnimationEventKind, PendingAnimationEvent, PlaybackTimes};
 pub use interpolate::{interpolate, interpolate_custom};
-pub use keyframes::{Interval, Keyframe, KeyframeSet, PropertyKeyframes};
+pub use keyframes::{Interval, Keyframe, KeyframeSet, PropertyKeyframes, RangedKeyframes};
 pub use properties::{
     AnimationEntry, AnimationName, AnimationStyle, Composition, PlayState, composition_of,
     composition_text,
 };
 pub use records::{
     AnimationError, AnimationId, AnimationOwner, AnimationPlayState, AnimationRecord,
-    DocumentAnimations, MAX_RECORDS, RecordRoom, ReplaceState, ScriptEffect, TimingUpdate,
-    round_noise,
+    DocumentAnimations, MAX_RECORDS, RecordRoom, ReplaceState, ScriptEffect, TimelineRequest,
+    TimelineSample, TimingUpdate, round_noise,
 };
 pub use script_keyframes::{
     ParsedKeyframes, ScriptKeyframe, member_of_property, parse_script_keyframes, property_of_member,
 };
 pub use time::{Number, Time};
+pub use timeline::{
+    AnimationTimeline, RangeBound, RangeName, SubjectPlace, TimelineAxis, TimelineInset,
+    TimelineScroller, TimelineSpan,
+};
 pub use timing::{ComputedTiming, FillMode, Phase, PlaybackDirection, Timing};
 pub use visibility::Reach;

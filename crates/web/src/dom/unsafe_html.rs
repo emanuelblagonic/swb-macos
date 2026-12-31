@@ -4,10 +4,10 @@
 //!
 //! The setters parse as `innerHTML` does and then turn the `template`
 //! elements with `shadowrootmode` into shadow roots
-//! ([`swb_dom::Document::attach_declarative_roots`]). No other parser makes
-//! declarative roots: not `innerHTML`, `insertAdjacentHTML()`, `DOMParser`,
-//! and not the parser of the page (backlog). There is no sanitizer and no
-//! Trusted Types: the arguments are plain strings.
+//! ([`swb_dom::Document::attach_declarative_roots`]). The parser of a page
+//! makes declarative roots too (ADR 0205); `innerHTML`, `insertAdjacentHTML()`
+//! and `DOMParser` do not. There is no sanitizer and no Trusted Types: the
+//! arguments are plain strings.
 
 use swb_dom::{NodeId, ShadowOptions};
 

@@ -85,6 +85,7 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::ClipPath,
     LonghandId::MaskPositionX,
     LonghandId::MaskPositionY,
+    LonghandId::Interactivity,
 ];
 
 /// What a paint-only change of one style touches, for the refresh of the
@@ -111,6 +112,8 @@ pub fn copy_paint_properties(from: &ComputedStyle, to: &mut ComputedStyle) {
         id.copy_value(from, to);
     }
     to.custom_properties.clone_from(&from.custom_properties);
+    // Paint makes no hit regions for inert boxes, and focus reads the style.
+    to.is_inert = from.is_inert;
     // No property: nothing paints or lays it out.
     to.unscripted.clone_from(&from.unscripted);
     to.set_keywords.clone_from(&from.set_keywords);
@@ -127,6 +130,7 @@ pub fn copy_inherited_paint_properties(from: &ComputedStyle, to: &mut ComputedSt
         }
     }
     to.custom_properties.clone_from(&from.custom_properties);
+    to.is_inert = from.is_inert;
     to.set_keywords = crate::SetKeywords::inherited(from.set_keywords.as_ref());
 }
 
@@ -163,6 +167,8 @@ pub fn paint_change(old: &ComputedStyle, new: &ComputedStyle) -> Option<PaintDel
             || old.text_fill_color != new.text_fill_color
             || old.text_shadow != new.text_shadow
             || old.rare_inherited != new.rare_inherited
+            || old.interactivity != new.interactivity
+            || old.is_inert != new.is_inert
             || !same_custom_properties(old, new)
             || old.set_keywords != new.set_keywords,
         colors: old.color != new.color

@@ -1,0 +1,13 @@
+removed = 0 , idle
+back = 1 k@0, same false, idle
+back without a read = 1 k@0
+moved = 1 k@0
+pseudo-element moved = 1 k::before@0
+parent moved = 1 k::before@0
+transition = 1 opacity@5, 0.5
+transition back = 0 , 0
+change and move = 0 , 1
+change and move to another place = 0 , 0
+animation of a script = 1 script@5
+hidden and shown = 0 , 0
+hidden and shown without a read = 1 opacity@0

@@ -4,6 +4,42 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: elements that enter and leave, and inert elements
+
+- Dialogs, menus and popovers move in and out as in Chrome: `@starting-style`, `transition-behavior: allow-discrete` and `overlay` (ADR 0211). An element that leaves the top layer is gone for
+  scripts at once and stays on the screen until its transition ends.
+- An element that leaves must not take clicks, so the `inert` attribute and the property `interactivity` came with it. The attribute did nothing before: the page behind a menu took the Tab key.
+- The comparison found an old error, which the original has too: after a script removed an open modal dialog from the document, no click reached the page any more. The change was
+  noted for an element that was not in the document when the note was read, and was dropped.
+- An element that a script moves in one task starts its animations again. swb compared the ends and saw no change.
+- The fade over the first and the last line of a consent dialog looked like a missing scroll-driven animation. It was not: the component observes two elements of its shadow tree with itself as the
+  root, and the walk from the target to the root stopped at the shadow root, so nothing was ever visible. The walk follows the flat tree now. Look at the rules of the element before you name a cause.
+- The review found that a page could set `overlay` itself and so keep any element in the top layer, and that `inert` acted on elements of SVG, which Chrome leaves alone.
+- Changing an animation in each frame cost the square of the number of keyframes (g_keyframes: from 1.7 GB to 89 MB). The hostile set has seven new cases.
+- The full check on the Mac, with the scroll-driven animations below: 8921 tests passed and 4 failed. Three were rows that no longer differ from Chromium (`interactivity`, `getTiming()` after a
+  style change, the number of properties without a computed value) and are corrected. The fourth depends on the order of network answers (docs/roadmap.md, "Load-sensitive tests"). Linux: the lint
+  passes, the tests did not run.
+
+## 2026-12-31: animations that follow a scroll offset
+
+- `animation-timeline` with `scroll()`, `view()` and names, ranges, keyframes in named ranges, and `timeline-scope` (ADR 0210). The header of linear.app and
+  the pictures that come in on it are now where Chrome has them.
+- An animation of this kind can change the size that it is measured by. So that a page comes to rest, swb lays out at most twice more in a frame
+  and follows a mere change of the layout for at most four frames.
+- Of 420 answers 413 agree with Chrome 159. The others have a reason (ADR 0210).
+- The review found that a script that changes the timing of such an animation put milliseconds into the percentages, and that a page with
+  1,000 names in `timeline-scope` took 17 s: every box looked up every name. Only names that an animation asks for are looked up now.
+- The data for this showed that a scroll container that is hidden and shown again keeps its offset. swb began at 0: a menu that a page closed and opened lost its place.
+- The tests: see the entry above.
+
+## 2026-12-31: web components in the HTML of the server
+
+- The parser of a page makes shadow roots from `<template shadowrootmode>` (ADR 0205), at the start tag as Chrome does. html5ever had the hook; the sink gives the root as the
+  contents of the template, so the rest of the parser did not change. Of 70 answers of a page 66 agree with Chrome 159.
+- A forum that builds its pages this way looked nearly right before, because its scripts build the components again. The comparison of its boxes found the next error: `::slotted(*)` matched a slot that
+  is assigned to another slot, so that slot had a box, and a picture beside it was 1043 px high and not 540. Only what arrives in the end is slotted.
+- A gap came up and is next: `document.open()` and `write()` in frames do nothing (backlog, "Document replacement").
+
 ## 2026-12-31: HEVC video through the system
 
 - The large video on the first screen of github.com is HEVC. FFmpeg's decoder for it stays out: the system has one that runs in hardware and in a process of its own, and the

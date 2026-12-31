@@ -491,6 +491,14 @@ impl StyleMap {
         self.elements.get(id.index()).and_then(Option::as_ref)
     }
 
+    /// The elements with a style, and their styles.
+    pub fn elements(&self) -> impl Iterator<Item = (NodeId, &Arc<ComputedStyle>)> {
+        self.elements
+            .iter()
+            .enumerate()
+            .filter_map(|(i, style)| Some((NodeId::from_index(i)?, style.as_ref()?)))
+    }
+
     /// The style of a pseudo-element of `id`, if it generates a box.
     pub fn pseudo(&self, id: NodeId, kind: PseudoKind) -> Option<&Arc<ComputedStyle>> {
         self.pseudos.get(&id)?[slot(kind)].as_ref()

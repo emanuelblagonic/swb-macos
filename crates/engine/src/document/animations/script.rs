@@ -165,11 +165,13 @@ impl DocumentState {
     /// The effect of the CSS animation or transition `id`, for a script that
     /// changes it: the keyframes of its rule, or its two values.
     pub(crate) fn css_effect(&mut self, id: u64) -> Option<CssEffect> {
-        let (timing, transition, name, easing) = {
+        let (timing, auto_duration, transition, name, easing) = {
             let animations = self.animations.borrow();
             let record = animations.record(id)?;
+            let (timing, auto_duration) = record.specified_timing();
             (
-                record.timing.clone(),
+                timing.clone(),
+                auto_duration,
                 animations.transition_keyframes(id),
                 Arc::clone(&record.name),
                 record.keyframe_easing.clone(),
@@ -185,7 +187,11 @@ impl DocumentState {
                 .map(|set| Arc::new(set.with_easing(&easing)))
                 .unwrap_or_default()
         };
-        Some(CssEffect { keyframes, timing })
+        Some(CssEffect {
+            keyframes,
+            timing,
+            auto_duration,
+        })
     }
 
     /// `getKeyframes()` of the CSS transition `id`: its start and end

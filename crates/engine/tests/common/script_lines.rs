@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)] // Test code.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use swb_engine::Size;
 
@@ -60,7 +60,11 @@ fn compare_with(
 ) {
     let departures = departures.to_vec();
     on_page_thread(move || {
-        let mut page = new_page(Arc::new(OnePage::new(html)), 1, Size::new(800.0, 600.0));
+        let mut page = new_page(
+            Arc::new(OnePage::with_data_urls(html)),
+            1,
+            Size::new(800.0, 600.0),
+        );
         page.set_javascript(true);
         page.navigate(super::CASE_PAGE.parse().unwrap());
         assert!(page.wait_until_loaded(Duration::from_secs(20)));
@@ -68,9 +72,16 @@ fn compare_with(
         let script = script[start..].trim_end();
         value(
             &mut page,
-            &format!("var got; Promise.resolve({script}).then(r => got = r); 0"),
+            &format!(
+                "var got; Promise.resolve({script}).then(r => got = r, e => got = `error: ${{e}}`); 0"
+            ),
         );
-        pump_for(&mut page, Duration::from_millis(400));
+        let started = Instant::now();
+        while super::answer(&mut page, "got === undefined") == true
+            && started.elapsed() < Duration::from_secs(40)
+        {
+            pump_for(&mut page, Duration::from_millis(30));
+        }
         let got = super::answer(&mut page, "got");
         let mut got = got.as_str().expect("the script ends").lines();
         let mut wrong = Vec::new();

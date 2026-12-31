@@ -128,8 +128,11 @@ number that the original repository gives to one of its own.
 | 0201 | [`@scope`](0201-scoped-rules.md) | 2026-12-31 | accepted (continues ADR 0074) |
 | 0202 | [Size keywords, aspect ratios and percentage heights](0202-size-keywords-and-ratios.md) | 2026-12-31 | accepted (continues ADR 0077 and ADR 0200) |
 | 0204 | [References to SVG elements belong to a tree](0204-references-of-a-tree.md) | 2026-12-31 | accepted (amends ADR 0194) |
+| 0205 | [Shadow roots that the page's parser makes](0205-shadow-roots-of-the-page-parser.md) | 2026-12-31 | accepted (amends ADR 0036 and ADR 0173) |
 | 0206 | [Gradients in color spaces, and lines toward a corner](0206-gradients-in-color-spaces.md) | 2026-12-31 | accepted |
 | 0207 | [AV1 video](0207-av1-video.md) | 2026-12-31 | accepted |
 | 0208 | [Math functions, and colors made of other colors](0208-math-functions-and-relative-colors.md) | 2026-12-31 | accepted (continues ADR 0038 section 7b and ADR 0046) |
 | 0209 | [HEVC video through the decoders of macOS](0209-hevc-video-on-macos.md) | 2026-12-31 | accepted |
+| 0210 | [Animations that follow a scroll offset](0210-scroll-driven-animations.md) | 2026-12-31 | accepted (continues ADR 0044) |
+| 0211 | [Transitions of elements that enter and leave, and inert elements](0211-elements-that-enter-and-leave.md) | 2026-12-31 | accepted (continues ADR 0037 and ADR 0044) |
 | 0212 | [A video or a canvas is a layer of its own](0212-layers-for-videos.md) | 2026-12-31 | accepted (amends ADR 0187) |

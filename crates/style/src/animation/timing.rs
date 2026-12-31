@@ -168,17 +168,18 @@ impl Timing {
     }
 
     /// The phase at `local_time`, with the animation direction `backwards`
-    /// or forwards.
-    fn phase(&self, local_time: Option<f64>, backwards: bool) -> Phase {
+    /// or forwards; with `at_end` both ends of the active interval belong to
+    /// it.
+    fn phase(&self, local_time: Option<f64>, backwards: bool, at_end: bool) -> Phase {
         let Some(t) = local_time else {
             return Phase::Idle;
         };
         let end = self.end_time();
         let before_active = self.delay.min(end).max(0.0);
         let active_after = (self.delay + self.active_duration()).min(end).max(0.0);
-        if t < before_active || (backwards && t == before_active) {
+        if t < before_active || (backwards && !at_end && t == before_active) {
             Phase::Before
-        } else if t > active_after || (!backwards && t == active_after) {
+        } else if t > active_after || (!backwards && !at_end && t == active_after) {
             Phase::After
         } else {
             Phase::Active
@@ -251,7 +252,18 @@ impl Timing {
     /// The timing at `local_time` (`None`: no current time) of an animation
     /// that plays `backwards` (a negative playback rate) or forwards.
     pub fn compute_in(&self, local_time: Option<f64>, backwards: bool) -> ComputedTiming {
-        let phase = self.phase(local_time, backwards);
+        self.compute_at(local_time, backwards, false)
+    }
+
+    /// [`Timing::compute_in`]; with `at_end` the ends of the active interval
+    /// belong to it in both directions (an end of a scroll timeline).
+    pub(super) fn compute_at(
+        &self,
+        local_time: Option<f64>,
+        backwards: bool,
+        at_end: bool,
+    ) -> ComputedTiming {
+        let phase = self.phase(local_time, backwards, at_end);
         let active_time = local_time.and_then(|t| self.active_time(t, phase));
         let mut out = ComputedTiming {
             phase,

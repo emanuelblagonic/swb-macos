@@ -35,6 +35,8 @@ use swb_css::{KeyframesRule, Parser};
 
 use super::easing::{Easing, parse_easing};
 use super::properties::Composition;
+use super::records::round_noise;
+use super::timeline::RangeName;
 use crate::parse::ParserContext;
 use crate::properties::{LonghandId, PropertyDeclaration, parse_declaration};
 
@@ -78,6 +80,16 @@ pub struct PropertyKeyframes {
     pub keyframes: Vec<Keyframe>,
 }
 
+/// The keyframes of one property whose offsets count in the named ranges of a view timeline
+/// (`entry 50%`; ADR 0210), in source order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RangedKeyframes {
+    /// The property and its keyframes; the offsets are parts of their ranges.
+    pub list: PropertyKeyframes,
+    /// The range of each keyframe.
+    pub ranges: Vec<RangeName>,
+}
+
 impl PropertyKeyframes {
     /// The empty list of `property`, the `order`-th property of its set.
     pub(crate) fn new(property: AnimatedProperty, order: usize) -> Self {
@@ -97,8 +109,8 @@ impl PropertyKeyframes {
     /// in an effect with the composite operation `composite`: a keyframe
     /// adds to it, or the 0% or the 100% keyframe is implicit.
     pub(crate) fn uses_underlying(&self, composite: Composition) -> bool {
-        self.keyframes.first().is_none_or(|k| k.offset != 0.0)
-            || self.keyframes.last().is_none_or(|k| k.offset != 1.0)
+        self.keyframes.first().is_none_or(|k| k.offset > 0.0)
+            || self.keyframes.last().is_none_or(|k| k.offset < 1.0)
             || self
                 .keyframes
                 .iter()
@@ -112,6 +124,9 @@ pub struct KeyframeSet {
     /// The properties in the order of [`AnimatedProperty`] (longhands in
     /// the order of `LonghandId`, then custom properties by name).
     pub properties: Vec<PropertyKeyframes>,
+    /// The keyframes in named ranges, by property in the same order: only a
+    /// timeline of scroll offsets has places for them ([`KeyframeSet::placed_around`]).
+    pub ranged: Vec<RangedKeyframes>,
 }
 
 /// The two keyframes around an iteration progress and the eased progress
@@ -145,18 +160,79 @@ impl KeyframeSet {
         set
     }
 
+    /// The lists of all properties, also of those that have keyframes only in named ranges. A
+    /// property with both has two.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = &PropertyKeyframes> {
+        self.properties
+            .iter()
+            .chain(self.ranged.iter().map(|r| &r.list))
+    }
+
+    /// The keyframes that count at the iteration `progress`, with those of named ranges at the
+    /// offsets that `place` gives for a range and a part of it. They may lie before 0 or after
+    /// 1: the interval between two keyframes reaches out there. At one offset they come before
+    /// the others (measured in Chrome 159).
+    ///
+    /// Of each property only the keyframes around `progress` and at both ends are in the set
+    /// ([`KeyframeSet::interval`] needs no others): each element of a page can have its own
+    /// places for the thousands of keyframes of one rule.
+    #[must_use]
+    pub(crate) fn placed_around(
+        &self,
+        progress: f64,
+        place: impl Fn(RangeName, f64) -> Option<f64>,
+    ) -> KeyframeSet {
+        let mut ranged = self.ranged.iter().peekable();
+        let mut properties = Vec::with_capacity(self.properties.len() + self.ranged.len());
+        let mut add = |plain: Option<&PropertyKeyframes>, ranged: Option<&RangedKeyframes>| {
+            let Some(list) = plain.or(ranged.map(|r| &r.list)) else {
+                return;
+            };
+            let in_ranges = ranged.iter().flat_map(|r| {
+                let places = r.list.keyframes.iter().zip(&r.ranges);
+                places.filter_map(|(k, &range)| {
+                    Some((place(range, k.offset).filter(|o| o.is_finite())?, k))
+                })
+            });
+            let plain = plain.iter().flat_map(|l| &l.keyframes);
+            let keyframes = Around::new(progress, in_ranges.chain(plain.map(|k| (k.offset, k))));
+            let keyframes = keyframes.into_keyframes();
+            if !keyframes.is_empty() {
+                properties.push(PropertyKeyframes {
+                    property: list.property.clone(),
+                    name: Arc::clone(&list.name),
+                    order: list.order,
+                    keyframes,
+                });
+            }
+        };
+        for list in &self.properties {
+            while let Some(r) = ranged.next_if(|r| r.list.property < list.property) {
+                add(None, Some(r));
+            }
+            let same = ranged.next_if(|r| r.list.property == list.property);
+            add(Some(list), same);
+        }
+        ranged.for_each(|r| add(None, Some(r)));
+        KeyframeSet {
+            properties,
+            ranged: Vec::new(),
+        }
+    }
+
     /// Resolves the keyframes of `rule`; `cx` parses its declarations.
     pub(crate) fn new(rule: &KeyframesRule, cx: &ParserContext) -> KeyframeSet {
-        // Each property's keyframes, and the index of each (offset, easing
-        // text) among them, so that merging is O(1) per declaration.
-        let mut properties: Vec<(PropertyKeyframes, HashMap<MergeKey, usize>)> = Vec::new();
+        // Each property's keyframes with their ranges, and the index of each
+        // (range, offset, easing text) among them, so that merging is O(1)
+        // per declaration.
+        let mut properties: Vec<(CollectedKeyframes, HashMap<MergeKey, usize>)> = Vec::new();
         let mut index: HashMap<AnimatedProperty, usize> = HashMap::new();
         for keyframe in &rule.keyframes {
             let (easing, declarations) = keyframe_declarations(&keyframe.declarations, cx);
             let easing_text: Option<Arc<str>> =
                 easing.as_ref().map(|e| Arc::from(e.declared_text()));
-            for &key in &keyframe.keys {
-                let offset = key / 100.0;
+            for key in &keyframe.keys {
+                let offset = key.percent / 100.0;
                 for (declaration, text) in &declarations {
                     let property = match declaration {
                         PropertyDeclaration::Custom(name, _) => {
@@ -170,39 +246,43 @@ impl KeyframeSet {
                         },
                     };
                     let slot = *index.entry(property.clone()).or_insert_with(|| {
-                        let list = PropertyKeyframes::new(property, properties.len());
+                        let list = CollectedKeyframes {
+                            list: PropertyKeyframes::new(property, properties.len()),
+                            keyframes: Vec::new(),
+                        };
                         properties.push((list, HashMap::new()));
                         properties.len() - 1
                     });
                     let Some((list, merge)) = properties.get_mut(slot) else {
                         continue;
                     };
-                    let key = (offset.to_bits(), easing_text.clone());
-                    if let Some(existing) = merge.get(&key).and_then(|&i| list.keyframes.get_mut(i))
-                    {
+                    let merged = (key.range, offset.to_bits(), easing_text.clone());
+                    let existing = merge.get(&merged);
+                    if let Some((_, existing)) = existing.and_then(|&i| list.keyframes.get_mut(i)) {
                         existing.declaration = declaration.clone();
                         existing.text = Arc::clone(text);
                         continue;
                     }
-                    merge.insert(key, list.keyframes.len());
-                    list.keyframes.push(Keyframe {
+                    merge.insert(merged, list.keyframes.len());
+                    let keyframe = Keyframe {
                         offset,
                         easing: easing.clone(),
                         composite: None,
                         declaration: declaration.clone(),
                         text: Arc::clone(text),
-                    });
+                    };
+                    list.keyframes.push((key.range, keyframe));
                 }
             }
         }
-        let mut properties: Vec<PropertyKeyframes> =
-            properties.into_iter().map(|(list, _)| list).collect();
-        for list in &mut properties {
-            // Stable: keyframes of one offset keep their source order.
-            list.keyframes.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+        let mut set = KeyframeSet::default();
+        for (collected, _) in properties {
+            collected.split_into(&mut set);
         }
-        properties.sort_by(|a, b| a.property.cmp(&b.property));
-        KeyframeSet { properties }
+        set.properties.sort_by(|a, b| a.property.cmp(&b.property));
+        set.ranged
+            .sort_by(|a, b| a.list.property.cmp(&b.list.property));
+        set
     }
 
     /// True if no property has a keyframe.
@@ -239,27 +319,27 @@ impl KeyframeSet {
                 progress: 0.0,
             }
         };
-        let at_zero = frames.count_at_or_below(0.0);
-        let below_one = frames.count_below(1.0);
-        if progress < 0.0 && at_zero > 1 {
+        let last = frames.len() - 1;
+        // Where two keyframes stand at 0 or at 1, the outer one counts outside. Keyframes of
+        // named ranges can also lie farther out: with one at 1 and one after it, the last one
+        // counts from 1 on (measured in Chrome 159).
+        if progress < 0.0 && last > 0 && frames.get(1).0 == 0.0 {
             return Some(single(0));
         }
-        if progress >= 1.0 && frames.len() - below_one > 1 {
-            return Some(single(frames.len() - 1));
+        if progress >= 1.0 && last > 0 && frames.get(last - 1).0 == 1.0 {
+            return Some(single(last));
         }
-        // The last keyframe at or before the progress and before 1, else
-        // the last keyframe at 0.
-        let k = frames.partition(|o| o <= progress && o < 1.0);
-        let a = if k > 0 {
-            k - 1
-        } else {
-            at_zero.saturating_sub(1)
-        };
-        let b = (a + 1).min(frames.len() - 1);
+        let progress = frames.near(progress);
+        // The last keyframe at or before the progress, but the last interval reaches out over
+        // its end, and the first one over its start.
+        let a = frames
+            .partition(|o| o <= progress)
+            .saturating_sub(1)
+            .min(last.saturating_sub(1));
         let (start, from) = frames.get(a);
-        let (end, to) = frames.get(b);
+        let (end, to) = frames.get((a + 1).min(last));
         let distance = if end > start {
-            (progress - start) / (end - start)
+            round_noise((progress - start) / (end - start))
         } else {
             0.0
         };
@@ -274,9 +354,47 @@ impl KeyframeSet {
     }
 }
 
-/// The key that merges keyframes of one property: the offset's bits and
-/// the text of the keyframe's easing.
-type MergeKey = (u64, Option<Arc<str>>);
+/// The keyframes of one property in source order, each with the range of its
+/// offset (`None`: the whole animation).
+struct CollectedKeyframes {
+    /// The property, still without keyframes.
+    list: PropertyKeyframes,
+    keyframes: Vec<(Option<RangeName>, Keyframe)>,
+}
+
+impl CollectedKeyframes {
+    /// Adds the keyframes to `set`: those in named ranges apart.
+    fn split_into(self, set: &mut KeyframeSet) {
+        let mut plain = self.list.clone();
+        let mut ranged = RangedKeyframes {
+            list: self.list,
+            ranges: Vec::new(),
+        };
+        for (range, keyframe) in self.keyframes {
+            match range {
+                None => plain.keyframes.push(keyframe),
+                Some(range) => {
+                    ranged.ranges.push(range);
+                    ranged.list.keyframes.push(keyframe);
+                }
+            }
+        }
+        if !plain.keyframes.is_empty() {
+            // Stable: keyframes of one offset keep their source order.
+            plain
+                .keyframes
+                .sort_by(|a, b| a.offset.total_cmp(&b.offset));
+            set.properties.push(plain);
+        }
+        if !ranged.ranges.is_empty() {
+            set.ranged.push(ranged);
+        }
+    }
+}
+
+/// The key that merges keyframes of one property: the range, the offset's
+/// bits and the text of the keyframe's easing.
+type MergeKey = (Option<RangeName>, u64, Option<Arc<str>>);
 
 /// The easing and the declarations of one keyframe, each with its
 /// specified text: `!important`, invalid and not animatable declarations
@@ -330,6 +448,74 @@ pub(super) fn is_not_animatable(name: &str) -> bool {
     name.starts_with("transition") || name.starts_with("animation")
 }
 
+/// The largest distance between two offsets that is float noise: the places of named ranges and
+/// the progress on a timeline have other divisions.
+const NOISE: f64 = 1e-9;
+
+/// A keyframe with its offset and its place in the source order.
+type Placed<'a> = (f64, usize, &'a Keyframe);
+
+/// Of a list of keyframes those that [`KeyframeSet::interval`] can take at one progress: the
+/// first two, the last two, and the two around the progress.
+struct Around<'a> {
+    first: [Option<Placed<'a>>; 2],
+    last: [Option<Placed<'a>>; 2],
+    /// The last one at or before the progress.
+    below: Option<Placed<'a>>,
+    /// The first one after it.
+    above: Option<Placed<'a>>,
+}
+
+impl<'a> Around<'a> {
+    fn new(progress: f64, keyframes: impl Iterator<Item = (f64, &'a Keyframe)>) -> Self {
+        let mut around = Around {
+            first: [None; 2],
+            last: [None; 2],
+            below: None,
+            above: None,
+        };
+        // The order is that of the offsets, then of the source.
+        let less = |a: &Placed<'_>, b: &Placed<'_>| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).is_lt();
+        for (i, (offset, keyframe)) in keyframes.enumerate() {
+            let new = (offset, i, keyframe);
+            let before = |old: &Option<Placed<'_>>| old.as_ref().is_none_or(|o| less(&new, o));
+            let after = |old: &Option<Placed<'_>>| old.as_ref().is_none_or(|o| !less(&new, o));
+            if before(&around.first[0]) {
+                around.first = [Some(new), around.first[0]];
+            } else if before(&around.first[1]) {
+                around.first[1] = Some(new);
+            }
+            if after(&around.last[1]) {
+                around.last = [around.last[1], Some(new)];
+            } else if after(&around.last[0]) {
+                around.last[0] = Some(new);
+            }
+            if offset <= progress + NOISE {
+                if after(&around.below) {
+                    around.below = Some(new);
+                }
+            } else if before(&around.above) {
+                around.above = Some(new);
+            }
+        }
+        around
+    }
+
+    /// The keyframes in order, at their places.
+    fn into_keyframes(self) -> Vec<Keyframe> {
+        let all = self.first.into_iter().chain(self.last);
+        let mut all: Vec<Placed<'_>> = all.chain([self.below, self.above]).flatten().collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        all.dedup_by_key(|k| k.1);
+        all.into_iter()
+            .map(|(offset, _, keyframe)| Keyframe {
+                offset,
+                ..keyframe.clone()
+            })
+            .collect()
+    }
+}
+
 /// The keyframes of a property with the implicit 0% and 100% keyframes
 /// (`None`) where the list has none, without copying the list.
 struct Frames<'a> {
@@ -344,8 +530,8 @@ impl<'a> Frames<'a> {
     fn new(list: &'a [Keyframe]) -> Self {
         Frames {
             list,
-            implicit_start: list.first().is_none_or(|k| k.offset != 0.0),
-            implicit_end: list.last().is_none_or(|k| k.offset != 1.0),
+            implicit_start: list.first().is_none_or(|k| k.offset > 0.0),
+            implicit_end: list.last().is_none_or(|k| k.offset < 1.0),
         }
     }
 
@@ -379,12 +565,18 @@ impl<'a> Frames<'a> {
         start + inner
     }
 
-    fn count_at_or_below(&self, offset: f64) -> usize {
-        self.partition(|o| o <= offset)
-    }
-
-    fn count_below(&self, offset: f64) -> usize {
-        self.partition(|o| o < offset)
+    /// `progress`, or the offset of a keyframe that differs from it only by [`NOISE`].
+    fn near(&self, progress: f64) -> f64 {
+        let next = self.partition(|o| o < progress - NOISE);
+        if next >= self.len() {
+            return progress;
+        }
+        let offset = self.get(next).0;
+        if offset <= progress + NOISE {
+            offset
+        } else {
+            progress
+        }
     }
 }
 

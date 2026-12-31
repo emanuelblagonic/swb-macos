@@ -7,13 +7,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{
     FragmentRef, FragmentTree, Point, Rect, Size, SnapContainer, clamp_scroll_offset,
     is_fixed_containing_block, is_snap_container, snap_containers,
 };
-use swb_style::{Display, Overflow, Position, StyleMap};
+use swb_style::{ComputedStyle, Display, Overflow, Position, PseudoKind, StyleMap};
 
 /// What the user scrolls with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +60,10 @@ pub(crate) struct Scrollers {
     /// Scroll offsets that are not zero, clamped to the ranges of the last
     /// layout.
     offsets: HashMap<NodeId, Point>,
+    /// The offsets of elements in the document that have no box or do not scroll now: they come
+    /// back with the scroll container (measured in Chrome 159 with `display: none` and
+    /// `overflow: visible`). Scripts read 0 until then.
+    saved: HashMap<NodeId, Point>,
     /// The scroll containers of the last layout.
     boxes: HashMap<NodeId, ScrollBox>,
     /// The transformed elements of the last layout (containing blocks of
@@ -102,10 +107,43 @@ pub(crate) struct WheelNotches {
     pub(crate) time: f64,
 }
 
+/// The ancestors that do not move a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Skip {
+    None,
+    /// Up to the nearest positioned or transformed ancestor.
+    ToPositioned,
+    /// Up to the nearest transformed ancestor.
+    ToTransformed,
+}
+
+impl Skip {
+    /// What the walk skips above a box with `position`. A box between another one and its
+    /// containing block does not change what that one skips.
+    fn above(self, position: Position) -> Skip {
+        match position {
+            Position::Fixed if self == Skip::None => Skip::ToTransformed,
+            Position::Absolute if self == Skip::None => Skip::ToPositioned,
+            _ => self,
+        }
+    }
+}
+
+/// The answers of [`Scrollers::nearest`] for the ancestors of boxes.
+pub(crate) type NearestScrollers = HashMap<(NodeId, Skip), Option<NodeId>>;
+
+/// The `position` of an element with a box.
+fn box_position(style: Option<&Arc<ComputedStyle>>) -> Position {
+    style
+        .filter(|s| s.display != Display::Contents && s.display != Display::None)
+        .map_or(Position::Static, |s| s.position)
+}
+
 impl Scrollers {
     /// Forgets the elements that left the arena `dom`.
     pub(crate) fn drop_gone(&mut self, dom: &Document) {
         self.offsets.retain(|node, _| dom.has(*node));
+        self.saved.retain(|node, _| dom.has(*node));
         self.boxes.retain(|node, _| dom.has(*node));
         self.transformed.retain(|node| dom.has(*node));
         self.snapped.retain(|node, _| dom.has(*node));
@@ -117,6 +155,7 @@ impl Default for Scrollers {
     fn default() -> Self {
         Self {
             offsets: HashMap::new(),
+            saved: HashMap::new(),
             boxes: HashMap::new(),
             transformed: HashSet::new(),
             scale: 1.0,
@@ -160,9 +199,29 @@ impl Scrollers {
         self.offsets.get(&node).copied().unwrap_or_default()
     }
 
+    /// The scroll offsets, and those of the elements that do not scroll now: what the `scroll`
+    /// events compare, because an element that is hidden and shown gets none.
+    pub(crate) fn offsets_and_saved(&self) -> HashMap<NodeId, Point> {
+        let mut offsets = self.offsets.clone();
+        offsets.extend(self.saved.iter().map(|(node, offset)| (*node, *offset)));
+        offsets
+    }
+
+    /// True if `node` is scrolled, or was when it last had a scroll container.
+    pub(crate) fn is_scrolled(&self, node: NodeId) -> bool {
+        self.offsets.contains_key(&node) || self.saved.contains_key(&node)
+    }
+
+    /// `node` left the document: when it comes back, it starts at 0.
+    pub(crate) fn forget_offset(&mut self, node: NodeId) {
+        self.offsets.remove(&node);
+        self.saved.remove(&node);
+    }
+
     /// Takes the scroll containers of a new layout at the page scale `scale`.
-    /// The offsets of elements that are no longer scroll containers are
-    /// dropped; the others are clamped to the new ranges. Under a scale the
+    /// The offsets of elements in `dom` that are no longer scroll containers
+    /// are kept for when they come back, those of removed elements are
+    /// dropped, and the others are clamped to the new ranges. Under a scale the
     /// ranges and offsets are whole device px, as the viewport's (measured
     /// in Chromium 148, the cases `scroller-*` of
     /// `tools/probes/zoom-chromium.json` and `z4-scroll-*` of
@@ -170,7 +229,7 @@ impl Scrollers {
     /// `scrollTop` 1235 becomes
     /// 1235.4545 at 110 %, the end of 7200 px of content in a box of 300 px
     /// is 6897.27).
-    pub(crate) fn update(&mut self, tree: &FragmentTree, scale: f32) {
+    pub(crate) fn update(&mut self, dom: &Document, tree: &FragmentTree, scale: f32) {
         self.scale = scale;
         self.boxes.clear();
         self.transformed.clear();
@@ -225,12 +284,24 @@ impl Scrollers {
             self.wheel_notches.retain(|node, _| snap.contains_key(node));
         }
         let boxes = &self.boxes;
-        self.offsets.retain(|node, offset| match boxes.get(node) {
-            Some(b) => {
-                *offset = snap_scroll_offset_scaled(*offset, b.max, scale);
-                *offset != Point::default()
+        let offsets = &mut self.offsets;
+        self.saved.retain(|node, offset| {
+            if boxes.contains_key(node) {
+                offsets.insert(*node, *offset);
+                return false;
             }
-            None => false,
+            dom.is_connected(*node)
+        });
+        let saved = &mut self.saved;
+        offsets.retain(|node, offset| {
+            if let Some(b) = boxes.get(node) {
+                *offset = snap_scroll_offset_scaled(*offset, b.max, scale);
+                return *offset != Point::default();
+            }
+            if dom.is_connected(*node) {
+                saved.insert(*node, *offset);
+            }
+            false
         });
     }
 
@@ -354,15 +425,6 @@ impl Scrollers {
         node: NodeId,
         include_self: bool,
     ) -> (Vec<NodeId>, bool) {
-        /// The ancestors that do not move the element.
-        #[derive(Clone, Copy, PartialEq)]
-        enum Skip {
-            None,
-            /// Up to the nearest positioned or transformed ancestor.
-            ToPositioned,
-            /// Up to the nearest transformed ancestor.
-            ToTransformed,
-        }
         let start = if doc.get(node).is_some_and(swb_dom::Node::is_element) {
             Some(node)
         } else {
@@ -374,38 +436,66 @@ impl Scrollers {
         let mut is_self = start == Some(node);
         let mut current = start;
         while let Some(element) = current {
-            let style = styles
-                .get(element)
-                .filter(|s| s.display != Display::Contents && s.display != Display::None);
-            let position = style.map_or(Position::Static, |s| s.position);
-            // As layout decides it (`swb_layout::is_fixed_containing_block`).
-            let transformed = self.transformed.contains(&element);
+            let position = box_position(styles.get(element));
             if !is_self {
-                match skip {
-                    Skip::ToPositioned if position != Position::Static || transformed => {
-                        skip = Skip::None;
-                    }
-                    Skip::ToTransformed if transformed => skip = Skip::None,
-                    _ => {}
-                }
+                skip = self.skip_at(element, position, skip);
             }
             if (include_self || !is_self) && skip == Skip::None && self.boxes.contains_key(&element)
             {
                 chain.push(element);
             }
-            // An ancestor between a box and its containing block does not
-            // change what the box skips.
-            if skip == Skip::None {
-                match position {
-                    Position::Fixed => skip = Skip::ToTransformed,
-                    Position::Absolute => skip = Skip::ToPositioned,
-                    _ => {}
-                }
-            }
+            skip = skip.above(position);
             is_self = false;
             current = doc.flat_parent_element(element);
         }
         (chain, skip == Skip::ToTransformed)
+    }
+
+    /// What a walk up that skips `skip` skips at the ancestor `element` with `position`.
+    fn skip_at(&self, element: NodeId, position: Position, skip: Skip) -> Skip {
+        // As layout decides it (`swb_layout::is_fixed_containing_block`).
+        let transformed = self.transformed.contains(&element);
+        match skip {
+            Skip::ToPositioned if position != Position::Static || transformed => Skip::None,
+            Skip::ToTransformed if transformed => Skip::None,
+            _ => skip,
+        }
+    }
+
+    /// The scroll container that moves the box of `owner`, an element or a pseudo-element of it
+    /// (the first of [`Scrollers::chain`]); `None` for the viewport. `known` keeps the answers
+    /// for the ancestors, so that many boxes of one tree cost one walk.
+    pub(crate) fn nearest(
+        &self,
+        doc: &Document,
+        styles: &StyleMap,
+        (node, pseudo): (NodeId, Option<PseudoKind>),
+        known: &mut NearestScrollers,
+    ) -> Option<NodeId> {
+        let (style, mut current) = match pseudo {
+            Some(kind) => (styles.pseudo(node, kind), Some(node)),
+            None => (styles.get(node), doc.flat_parent_element(node)),
+        };
+        let mut skip = Skip::None.above(box_position(style));
+        let mut passed = Vec::new();
+        let mut found = None;
+        while let Some(element) = current {
+            if let Some(answer) = known.get(&(element, skip)) {
+                found = *answer;
+                break;
+            }
+            passed.push((element, skip));
+            let position = box_position(styles.get(element));
+            skip = self.skip_at(element, position, skip);
+            if skip == Skip::None && self.boxes.contains_key(&element) {
+                found = Some(element);
+                break;
+            }
+            skip = skip.above(position);
+            current = doc.flat_parent_element(element);
+        }
+        known.extend(passed.into_iter().map(|key| (key, found)));
+        found
     }
 
     /// The scrollports (padding boxes) of the scroll containers in
@@ -713,7 +803,7 @@ mod tests {
         };
         let tree = swb_layout::layout(&input, &mut swb_text::FontContext::for_tests());
         let mut scrollers = Scrollers::default();
-        scrollers.update(&tree, 1.0);
+        scrollers.update(&doc, &tree, 1.0);
         (doc, styles, tree, scrollers)
     }
 

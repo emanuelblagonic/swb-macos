@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>The first shadow root of the page comes from document.write()</title>
+<script>var L=[];
+document.write('<div id=w><template shadowrootmode=open><slot></slot></template><i>text</i></div>');
+w.shadowRoot.addEventListener('slotchange',()=>L.push('slotchange '+w.shadowRoot.firstChild.assignedNodes().length));
+w.appendChild(document.createElement('b'));
+Promise.resolve().then(()=>L.push('microtask'));
+L.push('after write '+w.shadowRoot.firstChild.assignedNodes().length);</script>

@@ -63,7 +63,7 @@ one. The steps are those of ADR 0035.
 
 `setHTMLUnsafe()` and `Document.parseHTMLUnsafe()` parse as `innerHTML` does and then turn the
 templates into roots, the innermost first, so that deep nesting costs linear time. The parser of
-the page makes no such roots yet: that needs the sink of html5ever and stays in the backlog.
+the page makes such roots too (ADR 0205).
 `getHTML()` writes the roots.
 
 ### 5. XML documents

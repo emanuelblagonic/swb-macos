@@ -1,0 +1,11 @@
+innerHTML = d>html | html
+remove = d>html | root>body>html
+close = d>html | root>body>html
+parent = d>html | root>body>html
+replace = d>html | root>body>html
+textContent = d>html | root>body>html
+user-select text = text text
+user-select none = none none
+user-select all = all all
+user-select contain = auto auto
+user-select auto = auto auto

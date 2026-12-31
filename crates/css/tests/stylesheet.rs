@@ -141,6 +141,7 @@ fn rule_counts() {
             CssRule::NestedDeclarations(_) => "declarations",
             CssRule::Property(_) => "property",
             CssRule::Scope(_) => "scope",
+            CssRule::StartingStyle(_) => "starting-style",
         })
         .collect();
     assert_eq!(

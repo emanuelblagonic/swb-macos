@@ -700,8 +700,6 @@ const PARSER_PAUSE: &str = "the parser pauses for custom element reactions only 
      token (ADR 0035 \"4c implementation notes\")";
 
 const STEPS: &str = "the case has input steps: it runs in `crates/automation/tests/real_input.rs`";
-const DECLARATIVE: &str = "backlog (ADR 0036 section 10): the parser of the page makes no \
-     declarative shadow roots (`setHTMLUnsafe` and `parseHTMLUnsafe` do, M26 step 6)";
 
 const LAYER_HISTORY: &str = "Chromium keeps the cascade layer order of the previous style \
      update while no layer with style rules appears that the update before did not have, also \
@@ -847,8 +845,6 @@ const SHADOW_LATER: &[Later] = &[
     ("tab-order-backward", None, STEPS),
     ("tab-delegating-tabindex-back", None, STEPS),
     ("ui-events-through-shadow", None, STEPS),
-    ("root-properties", Some(10), DECLARATIVE),
-    ("declarative-js-on", None, DECLARATIVE),
 ];
 
 const STEPS_6C: &str = "the case has input steps: it runs in \
@@ -898,9 +894,9 @@ const TOP_LAYER_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         5,
-        r#"":popover-open=true :modal=true :open=true :closed=false ::backdrop=true :popover-open::backdrop=true dialog:modal::backdrop=true ::backdrop:hover=false :fullscreen=true | overlay=true transition-behavior=true interactivity=false position-anchor=false position-try=false display=true""#,
-        "`interactivity` and CSS anchor positioning (`position-anchor`, `position-try`) are \
-         backlog (ADR 0037 section 11)",
+        r#"":popover-open=true :modal=true :open=true :closed=false ::backdrop=true :popover-open::backdrop=true dialog:modal::backdrop=true ::backdrop:hover=false :fullscreen=true | overlay=true transition-behavior=true interactivity=true position-anchor=false position-try=false display=true""#,
+        "CSS anchor positioning (`position-anchor`, `position-try`) is backlog (ADR 0037 \
+         section 11)",
     ),
 ];
 

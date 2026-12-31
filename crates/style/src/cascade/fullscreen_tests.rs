@@ -128,9 +128,9 @@ fn the_fullscreen_element_blocks_the_rest_like_a_modal_dialog() {
         "",
         &["box"],
     );
-    assert!(style(&doc, &map, "outside").modal_inert);
-    assert!(!style(&doc, &map, "box").modal_inert);
-    assert!(!style(&doc, &map, "inside").modal_inert);
+    assert!(style(&doc, &map, "outside").is_inert);
+    assert!(!style(&doc, &map, "box").is_inert);
+    assert!(!style(&doc, &map, "inside").is_inert);
 }
 
 #[test]

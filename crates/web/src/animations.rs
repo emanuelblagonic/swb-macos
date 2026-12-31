@@ -525,6 +525,14 @@ fn info(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<AnimationInfo>> {
     Ok(engine_mut(cx.rt)?.animation(id))
 }
 
+/// The styles that changed act on the CSS animation or transition `this` before a script reads its
+/// state. As in Chrome 159 only `playState`, `pending` and `getTiming()` do this.
+fn update_styles(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+    let id = animation_id(cx, this)?;
+    engine_mut(cx.rt)?.update_css_animation(id);
+    Ok(())
+}
+
 /// The end time of the animation `this` if its record went after its end
 /// (a CSS transition, [`AnimationData::ended`]).
 fn ended(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
@@ -705,7 +713,11 @@ impl g::animation::AnimationImpl for WebState {
         command_on(cx, this, AnimationCommand::SetEffect(model))
     }
 
+    /// Null for an animation on a scroll timeline: there are no objects for those (ADR 0210).
     fn timeline(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        if info(cx, this)?.is_some_and(|i| i.on_scroll || i.no_timeline) {
+            return Ok(None);
+        }
         match data(cx.rt, this.object)?.timeline {
             TimelineSlot::Document => Ok(Some(document_timeline(cx)?)),
             TimelineSlot::Set(timeline) => Ok(timeline),
@@ -716,7 +728,9 @@ impl g::animation::AnimationImpl for WebState {
     fn set_timeline(cx: &mut Cx<'_>, this: Platform, value: Option<Platform>) -> b::Result<()> {
         let old = data(cx.rt, this.object)?.timeline;
         let new = TimelineSlot::Set(value.map(|t| t.object));
-        if <Self as g::animation::AnimationImpl>::timeline(cx, this)? == value.map(|t| t.object) {
+        let on_scroll = info(cx, this)?.is_some_and(|i| i.on_scroll);
+        let current = <Self as g::animation::AnimationImpl>::timeline(cx, this)?;
+        if !on_scroll && current == value.map(|t| t.object) {
             return Ok(());
         }
         let shift = origin_of(cx.rt, new)? - origin_of(cx.rt, old)?;
@@ -728,14 +742,20 @@ impl g::animation::AnimationImpl for WebState {
         command_on(cx, this, change)
     }
 
-    /// The start time on the scale of `document.timeline.currentTime`.
+    /// The start time on the scale of `document.timeline.currentTime`; on a scroll timeline its
+    /// percentage as a number (ADR 0210: there is no `CSSUnitValue`).
     fn start_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
-        let start = info(cx, this)?.and_then(|i| i.start_time);
+        let info = info(cx, this)?;
+        let start = info.as_ref().and_then(|i| i.start_time);
+        if info.is_some_and(|i| i.on_scroll) {
+            return Ok(start);
+        }
         let shift = animation_shift(cx.rt, this.object)?;
         Ok(time_value(start.map(|s| s + shift), false))
     }
 
     fn set_start_time(cx: &mut Cx<'_>, this: Platform, value: Option<f64>) -> b::Result<()> {
+        refuse_time(cx, this, value, "startTime")?;
         let shift = animation_shift(cx.rt, this.object)?;
         let start = value.map(|v| v - shift);
         command_on(cx, this, AnimationCommand::SetStartTime(start))
@@ -749,6 +769,7 @@ impl g::animation::AnimationImpl for WebState {
     }
 
     fn set_current_time(cx: &mut Cx<'_>, this: Platform, value: Option<f64>) -> b::Result<()> {
+        refuse_time(cx, this, value, "currentTime")?;
         command_on(cx, this, AnimationCommand::SetCurrentTime(value))
     }
 
@@ -761,6 +782,7 @@ impl g::animation::AnimationImpl for WebState {
     }
 
     fn play_state(cx: &mut Cx<'_>, this: Platform) -> b::Result<types::AnimationPlayState> {
+        update_styles(cx, this)?;
         let state = match info(cx, this)? {
             Some(i) => i.play_state,
             None if ended(cx, this)?.is_some() => AnimationPlayState::Finished,
@@ -783,6 +805,7 @@ impl g::animation::AnimationImpl for WebState {
     }
 
     fn pending(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+        update_styles(cx, this)?;
         Ok(info(cx, this)?.is_some_and(|i| i.pending))
     }
 
@@ -891,6 +914,17 @@ impl g::animation::AnimationImpl for WebState {
             AnimationCommand::UpdatePlaybackRate(playback_rate),
         )
     }
+}
+
+/// An animation on a scroll timeline takes no times in ms (the message is Chrome 159's).
+fn refuse_time(cx: &mut Cx<'_>, this: Platform, value: Option<f64>, member: &str) -> b::Result<()> {
+    if value.is_none() || !info(cx, this)?.is_some_and(|i| i.on_scroll) {
+        return Ok(());
+    }
+    Err(b::Exception::type_error(format!(
+        "Failed to set the '{member}' property on 'Animation': Invalid {member}. Setting \
+         {member} using absolute time values is not supported for progress based animations."
+    )))
 }
 
 /// The effect of the animation `this`; that of a CSS animation is made at

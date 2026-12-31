@@ -28,6 +28,8 @@ use super::compute::{ComputeContext, snap_border_width};
 use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list, parse_border_style, parse_line_width};
 use crate::ComputedStyle;
+use crate::animation::timeline::values as timelines;
+use crate::animation::timeline::{TimelineAxis, TimelineInset};
 use crate::cssom::resolved::image_text;
 use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
@@ -102,6 +104,18 @@ pub struct RareStyle {
     pub scroll_snap_align: [SnapAlign; 2],
     /// `scroll-snap-stop`.
     pub scroll_snap_stop: SnapStop,
+    /// `scroll-timeline-name`; `None` is `none` (ADR 0210).
+    pub scroll_timeline_name: Arc<[Option<Arc<str>>]>,
+    /// `scroll-timeline-axis`, repeated to the names.
+    pub scroll_timeline_axis: Arc<[TimelineAxis]>,
+    /// `view-timeline-name`; `None` is `none`.
+    pub view_timeline_name: Arc<[Option<Arc<str>>]>,
+    /// `view-timeline-axis`, repeated to the names.
+    pub view_timeline_axis: Arc<[TimelineAxis]>,
+    /// `view-timeline-inset`, repeated to the names.
+    pub view_timeline_inset: Arc<[TimelineInset]>,
+    /// `timeline-scope`; empty is `none`.
+    pub timeline_scope: Arc<[Arc<str>]>,
     /// `stop-color` of a gradient stop of inline SVG (SVG 2 §14.2.4.2).
     pub stop_color: Color,
     /// `stop-opacity`, 0 to 1.
@@ -135,6 +149,12 @@ impl Default for RareStyle {
             scroll_snap_type: None,
             scroll_snap_align: [SnapAlign::default(); 2],
             scroll_snap_stop: SnapStop::default(),
+            scroll_timeline_name: Arc::from([None]),
+            scroll_timeline_axis: Arc::from([TimelineAxis::Block]),
+            view_timeline_name: Arc::from([None]),
+            view_timeline_axis: Arc::from([TimelineAxis::Block]),
+            view_timeline_inset: Arc::from([[None, None]]),
+            timeline_scope: Arc::from([]),
             stop_color: Color::Rgba(Rgba::BLACK),
             stop_opacity: 1.0,
             mask_type: MaskType::default(),
@@ -266,6 +286,12 @@ pub(crate) fn parse_longhand(
             V::ScrollSnapAlign([block, inline])
         }
         L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
+        L::ScrollTimelineName => V::ScrollTimelineName(timelines::parse_names(p)?),
+        L::ScrollTimelineAxis => V::ScrollTimelineAxis(timelines::parse_axes(p)?),
+        L::ViewTimelineName => V::ViewTimelineName(timelines::parse_names(p)?),
+        L::ViewTimelineAxis => V::ViewTimelineAxis(timelines::parse_axes(p)?),
+        L::ViewTimelineInset => V::ViewTimelineInset(timelines::parse_insets(p)?),
+        L::TimelineScope => V::TimelineScope(timelines::parse_scope(p)?),
         L::StopColor => V::StopColor(parse_color(p)?),
         L::StopOpacity => V::StopOpacity(super::svg::parse_alpha(p)?),
         L::MaskType => V::MaskType(keyword(p, MaskType::from_ident)?),
@@ -330,6 +356,21 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::ScrollSnapType(v) => update(&mut s.rare, |r| r.scroll_snap_type = *v),
         V::ScrollSnapAlign(v) => update(&mut s.rare, |r| r.scroll_snap_align = *v),
         V::ScrollSnapStop(v) => update(&mut s.rare, |r| r.scroll_snap_stop = *v),
+        V::ScrollTimelineName(v) => {
+            update(&mut s.rare, |r| r.scroll_timeline_name = Arc::clone(v));
+        }
+        V::ScrollTimelineAxis(v) => {
+            update(&mut s.rare, |r| r.scroll_timeline_axis = Arc::clone(v));
+        }
+        V::ViewTimelineName(v) => update(&mut s.rare, |r| r.view_timeline_name = Arc::clone(v)),
+        V::ViewTimelineAxis(v) => update(&mut s.rare, |r| r.view_timeline_axis = Arc::clone(v)),
+        V::ViewTimelineInset(v) => update(&mut s.rare, |r| {
+            r.view_timeline_inset = v
+                .iter()
+                .map(|i| i.each_ref().map(|side| side.as_ref().map(|l| cx.lp(l))))
+                .collect();
+        }),
+        V::TimelineScope(v) => update(&mut s.rare, |r| r.timeline_scope = Arc::clone(v)),
         V::StopColor(v) => update(&mut s.rare, |r| r.stop_color = *v),
         V::StopOpacity(v) => update(&mut s.rare, |r| r.stop_opacity = v.clamp(0.0, 1.0)),
         V::MaskType(v) => update(&mut s.rare, |r| r.mask_type = *v),
@@ -398,6 +439,12 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
             }
         }
         L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
+        L::ScrollTimelineName => timelines::names_text(&r.scroll_timeline_name),
+        L::ScrollTimelineAxis => timelines::axes_text(&r.scroll_timeline_axis),
+        L::ViewTimelineName => timelines::names_text(&r.view_timeline_name),
+        L::ViewTimelineAxis => timelines::axes_text(&r.view_timeline_axis),
+        L::ViewTimelineInset => timelines::insets_text(&r.view_timeline_inset),
+        L::TimelineScope => timelines::scope_text(&r.timeline_scope),
         L::StopColor => color(r.stop_color),
         L::StopOpacity => format_number(f64::from(r.stop_opacity)),
         L::MaskType => r.mask_type.as_str().to_owned(),

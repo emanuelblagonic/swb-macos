@@ -1,0 +1,15 @@
+plain = focus true | hit button>a>root>body>html | find "x" | text "x" | auto | auto | auto | false
+inert = focus false | hit root>body>html | find "" | text "x" | auto | auto | inert | true
+inert parent = focus false | hit root>body>html | find "" | text "x" | auto | auto | inert | false
+inert, pointer-events = focus false | hit root>body>html | find "" | text "x" | auto | text | inert | false
+inert property = focus false | hit root>body>html | find "" | text "x" | auto | auto | inert | true
+inert removed = focus true | hit button>a>root>body>html | find "x" | text "x" | auto | auto | auto | false
+modal in inert = focus true | hit button>a>html | find "x" | text "x" | auto | text | auto | false
+dialog in inert = focus false | hit root>body>html | find "" | text "x" | auto | auto | inert | false
+inert modal = focus false | hit html | find "" | text "x" | auto | text | inert | true
+inert in modal = focus false | hit dialog>html | find "y" | text "x" | auto | text | inert | true
+interactivity = focus false | hit root>body>html | find "" | text "x" | auto | auto | inert | false
+interactivity inside = focus false | hit root>body>html | find "" | text "x" | auto | auto | auto | false
+interactivity inside inert = focus false | hit root>body>html | find "" | text "x" | auto | auto | auto | false
+svg = focus - | hit rect>a>root>body>html | find "" | text undefined | auto | auto | auto | 
+covered = focus - | hit button>div>root>body>html | find "x" | text "" | auto | auto | inert | true

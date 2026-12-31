@@ -758,6 +758,9 @@ pub struct Document {
     /// The value is the local name that a customized built-in element
     /// extends.
     pub(crate) defined_names: Option<HashMap<LocalName, Option<LocalName>>>,
+    /// Those of [`Document::defined_names`] whose definition has `disabledFeatures` with
+    /// "shadow".
+    pub(crate) no_shadow_names: Vec<LocalName>,
     /// The `is` values of the elements that have one (`custom.rs`,
     /// ADR 0035); `None` until the first.
     pub(crate) is_values: Option<HashMap<NodeId, LocalName>>,
@@ -862,6 +865,7 @@ impl Document {
             defined_changed: crate::NotedNodes::default(),
             smil_created: false,
             defined_names: None,
+            no_shadow_names: Vec::new(),
             is_values: None,
             internals: None,
             parser_pause: None,

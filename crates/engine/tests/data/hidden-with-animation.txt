@@ -1,0 +1,11 @@
+hidden = none 1 0 0 
+hidden, opacity = none 1 0 0 
+hidden, both = none 1 0 0 
+hides = block 1 20 1 b | block 1 20 1 b | later block 1 20 1 b
+hides, opacity = block 0.5 20 1 o | none 1 0 0  | later none 1 0 0 
+hides, both = block 0.5 20 1 bo | block 0.5 20 1 bo | later block 0.5 20 1 bo | block 0.5 20 1 bo | later block 0.5 20 1 bo
+hidden, then the animation = none 1 0 0  | none 1 0 0  | later none 1 0 0 
+shown, then both = block 1 20 0  | block 1 20 1 b | later block 1 20 1 b
+hidden, script = none 1 0 0  | block 1 20 1 script | later block 1 20 1 script
+hidden by style = block 1 20 1 b | block 1 20 1 b | later block 1 20 1 b
+hidden, forwards = block 1 20 1 b | block 1 20 1 b | later block 1 20 1 b | block 1 20 1 b | later block 1 20 1 b

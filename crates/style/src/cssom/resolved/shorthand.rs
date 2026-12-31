@@ -86,6 +86,15 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
         ]),
         "animation" => crate::animation::properties::computed_shorthand(r.style),
         "animation-range" => crate::animation::properties::computed_range(r.style),
+        "scroll-timeline" => crate::animation::timeline::values::timeline_value(&[
+            &get("scroll-timeline-name"),
+            &get("scroll-timeline-axis"),
+        ]),
+        "view-timeline" => crate::animation::timeline::values::timeline_value(&[
+            &get("view-timeline-name"),
+            &get("view-timeline-axis"),
+            &get("view-timeline-inset"),
+        ]),
         "border-radius" => radius(r),
         "border-image" => match get("border-image-source").as_str() {
             "none" => "none".to_owned(),

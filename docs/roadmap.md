@@ -1216,11 +1216,12 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS Nesting (ADR 0074), the rest: `@starting-style` is dropped, also
-  inside style rules; `CSSStyleRule.styleMap`.
+- CSS Nesting (ADR 0074), the rest: `CSSStyleRule.styleMap`.
+- Entry and exit transitions (ADR 0211), the rest: `CSSKeyframesRule.cssRules`, `appendRule()` and `findRule()`; `interpolate-size`; `moveBefore()`, which
+  keeps animations in Chrome; the timing of the effect of a cancelled CSS animation, which a script still holds.
 - `@scope` (ADR 0201), the rest: `insertRule('@namespace …')` in a group gives `SyntaxError` in place of
   `HierarchyRequestError`; `@supports at-rule()` is false for the at-rules that swb does not have (`@page`, `@namespace`,
-  `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@starting-style`, `@view-transition`, `@position-try`,
+  `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@view-transition`, `@position-try`,
   `@function`; Chrome 159 has them).
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
@@ -1380,17 +1381,16 @@ findings to the area where they belong.
   Layout: `subgrid`, anchor positioning (`anchor-name`, `position-*`, `anchor-size()`, `@position-try`), `writing-mode`, `text-orientation` and
   `text-combine-upright`, `shape-outside`, `zoom`, `margin-trim`, `initial-letter`, `text-box`, `box-decoration-break`, `column-height`, `rule` in grids,
   `reading-flow`. Values: `calc-size()`, `sibling-index()` and `sibling-count()`, `random()`, `if()`, `attr()` with a type, custom functions
-  (`@function`), the units `cap`, `ic`, `rex`, `rch`, `rcap` and `ric`, `revert-rule`. Motion: `@starting-style`, view transitions, `scroll-timeline`,
-  `view-timeline`, `offset-path`, `scroll-initial-target`. Text: `font-size-adjust`, `font-palette`, `font-synthesis`, `text-emphasis`, `text-autospace`,
+  (`@function`), the units `cap`, `ic`, `rex`, `rch`, `rcap` and `ric`, `revert-rule`. Motion: view transitions,
+  `offset-path`, `scroll-initial-target`. Text: `font-size-adjust`, `font-palette`, `font-synthesis`, `text-emphasis`, `text-autospace`,
   `text-spacing-trim`, `text-justify`, `hyphenate-*`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
   `background-clip: border-area`, `overflow-clip-margin`, `-webkit-box-reflect`. Controls: `appearance: base-select`, `::picker()`, `::checkmark`,
   `::-webkit-scrollbar`, `::-webkit-slider-*`, `::-webkit-search-cancel-button`, `::-webkit-meter-*`, `::-webkit-progress-*`. Selectors:
   `::details-content`, `::highlight()`, `::cue`, `::scroll-marker`, `::scroll-button()`, `::column`, `:picture-in-picture`, `:muted`, `:playing`,
   `:target-current`, `:past`, `:current`, `:future`. In `@supports`: `font-tech()`, `font-format()`, `at-rule()`. Some of these
   work in part and are not reported.
-- Scroll-driven animations: `animation-timeline` and `animation-range` parse and have no effect, and `CSS.supports()` answers `true`, so pages leave
-  out their fallback for browsers without them. Then an element that a scroll should show or hide stays as its first or last keyframe has it (the bar
-  of linear.app, the mask of the cookie dialog of reddit.com). Next item of the port.
+- Scroll-driven animations: the departures of ADR 0210, the interfaces `ScrollTimeline` and `ViewTimeline` with the `timeline` and `rangeStart` options of
+  `element.animate()`, and `CSSUnitValue` for the times. `CSSKeyframesRule` has only `name` for scripts: `cssRules`, `length`, `appendRule()`, `deleteRule()` and `findRule()` are missing.
 - Relative colors and math functions: the departures of ADR 0208. The specified text of
   `box-shadow` and `text-shadow` keeps the order as written (Chrome: the color first, `0px` for `0`).
 - Missing properties: `font-variant-east-asian`, `-position` and
@@ -1573,10 +1573,8 @@ findings to the area where they belong.
   in `css-animations-3c.json`). The row `finish-and-start-time` gives the
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
-- Web Animations (M28 step 3b departures, ADR 0076 section 11): `getTiming()`
-  and `getComputedTiming()` of a CSS animation read the last style
-  computation, Chromium computes the style first (the row `events: a style
-  change and getTiming() without a flush`); after `setKeyframes()` or another
+- Web Animations (M28 step 3b departures, ADR 0076 section 11): after
+  `setKeyframes()` or another
   change of more than the timing, the `animation-*` properties no longer
   change the timing of a CSS effect (Chromium: those that no script set still
   apply); `startTime` is null while a pause is pending (Chromium keeps it).
@@ -3144,8 +3142,7 @@ findings to the area where they belong.
 
 #### Focus, input and selection
 
-- Focus: swb has no `inert` attribute in `focus()`, Tab and clicks (the
-  fixup checks it; only the modal-dialog inert state exists); the fixup
+- Focus: the fixup
   runs only in the top-level document and only on pages with scripts (a
   page without scripts has no rendering update); `innerText` is no layout
   read for the rule (Chromium: it is). (M19 step 4a)
@@ -3611,11 +3608,10 @@ findings to the area where they belong.
 
 #### Shadow DOM, custom elements and the top layer
 
-- Shadow DOM, missing APIs: declarative shadow roots made by the parser of the
-  page (`<template shadowrootmode>`, html5ever's `attach_declarative_shadow`;
-  probe cases `declarative-js-on`, layout `declarative-js-off`; no fixture has
-  them; `setHTMLUnsafe`, `parseHTMLUnsafe` and `getHTML` make and write
-  them since M26 step 6); `exportparts`; the
+- Shadow DOM, missing APIs: `shadowrootmode` in upper case and the attributes
+  `shadowrootslotassignment`, `shadowrootcustomelementregistry` and
+  `shadowrootreferencetarget` of a declarative shadow root (ADR 0205; declarative
+  shadow roots made by the parser of the page are done); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
   selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
@@ -3651,11 +3647,7 @@ findings to the area where they belong.
   `TypeError`. GitHub: input events raise page-script errors from
   `createTreeWalker` and `getSelection`. (M10 5d)
 - Top layer, unimplemented: `interestfor`; the
-  `CloseWatcher` interface (the watchers stay internal); `@starting-style`,
-  `transition-behavior: allow-discrete` and the `overlay` transition (swb
-  now has CSS transitions since M13, but not these); the `interactivity`
-  property; the `inert` attribute (the inert style flag of 6e is the place
-  for it; see also the focus-fixup item of M20); the `toggle` event of
+  `CloseWatcher` interface (the watchers stay internal); the `toggle` event of
   `<details>` (the coalesced toggle task of 6a is the mechanism). Not
   copied: under a modal dialog, Chromium's double click on text outside the
   dialog selects a word of the dialog. No target uses these. (M10, ADR 0037
@@ -3707,8 +3699,7 @@ findings to the area where they belong.
   at a click or `focus()`). Chromium keeps the sequential focus starting
   point at an element after `blur()`; swb restarts at the edge of the
   document (cases `x-dialog-tabindex`, `x-popover-inert-invoker`; older than
-  6e). swb does not blur an element that becomes inert while it has the
-  focus. (M10 6e)
+  6e). (M10 6e)
 - Custom elements, missing (ADR 0035; customized built-in elements,
   `ElementInternals`, form-associated custom elements and `:state()` came
   with M26 step 5): scoped registries (`new CustomElementRegistry()`,
@@ -3911,8 +3902,7 @@ findings to the area where they belong.
   document and the descent ignores transforms and `display: contents`;
   `setHTMLUnsafe()` in an XML document parses XML (Chromium: HTML);
   `Document.linkColor` restyles existing links (Chromium does not); the
-  fragment parser stops at 511 levels (Chromium 512); `disabledFeatures:
-  ['shadow']` does not stop a declarative root; no `Element.setHTML()`,
+  fragment parser stops at 511 levels (Chromium 512); no `Element.setHTML()`,
   `Element.part`, `shadowrootcustomelementregistry` and `Document.parseHTML`
   (Sanitizer API); the `x` and `y` of `SVGImageElement` are missing; swb's
   layout did not match Chromium's for `dir=rtl` set by a script on the `html`
@@ -7501,6 +7491,8 @@ findings to the area where they belong.
   - The same in the check of ADR 0212 (2026-12-31): `websocket_probe.rs` `handshakes` (`ws-cross-origin` without its `close`) and
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` again (3 of 3 alone each), `probe_net`
     `module_graph_probe_cases_match_chromium` again (1 of 3 alone).
+  - The same in the check of ADR 0210 and ADR 0211 (2027-01-01): `probe_net` `module_graph_probe_cases_match_chromium` again
+    (`import-call-base-inserted`; 2 of 3 alone, another case the third time).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

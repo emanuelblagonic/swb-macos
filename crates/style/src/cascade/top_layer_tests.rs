@@ -153,9 +153,9 @@ fn overlay_is_auto_in_the_top_layer() {
     assert_eq!(style(&doc, &map, "x").overlay, Overlay::None);
     let (doc, map) = render("<div popover id=c>c</div>", "#c { display: block }", &[]);
     assert_eq!(style(&doc, &map, "c").overlay, Overlay::None);
-    // An author value computes (it has no effect).
+    // A page cannot set it (measured in Chrome 159).
     let (doc, map) = render("<p id=a>a</p>", "#a { overlay: auto }", &[]);
-    assert_eq!(style(&doc, &map, "a").overlay, Overlay::Auto);
+    assert_eq!(style(&doc, &map, "a").overlay, Overlay::None);
 }
 
 /// The style of `getComputedStyle(#id, '::backdrop')` with the author

@@ -292,7 +292,11 @@ fn add_definition(
     web.doc.custom.by_constructor.insert(constructor, number);
     // The parser constructs the elements of the name from now on (ADR 0035
     // section 8).
-    crate::state::dom_mut(rt)?.add_defined_name(local.clone(), extends.cloned());
+    let dom = crate::state::dom_mut(rt)?;
+    dom.add_defined_name(local.clone(), extends.cloned());
+    if read.disabled.iter().any(|f| f == "shadow") {
+        dom.add_no_shadow_name(local.clone());
+    }
     let web = state_mut(rt)?;
     let mask = read
         .callbacks

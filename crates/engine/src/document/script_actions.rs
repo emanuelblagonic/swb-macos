@@ -16,7 +16,7 @@
 use crate::hit_test::LinkTarget;
 use swb_dom::NodeId;
 use swb_net::Url;
-use swb_style::{Display, Visibility};
+use swb_style::Display;
 
 use super::DocumentState;
 use crate::focus;
@@ -137,7 +137,8 @@ impl DocumentState {
 
     /// True if the element `node` is connected and rendered for the focus:
     /// not in a closed `details`, no `display: none` on it or an ancestor,
-    /// not `visibility: hidden` (a dialog takes the focus itself only then).
+    /// not `visibility: hidden` and not inert (a dialog takes the focus itself
+    /// only then).
     pub(crate) fn script_is_rendered(&mut self, node: NodeId) -> bool {
         self.process_changes();
         if self.dom.element(node).is_none()
@@ -171,7 +172,7 @@ impl DocumentState {
         if self.styles.is_some() {
             return self.rendered_in_full_styles(node);
         }
-        if style.display == Display::None || style.visibility != Visibility::Visible {
+        if style.display == Display::None || !super::queries::is_active(&style) {
             return false;
         }
         // The flat ancestors: the ancestors of a shadow element are in the
@@ -184,14 +185,15 @@ impl DocumentState {
     }
 
     /// [`DocumentState::script_is_rendered`] by the full style map: the element has a style
-    /// (an element below `display: none` has none), it is visible and not in skipped contents.
+    /// (an element below `display: none` has none), it is visible, not inert and not in skipped
+    /// contents.
     fn rendered_in_full_styles(&self, node: NodeId) -> bool {
         let Some(styles) = &self.styles else {
             return false;
         };
         styles
             .get(node)
-            .is_some_and(|s| s.display != Display::None && s.visibility == Visibility::Visible)
+            .is_some_and(|s| s.display != Display::None && super::queries::is_active(s))
             && !super::queries::in_skipped_contents(&self.dom, styles, node)
     }
 

@@ -79,6 +79,7 @@ mod script_forms;
 mod script_validity;
 mod script_view;
 mod scripts;
+mod scroll_timelines;
 mod scrolling;
 mod shadow_styles;
 mod smil;
@@ -580,6 +581,8 @@ pub struct DocumentState {
     /// Counts the layouts: a cache of data derived from the fragments is
     /// valid while this stays the same.
     pub(crate) layout_serial: u64,
+    /// Grows with each computation of the styles, also of some elements.
+    pub(super) styles_serial: u64,
     /// A script read the layout since a task last took this flag
     /// (`DocumentState::script_focus_fixup_due`): the focus fixup rule
     /// follows such a read.
@@ -634,6 +637,9 @@ pub struct DocumentState {
     /// in the layout with the serial, built at the first query
     /// (`geometry.rs`).
     pub(crate) svg_geometry: Option<(u64, NodeId, geometry::SvgGeometry)>,
+    /// The timelines of the animations that follow a scroll offset
+    /// (`scroll_timelines.rs`).
+    scroll_timelines: scroll_timelines::ScrollTimelines,
     /// The elements (the document for the viewport) that scrolled since
     /// the page last fired `scroll` events, in the order they scrolled.
     pub(crate) scrolled: Vec<NodeId>,
@@ -785,6 +791,7 @@ impl DocumentState {
             paint_refreshed: false,
             images_arrived: false,
             layout_serial: 0,
+            styles_serial: 0,
             script_layout: false,
             display_list: None,
             list_serial: 0,
@@ -805,6 +812,7 @@ impl DocumentState {
             geometry: None,
             client_rects: None,
             svg_geometry: None,
+            scroll_timelines: scroll_timelines::ScrollTimelines::default(),
             scrolled: Vec::new(),
             scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
             reclaim: reclaim::ReclaimState::default(),
@@ -1727,7 +1735,13 @@ impl swb_web::EngineHost for DocumentState {
     }
 
     fn animation(&mut self, id: u64) -> Option<swb_web::AnimationInfo> {
+        // An element that was just removed has no CSS animations any more.
+        self.process_changes();
         self.animation_info(id)
+    }
+
+    fn update_css_animation(&mut self, id: u64) {
+        self.flush_css_animation(id);
     }
 
     fn create_animation(
@@ -1743,10 +1757,12 @@ impl swb_web::EngineHost for DocumentState {
         id: u64,
         command: swb_web::AnimationCommand,
     ) -> Result<(), swb_style::animation::AnimationError> {
+        self.process_changes();
         DocumentState::animation_command(self, id, command)
     }
 
     fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<swb_web::AnimationState>> {
+        self.process_changes();
         DocumentState::animation_states(self, ids)
     }
 

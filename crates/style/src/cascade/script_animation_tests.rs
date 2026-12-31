@@ -41,6 +41,7 @@ fn effect(f: &Fixture, id: &str, frames: Frames<'_>, composite: Composition) -> 
             fill: FillMode::Both,
             ..Timing::default()
         },
+        auto_duration: false,
     }
 }
 

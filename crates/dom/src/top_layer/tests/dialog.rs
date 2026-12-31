@@ -62,7 +62,7 @@ fn show_and_close_fire_their_events_and_tasks() {
     assert_eq!(h.doc.open_dialogs(), []);
     assert_eq!(
         h.take_log(),
-        "bt:d(open>closed) dtoggle:d(open>closed) close:d"
+        "bt:d(open>closed) blur dtoggle:d(open>closed) close:d"
     );
     // A close of a closed dialog does nothing and keeps the value.
     close(&mut h, "d", Some("again"));
@@ -79,7 +79,7 @@ fn toggle_tasks_of_a_dialog_coalesce() {
     // One task: the old state of the first change, the new of the last.
     assert_eq!(
         h.take_log(),
-        "bt:d(closed>open)! focus:db bt:d(open>closed) dtoggle:d(closed>closed) close:d"
+        "bt:d(closed>open)! focus:db bt:d(open>closed) blur dtoggle:d(closed>closed) close:d"
     );
 }
 
@@ -268,7 +268,7 @@ fn request_close_fires_a_cancelable_cancel() {
     assert_eq!(h.doc.dialog_return_value(d), "rq2");
     assert_eq!(
         h.take_log(),
-        "cancel:d! cancel:d! bt:d(open>closed) dtoggle:d(open>closed) close:d"
+        "cancel:d! cancel:d! bt:d(open>closed) blur dtoggle:d(open>closed) close:d"
     );
     // `closedby=none` does not stop `requestClose()`.
     let dn = h.id("dn");
@@ -290,7 +290,7 @@ fn escape_closes_dialogs_and_popovers_of_one_group() {
     // The newest first; without an activation `cancel` is not cancelable.
     assert_eq!(
         h.take_log(),
-        "bt:pp(open>closed) cancel:d bt:d(open>closed) toggle:pp(open>closed) \
+        "bt:pp(open>closed) cancel:d bt:d(open>closed) blur toggle:pp(open>closed) \
          dtoggle:d(open>closed) close:d"
     );
     assert!(!is_open(&h, "d"));
@@ -623,5 +623,53 @@ fn close_from_a_button_names_it_as_the_toggle_source() {
     let _ = h.take_log();
     request_close_dialog(&mut h, d, None).unwrap();
     assert_eq!(toggle_source(&mut h), None);
+    invariants(&h.doc);
+}
+
+/// Leaving the top layer has two steps (ADR 0211): scripts, inertness and the close keys see the
+/// first at once; what is drawn stays until the removals end.
+#[test]
+fn a_closed_dialog_is_drawn_until_the_removals_end() {
+    let mut h = Rec::new(DIALOGS);
+    let (d, db) = (h.id("d"), h.id("db"));
+    let drawn = |h: &Rec| {
+        h.doc
+            .top_layer()
+            .map(|s| s.drawn().to_vec())
+            .unwrap_or_default()
+    };
+    modal(&mut h, "d").unwrap();
+    assert_eq!(drawn(&h), [d]);
+    assert!(!h.doc.is_leaving_top_layer(d));
+    close(&mut h, "d", None);
+    assert_eq!(h.doc.blocking_dialog(), None);
+    assert_eq!(drawn(&h), [d]);
+    assert!(h.doc.is_leaving_top_layer(d) && !h.doc.is_leaving_top_layer(db));
+    // Its computed `overlay` is still `auto`.
+    h.doc.finish_top_layer_removals(|n| n == d);
+    assert_eq!(drawn(&h), [d]);
+    // Shown again while it leaves: one entry, and it stays without `keep`.
+    modal(&mut h, "d").unwrap();
+    h.doc.finish_top_layer_removals(|_| false);
+    assert_eq!(drawn(&h), [d]);
+    assert!(!h.doc.is_leaving_top_layer(d));
+    close(&mut h, "d", None);
+    h.doc.finish_top_layer_removals(|_| false);
+    assert_eq!(drawn(&h), []);
+    assert!(!h.doc.is_leaving_top_layer(d));
+    invariants(&h.doc);
+}
+
+/// An element that leaves the document is not drawn any more, also when only its ancestor left.
+#[test]
+fn a_removed_dialog_leaves_the_top_layer_at_once() {
+    let mut h = Rec::new(DIALOGS);
+    let d = h.id("d");
+    modal(&mut h, "d").unwrap();
+    close(&mut h, "d", None);
+    assert!(h.doc.is_leaving_top_layer(d));
+    let parent = h.doc.parent(d).unwrap();
+    h.doc.remove(parent);
+    assert!(!h.doc.is_leaving_top_layer(d));
     invariants(&h.doc);
 }

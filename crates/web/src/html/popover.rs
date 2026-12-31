@@ -133,6 +133,14 @@ impl TopLayerHost for WebHost<'_> {
         super::focus::focused(self.rt).ok().flatten()
     }
 
+    fn clear_focus(&mut self) {
+        if self.error.is_none()
+            && let Err(error) = super::focus::clear(self.rt)
+        {
+            self.error = Some(error);
+        }
+    }
+
     /// The focusing steps with their events, if `element` is a focusable
     /// area that is rendered.
     fn focus(&mut self, element: NodeId) -> bool {

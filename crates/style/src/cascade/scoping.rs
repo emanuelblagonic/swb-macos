@@ -249,8 +249,12 @@ impl<'a> Styler<'a> {
         // `::slotted()` rules of the trees of the slots that the element is
         // assigned to: its slot, the slot that slot is assigned to, and so on
         // (measured: a nested slot's rules match, `slotted-nested-cascade`).
+        // A slot of a shadow tree is no such element: the ones assigned to it
+        // are ("find flattened slottables", measured in Chrome 159).
+        // <https://drafts.csswg.org/css-scoping-1/#slotted-pseudo>
         let mut current = node;
-        for _ in 0..MAX_SLOT_CHAIN {
+        let passed_on = doc.is_slot(node) && doc.in_shadow_tree(node);
+        for _ in 0..if passed_on { 0 } else { MAX_SLOT_CHAIN } {
             let assigned = doc
                 .parent_element(current)
                 .and_then(|p| doc.element(p))

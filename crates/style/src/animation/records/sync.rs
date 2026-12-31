@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use super::script::EffectSource;
 use super::{
     AnimationId, AnimationOwner, AnimationRecord, DocumentAnimations, Pending, RecordRoom,
 };
@@ -31,12 +32,14 @@ impl DocumentAnimations {
     /// pseudo-element without a box (it has no animations). Returns the
     /// records with their keyframe sets, in composite order. An element
     /// with `display: none` has only the animations that animate `display`
-    /// (measured in Chromium 148, `interp-lengths-numbers`: `ds`).
+    /// (measured in Chromium 148, `interp-lengths-numbers`: `ds`), and
+    /// none that starts now unless it `was_shown` before.
     pub(crate) fn sync(
         &mut self,
         owner: AnimationOwner,
         style: &ComputedStyle,
         exists: bool,
+        was_shown: bool,
         lookup: &mut dyn FnMut(&str) -> Option<Arc<KeyframeSet>>,
     ) -> Vec<(AnimationId, Arc<KeyframeSet>)> {
         let old = self.owners.remove(&owner).unwrap_or_default();
@@ -67,6 +70,7 @@ impl DocumentAnimations {
                 let existing = previous.remove(&(Arc::from(name), occurrence));
                 let id = match existing {
                     Some(id) => id,
+                    None if hidden && !was_shown => continue,
                     None => match self.create(owner, name, i, occurrence) {
                         Some(id) => id,
                         None => continue,
@@ -123,17 +127,20 @@ impl DocumentAnimations {
         // The effect of a script keeps its own timing.
         let from_styles = record.has_css_effect();
         if from_styles {
-            let timing = match &record.timing_overrides {
-                Some(overrides) => {
-                    let mut timing = entry.timing.clone();
-                    overrides.apply(&mut timing);
-                    timing
-                }
-                None => entry.timing.clone(),
-            };
-            changed |= record.timing != timing || record.keyframe_easing != *entry.keyframe_easing;
-            record.timing = timing;
+            let mut timing = entry.timing.clone();
+            let mut auto = entry.auto_duration;
+            if let Some(overrides) = &record.timing_overrides {
+                overrides.apply(&mut timing);
+                auto = overrides.duration.map_or(auto, |_| overrides.auto_duration);
+            }
+            changed |= record.keyframe_easing != *entry.keyframe_easing;
+            changed |= record.follow(entry, (timing, auto), set, (fresh, time));
             record.keyframe_easing = entry.keyframe_easing.clone();
+        } else if let EffectSource::Script { keyframes, .. } = &record.source {
+            // The timeline and its range still come from the styles.
+            let (timing, auto) = record.specified_timing();
+            let (timing, keyframes) = (timing.clone(), Arc::clone(keyframes));
+            changed |= record.follow(entry, (timing, auto), &keyframes, (fresh, time));
         }
         let paused = entry.play_state == PlayState::Paused;
         if record.cancelled {
@@ -141,7 +148,8 @@ impl DocumentAnimations {
             // it again (CSS Animations 2 §2).
         } else if fresh {
             if paused {
-                record.hold_time = Some(0.0);
+                // On a scroll timeline the first sample tells the time.
+                record.hold_time = (!record.follows_scroll()).then_some(0.0);
                 record.pending = Some(Pending::Pause);
             } else {
                 // A CSS animation plays forwards: it can always start.
@@ -177,6 +185,7 @@ impl DocumentAnimations {
             changed = true;
         }
         if changed {
+            self.note_scroll_driven(id);
             self.invalidate();
         }
     }
@@ -268,6 +277,7 @@ pub(super) fn push_phase_events(
         // A `transitionrun` is scheduled at the start time (local time 0),
         // the others at their boundary.
         let scheduled = match at {
+            _ if record.follows_scroll() => event_time(time),
             Some(elapsed) if record.rate != 1.0 && record.hold_time.is_none() => {
                 let local = record.timing.delay + elapsed;
                 event_time(record.timeline_time_of(zero, local))
@@ -281,7 +291,7 @@ pub(super) fn push_phase_events(
             owner: record.owner,
             name: Arc::clone(&record.name),
             index: record.index,
-            elapsed: elapsed / 1000.0,
+            elapsed: record.event_seconds(elapsed),
             scheduled: Some(scheduled),
             generation,
             playback: None,

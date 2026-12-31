@@ -23,7 +23,7 @@
 //! ever created in the state `undefined`: the upgrade candidates of a definition can only
 //! have one of these names, so a definition of another name needs no walk.
 
-use html5ever::LocalName;
+use html5ever::{LocalName, ns};
 
 use crate::tree::{Document, NodeData, NodeId};
 
@@ -299,6 +299,26 @@ impl Document {
         };
         matches!(names.get(local), Some(None))
             || is.is_some_and(|is| matches!(names.get(is), Some(Some(extends)) if extends == local))
+    }
+
+    /// Notes that the definition of `name` ([`add_defined_name`](Self::add_defined_name))
+    /// disables shadow roots.
+    pub fn add_no_shadow_name(&mut self, name: LocalName) {
+        self.no_shadow_names.push(name);
+    }
+
+    /// True if the definition of `element`, which is in the document, disables shadow roots.
+    pub(crate) fn disables_shadow(&self, element: NodeId) -> bool {
+        if self.no_shadow_names.is_empty() || self.node_document(element) != NodeId::DOCUMENT {
+            return false;
+        }
+        let Some(data) = self.element(element).filter(|e| e.name.ns == ns!(html)) else {
+            return false;
+        };
+        let is = self.is_value(element);
+        self.no_shadow_names
+            .contains(is.unwrap_or(&data.name.local))
+            && self.defines_element(&data.name.local, is)
     }
 
     /// Asks the parser of the document, if it runs, to pause after the

@@ -575,16 +575,21 @@ impl DocumentAnimations {
                 .insert(owner, (Arc::clone(before.key), completed));
         }
         if after.display == Display::None {
-            let keeps = self.transition_ids_of(owner).iter().any(|id| {
-                self.records
-                    .get(id)
-                    .and_then(|r| r.transition.as_ref())
-                    .is_some_and(|t| t.target == TransitionTarget::Longhand(LonghandId::Display))
-            });
-            if !keeps {
+            // (A transition of `display`: to `none`, or from it at its very start.)
+            if !self.changes_display(owner) {
                 self.cancel_transitions(owner, None);
             }
         }
+    }
+
+    /// True if `owner` has a running transition of `display`.
+    fn changes_display(&self, owner: AnimationOwner) -> bool {
+        self.transition_ids_of(owner).iter().any(|id| {
+            self.records
+                .get(id)
+                .and_then(|r| r.transition.as_deref())
+                .is_some_and(|t| t.target == TransitionTarget::Longhand(LonghandId::Display))
+        })
     }
 
     /// Rules 3 and 4 for the running transition `id` of `owner`: returns
@@ -755,7 +760,7 @@ impl DocumentAnimations {
     }
 
     /// Cancels every running transition of `owner`.
-    fn cancel_transitions(&mut self, owner: AnimationOwner, time: Option<f64>) {
+    pub(crate) fn cancel_transitions(&mut self, owner: AnimationOwner, time: Option<f64>) {
         if let Some(ids) = self.transitions.remove(&owner) {
             for id in ids {
                 self.release(id, time);
@@ -834,6 +839,53 @@ impl DocumentAnimations {
         }
     }
 
+    /// Notes that `owner`, in a query container, has no style before the one computed now.
+    pub(crate) fn note_first_style(&mut self, owner: AnimationOwner) {
+        self.first_styles.insert(owner);
+    }
+
+    /// True if `owner` has no style before the one computed now: in a container pass if its style
+    /// is still its first one, and after it left the document and came back.
+    pub(crate) fn is_first_style(&self, owner: AnimationOwner) -> bool {
+        (self.container_pass && self.first_styles.contains(&owner))
+            || (!self.left.is_empty() && self.left.contains(&owner.node))
+    }
+
+    /// The element `node`, which has a style, left the document: its CSS animations and
+    /// transitions end, also if it is back before the next style change event.
+    pub fn note_left(&mut self, node: swb_dom::NodeId) {
+        self.left.insert(node);
+        let pseudos = [
+            crate::PseudoKind::Marker,
+            crate::PseudoKind::Before,
+            crate::PseudoKind::After,
+            crate::PseudoKind::Backdrop,
+        ];
+        for pseudo in std::iter::once(None).chain(pseudos.map(Some)) {
+            let owner = AnimationOwner { node, pseudo };
+            self.forget_completed(owner);
+            self.cancel_transitions(owner, None);
+            for id in self.owners.remove(&owner).unwrap_or_default() {
+                self.release(id, Some(self.time));
+            }
+        }
+    }
+
+    /// The styles of a style change event are computed.
+    pub fn end_change_event(&mut self) {
+        self.left = HashSet::new();
+    }
+
+    /// Says whether the styles are computed again now after the sizes of query containers.
+    pub fn set_container_pass(&mut self, container_pass: bool) {
+        self.container_pass = container_pass;
+    }
+
+    /// The query containers have their sizes: the next change of a style is one.
+    pub fn end_first_styles(&mut self) {
+        self.first_styles = HashSet::new();
+    }
+
     /// True if `owner` has running transitions.
     pub(crate) fn has_transitions(&self, owner: AnimationOwner) -> bool {
         self.transitions.contains_key(&owner)
@@ -907,7 +959,9 @@ impl DocumentAnimations {
         owners.sort_by_key(|o| self.transitions.get(o).and_then(|ids| ids.first().copied()));
         let time = self.time;
         for owner in owners {
-            let Some(style) = style_of(owner).filter(|s| s.display != Display::None) else {
+            let shown =
+                |s: &Arc<ComputedStyle>| s.display != Display::None || self.changes_display(owner);
+            let Some(style) = style_of(owner).filter(shown) else {
                 self.cancel_transitions(owner, None);
                 continue;
             };

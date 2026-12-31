@@ -11,7 +11,7 @@
 //! The values are Chromium 148's for a `div` without styles in a document
 //! with the text color `rgb(1, 2, 3)` (`tools/probes/computed-initial.json`).
 //! The table leaves out the new properties that pages detect in a computed
-//! style (anchor positioning, scroll and view timelines, view transitions,
+//! style (anchor positioning, triggers of animations, view transitions,
 //! `corner-*-shape`, `text-box-*`), and the SVG properties that swb reads
 //! from the elements when it draws them (`flood-color`, `marker-*`, `cx`).
 //! A property that swb learns leaves the table (the unit test checks it).

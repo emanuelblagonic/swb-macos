@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use swb_dom::{Document, NodeId};
 use swb_layout::FragmentRef;
 use swb_style::animation::{
-    AnimationOwner, AnimationRecord, PendingAnimationEvent, Reach, member_of_property,
+    AnimationOwner, AnimationRecord, PendingAnimationEvent, RangeName, Reach, member_of_property,
 };
 use swb_style::{PseudoKind, StyleMap};
 use swb_web::{AnimationInfo, DispatchTarget, EventInterface, KeyframeInfo, TrustedEvent};
@@ -408,6 +408,7 @@ fn pseudo_text(pseudo: Option<PseudoKind>) -> Option<&'static str> {
         PseudoKind::Marker => Some("::marker"),
         PseudoKind::Before => Some("::before"),
         PseudoKind::After => Some("::after"),
+        PseudoKind::Backdrop => Some("::backdrop"),
         _ => None,
     }
 }
@@ -415,30 +416,54 @@ fn pseudo_text(pseudo: Option<PseudoKind>) -> Option<&'static str> {
 /// A keyframe of `getKeyframes()` while it is put together: the values
 /// carry the order of their property.
 struct Frame {
+    /// The offset, or the part of a named range.
     offset: f64,
+    range: Option<RangeName>,
+    /// The place in the animation: NaN for a named range without one.
+    computed: f64,
     easing: String,
     composite: &'static str,
     values: Vec<(usize, String, String)>,
 }
 
-/// Adds `value` to the frame of `offset` and `easing`, or to a new frame
-/// with `composite`.
+/// Adds `value` to the frame of `offset`, in the range `range`, and `easing`,
+/// or to a new frame at `computed`.
 fn add_value(
     frames: &mut Vec<Frame>,
-    offset: f64,
+    (range, offset, computed): (Option<RangeName>, f64, f64),
     easing: String,
-    composite: &'static str,
     value: (usize, String, String),
 ) {
     match frames
         .iter_mut()
-        .find(|f| f.offset == offset && f.easing == easing)
+        .find(|f| f.offset == offset && f.range == range && f.easing == easing)
     {
         Some(frame) => frame.values.push(value),
         None => frames.push(Frame {
             offset,
+            range,
+            computed,
             easing,
-            composite,
+            composite: "auto",
+            values: vec![value],
+        }),
+    }
+}
+
+/// Adds the computed value of a property without a keyframe at `end` (0 or
+/// 1): to the frame there with the easing of the animation, or to a new one.
+fn add_computed(frames: &mut Vec<Frame>, end: f64, easing: &str, value: (usize, String, String)) {
+    match frames
+        .iter_mut()
+        .find(|f| f.computed == end && f.easing == easing)
+    {
+        Some(frame) => frame.values.push(value),
+        None => frames.push(Frame {
+            offset: end,
+            range: None,
+            computed: end,
+            easing: easing.to_owned(),
+            composite: "replace",
             values: vec![value],
         }),
     }
@@ -753,15 +778,34 @@ impl DocumentState {
             .collect()
     }
 
+    /// Brings the styles up to date, which create, change and cancel CSS animations and transitions.
+    fn flush_animations(&mut self) {
+        let outer = std::mem::replace(&mut self.in_query, true);
+        self.update_style();
+        // The styles in query containers are complete after the layout.
+        let containers = swb_style::Stylist::has_container_dependence;
+        if self.stylist.as_ref().is_some_and(containers) {
+            self.unnoted_layout_flush();
+        }
+        self.in_query = outer;
+    }
+
+    /// [`DocumentState::flush_animations`] before a script reads what a style can change in the
+    /// animation `id`.
+    pub(crate) fn flush_css_animation(&mut self, id: u64) {
+        let css = |r: &AnimationRecord| !r.is_scripted();
+        if !self.retired && self.animations.get_mut().record(id).is_some_and(css) {
+            self.flush_animations();
+        }
+    }
+
     /// `getAnimations()`: the relevant animations and transitions of the
     /// document, or of `element` (with `subtree`, of its inclusive
     /// descendants and their pseudo-elements), in composite order (all
     /// transitions first). Brings the styles up to date first (they create
     /// the animations and start the transitions).
     pub(crate) fn animation_list(&mut self, element: Option<NodeId>, subtree: bool) -> Vec<u64> {
-        let outer = std::mem::replace(&mut self.in_query, true);
-        self.update_style();
-        self.in_query = outer;
+        self.flush_animations();
         if self.animations.borrow().is_empty() {
             return Vec::new();
         }
@@ -856,6 +900,7 @@ impl DocumentState {
         let animations = self.animations.borrow();
         let time = animations.time();
         let record: &AnimationRecord = animations.record(id)?;
+        let (specified, auto_duration) = record.specified_timing();
         Some(AnimationInfo {
             name: record.name.to_string(),
             transition: record.is_transition(),
@@ -866,6 +911,10 @@ impl DocumentState {
             current_time: record.current_time(time),
             held: record.is_held(),
             start_time: record.start_time(),
+            on_scroll: record.follows_scroll(),
+            no_timeline: record.has_no_timeline(),
+            specified: specified.clone(),
+            auto_duration,
             timing: record.timing.clone(),
             keyframe_easing: record.keyframe_easing.computed_text(),
             computed: record.computed_timing(time),
@@ -891,6 +940,9 @@ impl DocumentState {
     /// computed value there (into the keyframe of that offset with the
     /// animation's easing, or a keyframe of its own whose `composite` is
     /// `replace`), as Chromium 148 lists them (`keyframes-conditions`).
+    /// Keyframes in named ranges come after the others, by their places
+    /// (Chrome 159). Their `offset` is null: Chrome gives an object with the
+    /// name and a `CSSUnitValue`, which swb does not have (ADR 0210).
     /// Departure: the value is the element's current one, which is the
     /// animated value for a property that the animation changes now.
     pub(crate) fn animation_keyframes(&mut self, id: u64) -> Vec<KeyframeInfo> {
@@ -914,12 +966,36 @@ impl DocumentState {
         else {
             return Vec::new();
         };
-        let mut lists: Vec<&swb_style::animation::PropertyKeyframes> =
-            set.properties.iter().collect();
-        lists.sort_by_key(|l| l.order);
+        let mut lists: Vec<(&swb_style::animation::PropertyKeyframes, &[RangeName])> = set
+            .properties
+            .iter()
+            .map(|list| (list, [].as_slice()))
+            .chain(set.ranged.iter().map(|r| (&r.list, r.ranges.as_slice())))
+            .collect();
+        lists.sort_by_key(|(list, _)| list.order);
+        let place = |range: RangeName, part: f64| {
+            let animations = self.animations.borrow();
+            let place = animations
+                .record(id)
+                .and_then(|r| r.range_offset(range, part));
+            place.unwrap_or(f64::NAN)
+        };
         let mut frames: Vec<Frame> = Vec::new();
-        for list in &lists {
-            for keyframe in &list.keyframes {
+        // The properties, and whether each has a keyframe with a place, one at the start and one
+        // at the end.
+        let mut ends: Vec<(usize, &str, bool, [bool; 2])> = Vec::new();
+        for (list, ranges) in &lists {
+            if ends.last().is_none_or(|e| e.0 != list.order) {
+                ends.push((list.order, &list.name, false, [false; 2]));
+            }
+            for (i, keyframe) in list.keyframes.iter().enumerate() {
+                let range = ranges.get(i).copied();
+                let computed = range.map_or(keyframe.offset, |r| place(r, keyframe.offset));
+                if let Some((_, _, placed, [start, end])) = ends.last_mut() {
+                    *placed |= !computed.is_nan();
+                    *start |= computed <= 0.0;
+                    *end |= computed >= 1.0;
+                }
                 let text = keyframe.easing.as_ref().map_or_else(
                     || easing.clone(),
                     swb_style::animation::Easing::computed_text,
@@ -929,31 +1005,32 @@ impl DocumentState {
                     member_of_property(&list.name),
                     keyframe.text.to_string(),
                 );
-                add_value(&mut frames, keyframe.offset, text, "auto", value);
+                add_value(&mut frames, (range, keyframe.offset, computed), text, value);
             }
         }
         let pseudo = owner
             .pseudo
             .map(swb_style::cssom::resolved::PseudoElement::Styled);
-        for list in &lists {
-            for offset in [0.0, 1.0] {
-                if list.keyframes.iter().any(|k| k.offset == offset) {
-                    continue;
+        for (order, name, _, has) in ends.into_iter().filter(|e| e.2) {
+            for (end, has) in [0.0, 1.0].into_iter().zip(has) {
+                if !has {
+                    let computed = self.resolved_value(owner.node, pseudo, name);
+                    let value = (order, member_of_property(name), computed);
+                    add_computed(&mut frames, end, &easing, value);
                 }
-                let computed = self.resolved_value(owner.node, pseudo, &list.name);
-                let value = (list.order, member_of_property(&list.name), computed);
-                add_value(&mut frames, offset, easing.clone(), "replace", value);
             }
         }
         // Stable: the keyframes of one offset keep their order.
-        frames.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+        frames.sort_by(|a, b| {
+            (a.range.is_some().cmp(&b.range.is_some())).then(a.computed.total_cmp(&b.computed))
+        });
         frames
             .into_iter()
             .map(|mut frame| {
                 frame.values.sort_by_key(|v| v.0);
                 KeyframeInfo {
-                    offset: Some(frame.offset),
-                    computed_offset: frame.offset,
+                    offset: frame.range.is_none().then_some(frame.offset),
+                    computed_offset: frame.computed,
                     easing: frame.easing,
                     composite: frame.composite,
                     values: frame.values.into_iter().map(|(_, n, v)| (n, v)).collect(),

@@ -81,6 +81,7 @@ pub mod svg;
 mod table;
 #[cfg(test)]
 mod top_layer_tests;
+mod unscrolled;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -123,6 +124,7 @@ pub use shape::{
     CornerRadii, ShapeGeometry, box_geometry, has_rounded_corner, rounded_path, shape_geometry,
 };
 pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
+pub use unscrolled::{BoxOwner, UnscrolledBox};
 
 use block::ContainingBlock;
 use box_tree::BuildContext;
@@ -354,7 +356,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         top_layer: input
             .document
             .top_layer()
-            .is_some_and(|t| !t.layer().is_empty()),
+            .is_some_and(|t| !t.drawn().is_empty()),
         reached: std::cell::RefCell::default(),
         natural_uses: std::cell::RefCell::default(),
     };

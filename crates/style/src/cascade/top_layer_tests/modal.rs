@@ -44,7 +44,7 @@ fn render_modal(
 }
 
 fn inert(doc: &Document, map: &StyleMap, id: &str) -> bool {
-    style(doc, map, id).modal_inert
+    style(doc, map, id).is_inert
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn a_modal_dialog_makes_the_rest_of_the_document_inert() {
         "",
     );
     let root = doc.document_element().expect("a root");
-    assert!(map.get(root).is_some_and(|s| s.modal_inert));
+    assert!(map.get(root).is_some_and(|s| s.is_inert));
     for id in ["out", "wrap", "after"] {
         assert!(inert(&doc, &map, id), "#{id} is inert");
     }
@@ -66,7 +66,7 @@ fn a_modal_dialog_makes_the_rest_of_the_document_inert() {
         assert!(!inert(&doc, &map, id), "#{id} is not inert");
     }
     // The backdrop belongs to the dialog.
-    assert!(!backdrop(&doc, &map, "d").expect("a backdrop").modal_inert);
+    assert!(!backdrop(&doc, &map, "d").expect("a backdrop").is_inert);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn without_a_modal_dialog_nothing_is_inert() {
         "",
     );
     let root = doc.document_element().expect("a root");
-    assert!(map.get(root).is_some_and(|s| !s.modal_inert));
+    assert!(map.get(root).is_some_and(|s| !s.is_inert));
     for id in ["out", "d", "b", "p"] {
         assert!(!inert(&doc, &map, id), "#{id} is not inert");
     }
@@ -106,12 +106,8 @@ fn popovers_are_inert_unless_they_are_in_the_dialog() {
     assert!(!inert(&doc, &map, "d2"));
     assert!(!inert(&doc, &map, "in"));
     // The backdrop of an inert top-layer element is inert.
-    assert!(
-        backdrop(&doc, &map, "after")
-            .expect("a backdrop")
-            .modal_inert
-    );
-    assert!(!backdrop(&doc, &map, "in").expect("a backdrop").modal_inert);
+    assert!(backdrop(&doc, &map, "after").expect("a backdrop").is_inert);
+    assert!(!backdrop(&doc, &map, "in").expect("a backdrop").is_inert);
 }
 
 #[test]
@@ -127,8 +123,8 @@ fn pseudo_elements_inherit_the_flag() {
         map.pseudo(node(&doc, id), PseudoKind::Before)
             .expect("a box")
     };
-    assert!(before("x").modal_inert);
-    assert!(!before("y").modal_inert);
+    assert!(before("x").is_inert);
+    assert!(!before("y").is_inert);
 }
 
 #[test]
@@ -147,7 +143,7 @@ fn style_sharing_keeps_the_flag_apart() {
     assert!(Arc::ptr_eq(get("a"), get("b")));
     assert!(Arc::ptr_eq(get("c"), get("e")));
     assert!(!Arc::ptr_eq(get("a"), get("c")));
-    assert!(get("a").modal_inert && !get("c").modal_inert);
+    assert!(get("a").is_inert && !get("c").is_inert);
 }
 
 #[test]
@@ -162,7 +158,7 @@ fn share_last_keeps_the_flag_apart() {
         "",
     );
     let get = |id| map.get(node(&doc, id)).expect("a style");
-    assert!(get("p").modal_inert && !get("q").modal_inert);
+    assert!(get("p").is_inert && !get("q").is_inert);
     assert!(!Arc::ptr_eq(get("p"), get("q")));
 }
 
@@ -188,7 +184,7 @@ fn on_demand_styles_carry_the_flag() {
             node(&doc, id),
         )
         .last()
-        .map(|(_, s)| s.modal_inert)
+        .map(|(_, s)| s.is_inert)
     };
     assert_eq!(of("x"), Some(true));
     assert_eq!(of("y"), Some(false));

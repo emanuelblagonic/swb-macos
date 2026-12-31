@@ -33,9 +33,12 @@
 //!
 //! The animations that scripts make are records too (`records/script.rs`),
 //! above the others in the effect stack.
+//!
+//! An animation with an `animation-timeline` follows a scroll offset instead
+//! of the clock (`records/scroll.rs`).
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -53,13 +56,16 @@ use crate::style_map::PseudoKind;
 
 mod playback;
 mod script;
+mod scroll;
 mod sync;
 mod transitions;
 
 pub use playback::AnimationError;
 pub use script::{ReplaceState, ScriptEffect, TimingUpdate};
+pub use scroll::{TimelineRequest, TimelineSample};
 
 use script::{CommitScope, EffectSource, ScriptStack, playback_event};
+use scroll::ScrollDriven;
 use sync::{RoomShare, push_phase_events};
 pub(crate) use transitions::{
     BeforeChange, TransitionEffect, TransitionState, TransitionTarget, TransitionValue,
@@ -204,14 +210,22 @@ pub struct AnimationRecord {
     /// The current time at the last update or seek: that of an animation
     /// past its end stops at it (`records/playback.rs`).
     previous: Option<f64>,
-    /// True if a script gave the animation no timeline.
+    /// True if the animation has no timeline (a script or
+    /// `animation-timeline` gave it none).
     detached: bool,
+    /// True once a script set the timeline: `animation-timeline` changes it
+    /// no more (CSS Animations 2 §2).
+    timeline_set: bool,
+    /// The timeline of a scroll offset, if `animation-timeline` names one.
+    scroll: Option<Box<ScrollDriven>>,
     /// True for an animation that a script made.
     scripted: bool,
     /// Where the effect comes from.
     source: EffectSource,
     /// What `updateTiming()` set on an effect of the styles.
     timing_overrides: Option<Box<TimingUpdate>>,
+    /// True if the duration of the effect is `auto`.
+    auto_duration: bool,
     replace_state: ReplaceState,
     /// True once the finish notification ran, until the animation is not
     /// finished any more.
@@ -263,9 +277,12 @@ impl AnimationRecord {
             pending_rate: None,
             previous: None,
             detached: false,
+            timeline_set: false,
+            scroll: None,
             scripted: false,
             source: EffectSource::Css,
             timing_overrides: None,
+            auto_duration: false,
             replace_state: ReplaceState::Active,
             notified: false,
             tracked: false,
@@ -339,7 +356,7 @@ fn cancel_event(
         owner: record.owner,
         name: Arc::clone(&record.name),
         index: record.index,
-        elapsed: elapsed / 1000.0,
+        elapsed: record.event_seconds(elapsed),
         scheduled: time.map(event_time),
         generation: record.transition_generation(),
         playback: None,
@@ -387,6 +404,8 @@ pub struct DocumentAnimations {
     last_update: Option<f64>,
     next_id: AnimationId,
     records: BTreeMap<AnimationId, AnimationRecord>,
+    /// The animations with a timeline of a scroll offset.
+    scroll_driven: BTreeSet<AnimationId>,
     /// The records of scripts that need no time and change no output
     /// (`records/script.rs`).
     resting: BTreeMap<AnimationId, AnimationRecord>,
@@ -427,6 +446,14 @@ pub struct DocumentAnimations {
     /// elements with element children where that differs from their style
     /// in an inherited value (CSS Transitions 1 §3; ADR 0044 section 20).
     transition_parents: HashMap<NodeId, Arc<ComputedStyle>>,
+    /// The owners in query containers that got their first style since the last layout, and
+    /// whether the styles are computed again now because the containers got a size: that is
+    /// still their first style, so no transition starts from the one before (ADR 0211).
+    first_styles: HashSet<AnimationOwner>,
+    container_pass: bool,
+    /// The elements with a style that left the document since the last style change event. One
+    /// that is back at the next event starts anew (ADR 0211).
+    left: HashSet<NodeId>,
     /// The last transition generation (one per style change event of an
     /// owner that starts transitions).
     generation: u64,
@@ -740,7 +767,8 @@ impl DocumentAnimations {
             if !record.scripted {
                 push_phase_events(record, change, time, &mut self.events);
             }
-            let changed = phase != record.last_phase
+            let changed = record.take_measured()
+                || phase != record.last_phase
                 || timing.current_iteration != record.last_iteration
                 || (timing.phase == Phase::Active && current != record.last_time);
             record.last_phase = phase;
@@ -1037,6 +1065,7 @@ impl DocumentAnimations {
     fn release(&mut self, id: AnimationId, time: Option<f64>) {
         let now = self.time;
         if let Some(mut record) = self.records.remove(&id) {
+            self.scroll_driven.remove(&id);
             self.leave_stack(&record);
             if let Some(target) = record.target()
                 && !record.has_css_effect()

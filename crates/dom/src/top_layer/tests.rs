@@ -179,6 +179,12 @@ impl TopLayerHost for Rec {
         true
     }
 
+    fn clear_focus(&mut self) {
+        if self.focus.take().is_some() {
+            self.log.push("blur".to_owned());
+        }
+    }
+
     fn focus_dialog(&mut self, dialog: NodeId) -> bool {
         self.focus = Some(dialog);
         let name = self.name(dialog);

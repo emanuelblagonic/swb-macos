@@ -170,6 +170,7 @@ impl HtmlParser {
         // The tree builder asks the sink for the document node only; the
         // placeholder is never changed.
         let sink = Sink::new(Document::new(), Rc::clone(&input));
+        sink.declarative_roots.set(true);
         doc.parser_pause = Some(Rc::clone(&sink.pause));
         let tree_builder = TreeBuilder::new(sink, opts);
         HtmlParser {
@@ -185,6 +186,14 @@ impl HtmlParser {
             queue_written: 0,
             doc_remaining: text.len(),
         }
+    }
+
+    /// Keeps templates with `shadowrootmode` as they are: the document is not a page
+    /// (`DOMParser`, `XMLHttpRequest`).
+    pub(crate) fn without_declarative_roots(self) -> HtmlParser {
+        let sink = &self.tokenizer.sink.tree_builder.sink;
+        sink.declarative_roots.set(false);
+        self
     }
 
     /// Parses until the next `script` end tag, the next pause for a custom

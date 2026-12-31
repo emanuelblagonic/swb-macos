@@ -154,6 +154,10 @@ struct Batch {
     meta: bool,
     /// True if any node was removed.
     removal: bool,
+    /// The removed elements that are scrolled.
+    scrolled_removed: Vec<NodeId>,
+    /// The removed elements that have a style.
+    styled_removed: Vec<NodeId>,
     /// True if a removed subtree has a `style` or `link` element.
     sheet_removed: bool,
     /// True if a change was in the document (not in a detached subtree or
@@ -566,6 +570,12 @@ impl DocumentState {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             if let Some(e) = dom.element(node) {
+                if removed && self.scrollers.is_scrolled(node) {
+                    batch.scrolled_removed.push(node);
+                }
+                if removed && self.has_style(node) {
+                    batch.styled_removed.push(node);
+                }
                 if let Some(kind) = Kind::of(e) {
                     batch.note(node, kind, removed);
                     if !removed && matches!(kind, Kind::Video | Kind::Audio) {
@@ -590,6 +600,12 @@ impl DocumentState {
                 stack.push(shadow);
             }
         }
+    }
+
+    /// True if `node` had a style at the last computation of the styles or a read since.
+    fn has_style(&self, node: NodeId) -> bool {
+        let map = self.styles.as_ref().or(self.stale_styles.as_ref());
+        map.is_some_and(|m| m.get(node).is_some()) || self.queried_styles.contains_key(&node)
     }
 
     /// Notes a change of the children (or of the text of a child) of
@@ -778,6 +794,7 @@ impl DocumentState {
             if batch.sheet_removed {
                 self.drop_removed_sheets(&mut sheet_changes);
             }
+            self.forget_state_of(&batch.styled_removed, &batch.scrolled_removed);
             self.forget_removed(batch.removed);
         }
         if !self.placed_in_order(&placed) {
@@ -805,6 +822,18 @@ impl DocumentState {
         }
         self.apply_media_batch(batch.media);
         self.invalidate_for_batch(sheet_changes, batch.in_document);
+    }
+
+    /// The elements `styled` and `scrolled` left the document, also if they are in it again: their
+    /// styles before a change event, their animations and their scroll offsets are gone.
+    fn forget_state_of(&mut self, styled: &[NodeId], scrolled: &[NodeId]) {
+        for node in styled {
+            self.queried_styles.remove(node);
+            self.animations.get_mut().note_left(*node);
+        }
+        for node in scrolled {
+            self.scrollers.forget_offset(*node);
+        }
     }
 
     /// Tells the media state what a drain changed: a `src` that was set

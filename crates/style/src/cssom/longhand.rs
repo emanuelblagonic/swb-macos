@@ -139,6 +139,8 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
         Ser::Rare(name) => crate::properties::rare::declared_text(name, tokens)
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
+        Ser::TimelineInset => crate::animation::timeline::values::declared_insets(tokens)
+            .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
         Ser::Individual(name) => individual_transform(name, tokens),
         Ser::Names => match tokens {
             [ComponentValue::Ident(n)] if n.eq_ignore_ascii_case("none") => "none".to_owned(),

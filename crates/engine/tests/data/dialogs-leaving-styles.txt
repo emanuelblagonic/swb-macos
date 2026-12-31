@@ -1,0 +1,12 @@
+open = auto | auto | text | focus true | true
+closing = auto | auto | text | focus false | false
+open non-modal = auto | auto | auto | focus true | false
+closing non-modal = auto | auto | auto | focus false | false
+open attribute = auto | auto | auto | focus true | false
+closing attribute = auto | auto | auto | focus false | false
+popover = auto | auto | auto | focus true | true
+popover leaves = auto | auto | auto | focus false | false
+closing without overlay = auto | auto | auto | focus false | false
+closed with display = auto | auto | auto | focus true | false
+popover with display = auto | auto | auto | focus true | false
+closed with pointer-events = auto | auto | auto | focus true | false

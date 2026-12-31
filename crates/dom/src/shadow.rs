@@ -13,7 +13,7 @@
 //! <https://dom.spec.whatwg.org/#concept-shadow-including-tree-order>
 //! They are iterative: a script can nest 100,000 shadow trees.
 
-mod declarative;
+pub(crate) mod declarative;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -446,6 +446,12 @@ impl Document {
         if let Some(state) = self.shadow.as_mut() {
             state.attention = Some(cell);
         }
+    }
+
+    /// True if the arena has shadow state without the cell of
+    /// [`Document::set_shadow_attention`]: the parser made the first shadow root.
+    pub fn wants_shadow_attention(&self) -> bool {
+        self.shadow.as_ref().is_some_and(|s| s.attention.is_none())
     }
 
     /// Asks the host for attention (see [`Document::set_shadow_attention`]).

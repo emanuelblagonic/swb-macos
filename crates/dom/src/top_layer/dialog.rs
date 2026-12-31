@@ -383,7 +383,7 @@ pub fn close_dialog_from<H: TopLayerHost + ?Sized>(
         && was_modal
     {
         if let Some(state) = doc.top_layer.as_deref_mut() {
-            state.remove_from_layer(dialog);
+            state.request_removal(dialog);
         }
         doc.set_flags(dialog, flags::TOP_LAYER, false);
     }
@@ -400,12 +400,17 @@ pub fn close_dialog_from<H: TopLayerHost + ?Sized>(
     data.request_close_source = None;
     let previous = data.previously_focused.take();
     doc.tidy_dialog(dialog);
-    if let Some(previous) = previous {
-        let inside = host
-            .focused_element()
-            .is_some_and(|f| host.doc().is_shadow_including_inclusive_ancestor(dialog, f));
-        if inside || was_modal {
-            host.focus(previous);
+    let inside = host
+        .focused_element()
+        .is_some_and(|f| host.doc().is_shadow_including_inclusive_ancestor(dialog, f));
+    if inside || was_modal {
+        match previous {
+            Some(previous) => {
+                host.focus(previous);
+            }
+            // No element had the focus before: none has it now (measured in Chrome 159; the
+            // standard gives it back to nothing, and the focus fixup takes it later).
+            None => host.clear_focus(),
         }
     }
     host.queue_close_task(dialog);

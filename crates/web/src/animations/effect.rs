@@ -233,6 +233,7 @@ fn timing_update(timing: &types::OptionalEffectTiming) -> b::Result<TimingUpdate
         delay: timing.delay,
         end_delay: timing.end_delay,
         duration,
+        auto_duration: matches!(timing.duration, Some(Duration::DomString(_))),
         iterations: timing.iterations,
         iteration_start: timing.iteration_start,
         direction: timing.direction.map(|d| match d {
@@ -288,6 +289,7 @@ pub(super) fn model(rt: &mut Runtime, object: Gc<Object>) -> VmResult<ScriptEffe
         keyframes: Arc::clone(&script.keyframes.set),
         composite: script.composite,
         timing: script.timing.clone(),
+        auto_duration: script.auto_duration,
     })
 }
 
@@ -357,11 +359,13 @@ pub(super) fn own(rt: &mut Runtime, object: Gc<Object>) -> b::Result<()> {
         let infos = engine.animation_keyframes(id).into();
         let css = engine.css_effect(id);
         let target = <WebState as b::Host>::wrap_node(rt, 0, origin.target)?;
+        let auto_duration = css.as_ref().is_some_and(|c| c.auto_duration);
         let (set, timing) = css.map_or_else(Default::default, |c| (c.keyframes, c.timing));
         Ok(Script {
             target: Some(target),
             pseudo: origin.pseudo.map(str::to_owned),
             timing,
+            auto_duration,
             keyframes: Keyframes { infos, set },
             ..Script::default()
         })
@@ -452,9 +456,18 @@ impl g::animation_effect::AnimationEffectImpl for WebState {
                 script.auto_fill,
             ));
         }
+        if let Some(animation) = effect(cx.rt, this.object)?.animation {
+            in_document_of(cx.rt, animation, |rt| {
+                let id = data(rt, animation)?.id;
+                engine_mut(rt)?.update_css_animation(id);
+                Ok(())
+            })?;
+        }
         let info = animation_info(cx.rt, this.object)?;
-        let timing = info.map(|i| i.timing).unwrap_or_default();
-        Ok(effect_timing(&timing, false, false))
+        Ok(match info {
+            Some(info) => effect_timing(&info.specified, info.auto_duration, false),
+            None => effect_timing(&Timing::default(), false, false),
+        })
     }
 
     fn get_computed_timing(
@@ -463,15 +476,22 @@ impl g::animation_effect::AnimationEffectImpl for WebState {
     ) -> b::Result<types::ComputedEffectTiming> {
         let info = animation_info(cx.rt, this.object)?;
         let model = match (&effect(cx.rt, this.object)?.kind, &info) {
-            (Kind::Script(script), _) => script.timing.clone(),
-            (Kind::Css { .. }, Some(info)) => info.timing.clone(),
+            (Kind::Script(script), Some(info)) if !info.on_scroll => script.timing.clone(),
+            (_, Some(info)) => info.timing.clone(),
+            (Kind::Script(script), None) => script.timing.clone(),
             (Kind::Css { .. }, None) => Timing::default(),
         };
         let computed: ComputedTiming = match &info {
             Some(info) => info.computed,
             None => model.compute(None),
         };
-        let timing = effect_timing(&model, false, false);
+        let mut timing = effect_timing(&model, false, false);
+        // On a scroll timeline the lengths are percentages, but the delays stay as they are
+        // (measured in Chrome 159).
+        if let Some(info) = info.as_ref().filter(|i| i.on_scroll) {
+            timing.delay = info.specified.delay;
+            timing.end_delay = info.specified.end_delay;
+        }
         Ok(types::ComputedEffectTiming {
             delay: timing.delay,
             direction: timing.direction,

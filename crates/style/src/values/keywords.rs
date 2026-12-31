@@ -939,14 +939,24 @@ keyword_enum! {
 keyword_enum! {
     /// The `overlay` property (CSS Position 4 §3.6): `auto` while the
     /// element is rendered in the top layer. The user-agent sheet sets it
-    /// for open popovers and modal dialogs; swb renders the top layer from
-    /// the element's top-layer flag, so the value has no effect of its own
-    /// (no transitions delay a removal).
+    /// for open popovers and modal dialogs. The top layer has the element from
+    /// its flag; an element that left it stays drawn there while a transition
+    /// keeps this value `auto` (ADR 0211).
     Overlay {
         None = "none",
         Auto = "auto",
     }
     default None
+}
+
+keyword_enum! {
+    /// The `interactivity` property (CSS UI 4 §5.1): `inert` makes the element and its flat tree
+    /// descendants inert ([`crate::ComputedStyle::is_inert`]).
+    Interactivity {
+        Auto = "auto",
+        Inert = "inert",
+    }
+    default Auto
 }
 
 keyword_enum! {

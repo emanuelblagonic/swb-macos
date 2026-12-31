@@ -145,7 +145,10 @@ pub fn parse_script_keyframes(
     }
     properties.sort_by(|a, b| a.property.cmp(&b.property));
     ParsedKeyframes {
-        set: KeyframeSet { properties },
+        set: KeyframeSet {
+            properties,
+            ranged: Vec::new(),
+        },
         values,
     }
 }

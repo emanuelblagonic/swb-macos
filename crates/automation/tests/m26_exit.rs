@@ -45,7 +45,7 @@
 //!   departures are code build (`assert_eq!(departures().len(), N, ...)` in each of them).
 //! - [`guards::the_backlog_lines_of_the_maps_exist`]: each departure that a map gives to the
 //!   backlog has its item in the backlog of `docs/roadmap.md`.
-//! - [`guards::the_hostile_cases_are_exactly_the_named_ones`]: the 57 cases of the 10 hostile
+//! - [`guards::the_hostile_cases_are_exactly_the_named_ones`]: the 58 cases of the 10 hostile
 //!   files of M26.
 //! - [`guards::the_answers_have_the_counts_of_the_verdicts`]: the keys of `obsolete-members.json`
 //!   and the lines of two answer files.
@@ -722,8 +722,8 @@ mod item7_roots_and_view {
     //! `lastModified` of a response. Unit tests: `dom/src/shadow/declarative.rs` (depth, the first
     //! template with a mode, flags, `attachShadow()` after a declarative root, `getHTML()`).
     //!
-    //! The tool run: step 6 (the probe). Hostile: `declarative_roots.py`, 4 cases: 100,000 nested
-    //! templates, `setHTMLUnsafe()` in a loop on a large tree, `getHTML()` of a deep tree with
+    //! The tool run: step 6 (the probe). Hostile: `declarative_roots.py`, 5 cases: 100,000 nested
+    //! templates, nested and many roots of the parser (ADR 0205), `setHTMLUnsafe()` in a loop on a large tree, `getHTML()` of a deep tree with
     //! roots, the view members in a loop on a large page.
     //!
     //! Departures, with their backlog line ("Declarative roots and view members (M26 step 6, ADR
@@ -734,7 +734,8 @@ mod item7_roots_and_view {
     //! auto` boxes; a hidden frame still has boxes. The carets work only in the window's document
     //! and cap the children of a level at 4,096.
     //!
-    //! What no test checks: declarative roots made by the parser of the page (not in M26, backlog).
+    //! What no test checks: declarative roots made by the parser of the page (not in M26; `declarative_roots.rs`
+    //! since ADR 0205).
 
     use super::{Named, ROOTS_PY, VIEW};
 
@@ -779,6 +780,8 @@ mod item7_roots_and_view {
         (ROOTS_PY, "roots_set_html_unsafe_loop_on_large_tree"),
         (ROOTS_PY, "roots_get_html_deep_tree_with_roots"),
         (ROOTS_PY, "roots_view_members_loop_on_large_page"),
+        // ADR 0205.
+        (ROOTS_PY, "roots_of_the_parser_nested_and_many"),
     ];
 
     pub(super) const FILES: &[&str] = &[
@@ -1949,7 +1952,7 @@ mod guards {
             (super::FONT_PY, "font_faces_", 6),
             (super::INTERNALS_PY, "ce_", 6),
             (super::CONTROLS_PY, "control_", 4),
-            (super::ROOTS_PY, "roots_", 4),
+            (super::ROOTS_PY, "roots_", 5),
             (super::PATHS_PY, "canvas_paths_", 7),
             (super::EFFECTS_PY, "canvas_effects_", 5),
             (super::BITMAPS_PY, "canvas_bitmaps_", 7),
@@ -1976,7 +1979,7 @@ mod guards {
         );
         assert_eq!(cases.len(), 9, "xml_documents.py");
         total += cases.len();
-        assert_eq!(total, 57, "the hostile cases of M26");
+        assert_eq!(total, 58, "the hostile cases of M26 and one of ADR 0205");
     }
 
     /// The counts of the verdicts that come from the answer files: the keys of the obsolete

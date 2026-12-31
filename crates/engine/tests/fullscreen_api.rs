@@ -329,11 +329,14 @@ const PROBE_FRAMES: &str = "tools/probes/fullscreen-frames.json";
 const ANSWERS_FRAMES: &str = include_str!("data/fullscreen-frames.json");
 
 /// What swb answers where it departs from Chromium's row (the same shape as
-/// [`departures`]). None since M19 step 4a: the focus fixup rule blurs the
-/// focused element of a dialog that closes (`dialog-in-fullscreen`: `blur dbtn`
-/// after `dialog close`, the body is the `activeElement`), as Chromium does.
+/// [`departures`]). A dialog that closes takes the focus from its content
+/// before its `close` event, as Chrome 159 does (ADR 0211); the recorded
+/// Chromium 148 did so after it (the focus fixup rule, M19 step 4a).
 fn frames_departures() -> Vec<Departure> {
-    Vec::new()
+    vec![
+        Departure::new("dialog-in-fullscreen", 0, "/19", json!("blur dbtn")),
+        Departure::new("dialog-in-fullscreen", 0, "/20", json!("dialog close")),
+    ]
 }
 
 /// Runs one case of `tools/probes/fullscreen-frames.json` against a simulated

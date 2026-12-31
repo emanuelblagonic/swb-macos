@@ -88,7 +88,7 @@ pub fn parse_document(doc: &mut Document, markup: &str) -> Result<NodeId, DomErr
         max_text_bytes: limits.max_text_bytes.saturating_sub(doc.text_bytes()),
     });
     temp.set_journaling(false);
-    let mut parser = HtmlParser::new(&mut temp, markup, false);
+    let mut parser = HtmlParser::new(&mut temp, markup, false).without_declarative_roots();
     parser.run_to_end(&mut temp);
     if parser.stopped_at_limit() {
         return Err(limit_error(&temp, limits));

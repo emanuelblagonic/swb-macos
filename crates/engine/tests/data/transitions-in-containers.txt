@@ -1,0 +1,8 @@
+inserted = -
+inserted wide later = - | a height 10px>20px | a height 20px>10px
+starting in query = - | a height 10px>20px | - | a opacity 0>1
+units = - | a width 150px>250px
+units starting = a width 30px>150px
+hidden by query = - | a height 0px>20px | -
+pseudo = - | -
+sibling appears = - | b opacity 0.5>1 | -

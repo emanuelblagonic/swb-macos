@@ -913,14 +913,22 @@ pub struct AnimationInfo {
     pub play_state: swb_style::animation::AnimationPlayState,
     /// `pending`.
     pub pending: bool,
-    /// `currentTime` in ms.
+    /// `currentTime` in ms, or in percent of a scroll timeline (`on_scroll`).
     pub current_time: Option<f64>,
+    /// True if the animation follows a scroll offset (ADR 0210).
+    pub on_scroll: bool,
+    /// True if the animation has no timeline (`animation-timeline: none`, or an unknown name).
+    pub no_timeline: bool,
     /// True if `current_time` is a hold time (paused or seeked): scripts
     /// read it unchanged, a running one without float noise.
     pub held: bool,
     /// `startTime` in ms.
     pub start_time: Option<f64>,
-    /// The timing of the effect (`getTiming()`).
+    /// The timing of the effect as specified (`getTiming()`).
+    pub specified: swb_style::animation::Timing,
+    /// True if its duration is `auto`.
+    pub auto_duration: bool,
+    /// The timing that applies: that of a scroll timeline is in percent.
     pub timing: swb_style::animation::Timing,
     /// The effect's `animation-timing-function` (the default keyframe
     /// easing), as text.
@@ -1029,8 +1037,10 @@ pub struct KeyframeInfo {
 pub struct CssEffect {
     /// The keyframes, each with its easing.
     pub keyframes: Arc<swb_style::animation::KeyframeSet>,
-    /// The timing.
+    /// The timing as specified, also on a scroll timeline.
     pub timing: swb_style::animation::Timing,
+    /// True if its duration is `auto`.
+    pub auto_duration: bool,
 }
 
 /// Why `setPointerCapture()` or `releasePointerCapture()` throws (Chromium 148, measured with
@@ -2466,6 +2476,12 @@ pub trait EngineHost: Any {
     fn animations(&mut self, element: Option<NodeId>, subtree: bool) -> Vec<u64> {
         let _ = (element, subtree);
         Vec::new()
+    }
+
+    /// Brings the styles up to date if `id` is a CSS animation or transition: its state follows
+    /// them.
+    fn update_css_animation(&mut self, id: u64) {
+        let _ = id;
     }
 
     /// The state of the animation `id`; `None` once it is gone.

@@ -275,6 +275,10 @@ pub trait TopLayerHost {
         None
     }
 
+    /// Takes the focus from the focused element. A host without focus
+    /// changes nothing.
+    fn clear_focus(&mut self) {}
+
     /// Runs the focusing steps for `element` (the popover focusing steps and
     /// the restoration of the focus). Returns false if `element` is not a
     /// focusable area that is rendered: nothing changed. A host without
@@ -412,6 +416,9 @@ impl DialogData {
 pub struct TopLayerState {
     /// The top layer in order; an element is in it at most once.
     layer: Vec<NodeId>,
+    /// The top layer as it is drawn: `layer`, and the elements that left it but wait for their
+    /// `overlay` to become `none` ([`Document::finish_top_layer_removals`]).
+    drawn: Vec<NodeId>,
     /// HTML "showing auto popover list" (with the hints that have an auto
     /// popover as ancestor) and "showing hint popover list".
     auto: Vec<NodeId>,
@@ -521,9 +528,20 @@ impl TopLayerState {
     fn add_to_layer(&mut self, element: NodeId) {
         self.remove_from_layer(element);
         self.layer.push(element);
+        self.drawn.push(element);
     }
 
+    /// CSS Position 4 "remove an element from the top layer immediately".
     fn remove_from_layer(&mut self, element: NodeId) {
+        self.request_removal(element);
+        if let Some(index) = self.drawn.iter().rposition(|&n| n == element) {
+            self.drawn.remove(index);
+        }
+    }
+
+    /// CSS Position 4 "request an element to be removed from the top layer": it is still drawn
+    /// there while its computed `overlay` is `auto` (a transition of `overlay`).
+    fn request_removal(&mut self, element: NodeId) {
         if let Some(index) = self.layer.iter().rposition(|&n| n == element) {
             self.layer.remove(index);
         }
@@ -571,6 +589,12 @@ impl TopLayerState {
         &self.layer
     }
 
+    /// The elements that can be drawn in the top layer, in order: [`TopLayerState::layer`], and
+    /// those that left it since the last [`Document::finish_top_layer_removals`] or that it kept.
+    pub fn drawn(&self) -> &[NodeId] {
+        &self.drawn
+    }
+
     /// HTML "blocked by a modal dialog": the last element of the top layer
     /// that is a modal dialog (kept by [`Document::refresh_blocking`]).
     pub fn blocking(&self) -> Option<NodeId> {
@@ -612,7 +636,37 @@ impl Document {
         // Every showing popover is in the top layer.
         self.top_layer
             .as_ref()
-            .is_some_and(|s| !s.layer.is_empty() || !s.open_dialogs.is_empty())
+            .is_some_and(|s| !s.drawn.is_empty() || !s.open_dialogs.is_empty())
+    }
+
+    /// True if `node` left the top layer and can still be drawn there, while its computed
+    /// `overlay` is `auto`.
+    pub fn is_leaving_top_layer(&self, node: NodeId) -> bool {
+        self.top_layer.as_deref().is_some_and(|s| {
+            s.drawn.len() != s.layer.len()
+                && s.drawn.contains(&node)
+                && !self
+                    .element(node)
+                    .is_some_and(crate::ElementData::in_top_layer)
+        })
+    }
+
+    /// CSS Position 4 "process top layer removals"
+    /// (<https://drafts.csswg.org/css-position-4/#process-top-layer-removals>): of the elements
+    /// that left the top layer only those stay for which `keep` is true (they are rendered and
+    /// their computed `overlay` is `auto`).
+    pub fn finish_top_layer_removals(&mut self, keep: impl Fn(NodeId) -> bool) {
+        let Some(mut state) = self.top_layer.take() else {
+            return;
+        };
+        if state.drawn.len() != state.layer.len() {
+            let showing = |n| {
+                self.element(n)
+                    .is_some_and(crate::ElementData::in_top_layer)
+            };
+            state.drawn.retain(|&n| showing(n) || keep(n));
+        }
+        self.top_layer = Some(state);
     }
 
     /// The modal dialog that blocks the document: the last modal dialog of
@@ -657,7 +711,7 @@ impl Document {
     /// dialog or a flat tree descendant of it: the node is inert (ADR 0037
     /// section 7). A node outside the document's flat tree is not (it is not
     /// in the document). Costs the flat tree depth of `node`; the style walk
-    /// does not use it (it sets `ComputedStyle::modal_inert` once per
+    /// does not use it (it sets `ComputedStyle::is_inert` once per
     /// document).
     pub fn is_modal_inert(&self, node: NodeId) -> bool {
         match self.blocking_dialog() {
@@ -825,6 +879,7 @@ impl Document {
     /// steps"; measured: no `beforetoggle`, a queued `toggle` task still
     /// fires).
     pub(crate) fn top_layer_removed(&mut self, root: NodeId) {
+        self.finish_removals_below(root);
         let found: Vec<NodeId> = self
             .shadow_including_descendants(root)
             .filter(|&n| {
@@ -879,6 +934,21 @@ impl Document {
         }
         if left_layer {
             self.refresh_blocking();
+        }
+    }
+
+    /// The elements below `root` that wait for their `overlay` leave the top layer at once.
+    fn finish_removals_below(&mut self, root: NodeId) {
+        let leaving = |s: &TopLayerState| s.drawn.len() != s.layer.len();
+        if self.top_layer.as_deref().is_some_and(leaving)
+            && let Some(mut state) = self.top_layer.take()
+        {
+            state.drawn.retain(|&n| {
+                self.element(n)
+                    .is_some_and(crate::ElementData::in_top_layer)
+                    || !self.is_shadow_including_inclusive_ancestor(root, n)
+            });
+            self.top_layer = Some(state);
         }
     }
 

@@ -219,6 +219,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::CaptionSide(v) => s.caption_side = *v,
         V::EmptyCells(v) => s.empty_cells = *v,
         V::PointerEvents(v) => s.pointer_events = *v,
+        V::Interactivity(v) => s.interactivity = *v,
         V::Fill(v) => s.fill = v.clone(),
         V::FillRule(v) => s.fill_rule = *v,
         V::ClipRule(v) => s.clip_rule = *v,
@@ -436,6 +437,12 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::ScrollSnapType(_)
         | V::ScrollSnapAlign(_)
         | V::ScrollSnapStop(_)
+        | V::ScrollTimelineName(_)
+        | V::ScrollTimelineAxis(_)
+        | V::ViewTimelineName(_)
+        | V::ViewTimelineAxis(_)
+        | V::ViewTimelineInset(_)
+        | V::TimelineScope(_)
         | V::StopColor(_)
         | V::StopOpacity(_)
         | V::MaskType(_)

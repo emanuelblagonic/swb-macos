@@ -1,0 +1,68 @@
+// `@starting-style` (ADR 0211): the transitions that start and their values.
+
+(async()=>{const out=[],st=document.getElementById('st'),root=document.getElementById('root');
+const raf=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+// All transitions of the document, held at the middle: property, pseudo-element, start, value there, end.
+const list=()=>{const l=document.getAnimations(); const o=l.map(a=>{const k=a.effect.getKeyframes(),p=a.transitionProperty||a.animationName,t=a.effect.target; const f=x=>{for(const n in x) if(!['offset','computedOffset','easing','composite'].includes(n)) return x[n]}; return (t.id||t.localName)+(a.effect.pseudoElement||'')+' '+p+' '+f(k[0])+'>'+f(k[k.length-1])}); l.forEach(a=>a.cancel()); return o.sort().join(', ')||'-'};
+const run=(n,css,html,act)=>{st.textContent=css; root.innerHTML=''; document.body.offsetWidth; list(); root.innerHTML=html||'<div id=a>a</div>'; let r; if(act){getComputedStyle(root.firstElementChild).color; r=[list()]; for(const f of [act].flat()){f(document.getElementById('a')); document.body.offsetWidth; getComputedStyle(document.getElementById('a')||root).color; r.push(list())}} else {getComputedStyle(root.firstElementChild||root).color; r=[list()]} out.push(n+' = '+r.join(' | '))};
+const T='#a{opacity:1;transition:opacity 1s}';
+run('inserted',T+'@starting-style{#a{opacity:0}}');
+run('no rule',T);
+run('nested',`#a{opacity:1;transition:opacity 1s;@starting-style{opacity:0}}`);
+run('nested in class',`#a{transition:opacity 1s;opacity:.2;&.x{opacity:1;@starting-style{opacity:0}}}`,'',[a=>a.className='x',a=>a.className='',a=>{a.style.display='none'},a=>{a.style.display='';a.className='x'}]);
+run('display',T+'#a.h{display:none}@starting-style{#a{opacity:0}}','<div id=a class=h></div>',[a=>a.className='',a=>a.className='h',a=>a.className='']);
+run('order before',`@starting-style{#a{opacity:0}}#a{opacity:1;transition:opacity 1s}`);
+run('order after',`#a{opacity:1;transition:opacity 1s}@starting-style{#a{opacity:0}}`);
+run('less specific',`#a{opacity:1;transition:opacity 1s}@starting-style{div{opacity:0}}`);
+run('important',`#a{opacity:1;transition:opacity 1s}@starting-style{div{opacity:0!important}}`);
+run('important normal',`#a{opacity:1!important;transition:opacity 1s}@starting-style{#a{opacity:0}}`);
+run('inline',`#a{transition:opacity 1s}@starting-style{#a{opacity:0}}`,'<div id=a style="opacity:.8"></div>');
+run('inline important',`#a{transition:opacity 1s}@starting-style{#a{opacity:0!important}}`,'<div id=a style="opacity:.8"></div>');
+run('same value',`#a{opacity:1;transition:opacity 1s}@starting-style{#a{opacity:1}}`);
+run('no transition','#a{opacity:1}@starting-style{#a{opacity:0}}');
+run('transition in starting','#a{opacity:1}@starting-style{#a{opacity:0;transition:opacity 1s}}');
+run('transition none in starting','#a{opacity:1;transition:opacity 1s}@starting-style{#a{opacity:0;transition:none}}');
+run('two properties','#a{opacity:1;width:100px;transition:all 1s}@starting-style{#a{opacity:0;width:10px;color:red;display:flex}}');
+run('media','@media (min-width:1px){'+T+'@starting-style{#a{opacity:0}}}');
+run('media off',T+'@media (max-width:1px){@starting-style{#a{opacity:0}}}');
+run('in starting media',T+'@starting-style{@media (min-width:1px){#a{opacity:.1}}}');
+run('in starting supports',T+'@starting-style{@supports (opacity:0){#a{opacity:.1}}}');
+run('layers','@layer x{#a{transition:opacity 1s;opacity:1}}@starting-style{@layer x{#a{opacity:.1}}}');
+run('layer loses','@layer x{@starting-style{#a{opacity:.1}}}'+T);
+run('layer order made in starting','@starting-style{@layer p{#a{opacity:.1}}}@layer q{#a{opacity:.7;transition:opacity 1s}}@layer p{#a{opacity:.9}}');
+run('layer new only in starting','@layer q{#a{opacity:.7;transition:opacity 1s}}@starting-style{@layer p{#a{opacity:.1}}}');
+run('keyframes in starting',T+'@starting-style{@keyframes kk{from{opacity:.3}}#a{opacity:0}}#a{animation:kk 1s}');
+run('scope','@scope(#a){:scope{opacity:1;transition:opacity 1s}@starting-style{:scope{opacity:.1}}}');
+run('container','#r{container-type:inline-size;width:300px}'+T+'@container (min-width:200px){@starting-style{#a{opacity:.1}}}','<div id=r><div id=a></div></div>');
+run('container off','#r{container-type:inline-size;width:300px}'+T+'@container (min-width:400px){@starting-style{#a{opacity:.1}}}','<div id=r><div id=a></div></div>');
+run('nested starting','@starting-style{@starting-style{#a{opacity:.1}}}'+T);
+run('em','#a{font-size:20px;width:100px;transition:width 1s}@starting-style{#a{font-size:10px;width:2em}}');
+run('em both','#a{font-size:20px;width:100px;transition:all 1s}@starting-style{#a{font-size:10px;width:2em}}');
+run('inherit parent','#p{color:rgb(1,1,1)}#a{transition:color 1s}@starting-style{#p{color:rgb(9,9,9)}#a{color:inherit}}','<div id=p><div id=a></div></div>');
+run('inherit child of starting','#p{color:rgb(1,1,1);transition:color 1s}@starting-style{#p{color:rgb(9,9,9)}}#a{transition:color 1s}','<div id=p><div id=a></div></div>');
+run('inherit with parent transition','#p{color:rgb(1,1,1);transition:color 1s}@starting-style{#p{color:rgb(9,9,9)}#a{color:rgb(5,5,5)}}#a{transition:color 1s}','<div id=p><div id=a></div></div>');
+run('percent','#a{width:50%;transition:width 1s}@starting-style{#a{width:0}}');
+run('auto','#a{height:auto;transition:height 1s;interpolate-size:allow-keywords}@starting-style{#a{height:0}}');
+run('auto plain','#a{height:auto;transition:height 1s}@starting-style{#a{height:0}}');
+run('var','#a{--x:1;opacity:var(--x);transition:opacity 1s}@starting-style{#a{--x:0}}');
+run('var transition','@property --y{syntax:"<number>";inherits:false;initial-value:3}#a{--y:1;transition:--y 1s}@starting-style{#a{--y:0}}');
+run('initial','#a{opacity:.5;transition:opacity 1s}@starting-style{#a{opacity:initial}}');
+run('revert','#a{opacity:.5;transition:opacity 1s}@starting-style{#a{opacity:revert}}');
+run('revert-layer','#a{opacity:.5;transition:opacity 1s}@starting-style{#a{opacity:revert-layer}}');
+run('unset','#a{opacity:.5;transition:opacity 1s}@starting-style{#a{all:unset}}');
+run('before',`#a::before{content:"x";opacity:1;transition:opacity 1s}@starting-style{#a::before{opacity:0}}`);
+run('before appears',`#a.x::before{content:"x";opacity:1;transition:opacity 1s}@starting-style{#a::before{opacity:0}}`,'',[a=>a.className='x',a=>a.className='',a=>a.className='x']);
+run('before nested',`#a{&::before{content:"x";opacity:1;transition:opacity 1s;@starting-style{opacity:0}}}`);
+run('marker',`#a{display:list-item}#a::marker{color:rgb(1,1,1);transition:color 1s}@starting-style{#a::marker{color:red}}`);
+run('child of shown','#p{display:none}#p.s{display:block}#a{opacity:1;transition:opacity 1s}@starting-style{#a{opacity:0}}','<div id=p><div id=a></div></div>',[a=>a.parentNode.className='s',a=>a.parentNode.className='',a=>a.parentNode.className='s']);
+run('contents','#a{display:contents;color:rgb(1,1,1);transition:color 1s}@starting-style{#a{color:rgb(9,9,9)}}');
+run('removed and inserted',T+'@starting-style{#a{opacity:0}}','',[a=>{const p=a.parentNode;a.remove();p.append(a)}]);
+run('moved with flush',T+'@starting-style{#a{opacity:0}}','',[a=>{const p=a.parentNode;a.remove();document.body.offsetWidth;p.append(a)}]);
+run('class change',T+'#a.x{opacity:.5}@starting-style{#a{opacity:0}#a.x{opacity:.1}}','',[a=>a.className='x',a=>a.className='']);
+run('discrete','#a{display:block;transition:display 1s allow-discrete,opacity 1s}@starting-style{#a{display:none;opacity:0}}');
+run('starting display none','#a{opacity:1;transition:opacity 1s}@starting-style{#a{display:none;opacity:0}}');
+run('delay','#a{opacity:1;transition:opacity 1s 1s}@starting-style{#a{opacity:0}}');
+run('shadow','#a{}','<div id=a></div>',[a=>{const s=a.attachShadow({mode:'open'}); s.innerHTML='<style>:host{opacity:1;transition:opacity 1s}@starting-style{:host{opacity:0}i{opacity:0}::slotted(b){opacity:0}}i{opacity:1;transition:opacity 1s}</style><i id=i>x</i>'}]);
+for(const css of ['@starting-style{#a{opacity:0}}','@starting-style{}','@starting-style a{b{c:d}}','@starting-style;','@STARTING-STYLE { p { color: red } @media print { i { color: blue } } }','#a{@starting-style{opacity:0;color:red}}','#a{color:red;@starting-style{& b{opacity:0}opacity:1}}','@starting-style{@import "x";@namespace a url(b);opacity:0;p{color:red}}']){st.textContent=css; out.push(JSON.stringify(css)+' = '+[...st.sheet.cssRules].map(r=>r.constructor.name+' '+r.type+' '+JSON.stringify(r.cssText)+(r.cssRules?' '+[...r.cssRules].map(x=>x.constructor.name+' '+x.type):'')).join(' ; '))}
+st.textContent='@starting-style{#a{opacity:0}}'; const r=st.sheet.cssRules[0]; out.push('insert = '+r.insertRule('#b{color:red}',0)+' '+r.cssRules.length+' '+r.cssRules[0].cssText); r.deleteRule(1); out.push('delete = '+r.cssText); out.push('interface = '+(r instanceof CSSGroupingRule)+' '+Object.prototype.toString.call(r)+' '+Object.getOwnPropertyNames(CSSStartingStyleRule.prototype).join());
+return out.join('\n')})()

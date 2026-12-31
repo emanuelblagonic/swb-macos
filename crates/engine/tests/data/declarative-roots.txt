@@ -1,0 +1,70 @@
+w1 = open written | 
+ca = open in c-a<slot></slot> | light
+cs = open own | <template shadowrootmode="open">declared</template>
+cd = none | <template shadowrootmode="open">disabled</template>
+cu = open late | 
+m1 = open upper | 
+m2 = none | <template shadowrootmode=" open">space</template>
+m3 = none | <template shadowrootmode="">none</template>
+m4 = none | <template shadowrootmode="foo">foo</template>
+s1 = open s | 
+s2 = open s | 
+s3 = open s<input id="x"> | 
+t1 = none | <template shadowrootmode="open">in table</template><tbody><tr><td id="t2"><template shadowrootmode="open">in cell</template>x</td></tr></tbody>
+t2 = none | <template shadowrootmode="open">in cell</template>x
+u1 = open after text | text
+u2 = none | <template shadowrootmode="open"><p>unclosed <b>bold</b></p></template>after
+u3 = open <div id="deep">light</div><style>:host{color:rgb(1,2,3)}</style> | 
+u4 = none | <p></p>
+v1 = none | <template shadowrootmode="open">svg</template>
+l1 = open <link rel="stylesheet" href="data:text/css,p{color:rgb(4,5,6)}"><p>styled</p> | 
+n1 = open attrs | <!--c-->
+q1 = none | <template shadowrootmode="open">sel</template><option>o</option>
+q2 = none | <template shadowrootmode="open">btn</template>x
+q3 = open art | 
+q4 = open h1 | 
+q5 = none | <template shadowrootmode="open">a</template>
+q6 = open <script>log.push('root '+(document.currentScript===null)+' '+document.scripts.length)</script> | 
+o2 = open observed | z
+b1 = open a<script>log.push('b1 in '+document.getElementById('b1').shadowRoot.childNodes.length)</script>b | <script>log.push('b1 before '+!!document.getEl
+b2 = none | 
+b3 = none | <template shadowrootmode="open">ul</template>
+b5 = open flags | 
+b6 = open <slot></slot><slot name="a"></slot> | <p>1</p><script>{const s=document.getElementById('b6').shadowRoot; s.addEventListener('slotchange',e=>log.p
+b7 = open <c-n>x</c-n><c-a></c-a> | 
+b8 = open <form id="ff"><table><tbody><tr><td><input name="q" form="ff"></td></tr></tbody></table></form> | 
+b9 = open in p<p>and another</p> | rest 
+c1 = open open at the end<p></p> | 
+slot = manual registry true target x
+p parent = p host
+color = rgb(1, 2, 3) rgb(4, 5, 6)
+deep = none | light
+srcdoc = open srcdoc | 
+frame write = open frame write | 
+xhr = none | <template shadowrootmode="open">xhr</template>
+nested content = inside
+flags = true,true,true,open
+clone = open flags | 
+getHTML = <template shadowrootmode="open" shadowrootdelegatesfocus="" shadowrootserializable="" shadowrootclonable="">flags</template>
+form = true
+attach again = NotSupportedError 0 closed
+third = NotSupportedError
+set = false
+created write = none | <template shadowrootmode="open">created write</template>
+fragment = <template shadowrootmode="open">x</template>
+later = true,false
+log 0 = c-a ctor false false
+log 1 = c-a conn false 0
+log 2 = root true 1
+log 3 = mo  #text
+log 4 = mo  DIV
+log 5 = mo o2 #text
+log 6 = mo  SCRIPT
+log 7 = mo  #text
+log 8 = b1 before false
+log 9 = b1 in 2
+log 10 = slotchange a 1
+log 11 = c-a ctor false false
+log 12 = c-a conn false 0
+log 13 = c-u true late
+log 14 = c-u again .

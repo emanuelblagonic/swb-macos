@@ -21,10 +21,10 @@ use crate::values::{
     ContainerType, Content, ContentVisibility, CornerRadius, CounterList, Cursor, Direction,
     Display, DominantBaseline, EmptyCells, FieldSizing, FillRule, Filter, FlexBasis, FlexDirection,
     FlexWrap, Float, FontFamily, FontSizeOrigin, FontStyle, FontVariantCaps, Gap, GenericFamily,
-    GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, Image, ImageRendering, LengthContext,
-    LengthPercentage, LengthPercentageOrAuto, LineHeight, ListStylePosition, ListStyleType,
-    MaskClip, MaskImage, MaskMode, MaxSize, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
-    OverflowWrap, Overlay, PointerEvents, Position, PositionComponent, Resize, Rgba,
+    GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, Image, ImageRendering, Interactivity,
+    LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight, ListStylePosition,
+    ListStyleType, MaskClip, MaskImage, MaskMode, MaxSize, MixBlendMode, ObjectFit, OutlineStyle,
+    Overflow, OverflowWrap, Overlay, PointerEvents, Position, PositionComponent, Resize, Rgba,
     ScrollbarWidth, ShapeRendering, Size, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout,
     TextAlign, TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextTransform,
     TextWrapStyle, TrackBreadth, TrackList, TrackSize, UnicodeBidi, UserSelect, VectorEffect,
@@ -153,6 +153,7 @@ pub struct ComputedStyle {
     pub caption_side: CaptionSide,
     pub empty_cells: EmptyCells,
     pub pointer_events: PointerEvents,
+    pub interactivity: Interactivity,
     /// `fill` (SVG). `currentColor` stays a keyword, as CSS Color 4 says,
     /// and is resolved by the element that paints.
     pub fill: SvgPaint,
@@ -193,12 +194,15 @@ pub struct ComputedStyle {
     /// `getComputedStyle` (`crate::set_keywords`; inherited by the ones
     /// that inherit), `None` if there are none.
     pub set_keywords: Option<Arc<crate::SetKeywords>>,
-    /// True if a modal dialog blocks the element's document and the element
-    /// is not that dialog or one of its flat tree descendants (HTML "blocked
-    /// by a modal dialog", ADR 0037 section 7). Not a CSS property:
-    /// inherited, set at the root element and cleared at the dialog; the
-    /// element gets no hit region, no focus and no `:hover`.
-    pub modal_inert: bool,
+    /// True if the element is inert (HTML "inert"): it gets no hit region, no
+    /// focus and no `:hover`, and the user cannot select its text. Not a CSS
+    /// property. It is inherited, also past `interactivity: auto`, and
+    /// starts at an element with `interactivity: inert` (the attribute `inert`)
+    /// or one that a transition or an animation shows although its
+    /// `display` is `none` (ADR 0211). While a modal dialog blocks the
+    /// document (ADR 0037 section 7) it starts at the root element and ends
+    /// at the dialog.
+    pub is_inert: bool,
 
     // ----- Non-inherited properties -----
     pub display: Display,
@@ -533,6 +537,7 @@ impl ComputedStyle {
             caption_side: CaptionSide::Top,
             empty_cells: EmptyCells::Show,
             pointer_events: PointerEvents::Auto,
+            interactivity: Interactivity::Auto,
             fill: SvgPaint::BLACK,
             fill_rule: FillRule::NonZero,
             clip_rule: FillRule::NonZero,
@@ -553,7 +558,7 @@ impl ComputedStyle {
             stroke_opacity: 1.0,
             custom_properties: None,
             set_keywords: None,
-            modal_inert: false,
+            is_inert: false,
 
             display: Display::Inline,
             original_display: Display::Inline,
@@ -742,7 +747,7 @@ impl ComputedStyle {
         self.rare_inherited.clone_from(&parent.rare_inherited);
         self.custom_properties.clone_from(&parent.custom_properties);
         self.set_keywords = crate::SetKeywords::inherited(parent.set_keywords.as_ref());
-        self.modal_inert = parent.modal_inert;
+        self.is_inert = parent.is_inert;
     }
 
     /// The computed values of the not inherited properties that few elements
@@ -774,13 +779,13 @@ impl ComputedStyle {
     /// `none` and a modal dialog does not make the element inert (HTML
     /// "inert nodes": the user cannot select them).
     pub fn is_user_selectable(&self) -> bool {
-        self.user_select != UserSelect::None && !self.modal_inert
+        self.user_select != UserSelect::None && !self.is_inert
     }
 
     /// True if the box can be the target of a pointer event: `pointer-events`
     /// is not `none` and a modal dialog does not make the element inert.
     pub fn receives_pointer_events(&self) -> bool {
-        self.pointer_events != PointerEvents::None && !self.modal_inert
+        self.pointer_events != PointerEvents::None && !self.is_inert
     }
 
     /// The border widths (top, right, bottom, left), for test assertions.

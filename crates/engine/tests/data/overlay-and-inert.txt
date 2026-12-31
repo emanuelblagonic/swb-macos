@@ -1,0 +1,13 @@
+author overlay = none,b,auto,d,none,b,none,b
+author overlay on a div = none,auto,overlay: auto;,true,true
+author overlay none on an open dialog = auto none
+author overlay on an open popover = auto
+overlay in keyframes = none,auto/auto,none
+overlay inherit = none
+modal in inert, focus = y,y,y
+interactivity auto in inert, focus = body,body,auto
+inert in foreignObject = body,inert,inert,true
+inert on svg elements = auto,auto,auto,auto,auto,y,c,c,y
+inert on mathml = auto,auto,c
+becomes inert while focused = y,body
+starting style of a pseudo = 1 1 0

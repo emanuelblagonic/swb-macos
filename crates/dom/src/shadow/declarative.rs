@@ -1,29 +1,31 @@
-//! Declarative shadow roots of `setHTMLUnsafe()` and
-//! `Document.parseHTMLUnsafe()` (HTML "attempt to attach a declarative
-//! shadow root",
+//! Declarative shadow roots (HTML "attempt to attach a declarative shadow root",
 //! <https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead>;
-//! ADR 0036 section 10).
+//! ADR 0036 section 10, ADR 0205): a `template` with `shadowrootmode` becomes the shadow
+//! root of its parent.
 //!
-//! The parser makes ordinary `template` elements; a pass over the parsed
-//! tree then turns those with `shadowrootmode` into the shadow roots of
-//! their parents. The parser of the page's own document, `innerHTML`,
-//! `insertAdjacentHTML()` and `DOMParser` have no such pass (measured).
-//! Departures, as in Chromium 148 (`tools/probes/dom-view-members.json`):
-//! the attributes `shadowrootslotassignment`, `shadowrootcustomelementregistry`
-//! and `shadowrootreferencetarget` mean nothing, and an `attachShadow()` that
-//! uses a declarative root again keeps the flags of the template.
+//! The parser of a page does it at the start tag of the template
+//! ([`Document::attach_parser_root`]): what follows goes into the root, and scripts in it
+//! run. `setHTMLUnsafe()` and `Document.parseHTMLUnsafe()` do it in a pass over the parsed
+//! tree ([`Document::attach_declarative_roots`]). `innerHTML`, `insertAdjacentHTML()`,
+//! `DOMParser` and documents of `XMLHttpRequest` keep the template (measured).
+//!
+//! Departures, as in Chromium 148 (`tools/probes/dom-view-members.json`): the attributes
+//! `shadowrootslotassignment`, `shadowrootcustomelementregistry` and
+//! `shadowrootreferencetarget` mean nothing (Chrome 159 knows them), and an `attachShadow()`
+//! that uses a declarative root again keeps the flags of the template.
 
 use std::collections::HashSet;
 
 use super::{AttachError, ShadowRootInit};
 use crate::mutation::DomError;
-use crate::tree::{Document, ElementData, NodeData, NodeId, ShadowRootMode, SlotAssignment};
+use crate::parser::MAX_TREE_DEPTH;
+use crate::tree::{Document, NodeData, NodeId, ShadowRootMode, SlotAssignment};
 
-/// The shadow root that the attributes of a `template` ask for. The values
-/// of `shadowrootmode` are ASCII case-insensitive and not trimmed; the flags
+/// The shadow root that the attributes of a `template` ask for; `attr` gives the value of
+/// one. The values of `shadowrootmode` are ASCII case-insensitive and not trimmed; the flags
 /// are boolean attributes (their value does not matter).
-fn root_options(template: &ElementData) -> Option<ShadowRootInit> {
-    let mode = template.attr("shadowrootmode")?;
+pub(crate) fn root_options<'a>(attr: impl Fn(&str) -> Option<&'a str>) -> Option<ShadowRootInit> {
+    let mode = attr("shadowrootmode")?;
     let mode = if mode.eq_ignore_ascii_case("open") {
         ShadowRootMode::Open
     } else if mode.eq_ignore_ascii_case("closed") {
@@ -34,9 +36,9 @@ fn root_options(template: &ElementData) -> Option<ShadowRootInit> {
     Some(ShadowRootInit {
         mode,
         slot_assignment: SlotAssignment::Named,
-        delegates_focus: template.attr("shadowrootdelegatesfocus").is_some(),
-        clonable: template.attr("shadowrootclonable").is_some(),
-        serializable: template.attr("shadowrootserializable").is_some(),
+        delegates_focus: attr("shadowrootdelegatesfocus").is_some(),
+        clonable: attr("shadowrootclonable").is_some(),
+        serializable: attr("shadowrootserializable").is_some(),
     })
 }
 
@@ -49,6 +51,34 @@ struct Found {
 }
 
 impl Document {
+    /// The shadow root that the parser of a page makes for `host` at the start tag of a
+    /// template with `init`. `None` if the template stays an ordinary one: `host` cannot
+    /// have a root, has one already (also a declarative one), or its definition disables
+    /// roots.
+    ///
+    /// Roots stop at a depth of twice [`MAX_TREE_DEPTH`], counted through the hosts, as the
+    /// elements of one tree do: each root starts a tree of its own, and a page could nest
+    /// 100,000 of them. Chromium has no such limit and does not finish such a page.
+    pub(crate) fn attach_parser_root(
+        &mut self,
+        host: NodeId,
+        init: ShadowRootInit,
+    ) -> Option<NodeId> {
+        if self.element(host)?.is_shadow_host()
+            || self
+                .shadow_including_ancestors(host)
+                .nth(2 * MAX_TREE_DEPTH)
+                .is_some()
+        {
+            return None;
+        }
+        let root = self
+            .attach_shadow(host, init, self.disables_shadow(host))
+            .ok()?;
+        self.set_declarative(root, true);
+        Some(root)
+    }
+
     /// Attaches the declarative shadow roots below `top` (a fragment or a
     /// document that the parser has just made), those in template contents
     /// and in the new roots too. A `template` that is a child of `top`
@@ -82,7 +112,7 @@ impl Document {
                 // its root cannot be attached (the checks of the host do not
                 // depend on the template).
                 if let Some(host) = self.parent(node).filter(|&host| host != tree)
-                    && let Some(init) = root_options(element)
+                    && let Some(init) = root_options(|name| element.attr(name))
                     && hosts.insert(host)
                 {
                     found.push(Found {

@@ -1,0 +1,10 @@
+a slot = contents rgb(0, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+a p = grid rgb(1, 0, 0) 3px 16px rgba(0, 0, 0, 0) 0px
+b slot = contents rgb(0, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+b p = block rgb(3, 0, 0) 0px 16px rgba(0, 0, 0, 0) 0px
+c slot = contents rgb(0, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+c fallback = inline rgb(0, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+d slot = block rgb(6, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+d p = block rgb(6, 0, 0) 0px 6px rgba(0, 0, 0, 0) 0px
+e light slot = contents rgb(8, 0, 0) 0px 0px rgba(0, 0, 0, 0) 0px
+e p = block rgb(8, 0, 0) 0px 16px rgba(0, 0, 0, 0) 0px

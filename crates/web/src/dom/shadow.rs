@@ -72,6 +72,16 @@ pub(crate) fn install_attention(rt: &mut swb_js::Runtime) -> swb_js::VmResult<()
     Ok(())
 }
 
+/// The parser made a step: if the first shadow root of the document came with it (ADR 0205),
+/// installs the attention cell, and asks for attention for what it could not ask before.
+pub(crate) fn after_parse_step(rt: &mut swb_js::Runtime) -> swb_js::VmResult<()> {
+    if dom(rt)?.wants_shadow_attention() {
+        install_attention(rt)?;
+        rt.host_signal_cell().set(true);
+    }
+    Ok(())
+}
+
 /// `Element.shadowRoot`: the root of an open shadow root.
 /// <https://dom.spec.whatwg.org/#dom-element-shadowroot>
 pub(super) fn shadow_root(cx: &Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {

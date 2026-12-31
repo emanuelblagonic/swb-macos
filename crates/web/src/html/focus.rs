@@ -341,6 +341,14 @@ pub(crate) fn blur(cx: &mut Cx<'_>, node: NodeId) -> b::Result<()> {
     Ok(())
 }
 
+/// Takes the focus from the element that has it, with its events.
+pub(super) fn clear(rt: &mut Runtime) -> VmResult<()> {
+    if focused(rt)?.is_some() {
+        move_focus(rt, None, false)?;
+    }
+    Ok(())
+}
+
 /// HTML "focus fixup rule" after a change of the DOM: a focused element
 /// that is no longer in the document, or is disabled, loses the focus. As
 /// in Chromium, the `blur` and `focusout` events follow at once, with the

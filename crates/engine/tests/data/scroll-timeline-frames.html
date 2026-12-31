@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;font:16px/20px Arial}
+@keyframes w{from{width:0px}to{width:200px}}
+@keyframes o{entry 0%{width:0px}entry 100%{width:100px}exit 0%{width:100px}exit 100%{width:200px}}
+@keyframes v{from{--p:0}to{--p:1}}
+.sc{width:200px;height:100px;overflow:auto;position:relative}
+.t{width:50px;height:20px}
+.pseudo::before{content:"";display:block;animation:w linear both;animation-timeline:view()}
+</style>
+<div id=root></div><div style="height:3000px"></div>

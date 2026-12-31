@@ -12,6 +12,7 @@ fn animations_with(timing: Timing) -> (DocumentAnimations, AnimationId) {
                 keyframes: Arc::default(),
                 composite: Composition::Replace,
                 timing,
+                auto_duration: false,
             }),
             true,
         )
@@ -240,6 +241,7 @@ fn candidates_for_the_search_change_no_more_by_themselves() {
             keyframes: Arc::default(),
             composite: Composition::Replace,
             timing,
+            auto_duration: false,
         };
         let id = a.create_script(Some(effect), true).expect("room");
         a.play(id).expect("plays");
@@ -275,6 +277,7 @@ fn searches_wait_for_new_animations() {
                 keyframes: Arc::default(),
                 composite: Composition::Replace,
                 timing: timing(1e5),
+                auto_duration: false,
             });
             let id = a.create_script(effect, true).expect("room");
             a.play(id).expect("plays");

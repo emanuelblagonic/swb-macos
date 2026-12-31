@@ -21,9 +21,9 @@ use super::specified::{
 };
 use super::transform::{SpecifiedClip, SpecifiedTransform, SpecifiedTransformOrigin};
 use crate::ComputedStyle;
-use crate::animation::properties::{
-    AnimationName, Composition, IterationCount, PlayState, RangeItem,
-};
+use crate::animation::properties::{AnimationName, Composition, IterationCount, PlayState};
+use crate::animation::timeline::TimelineAxis;
+use crate::animation::timeline::values::{SpecifiedBound, SpecifiedInset, SpecifiedTimeline};
 use crate::animation::transition_properties::TransitionName;
 use crate::animation::{Easing, FillMode, PlaybackDirection, Time};
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
@@ -37,9 +37,9 @@ use crate::values::{
     FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontKerning,
     FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
     FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens,
-    ImageRendering, InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType,
-    MaskClip, MaskMode, MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor,
-    OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
+    ImageRendering, Interactivity, InterpolateSize, Isolation, LineBreak, ListStylePosition,
+    ListStyleType, MaskClip, MaskMode, MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
+    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
     PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter,
     ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop, SpaceCollapse,
     SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
@@ -371,6 +371,7 @@ longhands! {
     CaptionSide "caption-side" inherited caption_side: CaptionSide;
     EmptyCells "empty-cells" inherited empty_cells: EmptyCells;
     PointerEvents "pointer-events" inherited pointer_events: PointerEvents;
+    Interactivity "interactivity" inherited interactivity: Interactivity;
     Fill "fill" inherited fill: SvgPaint;
     FillRule "fill-rule" inherited fill_rule: FillRule;
     ClipRule "clip-rule" inherited clip_rule: FillRule;
@@ -570,9 +571,9 @@ longhands! {
     AnimationFillMode "animation-fill-mode": Arc<[FillMode]>;
     AnimationPlayState "animation-play-state": Arc<[PlayState]>;
     AnimationComposition "animation-composition": Arc<[Composition]>;
-    AnimationTimeline "animation-timeline": Arc<[Arc<str>]>;
-    AnimationRangeStart "animation-range-start": Arc<[RangeItem]>;
-    AnimationRangeEnd "animation-range-end": Arc<[RangeItem]>;
+    AnimationTimeline "animation-timeline": Arc<[SpecifiedTimeline]>;
+    AnimationRangeStart "animation-range-start": Arc<[SpecifiedBound]>;
+    AnimationRangeEnd "animation-range-end": Arc<[SpecifiedBound]>;
     // The transition properties, in their own shared record
     // (`ComputedStyle::transitions`, `animation/transition_properties.rs`).
     TransitionProperty "transition-property": Arc<[TransitionName]>;
@@ -605,6 +606,12 @@ longhands! {
     ScrollSnapType "scroll-snap-type" reset rare scroll_snap_type: Option<SnapType>;
     ScrollSnapAlign "scroll-snap-align" reset rare scroll_snap_align: [SnapAlign; 2];
     ScrollSnapStop "scroll-snap-stop" reset rare scroll_snap_stop: SnapStop;
+    ScrollTimelineName "scroll-timeline-name" reset rare scroll_timeline_name: Arc<[Option<Arc<str>>]>;
+    ScrollTimelineAxis "scroll-timeline-axis" reset rare scroll_timeline_axis: Arc<[TimelineAxis]>;
+    ViewTimelineName "view-timeline-name" reset rare view_timeline_name: Arc<[Option<Arc<str>>]>;
+    ViewTimelineAxis "view-timeline-axis" reset rare view_timeline_axis: Arc<[TimelineAxis]>;
+    ViewTimelineInset "view-timeline-inset" reset rare view_timeline_inset: Arc<[SpecifiedInset]>;
+    TimelineScope "timeline-scope" reset rare timeline_scope: Arc<[Arc<str>]>;
     StopColor "stop-color" reset rare stop_color: Color;
     StopOpacity "stop-opacity" reset rare stop_opacity: f32;
     MaskType "mask-type" reset rare mask_type: MaskType;

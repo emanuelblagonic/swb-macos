@@ -1259,8 +1259,9 @@ mod guards {
                 2,
             ),
             // 44 since M28 step 5: `paint-order` has a value (ADR 0077); 43 since the paint
-            // servers of SVG: `stop-color` and `stop-opacity` have one (ADR 0194).
-            ("crates/engine/tests/computed_initial.rs", "NO_VALUE", 43),
+            // servers of SVG: `stop-color` and `stop-opacity` have one (ADR 0194); 40 since the
+            // properties of scroll timelines and `interactivity` (ADR 0210, ADR 0211).
+            ("crates/engine/tests/computed_initial.rs", "NO_VALUE", 40),
         ];
         for (file, name, rows) in tables {
             assert_eq!(table_entries(file, name), *rows, "{file}: {name}");

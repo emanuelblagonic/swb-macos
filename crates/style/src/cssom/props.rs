@@ -86,6 +86,8 @@ pub(crate) enum Ser {
     /// A longhand of the rare records whose specified value has the text of its computed
     /// value (`properties/rare.rs`).
     Rare(&'static str),
+    /// `view-timeline-inset`.
+    TimelineInset,
     /// `translate`, `rotate` or `scale` (the name): in Chromium's canonical order, without
     /// the parts that have their default value.
     Individual(&'static str),
@@ -151,6 +153,8 @@ pub(crate) enum Kind {
     Animation,
     /// `animation-range`: start and end pairs.
     AnimationRange,
+    /// `scroll-timeline`, or with true `view-timeline`: a name, an axis and an inset.
+    Timeline(bool),
 }
 
 /// A shorthand.
@@ -774,6 +778,20 @@ const SHORTHANDS: &[Shorthand] = &[
         &["animation-range-start", "animation-range-end"],
         Kind::AnimationRange,
     ),
+    sh(
+        "scroll-timeline",
+        &["scroll-timeline-name", "scroll-timeline-axis"],
+        Kind::Timeline(false),
+    ),
+    sh(
+        "view-timeline",
+        &[
+            "view-timeline-name",
+            "view-timeline-axis",
+            "view-timeline-inset",
+        ],
+        Kind::Timeline(true),
+    ),
     sh("gap", &["row-gap", "column-gap"], Kind::Pair),
     sh("columns", &["column-width", "column-count"], Kind::AnyOrder),
     sh(
@@ -887,6 +905,11 @@ fn ser_of(name: &'static str) -> Ser {
         | "scroll-snap-type"
         | "scroll-snap-align"
         | "scroll-snap-stop"
+        | "scroll-timeline-name"
+        | "scroll-timeline-axis"
+        | "view-timeline-name"
+        | "view-timeline-axis"
+        | "timeline-scope"
         | "mask-type"
         | "text-align-last"
         | "quotes"
@@ -897,6 +920,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "font-optical-sizing"
         | "forced-color-adjust"
         | "border-image-repeat" => Ser::Rare(name),
+        "view-timeline-inset" => Ser::TimelineInset,
         "scrollbar-color" => Ser::Colors,
         "color"
         | "caret-color"

@@ -37,8 +37,8 @@ use std::sync::Arc;
 
 use swb_dom::{Document, NodeData, NodeId, local_name, ns};
 use swb_style::{
-    ComputedStyle, ContainerType, Display, LengthPercentageOrAuto, Overflow, PseudoKind, StyleMap,
-    TextTransform,
+    ComputedStyle, ContainerType, Display, LengthPercentageOrAuto, Overflow, Overlay, PseudoKind,
+    StyleMap, TextTransform,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -369,18 +369,19 @@ impl BuildContext<'_> {
     /// none.
     pub(crate) fn placed_style(&self, node: NodeId) -> Option<&Arc<ComputedStyle>> {
         let style = self.styles.get(node)?;
-        if self.top_layer && self.in_top_layer(node) {
+        if self.top_layer && self.in_top_layer(node, style) {
             self.reached.borrow_mut().push(node);
             return None;
         }
         Some(style)
     }
 
-    /// True if `node` is an element in the top layer other than the root.
-    fn in_top_layer(&self, node: NodeId) -> bool {
-        self.doc
-            .element(node)
-            .is_some_and(swb_dom::ElementData::in_top_layer)
+    /// True if `node` with the style `style` is drawn in the top layer, and is not the root: it
+    /// is in the top layer, or left it and a transition keeps its `overlay` (ADR 0211).
+    fn in_top_layer(&self, node: NodeId, style: &ComputedStyle) -> bool {
+        let element = self.doc.element(node);
+        (element.is_some_and(swb_dom::ElementData::in_top_layer)
+            || (style.overlay == Overlay::Auto && self.doc.is_leaving_top_layer(node)))
             && self.doc.document_element() != Some(node)
     }
 
@@ -558,7 +559,7 @@ fn build_root(ctx: &BuildContext<'_>, state: &mut BuildState) -> Option<Independ
 /// O(1) besides its own boxes. An element with `display: none` has no
 /// boxes. Their depth counts from 1 again.
 fn build_top_layer(ctx: &BuildContext<'_>, state: &mut BuildState) -> Vec<IndependentBox> {
-    let Some(layer) = ctx.doc.top_layer().map(swb_dom::TopLayerState::layer) else {
+    let Some(layer) = ctx.doc.top_layer().map(swb_dom::TopLayerState::drawn) else {
         return Vec::new();
     };
     let position: HashMap<NodeId, usize> = layer.iter().enumerate().map(|(i, &n)| (n, i)).collect();
@@ -591,7 +592,7 @@ fn build_top_layer_entry(
     // The fix-up makes every element of the top layer absolutely
     // positioned and blockifies it; a style without it is from before the
     // element joined.
-    if !ctx.in_top_layer(node)
+    if !ctx.in_top_layer(node, style)
         || !style.is_absolutely_positioned()
         || matches!(style.display, Display::None | Display::Contents)
     {

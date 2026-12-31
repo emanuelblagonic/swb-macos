@@ -265,6 +265,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   original has the same line (`resampler_prepare` in `csrc/ffmpeg.c`).
 - `url(#id)` in `fill`, `stroke`, `clip-path` and `mask`, and the `href` of `<use>`, gradients and patterns, find the element in the tree of the element that has the
   declaration, the document or a shadow tree (ADR 0204). Before, they found only elements of the document, also from a shadow tree.
+- `<template shadowrootmode>` in a page becomes the shadow root of its parent (ADR 0205); before, it stayed a template. `document.currentScript` is `null`
+  for a script in a shadow tree. `::slotted()` does not match a slot that passes its contents on to another slot, only these contents.
 - `new FormData(form)` has the entries of a form that is not in the document; before, it was empty. The `form` attribute of a control counts only while the
   control is in a document.
 - Radio buttons of a form or a tree outside the document have groups; before, several of a group could be checked. In all groups the newest button wins, as in Chrome (inserted, moved or
@@ -284,6 +286,14 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Colors (ADR 0208): relative colors (`rgb(from red r g b / 20%)`), `alpha()`, `contrast-color()`, `display-p3-linear`, and mixes in mixes with `currentcolor`. `none` in
   `rgb()`, `hsl()` and `hwb()` stays; before, it was 0. Missing components carry over to other color spaces, and the colors of a `color-mix()` are not rounded to 8 bits first, so a
   mix of `hsl()` colors can differ by one level.
+- Scroll-driven animations (ADR 0210): `animation-timeline`, `animation-range`, `scroll-timeline`, `view-timeline`, `timeline-scope`, and keyframes in named ranges. Before, such an animation ran
+  on the clock, and a rule of `@keyframes` with `entry 0%` was dropped.
+- A scroll container that is hidden (`display: none`) or stops to scroll (`overflow: visible`) gets its scroll offset back when it returns (ADR 0210); before, it began at 0.
+- Entry and exit transitions (ADR 0211): `@starting-style` acts, and a dialog or popover with a transition of `overlay` stays in the top layer until it ends. An element that
+  leaves the document and comes back in one task starts its animations anew. An element that only a transition of `display` shows takes no clicks and no focus.
+- The `inert` attribute and `interactivity` act (ADR 0211); before, the attribute was only reflected.
+- After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
+  had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and
   `@container` outside of style rules, a rule does not end at `;`: `@media all { a {}; b {} }` has no `b`, as in Chrome.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their

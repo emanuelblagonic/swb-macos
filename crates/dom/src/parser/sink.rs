@@ -41,9 +41,16 @@ use html5ever::{QualName, local_name, ns};
 
 use super::MAX_TREE_DEPTH;
 use super::token_sink::PAUSE_CUSTOM;
+use crate::shadow::declarative::root_options;
 use crate::tree::{Attribute, Document, ElementData, NodeData, NodeId, QuirksMode};
 
-/// The tree sink. html5ever's trait takes `&self`, so the document is in a
+/// The tree sink. Declarative shadow roots (ADR 0205): at the start tag of a `template` with
+/// `shadowrootmode`, the tree builder creates the template, puts it on its stack without
+/// inserting it, and asks the sink for the shadow root
+/// ([`TreeSink::attach_declarative_shadow`]). If there is one, the sink gives it as the
+/// contents of the template, so that all that follows goes into it.
+///
+/// html5ever's trait takes `&self`, so the document is in a
 /// `RefCell`. Every method except `elem_name` releases its borrow before it
 /// returns. `elem_name` returns a shared borrow; html5ever drops it before
 /// it calls a method that mutates the tree.
@@ -65,6 +72,10 @@ pub(super) struct Sink {
     aliases: RefCell<HashMap<NodeId, NodeId>>,
     /// True once `aliases` has an entry.
     has_aliases: Cell<bool>,
+    /// True for the parser of a page: templates with `shadowrootmode` become shadow roots.
+    pub(super) declarative_roots: Cell<bool>,
+    /// The templates that became shadow roots, with their roots.
+    roots: RefCell<HashMap<NodeId, NodeId>>,
 }
 
 /// A custom element that waits for its construction: the placeholder that
@@ -102,6 +113,8 @@ impl Sink {
             pending: RefCell::default(),
             aliases: RefCell::default(),
             has_aliases: Cell::new(false),
+            declarative_roots: Cell::new(false),
+            roots: RefCell::default(),
         }
     }
 
@@ -478,10 +491,46 @@ impl TreeSink for Sink {
         self.check_limits(&doc);
     }
 
-    /// The contents of a template element. For a handle that is not a
-    /// template (it left the arena), a detached fragment that nothing
-    /// reads: what the parser puts into it is dropped.
+    fn allow_declarative_shadow_roots(&self, _intended_parent: &NodeId) -> bool {
+        self.declarative_roots.get()
+    }
+
+    /// Makes the shadow root of `location` for the start tag of `template`, which is on the
+    /// tree builder's stack only. False if the template stays an ordinary one: the tree
+    /// builder then creates and inserts another one.
+    /// <https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead>
+    fn attach_declarative_shadow(
+        &self,
+        location: &NodeId,
+        template: &NodeId,
+        attrs: &[html5ever::Attribute],
+    ) -> bool {
+        let mut doc = self.doc.borrow_mut();
+        // The template of a customized built-in element: nothing constructs this one.
+        self.drop_insertion(&mut doc, *template);
+        let attr = |name: &str| {
+            let found = attrs
+                .iter()
+                .find(|a| a.name.ns == ns!() && *a.name.local == *name);
+            found.map(|a| &*a.value)
+        };
+        let host = self.resolve(*location);
+        let root = root_options(attr).and_then(|init| doc.attach_parser_root(host, init));
+        self.check_limits(&doc);
+        let Some(root) = root else {
+            return false;
+        };
+        self.roots.borrow_mut().insert(*template, root);
+        true
+    }
+
+    /// The contents of a template element, or the shadow root that it became. For a handle
+    /// that is not a template (it left the arena), a detached fragment that nothing reads:
+    /// what the parser puts into it is dropped.
     fn get_template_contents(&self, target: &NodeId) -> NodeId {
+        if let Some(&root) = self.roots.borrow().get(target) {
+            return root;
+        }
         let mut doc = self.doc.borrow_mut();
         let contents = doc
             .element(self.resolve(*target))

@@ -1096,6 +1096,14 @@ page-wide limit of records are in `records/sync.rs`. The data flow of a frame wi
    `<svg>`, counts with its nearest ancestor that has one) and tells the
    records (`set_visible`); the others need painted frames only at their
    event times.
+   *Scroll timelines* (ADR 0210): the records of animations with `animation-timeline` have percentages for
+   times (`records/scroll.rs`). `DocumentState::sample_scroll_timelines` (`document/scroll_timelines.rs`) finds
+   the scroll container and the subject of each, measures them (`swb_layout::unscrolled_boxes`) and gives the
+   records a sample: before the `scroll` events, and in a paint after its layout, at most twice. They need
+   no frames of their own.
+   *Elements that enter and leave* (ADR 0211): an element with rules of `@starting-style` has a second set of winners
+   in the cascade, from which its first style starts. A closed dialog or popover stays in `TopLayerState::drawn`, which
+   the layout reads, while its computed `overlay` is `auto`; `finish_top_layer_removals` ends this after a restyle.
 2. *Catch-up.* Before a task, a layout flush, a render or a screenshot
    (`take_document_state`, `parts`, `update_layout`, `render_in_strips`),
    the page asks that a document whose last update is older than the last
@@ -1965,7 +1973,8 @@ runtime (ADR 0028 section 15).
   scripts can ask for, scrolling to a fragment, hit testing, rendered
   text and the selection.
 - `scrollers.rs`: scroll offsets per element, scroll ranges, scroll
-  chains, alignment for scroll into view.
+  chains, alignment for scroll into view. An element that is hidden or does
+  not scroll for a while keeps its offset until it leaves the document (ADR 0210).
 - `scroll_animation.rs` and `document/scrolling.rs` (M28 step 8, ADR 0077):
   smooth scrolling. `DocumentState::scroll_container` scrolls a container
   at once or starts an animation (`behavior` of the call or

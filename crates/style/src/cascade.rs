@@ -137,8 +137,9 @@ use crate::registered::Registry;
 use crate::style_map::{PseudoKind, StyleMap};
 use crate::stylist::{CascadeOrigin, Rule, RuleSet, RuleTarget, RuleTree, ScopeIndex, Stylist};
 use crate::values::{
-    ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, LegacyBox, LengthContext,
-    ListStylePosition, ListStyleType, Overflow, TextAlign, UserSelect, take_container_units_read,
+    ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, Interactivity, LegacyBox,
+    LengthContext, ListStylePosition, ListStyleType, Overflow, TextAlign, UserSelect,
+    take_container_units_read,
 };
 
 /// The longhands besides `font-family` and `font-size` that select the
@@ -463,6 +464,8 @@ struct SharingKey {
 /// key names by its address.
 struct SharingInput {
     key: SharingKey,
+    /// True if a matched rule is in `@starting-style`.
+    starting: bool,
     kept_parent: Option<Arc<ComputedStyle>>,
 }
 
@@ -790,6 +793,12 @@ impl<'a> Styler<'a> {
         map
     }
 
+    /// True if `node` left the top layer and stays in it while a transition keeps its `overlay`
+    /// (ADR 0211).
+    fn leaves_top_layer(&self, style: &ComputedStyle, node: NodeId) -> bool {
+        style.overlay == crate::values::Overlay::Auto && self.doc.is_leaving_top_layer(node)
+    }
+
     fn style_element(
         &mut self,
         el: &DomElement<'a>,
@@ -868,7 +877,10 @@ impl<'a> Styler<'a> {
             scoped: &scoped,
             own,
         };
-        let fixup = animated::Fixup::Parent(layout_parent);
+        let fixup = animated::Fixup::Box {
+            parent: layout_parent,
+            top_layer: (top_layer && !is_root).then_some(true),
+        };
         let mut style = self.cascade_with_units(
             &rules,
             extra,
@@ -877,28 +889,15 @@ impl<'a> Styler<'a> {
             is_root,
             Some((owner, fixup)),
         );
-        let sharing = sharing.filter(|_| self.shareable(owner, &style));
-        if top_layer && is_root {
-            // The root keeps its box when it is in the top layer (it is the
-            // fullscreen element of `YouTube`'s player): the fix-up of
-            // `position` would make it an absolute box of width 0 and the
-            // page empty (M21 step 1; measured in Chromium 148, case
-            // `root-fullscreen`: `position: static`, `overlay: auto`).
-            style.overlay = crate::values::Overlay::Auto;
-        } else if top_layer {
-            top_layer_fixup(&mut style, true);
+        let leaving = !top_layer && self.leaves_top_layer(&style, owner.node);
+        let top_layer = top_layer || leaving;
+        let sharing = sharing.filter(|_| !leaving && self.shareable(owner, &style));
+        if top_layer {
+            element_top_layer_fixup(&mut style, is_root);
         }
         apply_fixups(&mut style, is_root, layout_parent);
-        // Chromium (`StyleAdjuster`): tables do not take the `-webkit-`
-        // values of `text-align`, so `<center>` and `align` do not align the
-        // content of their cells.
-        if data.is_html_named(&swb_dom::local_name!("table"))
-            && matches!(
-                style.text_align,
-                TextAlign::WebkitLeft | TextAlign::WebkitCenter | TextAlign::WebkitRight
-            )
-        {
-            style.text_align = TextAlign::Start;
+        if data.is_html_named(&swb_dom::local_name!("table")) {
+            table_text_align(&mut style);
         }
         if contents_is_none && style.display == Display::Contents {
             style.display = Display::None;
@@ -939,7 +938,15 @@ impl<'a> Styler<'a> {
             kept_parent: kept_parent.as_ref().map_or(0, |k| Arc::as_ptr(k) as usize),
             keeps: kept_parent.is_some() && self.has_dependents(node),
         };
-        SharingInput { key, kept_parent }
+        let stylist = self.cx.stylist;
+        let scoped = || scoped.iter().filter_map(|m| self.cx.scoped_rule(m));
+        let starting =
+            matched.iter().any(|&i| stylist.rule(i).starting) || scoped().any(|r| r.starting);
+        SharingInput {
+            key,
+            starting,
+            kept_parent,
+        }
     }
 
     /// The shared style for the inputs `sharing`, if `owner` may take it
@@ -950,8 +957,10 @@ impl<'a> Styler<'a> {
         sharing: &SharingInput,
         owner: AnimationOwner,
     ) -> Option<Arc<ComputedStyle>> {
+        self.note_first_style(owner);
         let shared = self.shared.get(&sharing.key)?;
-        if !self.may_take_shared(owner, &shared.style, sharing.kept_parent.is_some()) {
+        let kept_parent = sharing.kept_parent.is_some();
+        if !self.may_take_shared(owner, &shared.style, kept_parent, sharing.starting) {
             return None;
         }
         self.set_kept_style(owner.node, shared.kept.clone());
@@ -1060,15 +1069,16 @@ impl<'a> Styler<'a> {
     }
 
     /// HTML "blocked by a modal dialog" (ADR 0037 section 7): the root starts
-    /// the inert subtree, the dialog ends it. The flag is inherited, so the
-    /// elements in between need nothing. The root and the dialog are never
-    /// shared (`shareable`), so a shared style never needs a different flag.
+    /// the inert subtree, the dialog ends it (unless it is inert itself). The
+    /// flag is inherited, so the elements in between need nothing. The root
+    /// and the dialog are never shared (`shareable`), so a shared style never
+    /// needs a different flag.
     fn apply_modal_inert(&self, style: &mut ComputedStyle, node: NodeId, is_root: bool) {
         if let Some(dialog) = self.blocked {
             if node == dialog {
-                style.modal_inert = false;
+                style.is_inert = style.interactivity == Interactivity::Inert;
             } else if is_root {
-                style.modal_inert = true;
+                style.is_inert = true;
             }
         }
     }
@@ -1136,6 +1146,7 @@ impl<'a> Styler<'a> {
         owner: AnimationOwner,
         shared: &ComputedStyle,
         kept_parent: bool,
+        starting: bool,
     ) -> bool {
         if self.has_script_effects(owner) || self.has_transitions(owner) {
             return false;
@@ -1147,13 +1158,38 @@ impl<'a> Styler<'a> {
             return false;
         }
         match self.change.as_ref() {
-            Some(change) if change.all || change.parent_changed => {
-                change.before(owner).is_none_or(|before| {
+            Some(change) if change.all || change.parent_changed => match self.before(owner) {
+                Some(before) if before.display != Display::None => {
                     before.unscripted.is_none()
                         && TransitionStyle::same_transitioned_values(&before, shared)
-                })
-            }
+                }
+                _ => !starting,
+            },
             _ => true,
+        }
+    }
+
+    /// The before-change style of `owner` in a style change event.
+    fn before(&self, owner: AnimationOwner) -> Option<Arc<ComputedStyle>> {
+        let (animations, _) = self.animations?;
+        let first = animations
+            .try_borrow()
+            .is_ok_and(|a| a.is_first_style(owner));
+        self.change.as_ref().filter(|_| !first)?.before(owner)
+    }
+
+    /// Notes an owner in a query container that gets its first style in a style change event:
+    /// the query results and units of its final style come with the layout of the container.
+    fn note_first_style(&self, owner: AnimationOwner) {
+        if self.containers.nearest().is_some()
+            && self.change.as_ref().is_some_and(|c| c.all)
+            && self
+                .before(owner)
+                .is_none_or(|b| b.display == Display::None)
+            && let Some((animations, _)) = self.animations
+            && let Ok(mut animations) = animations.try_borrow_mut()
+        {
+            animations.note_first_style(owner);
         }
     }
 
@@ -1207,6 +1243,9 @@ impl<'a> Styler<'a> {
             width: self.cx.env.viewport_width,
             height: self.cx.env.viewport_height,
         };
+        if let Some((owner, _)) = owner {
+            self.note_first_style(owner);
+        }
         let target = match (self.animations, owner) {
             (Some((animations, sync)), Some((owner, fixup))) => Some(animated::AnimationTarget {
                 animations,
@@ -1217,8 +1256,8 @@ impl<'a> Styler<'a> {
                     .change
                     .as_ref()
                     .filter(|c| sync && (c.all || c.parent_changed))
-                    .map(|c| animated::StyleChange {
-                        before: c.before(owner),
+                    .map(|_| animated::StyleChange {
+                        before: self.before(owner),
                         is_root,
                         fixup,
                         prefers: self.cx.env.prefers_color_scheme,
@@ -1273,7 +1312,10 @@ impl<'a> Styler<'a> {
         } else {
             Arc::new(style)
         };
-        if let Some(SharingInput { key, kept_parent }) = sharing {
+        if let Some(SharingInput {
+            key, kept_parent, ..
+        }) = sharing
+        {
             let shared = SharedStyle {
                 style: Arc::clone(&style),
                 kept: self.kept_style(node),
@@ -1314,7 +1356,10 @@ impl<'a> Styler<'a> {
         // The backdrop of an element in the top layer (ADR 0037 section 8).
         // (The user-agent sheet gives the backdrop of a fullscreen root no
         // style: case `root-fullscreen`.)
-        if data.in_top_layer() {
+        if data.in_top_layer()
+            || (style.overlay == crate::values::Overlay::Auto
+                && self.doc.is_leaving_top_layer(el.node_id()))
+        {
             kinds.push(PseudoKind::Backdrop);
         }
         let field_parts = crate::element_kinds::field_parts(data);
@@ -1412,62 +1457,66 @@ impl<'a> Styler<'a> {
             || scoped
                 .iter()
                 .any(|m| self.cx.scoped_rule(m).is_some_and(|r| r.sets_content));
-        let pseudo =
-            if content_possible && (!matched.is_empty() || !scoped.is_empty() || boxed || always) {
-                let rules = MatchedRules {
-                    document: &matched,
-                    scoped: &scoped,
-                    own,
-                };
-                // `::before`, `::after` and `::marker` have animations
-                // (ADR 0044 section 6); the style of a query (`always`)
-                // only reads them.
-                let owner = matches!(
-                    kind,
-                    PseudoKind::Before | PseudoKind::After | PseudoKind::Marker
-                )
-                .then_some(AnimationOwner {
-                    node: el.node_id(),
-                    pseudo: Some(kind),
-                });
-                let saved = self.animations;
-                if always && let Some((cell, _)) = saved {
-                    self.animations = Some((cell, false));
-                }
-                let fixup = if boxed {
-                    animated::Fixup::None
-                } else {
-                    animated::Fixup::Parent(pseudo_layout_parent)
-                };
-                let mut pseudo = self.cascade_with_units(
-                    &rules,
-                    ExtraDeclarations::default(),
-                    style,
-                    Some(el.data()),
-                    false,
-                    owner.map(|o| (o, fixup)),
-                );
-                self.animations = saved;
-                if boxed {
-                    // The only fixup that they need: a border without a style has no width.
-                    fix_border_widths(&mut pseudo);
-                }
-                // Also the backdrop of an element outside the top layer, for
-                // `getComputedStyle` (measured: `position: absolute` and
-                // `display: block`, case `backdrop-popover`).
-                if kind == PseudoKind::Backdrop {
-                    top_layer_fixup(&mut pseudo, false);
-                }
-                if field_part {
-                    // Layout places these boxes itself (ADR 0195).
-                    fix_border_widths(&mut pseudo);
-                } else if !boxed {
-                    apply_fixups(&mut pseudo, false, pseudo_layout_parent);
-                }
-                Some(pseudo)
-            } else {
-                None
+        let pseudo = if content_possible
+            && (!matched.is_empty() || !scoped.is_empty() || boxed || always)
+        {
+            let rules = MatchedRules {
+                document: &matched,
+                scoped: &scoped,
+                own,
             };
+            // These pseudo-elements have animations
+            // (ADR 0044 section 6); the style of a query (`always`)
+            // only reads them.
+            let owner = matches!(
+                kind,
+                PseudoKind::Before | PseudoKind::After | PseudoKind::Marker | PseudoKind::Backdrop
+            )
+            .then_some(AnimationOwner {
+                node: el.node_id(),
+                pseudo: Some(kind),
+            });
+            let saved = self.animations;
+            if always && let Some((cell, _)) = saved {
+                self.animations = Some((cell, false));
+            }
+            let fixup = if boxed {
+                animated::Fixup::None
+            } else {
+                animated::Fixup::Box {
+                    parent: pseudo_layout_parent,
+                    top_layer: (kind == PseudoKind::Backdrop).then_some(false),
+                }
+            };
+            let mut pseudo = self.cascade_with_units(
+                &rules,
+                ExtraDeclarations::default(),
+                style,
+                Some(el.data()),
+                false,
+                owner.map(|o| (o, fixup)),
+            );
+            self.animations = saved;
+            if boxed {
+                // The only fixup that they need: a border without a style has no width.
+                fix_border_widths(&mut pseudo);
+            }
+            // Also the backdrop of an element outside the top layer, for
+            // `getComputedStyle` (measured: `position: absolute` and
+            // `display: block`, case `backdrop-popover`).
+            if kind == PseudoKind::Backdrop {
+                top_layer_fixup(&mut pseudo, false);
+            }
+            if field_part {
+                // Layout places these boxes itself (ADR 0195).
+                fix_border_widths(&mut pseudo);
+            } else if !boxed {
+                apply_fixups(&mut pseudo, false, pseudo_layout_parent);
+            }
+            Some(pseudo)
+        } else {
+            None
+        };
         self.matched = matched;
         self.scoped_matched = scoped;
         pseudo
@@ -1799,6 +1848,7 @@ impl<'d> Winners<'d> {
 /// alone ([`ImportantPhase::collect`]) to find the winners that the
 /// animations must not change (ADR 0044 section 3), so that other elements
 /// keep no record of it.
+#[derive(Clone, Copy)]
 struct ImportantPhase<'a, 'd> {
     stylist: &'d Stylist,
     ua: &'a [u32],
@@ -1817,6 +1867,48 @@ pub(crate) struct ImportantWinners<'d> {
 }
 
 impl<'d> ImportantPhase<'_, 'd> {
+    /// The winners of all declarations: the important ones, then the normal ones of `extra`, of
+    /// the author rules, of the rules `hints` for presentational hints and of the user agent.
+    fn winners(&self, extra: &ExtraDeclarations<'d>, hints: &[u32]) -> Winners<'d> {
+        let mut winners = Winners::new();
+        self.add_to(&mut winners);
+        // SMIL animations override every normal declaration of the author
+        // (SVG Animations 2 §3.5.2, "the animation sandwich" over the CSS
+        // cascade; measured in Chromium 148: they beat author rules, the
+        // `style` attribute and `:hover`, and lose to `!important`).
+        winners.add_all(extra.smil, Level::Author, self.attr_position);
+        // Normal declarations: the outer contexts first; the `style` attribute
+        // before the rules of its context.
+        let mut attr = self.style_attribute;
+        for context_run in self.author.chunk_by(|a, b| a.context == b.context) {
+            if context_run[0].context >= self.own
+                && let Some(a) = attr.take()
+            {
+                winners.add_all(&a.normal, Level::Author, self.attr_position);
+            }
+            for r in context_run.iter().rev() {
+                let position = position(r.context, rule_position(r.rank));
+                winners.add_all(&r.rule.block.normal, Level::Author, position);
+            }
+        }
+        if let Some(a) = attr {
+            winners.add_all(&a.normal, Level::Author, self.attr_position);
+        }
+        winners.add_all(
+            extra.hints,
+            Level::Author,
+            position(self.own, HINT_POSITION),
+        );
+        for &i in hints.iter().rev() {
+            let hint = &self.stylist.rule(i).block.normal;
+            winners.add_all(hint, Level::Author, position(self.own, HINT_POSITION));
+        }
+        for &i in self.ua.iter().rev() {
+            winners.add_all(&self.stylist.rule(i).block.normal, Level::UserAgent, 0);
+        }
+        winners
+    }
+
     /// Adds the important declarations to `winners` (before all others).
     /// `!important`: the inner contexts first. Inside a context, the order
     /// of the layers is reversed: the rules are sorted by layer rank, so the
@@ -1954,6 +2046,15 @@ fn cascade(
         }));
         author.sort_by_key(|a| (a.context, a.rank, a.order));
     }
+    // The rules in `@starting-style` count only for the style that the transitions of an element
+    // without a before-change style start from: with them the cascade runs a second time.
+    let mut with_starting = Vec::new();
+    if author.iter().any(|a| a.rule.starting) {
+        if target.is_some_and(animated::AnimationTarget::may_have_starting_style) {
+            with_starting.clone_from(&author);
+        }
+        author.retain(|a| !a.rule.starting);
+    }
     // The `style` attribute stands above every layer of its context.
     let attr_position = position(own, ATTRIBUTE_POSITION);
 
@@ -1965,41 +2066,27 @@ fn cascade(
         own,
         attr_position,
     };
-    let mut winners = Winners::new();
-    important.add_to(&mut winners);
-    // SMIL animations override every normal declaration of the author
-    // (SVG Animations 2 §3.5.2, "the animation sandwich" over the CSS
-    // cascade; measured in Chromium 148: they beat author rules, the
-    // `style` attribute and `:hover`, and lose to `!important`).
-    winners.add_all(extra.smil, Level::Author, attr_position);
-    // Normal declarations: the outer contexts first; the `style` attribute
-    // before the rules of its context.
-    let mut attr = extra.style_attribute;
-    for context_run in author.chunk_by(|a, b| a.context == b.context) {
-        if context_run[0].context >= own
-            && let Some(a) = attr.take()
-        {
-            winners.add_all(&a.normal, Level::Author, attr_position);
-        }
-        for r in context_run.iter().rev() {
-            let position = position(r.context, rule_position(r.rank));
-            winners.add_all(&r.rule.block.normal, Level::Author, position);
-        }
-    }
-    if let Some(a) = attr {
-        winners.add_all(&a.normal, Level::Author, attr_position);
-    }
-    winners.add_all(extra.hints, Level::Author, position(own, HINT_POSITION));
-    for &i in hint_rules.iter().rev() {
-        let hint = &stylist.rule(i).block.normal;
-        winners.add_all(hint, Level::Author, position(own, HINT_POSITION));
-    }
-    for &i in ua.iter().rev() {
-        winners.add_all(&stylist.rule(i).block.normal, Level::UserAgent, 0);
-    }
+    let starting = (!with_starting.is_empty()).then(|| {
+        let phase = ImportantPhase {
+            author: &with_starting,
+            ..important
+        };
+        phase.winners(&extra, hint_rules)
+    });
+    let winners = important.winners(&extra, hint_rules);
+    let winners = CascadeWinners { winners, starting };
     compute_with_animations(
         cx, winners, &important, parent, element, is_root, units, target,
     )
+}
+
+/// The winners of a cascade.
+struct CascadeWinners<'w> {
+    /// Those of all rules outside `@starting-style`.
+    winners: Winners<'w>,
+    /// Those of all rules, if some that match are in `@starting-style` and the element can start
+    /// transitions from them.
+    starting: Option<Winners<'w>>,
 }
 
 /// Makes the declarations that a font cycle makes invalid `unset`: both
@@ -2181,14 +2268,18 @@ fn is_early(id: LonghandId) -> bool {
 }
 
 /// The last steps of [`compute`]: the references to SVG elements get their tree,
-/// `user-select: auto` takes `none` or `all`
-/// from the parent (the specification defines this for the used value;
+/// `user-select: auto` takes `none`, `all` or
+/// `text` from the parent (the specification defines this for the used value;
 /// Chromium and swb store it in the computed value,
 /// <https://www.w3.org/TR/css-ui-4/#propdef-user-select>), and
 /// `--animations off` resets the animation properties.
 fn finish_computed(cx: &CascadeContext<'_>, parent: &ComputedStyle, style: &mut ComputedStyle) {
+    style.is_inert |= style.interactivity == Interactivity::Inert;
     if style.user_select == UserSelect::Auto
-        && matches!(parent.user_select, UserSelect::None | UserSelect::All)
+        && matches!(
+            parent.user_select,
+            UserSelect::None | UserSelect::All | UserSelect::Text
+        )
     {
         style.user_select = parent.user_select;
     }
@@ -2268,6 +2359,10 @@ fn apply_declaration(
     initial: &ComputedStyle,
     resolved: &mut ResolvedVariables,
 ) {
+    if id == LonghandId::Overlay {
+        // Only the browser sets it (CSS Position 4 "overlay"): [`top_layer_fixup`].
+        return;
+    }
     match decl {
         PropertyDeclaration::Value(v) => apply(v, cx, style),
         PropertyDeclaration::CssWide(_, keyword) => {
@@ -2376,6 +2471,29 @@ fn top_layer_fixup(style: &mut ComputedStyle, element: bool) {
             style.display = Display::Block;
         }
         style.overlay = crate::values::Overlay::Auto;
+    }
+}
+
+/// Chromium (`StyleAdjuster`): tables do not take the `-webkit-` values of `text-align`, so
+/// `<center>` and `align` do not align the content of their cells.
+fn table_text_align(style: &mut ComputedStyle) {
+    if matches!(
+        style.text_align,
+        TextAlign::WebkitLeft | TextAlign::WebkitCenter | TextAlign::WebkitRight
+    ) {
+        style.text_align = TextAlign::Start;
+    }
+}
+
+/// [`top_layer_fixup`] of an element, which is the root with `is_root`. The root keeps its box when
+/// it is in the top layer (it is the fullscreen element of `YouTube`'s player): the fix-up of
+/// `position` would make it an absolute box of width 0 and the page empty (M21 step 1; measured in
+/// Chromium 148, case `root-fullscreen`: `position: static`, `overlay: auto`).
+fn element_top_layer_fixup(style: &mut ComputedStyle, is_root: bool) {
+    if is_root {
+        style.overlay = crate::values::Overlay::Auto;
+    } else {
+        top_layer_fixup(style, true);
     }
 }
 

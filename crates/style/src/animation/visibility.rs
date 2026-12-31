@@ -127,16 +127,12 @@ pub(crate) fn is_inherited_property(name: &str) -> bool {
 /// True if the keyframes `set` animate a property that children inherit
 /// ([`is_inherited_property`]).
 pub(crate) fn is_inherited(set: &KeyframeSet) -> bool {
-    set.properties
-        .iter()
-        .any(|p| is_inherited_property(&p.name))
+    set.lists().any(|p| is_inherited_property(&p.name))
 }
 
 /// True if the keyframes `set` animate a property of [`COMPOSITED`].
 pub(crate) fn is_composited(set: &KeyframeSet) -> bool {
-    set.properties
-        .iter()
-        .any(|p| COMPOSITED.contains(&p.name.as_ref()))
+    set.lists().any(|p| COMPOSITED.contains(&p.name.as_ref()))
 }
 
 /// True if `list` has only `rotate()` functions (none: the identity, a
@@ -188,16 +184,17 @@ pub(crate) fn base_is_rotation(base: &ComputedStyle) -> bool {
 /// only, is [`Reach::Rotation`].
 pub(crate) fn reach_of(set: &KeyframeSet, base: &ComputedStyle) -> Reach {
     let base_rotation = base_is_rotation(base);
-    set.properties
+    let plain = set
+        .properties
         .iter()
         .map(|p| match reach_of_property(&p.name) {
             Reach::Clip if &*p.name == "transform" && is_rotation_only(p, base_rotation) => {
                 Reach::Rotation
             }
             reach => reach,
-        })
-        .max()
-        .unwrap_or_default()
+        });
+    let ranged = set.ranged.iter().map(|r| reach_of_property(&r.list.name));
+    plain.chain(ranged).max().unwrap_or_default()
 }
 
 #[cfg(test)]

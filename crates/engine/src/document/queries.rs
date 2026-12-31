@@ -50,8 +50,8 @@ pub(crate) fn in_skipped_contents(doc: &Document, styles: &StyleMap, node: NodeI
         .any(|a| styles.get(a).is_some_and(|s| s.skips_contents()))
 }
 
-/// True if the element has a box, is visible and is not in the content of
-/// a closed `details` or of a box with `content-visibility: hidden`.
+/// True if the element has a box, is visible and not inert, and is not in the
+/// content of a closed `details` or of a box with `content-visibility: hidden`.
 pub(crate) fn is_rendered_in(
     doc: &Document,
     tree: &FragmentTree,
@@ -61,9 +61,12 @@ pub(crate) fn is_rendered_in(
     tree.element_boxes().contains_key(&node)
         && !doc.in_closed_details_content(node)
         && !in_skipped_contents(doc, styles, node)
-        && styles
-            .get(node)
-            .is_some_and(|s| s.visibility == Visibility::Visible)
+        && styles.get(node).is_some_and(is_active)
+}
+
+/// True if the style does not hide the element's content or make it inert.
+pub(super) fn is_active(style: &std::sync::Arc<ComputedStyle>) -> bool {
+    style.visibility == Visibility::Visible && !style.is_inert
 }
 
 /// [`is_rendered_in`] for many nodes of one layout: the boxes are collected
@@ -78,9 +81,7 @@ pub(crate) fn rendered_test<'a>(
         boxes.contains_key(&node)
             && !doc.in_closed_details_content(node)
             && !in_skipped_contents(doc, styles, node)
-            && styles
-                .get(node)
-                .is_some_and(|s| s.visibility == Visibility::Visible)
+            && styles.get(node).is_some_and(is_active)
     }
 }
 
@@ -708,7 +709,7 @@ impl DocumentState {
 /// left), for a scrollport of `port`: `auto` is 0, a percentage is of the
 /// scrollport's size on that axis.
 /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-padding>
-fn scroll_padding(style: Option<&ComputedStyle>, port: Size) -> [f32; 4] {
+pub(super) fn scroll_padding(style: Option<&ComputedStyle>, port: Size) -> [f32; 4] {
     let Some(style) = style else {
         return [0.0; 4];
     };
