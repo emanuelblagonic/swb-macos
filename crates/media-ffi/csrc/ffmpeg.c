@@ -961,7 +961,8 @@ static int resampler_prepare(SwbResampler *r, const AVFrame *fr) {
     swr_free(&r->swr);
     av_channel_layout_uninit(&r->in_layout);
     r->in_format = -1;
-    AVChannelLayout in_layout;
+    /* Zeros: the copy frees what the target had before. */
+    AVChannelLayout in_layout = {0};
     int e;
     if (fr->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
         /* Without channel positions there is no downmix matrix: take the
@@ -973,7 +974,7 @@ static int resampler_prepare(SwbResampler *r, const AVFrame *fr) {
     }
     if (e < 0)
         return e;
-    AVChannelLayout out_layout;
+    AVChannelLayout out_layout = {0};
     av_channel_layout_default(&out_layout, r->out_channels);
     e = swr_alloc_set_opts2(&r->swr, &out_layout, AV_SAMPLE_FMT_FLT, r->out_rate, &in_layout,
                             (enum AVSampleFormat)fr->format, fr->sample_rate, 0, NULL);
