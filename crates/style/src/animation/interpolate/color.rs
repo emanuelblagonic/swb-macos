@@ -31,10 +31,10 @@ fn resolve(c: Color, current: Rgba) -> Resolved {
     match c {
         Color::CurrentColor => Resolved::Legacy(current),
         Color::Rgba(rgba) => Resolved::Legacy(rgba),
-        Color::Special(id) => match id.get() {
-            Special::Wide(w) => Resolved::Wide(w),
-            Special::Mix(m) => Resolved::Wide(m.resolve(current)),
-        },
+        Color::Special(id) => {
+            let wide = id.get().resolve(Wide::from_rgba(current));
+            wide.legacy().map_or(Resolved::Wide(wide), Resolved::Legacy)
+        }
     }
 }
 

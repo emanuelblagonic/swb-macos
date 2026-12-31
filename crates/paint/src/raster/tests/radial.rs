@@ -10,6 +10,7 @@ fn gradient(size: Option<RadialSize>, repeating: bool) -> Arc<RadialGradient> {
     Arc::new(RadialGradient {
         shape: Some(RadialShape::Circle),
         size,
+        interpolation: None,
         position: None,
         items: vec![
             GradientItem::Stop(Color::Rgba(Rgba::BLACK), None),
@@ -118,6 +119,7 @@ fn a_repeating_gradient_with_a_period_below_a_pixel_stays_bounded() {
     let g = Arc::new(RadialGradient {
         shape: Some(RadialShape::Circle),
         size: Some(closest_side()),
+        interpolation: None,
         position: None,
         items: vec![
             GradientItem::Stop(Color::Rgba(Rgba::BLACK), Some(LengthPercentage::Px(0.0))),
@@ -140,6 +142,7 @@ fn a_radial_mask_layer_masks_by_its_alpha() {
     let g = Arc::new(RadialGradient {
         shape: Some(RadialShape::Circle),
         size: Some(closest_side()),
+        interpolation: None,
         position: None,
         items: vec![
             GradientItem::Stop(Color::Rgba(Rgba::BLACK), None),

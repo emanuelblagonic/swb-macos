@@ -41,13 +41,7 @@ const TOLERANCE: i32 = 2;
 /// Lines of the answers of `js` rows that test many values (one value per
 /// line) where swb departs from Chromium on purpose: (case, row, line,
 /// swb's line, why).
-const SWB_LINES: &[(&str, usize, usize, &str, &str)] = &[(
-    "bf-syntax-hue-rotate",
-    0,
-    9,
-    r#""hue-rotate(calc(1deg + 2deg))" => false [] {}"#,
-    "swb's `calc()` has no angles",
-)];
+const SWB_LINES: &[(&str, usize, usize, &str, &str)] = &[];
 
 /// The `pixels` rows where swb departs from Chromium on purpose: (case,
 /// row, why). The colors are not compared there.

@@ -172,7 +172,7 @@ fn color_step(f: &FilterFunction) -> Option<ColorStep> {
             0.072 + 0.928 * s,
         ]),
         FilterFunction::HueRotate(degrees) => {
-            let (sin, cos) = degrees.to_radians().sin_cos();
+            let (sin, cos) = (degrees % 360.0).to_radians().sin_cos();
             ColorStep::Matrix([
                 0.213 + cos * 0.787 - sin * 0.213,
                 0.715 - cos * 0.715 - sin * 0.715,

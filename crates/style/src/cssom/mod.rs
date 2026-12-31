@@ -26,8 +26,11 @@
 mod canvas_filter;
 mod canvas_font;
 mod clip_path;
+mod color_text;
 mod filter;
+mod gradient_text;
 mod longhand;
+mod math_text;
 mod memory;
 mod props;
 pub mod resolved;
@@ -56,6 +59,12 @@ pub(crate) fn rgba_text(c: crate::values::Rgba) -> String {
     let mut out = String::new();
     value::write_rgba(c, &mut out);
     out
+}
+
+/// The specified text of a relative color or `contrast-color()`: `name` is the name of the function in
+/// lower case, `args` are its arguments.
+pub(crate) fn color_function_text(name: &str, args: &[ComponentValue]) -> String {
+    color_text::color_function_text(name, args)
 }
 
 pub use canvas_filter::parse_canvas_filter;

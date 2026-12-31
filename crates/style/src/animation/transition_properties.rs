@@ -553,6 +553,11 @@ fn value_text(value: &LonghandValue) -> Option<String> {
 /// The layers of a `transition-*` longhand value `text` as `element.style`
 /// writes it, split at the commas outside parentheses.
 pub(crate) fn split_list(text: &str) -> Vec<&str> {
+    split_outside(text, ',')
+}
+
+/// The parts of `text` between the separators that are not in parentheses, trimmed.
+pub(crate) fn split_outside(text: &str, separator: char) -> Vec<&str> {
     let mut items = Vec::new();
     let mut depth = 0u32;
     let mut start = 0;
@@ -560,9 +565,9 @@ pub(crate) fn split_list(text: &str) -> Vec<&str> {
         match c {
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
+            _ if c == separator && depth == 0 => {
                 items.push(text.get(start..i).unwrap_or("").trim());
-                start = i + 1;
+                start = i + c.len_utf8();
             }
             _ => {}
         }

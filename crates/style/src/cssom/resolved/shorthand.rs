@@ -293,7 +293,7 @@ fn background(r: &Resolver<'_>) -> String {
             s.background_image
                 .get(i)
                 .and_then(Option::as_ref)
-                .map_or_else(|| "none".to_owned(), longhand::image),
+                .map_or_else(|| "none".to_owned(), |i| longhand::image(i, s.color)),
         );
         if let Some(repeat) = s.background_repeat.get(at(s.background_repeat.len(), i)) {
             parts.push(longhand::repeat(*repeat));
@@ -358,7 +358,7 @@ fn mask(r: &Resolver<'_>) -> String {
         let mut parts = vec![
             s.mask_image
                 .get(i)
-                .map_or_else(|| "none".to_owned(), longhand::mask_image),
+                .map_or_else(|| "none".to_owned(), |m| longhand::mask_image(m, s.color)),
         ];
         let x = s.mask_position_x.get(at(s.mask_position_x.len(), i));
         let y = s.mask_position_y.get(at(s.mask_position_y.len(), i));
@@ -426,7 +426,7 @@ fn font(r: &Resolver<'_>) -> String {
     let size = px(s.font_size);
     parts.push(match s.line_height {
         LineHeight::Normal => size,
-        LineHeight::Number(n) => format!("{size} / {}", px(n * s.font_size)),
+        LineHeight::Number(n) => format!("{size} / {}", px((n * s.font_size).min(f32::MAX))),
         LineHeight::Px(v) => format!("{size} / {}", px(v)),
     });
     parts.push(longhand::font_family(s));

@@ -11,26 +11,62 @@
 //! are the ones published in CSS Color 4, section 18 ("Sample code for color
 //! conversions").
 //!
-//! Limitations: relative color syntax (`rgb(from ...)`) is not supported.
-//! `light-dark()` always picks the light color.
+//! Relative colors (`rgb(from ...)`) are in [`super::relative_color`]. `light-dark()` always picks the
+//! light color.
 
 #![allow(clippy::many_single_char_names)] // Color math uses one-letter channel names.
 
 use swb_css::{ComponentValue, ParseError, Parser};
 
+use super::relative_color::{is_relative, parse_contrast, parse_relative};
 use super::{ParseResult, parse_hue, parse_number};
-use crate::values::color_mix::{self, HueMethod, Item, Mix, Space, Special, Wide};
+use crate::values::color_mix::{self, HueMethod, Item, Mix, NONE_ALPHA, Space, Special, Wide};
 use crate::values::{Color, ColorId, Rgba, named_color, system_color};
+
+/// A parsed color.
+#[derive(Clone, Copy)]
+struct Parsed {
+    color: Color,
+    /// The channels of `rgb()`, `hsl()` and `hwb()` as written, for the functions that take a color: they
+    /// are not rounded there.
+    exact: Option<Wide>,
+}
+
+impl From<Color> for Parsed {
+    fn from(color: Color) -> Parsed {
+        Parsed { color, exact: None }
+    }
+}
 
 /// Consumes a `<color>`.
 pub(crate) fn parse_color(p: &mut Parser<'_>) -> ParseResult<Color> {
+    parse_exact(p).map(|parsed| parsed.color)
+}
+
+/// Consumes a `<color>` that is an argument of a color function.
+pub(crate) fn parse_item(p: &mut Parser<'_>) -> ParseResult<Item> {
+    let Parsed { color, exact } = parse_exact(p)?;
+    Ok(match (exact, color) {
+        (Some(wide), _) => Item::Color(wide),
+        (None, Color::CurrentColor) => Item::Current,
+        (None, Color::Rgba(c)) => Item::Color(Wide::from_rgba(c)),
+        (None, Color::Special(id)) => match id.get() {
+            Special::Wide(wide) => Item::Color(wide),
+            _ => Item::Waiting(id),
+        },
+    })
+}
+
+fn parse_exact(p: &mut Parser<'_>) -> ParseResult<Parsed> {
     p.try_parse(|p| {
         let value = p.next().ok_or(ParseError::EndOfInput)?;
         match value {
-            ComponentValue::Hash { value, .. } => {
-                parse_hex(value).map(Color::Rgba).ok_or(ParseError::Invalid)
-            }
-            ComponentValue::Ident(name) => color_keyword(name).ok_or(ParseError::Unexpected),
+            ComponentValue::Hash { value, .. } => parse_hex(value)
+                .map(|c| Color::Rgba(c).into())
+                .ok_or(ParseError::Invalid),
+            ComponentValue::Ident(name) => color_keyword(name)
+                .map(Parsed::from)
+                .ok_or(ParseError::Unexpected),
             ComponentValue::Function(f) => {
                 let args = Parser::new(&f.arguments);
                 parse_color_function(&f.name, args)
@@ -92,23 +128,26 @@ pub(crate) fn parse_hex(digits: &str) -> Option<Rgba> {
     }
 }
 
-fn parse_color_function(name: &str, mut args: Parser<'_>) -> ParseResult<Color> {
+fn parse_color_function(name: &str, mut args: Parser<'_>) -> ParseResult<Parsed> {
     let lower = name.to_ascii_lowercase();
-    let rgba = match lower.as_str() {
-        "color-mix" => return args.parse_entirely(parse_color_mix),
-        "rgb" | "rgba" => parse_rgb(&mut args)?,
-        "hsl" | "hsla" => parse_hsl(&mut args)?,
-        "hwb" => args.parse_entirely(parse_hwb)?,
+    let color = match lower.as_str() {
+        "color-mix" => args.parse_entirely(parse_color_mix)?,
+        "contrast-color" => args.parse_entirely(parse_contrast)?,
+        "rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color"
+        | "alpha"
+            if is_relative(&args) =>
+        {
+            parse_relative(&lower, &mut args)?
+        }
+        "rgb" | "rgba" => return parse_rgb(&mut args),
+        "hsl" | "hsla" => return parse_hsl(&mut args),
+        "hwb" => return args.parse_entirely(parse_hwb),
         "lab" | "lch" | "oklab" | "oklch" => {
-            let wide = args.parse_entirely(|p| parse_lab_like(p, &lower))?;
-            return Ok(color_mix::wide_color(wide));
+            color_mix::wide_color(args.parse_entirely(|p| parse_lab_like(p, &lower))?)
         }
-        "color" => {
-            let wide = args.parse_entirely(parse_color_space_function)?;
-            return Ok(color_mix::wide_color(wide));
-        }
+        "color" => color_mix::wide_color(args.parse_entirely(parse_color_space_function)?),
         "light-dark" => {
-            let colors = args.parse_comma_separated(parse_color)?;
+            let colors = args.parse_comma_separated(parse_exact)?;
             return match colors.as_slice() {
                 [light, _dark] => Ok(*light),
                 _ => Err(ParseError::Invalid),
@@ -116,27 +155,16 @@ fn parse_color_function(name: &str, mut args: Parser<'_>) -> ParseResult<Color> 
         }
         _ => return Err(ParseError::Unexpected),
     };
-    Ok(Color::Rgba(rgba))
+    Ok(color.into())
 }
 
-/// One channel of a modern color function: a number, a percentage (as a
-/// fraction of `percent_scale`) or `none` (zero).
+/// One channel of a modern color function: a number, or a percentage (as a
+/// fraction of `percent_scale`).
 fn modern_channel(p: &mut Parser<'_>, percent_scale: f32) -> ParseResult<f32> {
-    if p.expect_ident_matching("none").is_ok() {
-        return Ok(0.0);
-    }
     if let Ok(v) = p.expect_percentage() {
         return Ok(v / 100.0 * percent_scale);
     }
     parse_number(p)
-}
-
-/// A hue channel of a modern color function (or `none`).
-fn modern_hue(p: &mut Parser<'_>) -> ParseResult<f32> {
-    if p.expect_ident_matching("none").is_ok() {
-        return Ok(0.0);
-    }
-    parse_hue(p)
 }
 
 /// `<alpha-value>`: a number (0..1) or a percentage, clamped.
@@ -149,33 +177,52 @@ fn alpha_value(p: &mut Parser<'_>) -> ParseResult<f32> {
     Ok(a.clamp(0.0, 1.0))
 }
 
-/// The optional `/ <alpha-value>` at the end of a modern color function.
-fn modern_alpha(p: &mut Parser<'_>) -> ParseResult<f32> {
-    if p.expect_delim('/').is_err() {
-        return Ok(1.0);
-    }
-    if p.expect_ident_matching("none").is_ok() {
-        return Ok(0.0);
-    }
-    alpha_value(p)
-}
-
 /// `rgb()` and `rgba()`: the legacy comma syntax or the modern syntax.
 /// <https://www.w3.org/TR/css-color-4/#rgb-functions>
-fn parse_rgb(args: &mut Parser<'_>) -> ParseResult<Rgba> {
-    if let Ok(c) = args.parse_entirely(parse_rgb_legacy) {
-        return Ok(c);
-    }
-    args.parse_entirely(|p| {
-        let r = modern_channel(p, 255.0)?;
-        let g = modern_channel(p, 255.0)?;
-        let b = modern_channel(p, 255.0)?;
-        let a = modern_alpha(p)?;
-        Ok(Rgba::from_f32(r, g, b, a))
-    })
+fn parse_rgb(args: &mut Parser<'_>) -> ParseResult<Parsed> {
+    let (channels, alpha, none) = match args.parse_entirely(parse_rgb_legacy) {
+        Ok((channels, alpha)) => (channels, alpha, 0),
+        Err(_) => args.parse_entirely(|p| modern(p, |p, _| channel_or_none(p, 255.0)))?,
+    };
+    let exact = Wide::new(
+        Space::Srgb,
+        channels.map(|v| v.clamp(0.0, 255.0) / 255.0),
+        alpha,
+    );
+    let [r, g, b] = channels;
+    Ok(legacy_color(exact, none, Rgba::from_f32(r, g, b, alpha)))
 }
 
-fn parse_rgb_legacy(p: &mut Parser<'_>) -> ParseResult<Rgba> {
+/// The color of `rgb()`, `hsl()` or `hwb()` with the channels `exact`: 8-bit sRGB (`rounded`), but
+/// with a component that is `none` (the bits of `none`) it keeps its space.
+fn legacy_color(exact: Wide, none: u8, rounded: Rgba) -> Parsed {
+    if none != 0 {
+        return color_mix::wide_color(exact.with_none(none)).into();
+    }
+    Parsed {
+        color: Color::Rgba(rounded),
+        exact: Some(exact.as_legacy()),
+    }
+}
+
+/// The three channels of the modern syntax, which `channel` parses, and the alpha; and the bits of
+/// those that are `none`.
+fn modern(
+    p: &mut Parser<'_>,
+    channel: impl Fn(&mut Parser<'_>, usize) -> ParseResult<(f32, bool)>,
+) -> ParseResult<([f32; 3], f32, u8)> {
+    let mut channels = [0.0; 3];
+    let mut none = 0;
+    for (i, value) in channels.iter_mut().enumerate() {
+        let missing;
+        (*value, missing) = channel(p, i)?;
+        none |= u8::from(missing) << i;
+    }
+    let (alpha, missing) = alpha_or_none(p)?;
+    Ok((channels, alpha, none | (u8::from(missing) * NONE_ALPHA)))
+}
+
+fn parse_rgb_legacy(p: &mut Parser<'_>) -> ParseResult<([f32; 3], f32)> {
     let percent = p
         .peek()
         .is_some_and(|v| matches!(v, ComponentValue::Percentage(_)));
@@ -196,13 +243,13 @@ fn parse_rgb_legacy(p: &mut Parser<'_>) -> ParseResult<Rgba> {
     } else {
         1.0
     };
-    Ok(Rgba::from_f32(r, g, b, a))
+    Ok(([r, g, b], a))
 }
 
 /// `hsl()` and `hsla()`.
 /// <https://www.w3.org/TR/css-color-4/#the-hsl-notation>
-fn parse_hsl(args: &mut Parser<'_>) -> ParseResult<Rgba> {
-    let legacy: ParseResult<(f32, f32, f32, f32)> = args.parse_entirely(|p| {
+fn parse_hsl(args: &mut Parser<'_>) -> ParseResult<Parsed> {
+    let legacy: ParseResult<_> = args.parse_entirely(|p| {
         let h = parse_hue(p)?;
         p.expect_comma()?;
         let s = p.expect_percentage()?;
@@ -213,30 +260,40 @@ fn parse_hsl(args: &mut Parser<'_>) -> ParseResult<Rgba> {
         } else {
             1.0
         };
-        Ok((h, s, l, a))
+        Ok(([h, s, l], a, 0))
     });
-    let (h, s, l, a) = match legacy {
+    let (channels, alpha, none) = match legacy {
         Ok(v) => v,
-        Err(_) => args.parse_entirely(|p| {
-            let h = modern_hue(p)?;
-            let s = modern_channel(p, 100.0)?;
-            let l = modern_channel(p, 100.0)?;
-            let a = modern_alpha(p)?;
-            Ok((h, s, l, a))
-        })?,
+        Err(_) => args.parse_entirely(parse_hue_and_two)?,
     };
-    let [r, g, b] = hsl_to_srgb(h, s / 100.0, l / 100.0);
-    Ok(Rgba::from_f32(r * 255.0, g * 255.0, b * 255.0, a))
+    let exact = hue_color(Space::Hsl, channels, alpha);
+    let [h, s, l] = exact.coords();
+    let [r, g, b] = hsl_to_srgb(h, s.min(1.0), l.min(1.0)).map(|v| v * 255.0);
+    Ok(legacy_color(exact, none, Rgba::from_f32(r, g, b, alpha)))
 }
 
 /// `hwb()`. <https://www.w3.org/TR/css-color-4/#the-hwb-notation>
-fn parse_hwb(p: &mut Parser<'_>) -> ParseResult<Rgba> {
-    let h = modern_hue(p)?;
-    let w = modern_channel(p, 100.0)? / 100.0;
-    let bl = modern_channel(p, 100.0)? / 100.0;
-    let a = modern_alpha(p)?;
-    let [r, g, b] = hwb_to_srgb(h, w, bl);
-    Ok(Rgba::from_f32(r * 255.0, g * 255.0, b * 255.0, a))
+fn parse_hwb(p: &mut Parser<'_>) -> ParseResult<Parsed> {
+    let (channels, alpha, none) = parse_hue_and_two(p)?;
+    let exact = hue_color(Space::Hwb, channels, alpha);
+    Ok(legacy_color(exact, none, exact.to_rgba()))
+}
+
+/// A hue, two channels of which 100% is 100, and an alpha.
+fn parse_hue_and_two(p: &mut Parser<'_>) -> ParseResult<([f32; 3], f32, u8)> {
+    modern(p, |p, i| {
+        if i == 0 {
+            hue_or_none(p)
+        } else {
+            channel_or_none(p, 100.0)
+        }
+    })
+}
+
+/// The color of `hsl()` or `hwb()`: the hue is in 0 to 360, the others are not negative.
+fn hue_color(space: Space, [hue, x, y]: [f32; 3], alpha: f32) -> Wide {
+    let hue = hue.rem_euclid(360.0);
+    Wide::new(space, [hue, x.max(0.0) / 100.0, y.max(0.0) / 100.0], alpha)
 }
 
 /// A channel of a modern color function: its value and whether it is
@@ -282,23 +339,16 @@ fn parse_lab_like(p: &mut Parser<'_>, name: &str) -> ParseResult<Wide> {
         _ => return Err(ParseError::Unexpected),
     };
     let polar = space.is_polar();
-    let (l, none_l) = channel_or_none(p, l_scale)?;
-    let (second, none_2) = channel_or_none(p, ab_scale)?;
-    let (third, none_3) = if polar {
-        hue_or_none(p)?
-    } else {
-        channel_or_none(p, ab_scale)?
-    };
-    let (alpha, none_alpha) = alpha_or_none(p)?;
+    let ([l, second, third], alpha, none) = modern(p, |p, i| match i {
+        0 => channel_or_none(p, l_scale),
+        2 if polar => hue_or_none(p),
+        _ => channel_or_none(p, ab_scale),
+    })?;
     let (second, third) = if polar {
         (second.max(0.0), third.rem_euclid(360.0))
     } else {
         (second, third)
     };
-    let none = u8::from(none_l)
-        | (u8::from(none_2) << 1)
-        | (u8::from(none_3) << 2)
-        | (u8::from(none_alpha) * color_mix::NONE_ALPHA);
     Ok(Wide::new(space, [l.clamp(0.0, l_scale), second, third], alpha).with_none(none))
 }
 
@@ -306,22 +356,16 @@ fn parse_lab_like(p: &mut Parser<'_>, name: &str) -> ParseResult<Wide> {
 /// clamped.
 /// <https://www.w3.org/TR/css-color-4/#color-function>
 fn parse_color_space_function(p: &mut Parser<'_>) -> ParseResult<Wide> {
-    let name = p.expect_ident()?.to_ascii_lowercase();
-    let space = match name.as_str() {
-        "srgb" | "srgb-linear" | "display-p3" | "a98-rgb" | "prophoto-rgb" | "rec2020" | "xyz"
-        | "xyz-d65" | "xyz-d50" => Space::from_name(&name).ok_or(ParseError::Invalid)?,
-        _ => return Err(ParseError::Invalid),
-    };
-    let mut c = [0.0; 3];
-    let mut none = 0u8;
-    for (i, v) in c.iter_mut().enumerate() {
-        let (value, is_none) = channel_or_none(p, 1.0)?;
-        *v = value;
-        none |= u8::from(is_none) << i;
-    }
-    let (alpha, none_alpha) = alpha_or_none(p)?;
-    none |= u8::from(none_alpha) * color_mix::NONE_ALPHA;
+    let space = parse_predefined_space(p)?;
+    let (c, alpha, none) = modern(p, |p, _| channel_or_none(p, 1.0))?;
     Ok(Wide::new(space, c, alpha).with_none(none))
+}
+
+/// The name of a color space of `color()`.
+pub(super) fn parse_predefined_space(p: &mut Parser<'_>) -> ParseResult<Space> {
+    Space::from_name(&p.expect_ident()?.to_ascii_lowercase())
+        .filter(|space| space.is_predefined())
+        .ok_or(ParseError::Invalid)
 }
 
 /// A percentage of `color-mix()`: a `<percentage>`, or a math function that
@@ -333,8 +377,8 @@ fn mix_percentage(p: &mut Parser<'_>) -> Option<f32> {
         return Some(v);
     }
     p.try_parse(|p| {
-        let expr = super::length::parse_math_function(p)?;
-        if expr.kind != super::length::CalcKind::Percentage {
+        let expr = super::math::parse_math_function(p)?;
+        if expr.kind != super::math::CalcKind::Percentage {
             return Err(ParseError::Invalid);
         }
         let fraction = expr.as_number_or_percentage().ok_or(ParseError::Invalid)?;
@@ -343,53 +387,49 @@ fn mix_percentage(p: &mut Parser<'_>) -> Option<f32> {
     .ok()
 }
 
+/// What follows `in` in a `<color-interpolation-method>`: a color space, and for one with a hue
+/// `<method> hue`.
+/// <https://www.w3.org/TR/css-color-4/#color-interpolation-method>
+pub(crate) fn parse_space(p: &mut Parser<'_>) -> ParseResult<(Space, HueMethod)> {
+    let name = p.expect_ident()?.to_ascii_lowercase();
+    let space = Space::from_name(&name).ok_or(ParseError::Invalid)?;
+    if !space.is_polar() {
+        return Ok((space, HueMethod::Shorter));
+    }
+    let method = p.try_parse(|p| {
+        let m = p.expect_one_of(&[
+            ("shorter", HueMethod::Shorter),
+            ("longer", HueMethod::Longer),
+            ("increasing", HueMethod::Increasing),
+            ("decreasing", HueMethod::Decreasing),
+        ])?;
+        p.expect_ident_matching("hue")?;
+        Ok::<_, ParseError>(m)
+    });
+    Ok((space, method.unwrap_or(HueMethod::Shorter)))
+}
+
 /// `color-mix([in <space> [<hue-method> hue]?,]? <color> <percentage>?, <color>
 /// <percentage>?)`. A mix of two concrete colors is computed here; a mix with
 /// `currentcolor` stays a mix until the used value ([`Mix`]).
 /// <https://www.w3.org/TR/css-color-5/#color-mix>
 fn parse_color_mix(p: &mut Parser<'_>) -> ParseResult<Color> {
     let (space, hue) = if p.expect_ident_matching("in").is_ok() {
-        let name = p.expect_ident()?.to_ascii_lowercase();
-        let space = Space::from_name(&name).ok_or(ParseError::Invalid)?;
-        let mut hue = HueMethod::Shorter;
-        if space.is_polar() {
-            let method = p.try_parse(|p| {
-                let m = p.expect_one_of(&[
-                    ("shorter", HueMethod::Shorter),
-                    ("longer", HueMethod::Longer),
-                    ("increasing", HueMethod::Increasing),
-                    ("decreasing", HueMethod::Decreasing),
-                ])?;
-                p.expect_ident_matching("hue")?;
-                Ok::<_, ParseError>(m)
-            });
-            if let Ok(m) = method {
-                hue = m;
-            }
-        }
+        let method = parse_space(p)?;
         p.expect_comma()?;
-        (space, hue)
+        method
     } else {
         (Space::Oklab, HueMethod::Shorter)
     };
     let item = |p: &mut Parser<'_>| -> ParseResult<(Item, Option<f32>)> {
         let mut pct = mix_percentage(p);
-        let color = parse_color(p)?;
+        let item = parse_item(p)?;
         if pct.is_none() {
             pct = mix_percentage(p);
         }
         if pct.is_some_and(|v| !(0.0..=100.0).contains(&v)) {
             return Err(ParseError::Invalid);
         }
-        let item = match color {
-            Color::CurrentColor => Item::Current,
-            Color::Rgba(c) => Item::Color(Wide::from_rgba(c)),
-            Color::Special(id) => match id.get() {
-                Special::Wide(w) => Item::Color(w),
-                // A mix inside a mix with `currentcolor`: not supported.
-                Special::Mix(_) => return Err(ParseError::Invalid),
-            },
-        };
         Ok((item, pct))
     };
     let (first, p1) = item(p)?;
@@ -540,7 +580,6 @@ pub(crate) fn xyz_d50_to_lab(xyz: [f32; 3]) -> [f32; 3] {
 /// <https://www.w3.org/TR/css-color-4/#hsl-to-rgb>
 pub(crate) fn hsl_to_srgb(hue: f32, sat: f32, light: f32) -> [f32; 3] {
     let hue = hue.rem_euclid(360.0);
-    let (sat, light) = (sat.clamp(0.0, 1.0), light.clamp(0.0, 1.0));
     let f = |n: f32| {
         let k = (n + hue / 30.0) % 12.0;
         let a = sat * light.min(1.0 - light);
@@ -551,7 +590,6 @@ pub(crate) fn hsl_to_srgb(hue: f32, sat: f32, light: f32) -> [f32; 3] {
 
 /// HWB to sRGB (0..1). <https://www.w3.org/TR/css-color-4/#hwb-to-rgb>
 pub(crate) fn hwb_to_srgb(hue: f32, white: f32, black: f32) -> [f32; 3] {
-    let (white, black) = (white.clamp(0.0, 1.0), black.clamp(0.0, 1.0));
     if white + black >= 1.0 {
         let gray = white / (white + black);
         return [gray; 3];
@@ -668,7 +706,6 @@ mod tests {
             ("rgba(255, 0, 0, 0.5)", rgba(255, 0, 0, 128)),
             ("rgb(100%, 50%, 0%)", rgba(255, 128, 0, 255)),
             ("rgb(255 0 0 / 50%)", rgba(255, 0, 0, 128)),
-            ("rgb(255 none 0)", rgba(255, 0, 0, 255)),
             ("rgb(100% 0 0)", rgba(255, 0, 0, 255)),
             ("rgba(0 0 0 / 0.1)", rgba(0, 0, 0, 26)),
             ("rgb(300, -10, 0)", rgba(255, 0, 0, 255)),
@@ -748,7 +785,9 @@ mod tests {
                 "color(srgb 1234567 0 0)",
                 Some("color(srgb 1.23457e+6 0 0)"),
             ),
-            ("rgb(none 0 0)", Some("rgb(0, 0, 0)")),
+            ("rgb(none 0 0)", Some("color(srgb none 0 0)")),
+            ("hsl(400 none 150% / 0.5)", Some("hsl(40 none 150% / 0.5)")),
+            ("hwb(none 80% 80%)", Some("hwb(none 80% 80%)")),
         ];
         for (css, expected) in cases {
             assert_eq!(text(css).as_deref(), *expected, "{css}");
@@ -877,11 +916,46 @@ mod tests {
             color.resolved_text(Rgba::rgb(0, 128, 0)),
             "color(srgb 0 0.501961 0 / 0.5)"
         );
-        // A mix inside a mix with `currentcolor` is not supported.
+        // A mix inside a mix.
+        let Some(Color::Special(id)) =
+            c("color-mix(in srgb, color-mix(in srgb, currentcolor, red), blue)")
+        else {
+            panic!("a mix that waits");
+        };
+        assert!(id.waits());
         assert_eq!(
-            c("color-mix(in srgb, color-mix(in srgb, currentcolor, red), blue)"),
-            None
+            Color::Special(id).resolved_text(Rgba::rgb(0, 255, 0)),
+            "color(srgb 0.25 0.25 0.5)"
         );
+    }
+
+    /// Each level that parsed or wrote the levels below it more than once would take minutes here.
+    #[test]
+    fn deep_colors_that_wait_are_parsed_once() {
+        let nested = |open: &str, close: &str| {
+            let css = format!("{}currentcolor{}", open.repeat(30), close.repeat(30));
+            c(&css);
+        };
+        nested("rgb(from ", " r g b)");
+        nested("contrast-color(", ")");
+        nested("color-mix(in srgb, red, ", ")");
+        nested(
+            "color-mix(in srgb, red, rgb(from light-dark(red, ",
+            ") r g b))",
+        );
+    }
+
+    /// Such a color is evaluated for each element: a long one is none.
+    #[test]
+    fn long_colors_that_wait_are_invalid() {
+        let long = |n| {
+            c(&format!(
+                "rgb(from currentcolor calc(r{}) g b)",
+                " + 1".repeat(n)
+            ))
+        };
+        assert!(long(10).is_some());
+        assert!(long(10_000).is_none());
     }
 
     #[test]

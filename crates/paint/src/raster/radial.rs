@@ -12,8 +12,8 @@
 //! bounds its size.
 
 use swb_style::{
-    GradientItem, LengthPercentage, PositionComponent, RadialExtent, RadialGradient, RadialShape,
-    RadialSize, Rgba,
+    Color, GradientItem, LengthPercentage, PositionComponent, RadialExtent, RadialGradient,
+    RadialShape, RadialSize, Rgba,
 };
 use tiny_skia::Pixmap;
 
@@ -185,12 +185,12 @@ impl RadialShader {
         };
         // Each stop with its given position; a hint with its given position
         // after the stop before it.
-        let mut colors: Vec<(Rgba, Option<f64>)> = Vec::new();
+        let mut colors: Vec<(Color, Option<f64>)> = Vec::new();
         let mut hints: Vec<Option<f64>> = Vec::new();
         for item in &gradient.items {
             match item {
                 GradientItem::Stop(color, at) => {
-                    colors.push((color.resolve(current), at.as_ref().map(position)));
+                    colors.push((*color, at.as_ref().map(position)));
                     hints.push(None);
                 }
                 GradientItem::Hint(at) => {
@@ -200,7 +200,13 @@ impl RadialShader {
                 }
             }
         }
-        let ramp = Ramp::new(&colors, hints, gradient.repeating)?;
+        let ramp = Ramp::new(
+            &colors,
+            current,
+            gradient.mixes_in(),
+            hints,
+            gradient.repeating,
+        )?;
         Some(RadialShader { ending, ramp })
     }
 
@@ -252,6 +258,7 @@ mod tests {
         RadialGradient {
             shape,
             size,
+            interpolation: None,
             position,
             items: vec![
                 GradientItem::Stop(red, None),
@@ -358,6 +365,7 @@ mod tests {
         let g = RadialGradient {
             shape: Some(RadialShape::Circle),
             size: Some(RadialSize::Radius(LengthPercentage::Px(100.0))),
+            interpolation: None,
             position: None,
             items,
             repeating,

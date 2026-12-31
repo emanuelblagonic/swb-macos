@@ -1350,21 +1350,18 @@ findings to the area where they belong.
   or `color()` are kept as 8-bit sRGB; swb has no `lh`, `rlh`, `cap` and
   `ic` units. (M10 7b) The M13 note agrees: the page does not need
   `CSS.registerProperty`. (M13 feature 1)
-- Gradients: the computed value of a linear gradient keeps no specified
-  direction (`90deg` prints as `to right`); `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
-  `in <color space>` (CSS Images 4) for linear, radial and conic gradients
-  (a conic gradient with it is dropped, Chromium 148 keeps it);
-  `-webkit-radial-gradient()` is valid and paints nothing (Chromium paints
-  it). (M19 step 3, M25 step 4)
+- Gradients: `-webkit-radial-gradient()` is valid and paints nothing (Chromium paints
+  it); a gray in a gradient `in lch` or `in oklch` has the hue of the other color, as CSS Color 4 says, where
+  Chrome 159 mixes in a hue of its own (ADR 0206). (M19 step 3, M25 step 4)
 - `ch` and `ex`: media and container queries keep 0.5 em; `font-size-adjust`
   and `zoom` are not supported; a script that reads `getComputedStyle`
   before the first layout sees 0.5 em for a font that is not measured yet;
   the measure ignores `font-variation-settings`. Whether Chromium starts a
   transition when a loading web font changes a `ch` value is not measured
   (swb starts none, ADR 0053). (M19 step 3)
-- `calc()` in angles: `rotate: calc(10deg + 5deg)` and `hue-rotate()` are
-  invalid in swb. `@property` `<angle>` and `<time>` have no `calc()`
-  either. (M13 feature 2a)
+- `@property` `<time>` has no `calc()`. (M13 feature 2a)
+- `font-style: oblique <angle>` computes to `italic`, and `offset-rotate` keeps its text and does
+  nothing. (ADR 0206)
 - Color table: the table of `Wide` colors and mixes is process-wide, never
   shrinks (2^20 entries) and is shared by all documents (ADR 0038 section
   7b). A page that fills it (the review: 1,120,000 distinct `color-mix()`
@@ -1376,18 +1373,26 @@ findings to the area where they belong.
   (M13 feature 2b review, M10 7b)
 - Color conversions: conversions between color spaces differ from Chromium's
   in the fifth significant digit (`color-mix(in oklch, red, blue)`; Chromium
-  converts Lab, Lch, Oklab and XYZ through D50); paint is equal. Other
-  `color-mix()` departures: color functions are 8-bit before the mix; a mix
-  inside a `currentcolor` mix is invalid; `none` components; the hue of a
-  gray is written as a number, not `none`; `color()` values outside the
-  gamut are clamped; `calc(NaN)` in a percentage is invalid (Chromium 0 %);
-  the `element.style` text of a `calc()` percentage. (M13 feature 2b, M10
-  7b)
-- Relative colors: `oklch(from red l c h)` is invalid in swb, valid in
-  Chromium 148. The player's style sheet tests them in `@supports`; swb
-  takes the `color-mix()` branch with equal alphas. `CSS.supports('color',
-  'rgb(from red r g b)')` is false in swb, true in Chromium (probe
-  `css-videojs-6.json`). (M13 feature 2b, feature 6)
+  converts Lab, Lch, Oklab and XYZ through D50); paint is equal. The
+  `element.style` text of a `color-mix()` keeps the order of a color and its
+  percentage. (M13 feature 2b, M10 7b)
+- What Chrome 159 supports and swb does not, from a comparison of 376 properties, values, selectors and rules with `CSS.supports()` (2026-12-31).
+  Layout: `subgrid`, anchor positioning (`anchor-name`, `position-*`, `anchor-size()`, `@position-try`), `writing-mode`, `text-orientation` and
+  `text-combine-upright`, `shape-outside`, `zoom`, `margin-trim`, `initial-letter`, `text-box`, `box-decoration-break`, `column-height`, `rule` in grids,
+  `reading-flow`. Values: `calc-size()`, `sibling-index()` and `sibling-count()`, `random()`, `if()`, `attr()` with a type, custom functions
+  (`@function`), the units `cap`, `ic`, `rex`, `rch`, `rcap` and `ric`, `revert-rule`. Motion: `@starting-style`, view transitions, `scroll-timeline`,
+  `view-timeline`, `offset-path`, `scroll-initial-target`. Text: `font-size-adjust`, `font-palette`, `font-synthesis`, `text-emphasis`, `text-autospace`,
+  `text-spacing-trim`, `text-justify`, `hyphenate-*`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
+  `background-clip: border-area`, `overflow-clip-margin`, `-webkit-box-reflect`. Controls: `appearance: base-select`, `::picker()`, `::checkmark`,
+  `::-webkit-scrollbar`, `::-webkit-slider-*`, `::-webkit-search-cancel-button`, `::-webkit-meter-*`, `::-webkit-progress-*`. Selectors:
+  `::details-content`, `::highlight()`, `::cue`, `::scroll-marker`, `::scroll-button()`, `::column`, `:picture-in-picture`, `:muted`, `:playing`,
+  `:target-current`, `:past`, `:current`, `:future`. In `@supports`: `font-tech()`, `font-format()`, `at-rule()`. Some of these
+  work in part and are not reported.
+- Scroll-driven animations: `animation-timeline` and `animation-range` parse and have no effect, and `CSS.supports()` answers `true`, so pages leave
+  out their fallback for browsers without them. Then an element that a scroll should show or hide stays as its first or last keyframe has it (the bar
+  of linear.app, the mask of the cookie dialog of reddit.com). Next item of the port.
+- Relative colors and math functions: the departures of ADR 0208. The specified text of
+  `box-shadow` and `text-shadow` keeps the order as written (Chrome: the color first, `0px` for `0`).
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no
@@ -1437,8 +1442,7 @@ findings to the area where they belong.
   and puts the ellipsis after it, also outside the box); the marks of nested
   `q` of different languages (`quotes: auto`; the level is counted, the marks
   follow the element); `quotes: auto` has Chromium's table of 30 languages and
-  `fr-CA`, `fr-CH` and `zh-Hant`; `calc()` in `orphans` and `widows` writes the
-  rounded integer in `element.style`; `caret-color: AccentColor` is valid in
+  `fr-CA`, `fr-CH` and `zh-Hant`; `caret-color: AccentColor` is valid in
   swb; the videojs.org search button: Chromium starts a `scrollbar-color`
   transition of its two `kbd` elements when the button is tabbed to or hovered,
   swb does not (the entries of `videojs-departures.json`; the theme change
@@ -1783,8 +1787,8 @@ findings to the area where they belong.
   alias of `border-image` in `element.style` (the text of `cssText`); `-webkit-mask-box-image`
   and its longhands are not known (Chromium 148 has them and not `mask-border`).
 - `<image>` forms of `border-image-source` and the other properties: `-webkit-gradient()`,
-  the prefixed linear and radial gradients (Chromium draws them and keeps the prefix), the computed
-  text of `image-set()` (a `url()` in swb) and of `currentcolor` in a gradient, an empty `url()`,
+  the prefixed radial gradient (Chromium draws them and keeps the prefix), the computed
+  text of `image-set()` (a `url()` in swb), an empty `url()`,
   `paint()`. (M28 step 6, the rows of `g-source-forms`)
 - An inline box on several lines paints its background image and its rounded
   corners on each line; Chrome slices them (`box-decoration-break: slice`).
@@ -1875,20 +1879,9 @@ findings to the area where they belong.
 - `corner-shape` and text masks paint in one clip group around the whole box
   (a layer of the box size); only the plain rounded case is split at the
   corner rows. (M13 feature 2c)
-- Gradient interpolation space: a gradient whose stops are not all legacy
-  colors interpolates in premultiplied sRGB (`raster/gradient.rs`; gradients
-  parse without `Wide` colors); Chromium interpolates it in Oklab (CSS Color
-  4 section 12). Not checked which gradients of the target pages this
-  changes. (M13 feature 2b, ADR 0046)
 - Conic gradients (M25 step 4, ADR 0067): a pixel center exactly on a hard stop
   at the start angle gets the color after it (Chromium: the color before, 9 to 17
-  points of a box); `calc()` of an angle is
-  only read in a conic gradient, and `calc(10deg/0)` computes to 0 (in
-  Chrome a very large angle).
-- Gradients: the specified serialization differs from Chrome's where Chrome
-  rewrites the text: a stop with two positions is written as two stops in
-  Chrome (`red 0deg 10deg`), `calc(400grad)` is computed, `at center` is
-  left out, `calc(0deg/0)` is written `calc(NaN * 1deg)`.
+  points of a box).
 - Backgrounds and masks of an inline box over several lines: Chrome slices
   one box over the lines (`box-decoration-break: slice`); swb starts again on
   each line.
@@ -2112,7 +2105,7 @@ findings to the area where they belong.
   `crates/engine/tests/font_faces.rs`): `FontFaceSet` is a global (Chromium has
   no interface object: the generator has no `[LegacyNoInterfaceObject]`);
   `calc()` in a `FontFace` descriptor reads back as written, and `oblique
-  1turn`, a `calc()` stretch, `"wght"` without a number and `url(` without
+  1turn`, `"wght"` without a number and `url(` without
   `)` as a source (Chromium: an empty URL) do not parse; the parent of the
   prototype of the set's iterators is `%IteratorPrototype%` (Chromium 148: a
   different object); the set of a frame takes no face of another

@@ -16,7 +16,7 @@
 //!   [`DEPARTURES`].
 //! - the case of `tools/probes/css-radial-gradient-style.json`: the computed
 //!   `background-image` of 35 forms (`tests/data/css-radial-gradient-style.json`),
-//!   which must be equal except for the forms of [`STYLE_DEPARTURES`].
+//!   which must be equal.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -82,51 +82,6 @@ const DEPARTURES: &[(&str, &str, usize, &str)] = &[
         "#i[1]",
         1,
         "anti-aliasing at the edge of a rotated box (its shadow was off until M19 step 3b)",
-    ),
-    (
-        "rg-syntax-and-invalid",
-        "#y0[1]",
-        147,
-        "the color interpolation method (`in oklab`) is not supported: swb drops the declaration",
-    ),
-    (
-        "rg-syntax-and-invalid",
-        "#y1[1]",
-        147,
-        "the color interpolation method (`in srgb`) is not supported: swb drops the declaration",
-    ),
-    (
-        "rg-syntax-and-invalid",
-        "#y2[1]",
-        147,
-        "the color interpolation method (`in hsl`) is not supported: swb drops the declaration",
-    ),
-    (
-        "rg-syntax-and-invalid",
-        "#y3[1]",
-        147,
-        "the color interpolation method (`in hsl longer hue`) is not supported: swb drops the declaration",
-    ),
-    (
-        "rg-syntax-and-invalid",
-        "#y4[1]",
-        147,
-        "the color interpolation method (`in oklch`) is not supported: swb drops the declaration",
-    ),
-];
-
-/// The forms of the computed-style case where swb's `background-image`
-/// differs from Chromium's: (the input, why).
-const STYLE_DEPARTURES: &[(&str, &str)] = &[
-    (
-        "radial-gradient(circle, currentcolor, transparent)",
-        "swb keeps `currentcolor` in a gradient's computed value (also for the linear gradient), \
-         Chromium resolves it",
-    ),
-    (
-        "repeating-linear-gradient(90deg, red)",
-        "swb stores the angle of a linear gradient, so `90deg` comes back as `to right` \
-         (Chromium keeps the form that the page wrote; not part of this step)",
     ),
 ];
 
@@ -235,14 +190,8 @@ fn style_row(name: &str, page: &mut Page, result: &Value) -> Vec<String> {
     let mut failures = Vec::new();
     for (got, want) in got.iter().zip(want) {
         let (got, want) = (got.as_str().unwrap(), want.as_str().unwrap());
-        let input = want.split(" => ").next().unwrap_or_default();
-        let listed = STYLE_DEPARTURES.iter().any(|(form, _)| *form == input);
-        match (got == want, listed) {
-            (false, false) => failures.push(format!("{name}: swb `{got}`, Chromium `{want}`")),
-            (true, true) => failures.push(format!(
-                "{name}: `{input}` matches Chromium now: remove it from STYLE_DEPARTURES"
-            )),
-            _ => {}
+        if got != want {
+            failures.push(format!("{name}: swb `{got}`, Chromium `{want}`"));
         }
     }
     failures

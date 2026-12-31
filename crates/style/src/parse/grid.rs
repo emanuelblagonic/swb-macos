@@ -10,10 +10,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use swb_css::{BlockKind, ParseError, Parser};
+use swb_css::{BlockKind, ComponentValue, ParseError, Parser};
 
 use super::length::{LengthOptions, parse_length_percentage};
-use super::{ParseResult, parse_integer};
+use super::{ParseResult, parse_integer, parse_positive_integer};
 use crate::values::{
     GenericTrackBreadth, GenericTrackList, GenericTrackListEntry, GenericTrackListValue,
     GenericTrackRepeat, GenericTrackSize, GridAutoFlow, GridLine, GridTemplateAreas, LineName,
@@ -165,13 +165,8 @@ fn repeat_arguments(a: &mut Parser<'_>) -> ParseResult<GenericTrackRepeat<Lp>> {
             RepeatCount::AutoFit
         }
     } else {
-        let n = parse_integer(a)?;
-        RepeatCount::Count(
-            u32::try_from(n)
-                .ok()
-                .filter(|&n| n >= 1)
-                .ok_or(ParseError::Invalid)?,
-        )
+        let n = parse_positive_integer(a)?;
+        RepeatCount::Count(u32::try_from(n).map_err(|_| ParseError::Invalid)?)
     };
     a.expect_comma()?;
     let mut tracks = Vec::new();
@@ -293,10 +288,11 @@ pub(crate) fn parse_grid_line(p: &mut Parser<'_>) -> ParseResult<GridLine> {
         let mut number = None;
         let mut name = None;
         loop {
+            let is_math = matches!(p.peek(), Some(ComponentValue::Function(_)));
             if number.is_none()
                 && let Ok(n) = parse_integer(p)
             {
-                number = Some(n);
+                number = Some((n, is_math));
                 continue;
             }
             if name.is_none()
@@ -312,16 +308,16 @@ pub(crate) fn parse_grid_line(p: &mut Parser<'_>) -> ParseResult<GridLine> {
         }
         match (span, number, name) {
             (_, None, None) => Err(ParseError::Unexpected),
-            (true, Some(n), name) => {
-                let n = u32::try_from(n)
-                    .ok()
-                    .filter(|&n| n >= 1)
-                    .ok_or(ParseError::Invalid)?;
+            (true, Some((n, is_math)), name) => {
+                if n < 1 && !is_math {
+                    return Err(ParseError::Invalid);
+                }
+                let n = u32::try_from(n.max(1)).map_err(|_| ParseError::Invalid)?;
                 Ok(GridLine::Span(n, name))
             }
             (true, None, name) => Ok(GridLine::Span(1, name)),
-            (false, Some(0), _) => Err(ParseError::Invalid),
-            (false, Some(n), name) => Ok(GridLine::Line(n, name)),
+            (false, Some((0, _)), _) => Err(ParseError::Invalid),
+            (false, Some((n, _)), name) => Ok(GridLine::Line(n, name)),
             (false, None, Some(name)) => Ok(GridLine::Name(name)),
         }
     })

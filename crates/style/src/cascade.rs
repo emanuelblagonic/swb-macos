@@ -108,7 +108,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
-use swb_css::{MatchingContext, MediaEnvironment, parse_style_attribute};
+use swb_css::{ComponentValue, MatchingContext, MediaEnvironment, parse_style_attribute};
 use swb_dom::{Document, ElementData, FlatScopes, NodeId};
 use url::Url;
 
@@ -125,6 +125,7 @@ use crate::element::{DomElement, ElementStates, StateSet};
 use crate::font_cycle::{Property as FontProperty, cycle_names};
 use crate::hints::{HintContext, collect_hints};
 use crate::parse::ParserContext;
+use crate::parse::math::with_known_lengths;
 use crate::properties::compute::{ComputeContext, apply, is_monospace};
 use crate::properties::ids::LonghandValue;
 use crate::properties::set::LonghandSet;
@@ -2197,10 +2198,18 @@ fn finish_computed(cx: &CascadeContext<'_>, parent: &ComputedStyle, style: &mut 
     style.enter_tree(cx.tree);
 }
 
-/// Shorthand values with `var()`, substituted and parsed once per element.
+/// Values with `var()` or with numbers that depend on the element, substituted and parsed once per element.
 #[derive(Default)]
 struct ResolvedVariables {
-    entries: Vec<(*const UnparsedValue, Option<Resolved>)>,
+    entries: Vec<ResolvedEntry>,
+}
+
+struct ResolvedEntry {
+    value: *const UnparsedValue,
+    /// The lengths that the numbers depend on. The parts of a `font` have two: its size is computed with
+    /// the parent's font size, its line height with that size.
+    lengths: Option<LengthContext>,
+    resolved: Option<Resolved>,
 }
 
 /// The result of substituting and parsing an unparsed value.
@@ -2214,24 +2223,40 @@ impl ResolvedVariables {
         &mut self,
         unparsed: &Arc<UnparsedValue>,
         custom: Option<&CustomProperties>,
+        lengths: &LengthContext,
     ) -> Option<&Resolved> {
-        let key = Arc::as_ptr(unparsed);
-        let index = if let Some(i) = self.entries.iter().position(|(k, _)| *k == key) {
+        let value = Arc::as_ptr(unparsed);
+        let known = |e: &ResolvedEntry| {
+            e.value == value && e.lengths.as_ref().is_none_or(|known| known == lengths)
+        };
+        let index = if let Some(i) = self.entries.iter().position(known) {
             i
         } else {
-            let result = substitute(&unparsed.tokens, custom).and_then(|tokens| {
+            let mut depends = None;
+            let resolved = substitute(&unparsed.tokens, custom).and_then(|tokens| {
                 if let Some(k) = CssWideKeyword::from_value(&tokens) {
                     return Some(Resolved::CssWide(k));
                 }
-                let mut values = Vec::new();
-                parse_property_value(unparsed.property, &tokens, &unparsed.context, &mut values)
-                    .ok()
-                    .map(|()| Resolved::Values(values))
+                let parse = |tokens: &[ComponentValue]| {
+                    let mut values = Vec::new();
+                    parse_property_value(unparsed.property, tokens, &unparsed.context, &mut values)
+                        .ok()
+                        .map(|()| Resolved::Values(values))
+                };
+                parse(&tokens).or_else(|| {
+                    let known = with_known_lengths(&tokens, lengths)?;
+                    depends = Some(*lengths);
+                    parse(&known)
+                })
             });
-            self.entries.push((key, result));
+            self.entries.push(ResolvedEntry {
+                value,
+                lengths: depends,
+                resolved,
+            });
             self.entries.len() - 1
         };
-        self.entries[index].1.as_ref()
+        self.entries[index].resolved.as_ref()
     }
 }
 
@@ -2250,7 +2275,7 @@ fn apply_declaration(
         }
         PropertyDeclaration::WithVariables(_, unparsed) => {
             let custom = style.custom_properties.clone();
-            match resolved.get(unparsed, custom.as_deref()) {
+            match resolved.get(unparsed, custom.as_deref(), &cx.lengths) {
                 Some(Resolved::Values(values)) => match values.iter().find(|v| v.id() == id) {
                     Some(v) => apply(v, cx, style),
                     None => apply_css_wide(id, CssWideKeyword::Unset, cx.parent, initial, style),

@@ -896,8 +896,6 @@ fn ser_of(name: &'static str) -> Ser {
         | "text-rendering"
         | "font-optical-sizing"
         | "forced-color-adjust"
-        | "orphans"
-        | "widows"
         | "border-image-repeat" => Ser::Rare(name),
         "scrollbar-color" => Ser::Colors,
         "color"
@@ -933,7 +931,7 @@ fn ser_of(name: &'static str) -> Ser {
         "stroke-dasharray" => Ser::Dasharray,
         "clip-path" => Ser::ClipPath,
         "filter" | "backdrop-filter" => Ser::Filter,
-        "z-index" | "-webkit-line-clamp" => Ser::Integer,
+        "z-index" | "-webkit-line-clamp" | "orphans" | "widows" => Ser::Integer,
         "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" => Ser::Opacity,
         "display" => Ser::Display,
         "text-decoration-line" => Ser::DecorationLine,

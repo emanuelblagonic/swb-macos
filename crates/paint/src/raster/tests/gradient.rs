@@ -6,7 +6,7 @@ use swb_style::{Color, LengthPercentage, LinearGradient};
 
 use super::*;
 use crate::raster::gradient::{
-    MAX_GRADIENT_STOPS, gradient_tile, premultiplied_stops, stop_positions,
+    GradientRef, MAX_GRADIENT_STOPS, gradient_tile, is_shaded, premultiplied_stops, stop_positions,
 };
 
 fn stop(r: u8, g: u8, b: u8, a: u8) -> (Color, Option<LengthPercentage>) {
@@ -17,7 +17,9 @@ fn stop(r: u8, g: u8, b: u8, a: u8) -> (Color, Option<LengthPercentage>) {
 /// the pixels at x = 0, 16, ..., 96 in the middle row.
 fn row(stops: Vec<(Color, Option<LengthPercentage>)>, back: [u8; 3]) -> Vec<[u8; 3]> {
     let gradient = LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops,
         hints: Vec::new(),
         repeating: false,
@@ -196,7 +198,9 @@ fn positioned_row(
     back: [u8; 3],
 ) -> Vec<[u8; 3]> {
     let gradient = LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops,
         hints: Vec::new(),
         repeating,
@@ -297,7 +301,9 @@ fn a_transparent_stop_before_a_color_and_a_hard_start() {
 #[test]
 fn stop_positions_follow_the_fixup_of_css_images() {
     let gradient = |stops| LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops,
         hints: Vec::new(),
         repeating: false,
@@ -345,7 +351,9 @@ fn a_gradient_of_one_stop_paints_its_color() {
             tile: area,
             clip: area,
             gradient: Arc::new(LinearGradient {
-                angle_deg: 90.0,
+                direction: swb_style::GradientDirection::Angle(90.0),
+                prefixed: false,
+                interpolation: None,
                 stops: vec![(Color::Rgba(Rgba::rgb(255, 0, 0)), None)],
                 hints: Vec::new(),
                 repeating,
@@ -364,7 +372,9 @@ fn tiled_item(rect: Rect, tile: Rect) -> DisplayItem {
         tile,
         clip: rect,
         gradient: Arc::new(LinearGradient {
-            angle_deg: 90.0,
+            direction: swb_style::GradientDirection::Angle(90.0),
+            prefixed: false,
+            interpolation: None,
             stops: vec![
                 (Color::Rgba(Rgba::BLACK), None),
                 (Color::Rgba(Rgba::WHITE), None),
@@ -407,7 +417,9 @@ fn transition_hints_follow_the_stops_of_their_pair() {
     let c = Color::Rgba(Rgba::BLACK);
     let percent = |p| Some(LengthPercentage::Percent(p));
     let gradient = LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops: vec![(c, percent(0.4)), (c, None), (c, None)],
         // Before the stop before it: moved up to it.
         hints: vec![(0, LengthPercentage::Percent(0.1))],
@@ -416,4 +428,37 @@ fn transition_hints_follow_the_stops_of_their_pair() {
     let (stops, hints) = stop_positions(&gradient, 100.0);
     assert_eq!(stops, vec![0.4, 0.7, 1.0]);
     assert_eq!(hints, vec![(0, 0.4)]);
+}
+
+/// More stops than tiny-skia's shader gets go through `linear.rs`: 100,000 stops on the straight way
+/// from red to blue paint what the two ends paint.
+#[test]
+fn a_gradient_with_many_stops_paints_as_one_with_two() {
+    let gradient = |count: u32, angle: f32| LinearGradient {
+        direction: swb_style::GradientDirection::Angle(angle),
+        prefixed: false,
+        interpolation: None,
+        stops: (0..count)
+            .map(|i| {
+                let blue = (i * 255 / (count - 1)) as u8;
+                stop(255 - blue, 0, blue, 255)
+            })
+            .collect(),
+        hints: Vec::new(),
+        repeating: false,
+    };
+    let size = IntSize::from_wh(300, 200).expect("a size");
+    for angle in [0.0, 37.0, 90.0, 180.0, 270.0] {
+        let paint = |count| {
+            let g = gradient(count, angle);
+            let tile = Rect::new(0.0, 0.0, 300.0, 200.0);
+            let pixmap = GradientRef::Linear(&g).tile(Rgba::BLACK, tile, size);
+            (is_shaded(&g), pixmap.expect("a pixmap"))
+        };
+        let (few, many) = (paint(2), paint(100_000));
+        assert_eq!((few.0, many.0), (false, true));
+        let far = few.1.data().iter().zip(many.1.data());
+        let far = far.map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(far <= Some(2), "at {angle} degrees: {far:?}");
+    }
 }

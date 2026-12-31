@@ -39,7 +39,6 @@ const DEPARTURES: &[(&str, &[usize], &str)] = &[
         &[0],
         "swb collapses runs of white space, writes `/**/` between tokens that would merge and drops comments",
     ),
-    ("ap-angle", &[0], "`calc()` in `<angle>` is not supported"),
     ("ap-time", &[0], "`calc()` in `<time>` is not supported"),
     (
         "ap-computed-style-enumeration",
@@ -62,19 +61,9 @@ const DEPARTURES: &[(&str, &[usize], &str)] = &[
         "`element.style` text: Chromium writes the percentage after the color, swb keeps the order",
     ),
     (
-        "cm-form-calc-nan",
-        &[0],
-        "swb has no `NaN` in `calc()`: the mix is invalid (Chromium: 0%)",
-    ),
-    (
         "cm-form-none-hsl",
         &[0],
-        "swb has no `none` components in `hsl()`: it is 0",
-    ),
-    (
-        "cm-form-powerless-hue",
-        &[0],
-        "swb writes the hue of a gray as a number, Chromium as `none`",
+        "Chromium 148 wrote a color with `none` as `rgb()`; swb writes it as Chrome 159 does",
     ),
 ];
 
@@ -109,21 +98,6 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "cm-prop-lighting_color",
         &[0],
         "swb has no computed value for this property (backlog)",
-    ),
-    (
-        "cm-prop-background_image",
-        &[0],
-        "gradient stops: swb writes a `color-mix()` with `currentcolor` unresolved in `background-image`",
-    ),
-    (
-        "cm-prop-border_image_source",
-        &[0],
-        "gradient stops: swb writes a `color-mix()` with `currentcolor` unresolved",
-    ),
-    (
-        "cm-currentcolor-nested",
-        &[0],
-        "a `color-mix()` inside a `color-mix()` with `currentcolor` is not supported (the declaration is invalid)",
     ),
     (
         "ap-register-property",

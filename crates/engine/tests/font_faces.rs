@@ -78,7 +78,7 @@ fn departures() -> Vec<Departure> {
 
     // `calc()` in a descriptor: Chromium reads back the value that it computed
     // (`calc(300)`); swb keeps the text of the page. A sign (`+500`) stays too, and
-    // `oblique 1turn`, a `calc()` stretch and a variation setting without a value are
+    // `oblique 1turn` and a variation setting without a value are
     // not parsed (the parsers of the rules do not take them).
     line(
         "descriptors",
@@ -95,7 +95,7 @@ fn departures() -> Vec<Departure> {
     line(
         "descriptors",
         51,
-        "ctor stretch \"calc(10% + 50%)\": normal",
+        "ctor stretch \"calc(10% + 50%)\": calc(10% + 50%)",
     );
     line(
         "descriptors",

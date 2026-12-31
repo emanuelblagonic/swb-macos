@@ -20,6 +20,9 @@ use crate::values::{
 /// <https://www.w3.org/TR/css-fonts-4/#relative-size-value>
 const FONT_SIZE_RATIO: f32 = 1.2;
 
+/// The largest computed font size in px, as in Chrome (measured in Chrome 159).
+const MAX_FONT_SIZE: f32 = 10_000.0;
+
 /// A specified `contain-intrinsic-width` or `-height`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SpecifiedContainIntrinsic {
@@ -75,7 +78,10 @@ impl SpecifiedFontSize {
             SpecifiedFontSize::Keyword(k) => {
                 (k.to_px(monospace, cx.quirks), FontSizeOrigin::Keyword(*k))
             }
-            SpecifiedFontSize::Larger => (parent.font_size * FONT_SIZE_RATIO, relative),
+            SpecifiedFontSize::Larger => {
+                let size = parent.font_size * FONT_SIZE_RATIO;
+                (size.min(MAX_FONT_SIZE), relative)
+            }
             SpecifiedFontSize::Smaller => (parent.font_size / FONT_SIZE_RATIO, relative),
             SpecifiedFontSize::Math => (parent.font_size, relative),
             SpecifiedFontSize::Length(lp) => {
@@ -97,7 +103,7 @@ impl SpecifiedFontSize {
                 } else {
                     FontSizeOrigin::Absolute
                 };
-                (size.max(0.0), origin)
+                (size.clamp(0.0, MAX_FONT_SIZE), origin)
             }
         }
     }

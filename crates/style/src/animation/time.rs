@@ -24,7 +24,7 @@ use swb_css::{ComponentValue, ParseError, Parser};
 
 use crate::cssom::format_number;
 use crate::parse::ParseResult;
-use crate::parse::length::{CalcKind, parse_context_free_math};
+use crate::parse::math::{CalcKind, parse_context_free_math};
 
 /// A specified `<time>`.
 #[derive(Clone, Copy, Debug, PartialEq)]

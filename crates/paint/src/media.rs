@@ -24,7 +24,7 @@ use swb_layout::{
     MediaButton, MediaContent, MediaControlsView, MediaPart, MediaPartKind, Point, Rect,
     VolumeSlider, volume_slider,
 };
-use swb_style::{Color, LengthPercentage, LinearGradient, Rgba};
+use swb_style::{Color, GradientDirection, LengthPercentage, LinearGradient, Rgba};
 
 use crate::display_list::DisplayItem;
 
@@ -479,7 +479,9 @@ fn gradient(rect: Rect, fade: f32) -> DisplayItem {
         tile: rect,
         clip: rect,
         gradient: Arc::new(LinearGradient {
-            angle_deg: 0.0,
+            direction: GradientDirection::Angle(0.0),
+            prefixed: false,
+            interpolation: None,
             stops,
             hints: Vec::new(),
             repeating: false,
@@ -714,7 +716,7 @@ mod tests {
         else {
             panic!("a gradient");
         };
-        assert_eq!(gradient.angle_deg, 0.0);
+        assert_eq!(gradient.direction, GradientDirection::Angle(0.0));
         assert_eq!(
             gradient.stops.first().map(|s| s.0),
             Some(Color::Rgba(Rgba::BLACK))

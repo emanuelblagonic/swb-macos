@@ -24,8 +24,8 @@
 //! | 2. The scroll that moves pixels | met, exact: step 2 (ADR 0075); `scroll_oracle.rs`, `paint/src/damage/scroll/tests.rs`; every frame after a scroll equals a full raster byte for byte (the oracle has no tolerance: a guard of this file); two hostile cases |
 //! | 3. The Web Animations API | met with departures: steps 3a and 3b (ADR 0076); `script_animations.rs`, `web-animations.json` (7 cases, 95 rows); 5 departure entries, one of them (the composite order of a CSS animation that the next style change creates) a decision for the owner's review; ten hostile cases |
 //! | 4. `aspect-ratio` on controls | met with departures: step 4 (ADR 0077 section 1); `aspect_ratio_controls.rs`, `aspect-ratio-controls.json` (551 cases); 43 departure rows; three hostile cases |
-//! | 5. The small properties and the rare records | met with departures: step 5 (ADR 0077 sections 2 to 8); `css_second_set_small.rs`, `css-second-set-small.json` (115 cases); 30 departure rows (16 of `js` answers, 14 of other rows); five hostile cases |
-//! | 6. `border-image` | met with departures: step 6 (ADR 0077 section 10); `border_image.rs`, `border-image.json` (145 cases); 36 departure rows (32 of `js` answers, 4 of other rows); five hostile cases |
+//! | 5. The small properties and the rare records | met with departures: step 5 (ADR 0077 sections 2 to 8); `css_second_set_small.rs`, `css-second-set-small.json` (115 cases); 22 departure rows (8 of `js` answers, 14 of other rows; 30 before ADR 0208); five hostile cases |
+//! | 6. `border-image` | met with departures: step 6 (ADR 0077 section 10); `border_image.rs`, `border-image.json` (145 cases); 34 departure rows (30 of `js` answers, 4 of other rows); five hostile cases |
 //! | 7. 3D transforms | met with departures: step 7 (ADR 0077 section 11); `transforms_3d.rs`, `transforms-3d.json` (38 cases); 4 departure rows (1 of `js` answers, 3 of pixels); five hostile cases |
 //! | 8. Smooth scrolling | met: step 8 (ADR 0077 section 12); `smooth_scrolling.rs`, `smooth-scrolling.json` (38 cases); no departure row; the tolerances of the real-time samples are departures in effect, named in the test; the animated wheel and keys in the GUI are a decision for the owner's review; five hostile cases |
 //! | 9. Scroll snap | met with departures: step 9 (ADR 0077 section 13); `scroll_snap.rs`, `scroll-snap.json` (148 cases); 18 departure rows; four hostile cases |
@@ -447,9 +447,9 @@ mod item5_small_properties {
     //! rare properties set and unset on 100,000 elements: at most 2.7 s and 713 MiB (each quote's
     //! pseudo style is a copy; bounded; backlog).
     //!
-    //! Departures: the 30 rows: 16 of `DEPARTURES` (answers of `js` rows) and 14 of
+    //! Departures: the 22 rows: 8 of `DEPARTURES` (answers of `js` rows) and 14 of
     //! `OTHER_DEPARTURES` of `css_second_set_small.rs`: text is not justified (`text-align: justify`
-    //! and `text-align-last: justify` align to the start), `calc()` in `orphans` and `widows`,
+    //! and `text-align-last: justify` align to the start),
     //! `caret-color: AccentColor`, the `page-break-*` names with `var()`, `scrollbar-gutter` takes
     //! no space, `paint-order` on SVG, strokes of 20 px, the client rectangles of text that an
     //! ellipsis cuts, nested quotes of different languages, the ellipsis of `-webkit-line-clamp`
@@ -505,7 +505,7 @@ mod item6_border_image {
     //! of 0 and a billion, widths of a billion and a ten thousandth, one-pixel copies on a
     //! 30,000 px box, 10,000 elements with gradients, an outset of a million: at most 0.3 s.
     //!
-    //! Departures: the 36 rows: 32 of `DEPARTURES` and 4 of `OTHER_DEPARTURES` of `border_image.rs`:
+    //! Departures: the 34 rows: 30 of `DEPARTURES` and 4 of `OTHER_DEPARTURES` of `border_image.rs`:
     //! no interpolation (4 rows), a wrapped inline box (one image for each fragment), a fractional
     //! percentage slice with `round`, a conic gradient with `repeat`, the text of the longhands
     //! (`-webkit-mask-box-image` is unknown), image forms that the parser does not share with
@@ -1281,11 +1281,11 @@ mod guards {
             // Item 4: 18 + 25 = 43 rows (none in place of the 25 on macOS).
             (super::ASPECT, "DEPARTURES", 18),
             (super::ASPECT, "FIELDS", 25),
-            // Item 5: 16 + 14 = 30 rows.
-            (super::SMALL, "DEPARTURES", 16),
+            // Item 5: 8 + 14 = 22 rows.
+            (super::SMALL, "DEPARTURES", 8),
             (super::SMALL, "OTHER_DEPARTURES", 14),
             // Item 6: 32 + 4 = 36 rows.
-            (super::BORDER_IMAGE, "DEPARTURES", 32),
+            (super::BORDER_IMAGE, "DEPARTURES", 30),
             (super::BORDER_IMAGE, "OTHER_DEPARTURES", 4),
             // Item 7: 1 + 3 = 4 rows.
             (super::TRANSFORMS_3D, "DEPARTURES", 1),

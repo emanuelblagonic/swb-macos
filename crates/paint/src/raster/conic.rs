@@ -11,7 +11,7 @@
 
 use std::f64::consts::TAU;
 
-use swb_style::{ConicGradient, ConicItem, Rgba};
+use swb_style::{Color, ConicGradient, ConicItem, Rgba};
 use tiny_skia::Pixmap;
 
 use super::radial::center;
@@ -38,15 +38,12 @@ impl ConicShader {
         height: f32,
     ) -> Option<ConicShader> {
         let (cx, cy) = center(gradient.position.as_ref(), width, height);
-        let mut colors: Vec<(Rgba, Option<f64>)> = Vec::new();
+        let mut colors: Vec<(Color, Option<f64>)> = Vec::new();
         let mut hints: Vec<Option<f64>> = Vec::new();
         for item in &gradient.items {
             match item {
                 ConicItem::Stop(color, at) => {
-                    colors.push((
-                        color.resolve(current),
-                        at.map(swb_style::ConicPosition::turns),
-                    ));
+                    colors.push((*color, at.map(swb_style::ConicPosition::turns)));
                     hints.push(None);
                 }
                 ConicItem::Hint(at) => {
@@ -63,7 +60,13 @@ impl ConicShader {
             from: Some(f64::from(gradient.from_deg) / 360.0)
                 .filter(|v| v.is_finite())
                 .unwrap_or(0.0),
-            ramp: Ramp::new(&colors, hints, gradient.repeating)?,
+            ramp: Ramp::new(
+                &colors,
+                current,
+                gradient.mixes_in(),
+                hints,
+                gradient.repeating,
+            )?,
         })
     }
 
@@ -105,11 +108,12 @@ impl ConicShader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use swb_style::{Color, ConicPosition};
+    use swb_style::ConicPosition;
 
     fn shader(from_deg: f32, items: Vec<ConicItem>, repeating: bool) -> ConicShader {
         let gradient = ConicGradient {
             from_deg,
+            interpolation: None,
             position: None,
             items,
             repeating,

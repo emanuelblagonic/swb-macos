@@ -3,7 +3,7 @@
 //! The paint crate resolves the shape, the size and the position against the
 //! gradient box.
 
-use super::{Color, LengthPercentage, PositionComponent};
+use super::{Color, Interpolation, LengthPercentage, PositionComponent};
 
 /// The ending shape of a radial gradient.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +61,8 @@ pub struct RadialGradient {
     pub size: Option<RadialSize>,
     /// The center (`at <position>`), if given.
     pub position: Option<[PositionComponent; 2]>,
+    /// How the colors between two stops are mixed, if it is not the default of the stops.
+    pub interpolation: Option<Interpolation>,
     /// The color stops and the transition hints.
     pub items: Vec<GradientItem>,
     /// True for `repeating-radial-gradient()`.
@@ -68,6 +70,15 @@ pub struct RadialGradient {
 }
 
 impl RadialGradient {
+    /// The method that mixes its colors, if it is not the one of 8-bit colors in sRGB.
+    pub fn mixes_in(&self) -> Option<Interpolation> {
+        let colors = self.items.iter().filter_map(|item| match item {
+            GradientItem::Stop(color, _) => Some(*color),
+            GradientItem::Hint(_) => None,
+        });
+        Interpolation::of_stops(self.interpolation, colors)
+    }
+
     /// The ending shape: the given one, else a circle for the size of one
     /// length and an ellipse otherwise.
     pub fn effective_shape(&self) -> RadialShape {

@@ -306,7 +306,7 @@ fn quoted(s: &str) -> String {
 
 /// `transform-origin` and `object-position` with one or two keywords:
 /// x before y, `center` for a missing one.
-fn position(w: &[String]) -> String {
+pub(super) fn position(w: &[String]) -> String {
     let vertical = |s: &str| matches!(s, "top" | "bottom");
     let horizontal = |s: &str| matches!(s, "left" | "right");
     match w {
@@ -375,9 +375,13 @@ fn counter(tokens: &[ComponentValue], default: i32) -> String {
         let value = match items.get(i + 1) {
             Some(ComponentValue::Number(n)) => {
                 i += 1;
-                n.int_value.unwrap_or(default)
+                n.int_value.unwrap_or(default).to_string()
             }
-            _ => default,
+            Some(function @ ComponentValue::Function(_)) => {
+                i += 1;
+                serialize(std::slice::from_ref(*function), Style::PLAIN)
+            }
+            _ => default.to_string(),
         };
         out.push(format!("{name} {value}"));
         i += 1;
@@ -471,7 +475,10 @@ fn grid_line(tokens: &[ComponentValue]) -> String {
             ComponentValue::Ident(_) => {
                 name = Some(serialize(std::slice::from_ref(t), Style::NAMES));
             }
-            ComponentValue::Number(n) => number = n.int_value,
+            ComponentValue::Number(n) => number = n.int_value.map(|n| n.to_string()),
+            ComponentValue::Function(_) => {
+                number = Some(serialize(std::slice::from_ref(t), Style::NAMES));
+            }
             _ => {}
         }
     }
@@ -480,7 +487,7 @@ fn grid_line(tokens: &[ComponentValue]) -> String {
         parts.push("span".to_owned());
     }
     if let Some(n) = number {
-        parts.push(n.to_string());
+        parts.push(n);
     }
     if let Some(n) = name {
         parts.push(n);

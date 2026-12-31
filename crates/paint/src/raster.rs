@@ -110,6 +110,7 @@ mod gradient;
 mod gradient_layer;
 mod image_fast;
 mod layers;
+mod linear;
 mod masks;
 mod parallel;
 mod path;
@@ -142,7 +143,7 @@ pub(crate) use geometry::{
     snap_out, subpixel_position, vector_render_size,
 };
 use gradient::GradientRef;
-pub(crate) use gradient::gradient_line;
+pub(crate) use gradient::{gradient_line, is_shaded};
 
 #[cfg(test)]
 use gradient_layer::TilePlan;

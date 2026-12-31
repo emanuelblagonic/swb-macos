@@ -63,7 +63,7 @@ runs; tests in `crates/automation/tests/videojs_static.rs` and
   between `oklch()` colors interpolates in sRGB in swb, in Oklab in
   Chromium (CSS Color 4 section 12: the default space is
   Oklab as soon as one color is not legacy); the pixel case `color-paint`
-  has no such gradient.
+  has no such gradient. (Done in ADR 0206.)
 - **Mixing.** `color-mix()` converts a polar color to the rectangular space
   of the same family (`oklch` to `oklab`, `lch` to `lab`) and back with the
   exact formulas, not through linear light (which rounded the fifth
@@ -196,7 +196,7 @@ runs; tests in `crates/automation/tests/videojs_static.rs` and
   with the final track sizes.
 - **Interpolation** of gradients with non-legacy colors in Oklab (feature
   3a): `linear-gradient(to right, oklch(0.9 0.1 90), oklch(0.5 0.2 270))` is
-  `145,157,191` at the middle in Chromium and `153,150,178` in swb.
+  `145,157,191` at the middle in Chromium and `153,150,178` in swb. (Done in ADR 0206.)
 
 ## Feature 2c: `background-clip: text` and gradients in rounded boxes
 
@@ -337,7 +337,8 @@ Chromium 148 runs). Measured rules are marked (M); the rest is the design.
   valid in Chromium 148. The player's stylesheet has a branch under
   `@supports (color: oklch(from red l c h))` that Chromium takes; swb takes
   the `color-mix()` branch, which gives the same alphas.
-- `calc(30deg + 10deg)` in a hue is invalid (as for other angles).
+- `calc(30deg + 10deg)` in a hue is invalid (as for other angles). (Done in ADR 0206, as are the
+  relative colors above in ADR 0208.)
 - The `caret-color`, `column-rule-color`, `text-emphasis-color`,
   `accent-color`, `stop-color`, `flood-color` and `lighting-color`
   properties do not exist in swb (none is on the page). (`stop-color` does since ADR 0194.)

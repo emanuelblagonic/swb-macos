@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: gradients in color spaces, math functions, colors made of colors
+
+- The header of airbnb.com had no background: swb dropped every gradient that names a color space, and style sheets made with current tools name one in all of
+  them. All 14 spaces and the hue methods act now for the three kinds of gradients (ADR 0206).
+- Gradients toward a corner had an angle of 45° in every box. In a wide box this is far from what the specification and Chrome have.
+- Of 146 texts 141 agree with Chrome 159, and of 106 painted gradients 101 at each of 24 points. The others are departures with a reason (ADR 0206).
+- The test of the texts found two older errors. `rotate(calc(3 * 45deg))` was invalid: only conic gradients took a computed angle. All properties that take an angle take
+  one now. The text of math functions has Chrome's units (`calc(1in + 1px)` is `calc(97px)`). And `linear-gradient(oklab(0.5 0 0), blue)`, set by a script, was stored with `0px` in the color and then dropped.
+- The page for the slowest case found a third: a linear gradient with 100,000 stops took 16 s, because the shader looks for the place of each pixel from the first
+  stop on. More than 64 stops go through the shader of ADR 0206 now, in 0.3 s.
+- The review found two errors at the edges: a transition hint before the first stop gave the color of the second stop to the area before both, and a `color-mix()` in
+  a gradient `in srgb` lost its color space when the style attribute was parsed again. It also found that each tile of a tiled gradient computed its colors again.
+- A test of sound stopped with an abort in every second run: the resampler copied into a channel layout without a start value, and FFmpeg frees what the target had.
+  The line is as old as the sound, also in the original; what the stack holds decides whether it stops the browser. 0 of 300 runs fail now.
+- The error in angles led to a comparison of 376 properties, values and selectors with Chrome. The missing math functions (`round()`, `sin()`, `hypot()` and 15 others) and
+  units that multiply and divide are here now, and relative colors with `contrast-color()` (ADR 0208). What else is missing is in the backlog, "What Chrome 159 supports".
+- A number that depends on the element (`opacity: calc(1em / 32px)`) waits for it as a declaration with `var()` does. No property needed code of its own for this.
+- The review found two ways to stop the browser: each level of a nested relative color parsed all levels below it more than once, and the text of a sum of 100,000 terms was copied for
+  each term. It also asked what a calculated value outside of its range is; swb had dropped `flex-grow: calc(-5)` since its first days, and Chrome takes 0.
+- Colors with `none` had a rule for each function. One rule for all of them, "the component that means the same", replaced them, and the measured cases agree better:
+  466 of 486, and the others differ in digits or in the text of percentages.
+- The full check on the Mac: 8867 tests passed and 3 failed. All three compare with Chromium
+  148: it had no missing components in `rgb()`, `hsl()` and `hwb()`, and no angles in `calc()` of
+  `rotate`. The third counts the pixels of a page that differ: 107 more of them on a photo pass the
+  tolerance, although the gradient over it is nearer to the reference (1.64 levels instead of 1.83
+  in the mean). Their expectations are corrected, and they pass. Linux: linted, not run.
+
 ## 2026-12-31: icons in web components, files from scripts, radio buttons
 
 - The icons of a large shop were white squares: their masks are in the shadow trees of its components, and swb looked in the document. A reference

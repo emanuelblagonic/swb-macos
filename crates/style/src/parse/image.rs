@@ -9,10 +9,7 @@
 //! `-webkit-image-set()` (the 1x candidate is chosen). Other gradients
 //! (`-webkit-radial-gradient()`, `-webkit-gradient()`) and image
 //! functions (`cross-fade()`, `element()`, `paint()`) parse as valid values
-//! but produce no image. Gradient lines toward a corner (`to top right`)
-//! use a 45° multiple instead of the box-dependent angle. The color
-//! interpolation method (`in oklab`, ...) of CSS Images 4 is not supported:
-//! a gradient with it is invalid, as the linear gradient's.
+//! but produce no image.
 //!
 //! A gradient with a single color stop is valid (CSS Images 4; measured in
 //! Chromium 148: it paints that color, also when repeating).
@@ -21,15 +18,16 @@ use std::sync::Arc;
 
 use swb_css::{ComponentValue, ParseError, Parser};
 
-use super::color::parse_color;
-use super::length::{CalcKind, LengthOptions, parse_angle_math, parse_length_percentage};
+use super::color::{parse_color, parse_space};
+use super::length::{LengthOptions, parse_length_percentage};
+use super::math::{CalcKind, parse_angle_math};
 use super::{ParseResult, ParserContext, parse_angle};
 use crate::properties::longhand::parse_position;
 use crate::properties::specified::SpecifiedPosition;
 use crate::values::{
-    Color, ConicGradient, ConicItem, ConicPosition, GradientItem, Image, LengthContext,
-    LinearGradient, RadialExtent, RadialGradient, RadialShape, RadialSize,
-    SpecifiedLengthPercentage,
+    Color, ConicGradient, ConicItem, ConicPosition, GradientDirection, GradientItem, Image,
+    Interpolation, LengthContext, LinearGradient, RadialExtent, RadialGradient, RadialShape,
+    RadialSize, SpecifiedLengthPercentage,
 };
 
 /// A specified `<image>`.
@@ -51,6 +49,7 @@ pub(crate) enum SpecifiedImage {
 pub(crate) struct SpecifiedConicGradient {
     from_deg: f32,
     position: Option<(SpecifiedPosition, SpecifiedPosition)>,
+    interpolation: Option<Interpolation>,
     items: Vec<SpecifiedItem<ConicPosition>>,
     repeating: bool,
 }
@@ -81,6 +80,7 @@ pub(crate) struct SpecifiedRadialGradient {
     shape: Option<RadialShape>,
     size: Option<SpecifiedRadialSize>,
     position: Option<(SpecifiedPosition, SpecifiedPosition)>,
+    interpolation: Option<Interpolation>,
     items: Vec<SpecifiedItem>,
     repeating: bool,
 }
@@ -88,8 +88,12 @@ pub(crate) struct SpecifiedRadialGradient {
 /// A specified linear gradient.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SpecifiedLinearGradient {
-    /// The gradient line angle in degrees (0 = to top, 90 = to right).
-    pub(crate) angle_deg: f32,
+    /// The direction of the gradient line.
+    pub(crate) direction: GradientDirection,
+    /// True for the `-webkit-` syntax.
+    pub(crate) prefixed: bool,
+    /// The color space of `in <color space>`.
+    pub(crate) interpolation: Option<Interpolation>,
     /// The color stops and their optional positions.
     pub(crate) stops: Vec<(Color, Option<SpecifiedLengthPercentage>)>,
     /// The transition hints, each with the index of the stop before it.
@@ -104,7 +108,12 @@ impl SpecifiedImage {
         match self {
             SpecifiedImage::Url(url) => Image::Url(Arc::clone(url)),
             SpecifiedImage::LinearGradient(g) => Image::LinearGradient(Arc::new(LinearGradient {
-                angle_deg: g.angle_deg,
+                direction: g.direction,
+                prefixed: g.prefixed,
+                interpolation: Interpolation::computed(
+                    g.interpolation,
+                    g.stops.iter().map(|(color, _)| *color),
+                ),
                 stops: g
                     .stops
                     .iter()
@@ -145,6 +154,7 @@ impl SpecifiedRadialGradient {
             shape: self.shape,
             size,
             position,
+            interpolation: Interpolation::computed(self.interpolation, colors(&self.items)),
             items,
             repeating: self.repeating,
         }))
@@ -168,10 +178,19 @@ impl SpecifiedConicGradient {
         Image::ConicGradient(Arc::new(ConicGradient {
             from_deg: self.from_deg,
             position,
+            interpolation: Interpolation::computed(self.interpolation, colors(&self.items)),
             items,
             repeating: self.repeating,
         }))
     }
+}
+
+/// The colors of the stops of `items`.
+fn colors<P>(items: &[SpecifiedItem<P>]) -> impl Iterator<Item = Color> {
+    items.iter().filter_map(|item| match item {
+        SpecifiedItem::Stop(color, _) => Some(*color),
+        SpecifiedItem::Hint(_) => None,
+    })
 }
 
 /// Consumes an `<image>`. Returns `Ok(None)` for valid images that swb
@@ -230,19 +249,22 @@ fn parse_linear_gradient(
     repeating: bool,
     legacy: bool,
 ) -> ParseResult<SpecifiedLinearGradient> {
-    let direction = p.try_parse(|p| {
-        let angle = if let Ok(a) = parse_angle(p, true) {
-            if legacy { 90.0 - a } else { a }
-        } else if legacy {
-            side_angle(p)? + 180.0
-        } else {
-            p.expect_ident_matching("to")?;
-            side_angle(p)?
-        };
-        p.expect_comma()?;
-        Ok::<_, ParseError>(angle)
+    let (direction, interpolation) = parse_header(p, |p| {
+        p.try_parse(|p| {
+            if let Ok(angle) = parse_angle(p, true) {
+                return Ok(GradientDirection::Angle(angle));
+            }
+            if !legacy {
+                p.expect_ident_matching("to")?;
+            }
+            side(p)
+        })
     });
-    let angle_deg = direction.unwrap_or(180.0).rem_euclid(360.0);
+    let direction = direction.unwrap_or(if legacy {
+        GradientDirection::Side { x: 0, y: -1 }
+    } else {
+        GradientDirection::DOWN
+    });
     let mut stops = Vec::new();
     let mut hints = Vec::new();
     for item in parse_color_stop_list(p)? {
@@ -255,11 +277,68 @@ fn parse_linear_gradient(
         }
     }
     Ok(SpecifiedLinearGradient {
-        angle_deg,
+        direction,
+        prefixed: legacy,
+        // Chrome reads it in the `-webkit-` syntax and ignores it.
+        interpolation: interpolation.filter(|_| !legacy),
         stops,
         hints,
         repeating,
     })
+}
+
+/// The part of a gradient before the first comma: what `parse` reads, and a color interpolation
+/// method (`in <color space>`) before or after it. Nothing is consumed if there is neither.
+fn parse_header<T>(
+    p: &mut Parser<'_>,
+    parse: impl Fn(&mut Parser<'_>) -> ParseResult<T>,
+) -> (Option<T>, Option<Interpolation>) {
+    let method = |p: &mut Parser<'_>| {
+        p.try_parse(|p| {
+            p.expect_ident_matching("in")?;
+            let (space, hue) = parse_space(p)?;
+            Ok::<_, ParseError>(Interpolation { space, hue })
+        })
+        .ok()
+    };
+    p.try_parse(|p| {
+        let before = method(p);
+        let header = parse(p).ok();
+        let interpolation = before.or_else(|| method(p));
+        if header.is_none() && interpolation.is_none() {
+            return Err(ParseError::Unexpected);
+        }
+        p.expect_comma()?;
+        Ok((header, interpolation))
+    })
+    .unwrap_or((None, None))
+}
+
+/// The color interpolation method that the arguments `args` of the gradient function `name` (lower case)
+/// give, and the one that they would have without it; `None` if they give none or are not valid.
+pub(crate) fn written_method(
+    name: &str,
+    args: &[ComponentValue],
+) -> Option<(Interpolation, Interpolation)> {
+    let mut p = Parser::new(args);
+    if name.ends_with("linear-gradient") {
+        let prefixed = name.starts_with("-webkit-");
+        let g = parse_linear_gradient(&mut p, false, prefixed).ok()?;
+        let colors = g.stops.iter().map(|(color, _)| *color);
+        Some((g.interpolation?, Interpolation::default_of(colors)))
+    } else if name.ends_with("radial-gradient") {
+        let g = parse_radial_gradient(&mut p, false).ok()?;
+        Some((
+            g.interpolation?,
+            Interpolation::default_of(colors(&g.items)),
+        ))
+    } else {
+        let g = parse_conic_gradient(&mut p, false).ok()?;
+        Some((
+            g.interpolation?,
+            Interpolation::default_of(colors(&g.items)),
+        ))
+    }
 }
 
 /// `<color-stop-list>`: color stops with up to two positions each, and
@@ -327,47 +406,44 @@ fn parse_stop_list<P: Clone>(
 }
 
 /// The arguments of a conic gradient:
-/// `[ from <angle> ]? [ at <position> ]?, <angular-color-stop-list>`. The
-/// color interpolation method (`in <color space>`) is not supported, as for
-/// the other gradients.
+/// `[ from <angle> ]? [ at <position> ]?, <angular-color-stop-list>`, with a
+/// color interpolation method (`in <color space>`) before or after the first two.
 /// <https://www.w3.org/TR/css-images-4/#conic-gradients>
 fn parse_conic_gradient(
     p: &mut Parser<'_>,
     repeating: bool,
 ) -> ParseResult<SpecifiedConicGradient> {
-    let from = p
-        .try_parse(|p| {
-            p.expect_ident_matching("from")?;
-            parse_conic_from(p)
-        })
-        .ok();
-    let position = p
-        .try_parse(|p| {
-            p.expect_ident_matching("at")?;
-            parse_position(p)
-        })
-        .ok();
-    if from.is_some() || position.is_some() {
-        p.expect_comma()?;
-    }
+    let (header, interpolation) = parse_header(p, |p| {
+        let from = p
+            .try_parse(|p| {
+                p.expect_ident_matching("from")?;
+                parse_angle(p, true)
+            })
+            .ok();
+        let position = parse_center(p);
+        if from.is_none() && position.is_none() {
+            return Err(ParseError::Unexpected);
+        }
+        Ok((from, position))
+    });
+    let (from, position) = header.unwrap_or((None, None));
     let items = parse_stop_list(p, parse_conic_position)?;
     Ok(SpecifiedConicGradient {
         from_deg: from.unwrap_or(0.0),
         position,
+        interpolation,
         items,
         repeating,
     })
 }
 
-/// The angle after `from`: an `<angle>`, zero or a math function of angles.
-fn parse_conic_from(p: &mut Parser<'_>) -> ParseResult<f32> {
-    if let Ok(angle) = parse_angle(p, true) {
-        return Ok(angle);
-    }
-    p.try_parse(|p| match parse_angle_math(p)? {
-        (degrees, CalcKind::Angle) => Ok(finite_degrees(degrees)),
-        _ => Err(ParseError::Invalid),
+/// `at <position>`.
+fn parse_center(p: &mut Parser<'_>) -> Option<(SpecifiedPosition, SpecifiedPosition)> {
+    p.try_parse(|p| {
+        p.expect_ident_matching("at")?;
+        parse_position(p)
     })
+    .ok()
 }
 
 /// `<angle-percentage>` (or zero) of a conic stop or hint.
@@ -384,9 +460,13 @@ fn parse_conic_position(p: &mut Parser<'_>) -> ParseResult<ConicPosition> {
         }
         match parse_angle_math(p)? {
             (degrees, CalcKind::Percentage) => {
-                Ok(ConicPosition::Percent(finite_degrees(degrees) / 360.0))
+                let turn = degrees as f32 / 360.0;
+                Ok(ConicPosition::Percent(if turn.is_finite() {
+                    turn
+                } else {
+                    0.0
+                }))
             }
-            (degrees, CalcKind::Angle) => Ok(ConicPosition::Degrees(finite_degrees(degrees))),
             // A sum of an angle and a percentage is invalid (Chromium 148,
             // measured, case `cgs-computed-style` of `css-conic-gradient-style.json`).
             _ => Err(ParseError::Invalid),
@@ -394,26 +474,22 @@ fn parse_conic_position(p: &mut Parser<'_>) -> ParseResult<ConicPosition> {
     })
 }
 
-/// A computed angle of a math function: 0 if it is not a number.
-fn finite_degrees(degrees: f64) -> f32 {
-    let degrees = degrees as f32;
-    if degrees.is_finite() { degrees } else { 0.0 }
-}
-
 /// The arguments of a radial gradient:
-/// `[ <ending-shape> || <size> ]? [ at <position> ]?, <color-stop-list>`.
+/// `[ <ending-shape> || <size> ]? [ at <position> ]?, <color-stop-list>`, with a color
+/// interpolation method before or after the first three.
 /// <https://www.w3.org/TR/css-images-3/#radial-gradients>
 fn parse_radial_gradient(
     p: &mut Parser<'_>,
     repeating: bool,
 ) -> ParseResult<SpecifiedRadialGradient> {
-    let header = p.try_parse(parse_radial_header);
+    let (header, interpolation) = parse_header(p, parse_radial_header);
     let (shape, size, position) = header.unwrap_or((None, None, None));
     let items = parse_color_stop_list(p)?;
     Ok(SpecifiedRadialGradient {
         shape,
         size,
         position,
+        interpolation,
         items,
         repeating,
     })
@@ -425,7 +501,7 @@ type RadialHeader = (
     Option<(SpecifiedPosition, SpecifiedPosition)>,
 );
 
-/// The part of a radial gradient before the first comma. Fails if there is
+/// The shape, the size and the position of a radial gradient. Fails if there is
 /// none; at least one of the shape, the size and the position is present.
 fn parse_radial_header(p: &mut Parser<'_>) -> ParseResult<RadialHeader> {
     let mut shape = None;
@@ -454,16 +530,10 @@ fn parse_radial_header(p: &mut Parser<'_>) -> ParseResult<RadialHeader> {
         }
         _ => {}
     }
-    let position = p
-        .try_parse(|p| {
-            p.expect_ident_matching("at")?;
-            parse_position(p)
-        })
-        .ok();
+    let position = parse_center(p);
     if shape.is_none() && size.is_none() && position.is_none() {
         return Err(ParseError::Unexpected);
     }
-    p.expect_comma()?;
     Ok((shape, size, position))
 }
 
@@ -489,50 +559,23 @@ fn parse_radial_size(p: &mut Parser<'_>) -> ParseResult<SpecifiedRadialSize> {
     }
 }
 
-/// `<side-or-corner>`: one or two of `left`/`right` and `top`/`bottom`,
-/// as the angle of the direction toward that side or corner.
-fn side_angle(p: &mut Parser<'_>) -> ParseResult<f32> {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Side {
-        Top,
-        Right,
-        Bottom,
-        Left,
-    }
+/// `<side-or-corner>`: one or two of `left`/`right` and `top`/`bottom`.
+fn side(p: &mut Parser<'_>) -> ParseResult<GradientDirection> {
     let sides = [
-        ("top", Side::Top),
-        ("right", Side::Right),
-        ("bottom", Side::Bottom),
-        ("left", Side::Left),
+        ("top", (0, -1)),
+        ("right", (1, 0)),
+        ("bottom", (0, 1)),
+        ("left", (-1, 0)),
     ];
-    let first = p.expect_one_of(&sides)?;
-    let second = p.expect_one_of(&sides).ok();
-    let vertical = |side: Side| matches!(side, Side::Top | Side::Bottom);
-    let angle = match (first, second) {
-        (side, None) => match side {
-            Side::Top => 0.0,
-            Side::Right => 90.0,
-            Side::Bottom => 180.0,
-            Side::Left => 270.0,
-        },
-        (one, Some(other)) if vertical(one) == vertical(other) => {
-            return Err(ParseError::Invalid);
-        }
-        (one, Some(other)) => {
-            let (vert, horiz) = if vertical(one) {
-                (one, other)
-            } else {
-                (other, one)
-            };
-            match (vert, horiz) {
-                (Side::Top, Side::Right) => 45.0,
-                (Side::Bottom, Side::Right) => 135.0,
-                (Side::Bottom, _) => 225.0,
-                _ => 315.0,
-            }
-        }
-    };
-    Ok(angle)
+    let first: (i8, i8) = p.expect_one_of(&sides)?;
+    let second = p.expect_one_of(&sides).unwrap_or((0, 0));
+    if second != (0, 0) && (first.0 == 0) == (second.0 == 0) {
+        return Err(ParseError::Invalid);
+    }
+    Ok(GradientDirection::Side {
+        x: first.0 + second.0,
+        y: first.1 + second.1,
+    })
 }
 
 /// `image-set()`: chooses the candidate with resolution 1x (or the lowest
@@ -643,23 +686,23 @@ mod tests {
         let red = Color::Rgba(Rgba::rgb(255, 0, 0));
         let blue = Color::Rgba(Rgba::rgb(0, 0, 255));
         let g = gradient("linear-gradient(red, blue)");
-        assert_eq!(g.angle_deg, 180.0);
+        assert_eq!(g.angle_in(100.0, 50.0), 180.0);
         assert_eq!(g.stops, vec![(red, None), (blue, None)]);
         assert!(!g.repeating);
         assert_eq!(
-            gradient("linear-gradient(to right, red, blue)").angle_deg,
+            gradient("linear-gradient(to right, red, blue)").angle_in(100.0, 50.0),
             90.0
         );
         assert_eq!(
-            gradient("linear-gradient(to top left, red, blue)").angle_deg,
+            gradient("linear-gradient(to top left, red, blue)").angle_in(50.0, 50.0),
             315.0
         );
         assert_eq!(
-            gradient("linear-gradient(45deg, red, blue)").angle_deg,
+            gradient("linear-gradient(45deg, red, blue)").angle_in(100.0, 50.0),
             45.0
         );
         assert_eq!(
-            gradient("linear-gradient(-90deg, red, blue)").angle_deg,
+            gradient("linear-gradient(-90deg, red, blue)").angle_in(100.0, 50.0),
             270.0
         );
         let g = gradient("repeating-linear-gradient(0deg, red 10px, blue 20%)");
@@ -671,11 +714,11 @@ mod tests {
         let g = gradient("linear-gradient(red, 30%, blue)");
         assert_eq!(g.stops.len(), 2);
         assert_eq!(
-            gradient("-webkit-linear-gradient(top, red, blue)").angle_deg,
+            gradient("-webkit-linear-gradient(top, red, blue)").angle_in(100.0, 50.0),
             180.0
         );
         assert_eq!(
-            gradient("-webkit-linear-gradient(left, red, blue)").angle_deg,
+            gradient("-webkit-linear-gradient(left, red, blue)").angle_in(100.0, 50.0),
             90.0
         );
         assert_eq!(
@@ -695,6 +738,66 @@ mod tests {
         assert_eq!(image("linear-gradient(red, 10%, 20%, blue)"), None);
         assert_eq!(image("linear-gradient(to top bottom, red, blue)"), None);
         assert_eq!(image("linear-gradient(10px red, blue)"), None);
+    }
+
+    /// The angle toward a corner makes the line perpendicular to the other diagonal; the
+    /// `-webkit-` line goes from corner to corner.
+    #[test]
+    fn directions_toward_corners() {
+        let angle = |css: &str| gradient(css).angle_in(200.0, 100.0).round();
+        assert_eq!(angle("linear-gradient(to top right, red, blue)"), 27.0);
+        assert_eq!(angle("linear-gradient(to right bottom, red, blue)"), 153.0);
+        assert_eq!(angle("linear-gradient(to bottom left, red, blue)"), 207.0);
+        assert_eq!(angle("linear-gradient(to left top, red, blue)"), 333.0);
+        assert_eq!(angle("-webkit-linear-gradient(left top, red, blue)"), 117.0);
+        assert_eq!(angle("-webkit-linear-gradient(45deg, red, blue)"), 45.0);
+        assert_eq!(angle("-webkit-linear-gradient(red, blue)"), 180.0);
+        // An empty box has no angle, and no NaN.
+        let g = gradient("linear-gradient(to top right, red, blue)");
+        assert!(g.angle_in(0.0, 0.0).is_finite());
+    }
+
+    #[test]
+    fn color_interpolation_methods() {
+        let method = |css: &str| {
+            let method = match image(css) {
+                Some(Some(Image::LinearGradient(g))) => g.interpolation,
+                Some(Some(Image::RadialGradient(g))) => g.interpolation,
+                Some(Some(Image::ConicGradient(g))) => g.interpolation,
+                _ => return "invalid".to_owned(),
+            };
+            method.map_or_else(|| "-".to_owned(), Interpolation::text)
+        };
+        for (css, text) in [
+            ("linear-gradient(in oklab, red, blue)", "in oklab"),
+            (
+                "linear-gradient(to left IN OKLCH longer HUE, red, blue)",
+                "in oklch longer hue",
+            ),
+            (
+                "linear-gradient(in hsl shorter hue 45deg, red, blue)",
+                "in hsl",
+            ),
+            (
+                "radial-gradient(circle at top in xyz, red, blue)",
+                "in xyz-d65",
+            ),
+            (
+                "conic-gradient(in lab from 1deg at top, red, blue)",
+                "in lab",
+            ),
+            // The defaults of the stops.
+            ("linear-gradient(in srgb, red, blue)", "-"),
+            ("linear-gradient(in srgb, red, lab(50 0 0))", "in srgb"),
+            ("linear-gradient(in oklab, red, lab(50 0 0))", "-"),
+            ("-webkit-linear-gradient(in oklab, red, blue)", "-"),
+            ("linear-gradient(in lab longer hue, red, blue)", "invalid"),
+            ("linear-gradient(in oklab in oklab, red, blue)", "invalid"),
+            ("linear-gradient(in oklch longer, red, blue)", "invalid"),
+            ("linear-gradient(in oklab)", "invalid"),
+        ] {
+            assert_eq!(method(css), text, "{css}");
+        }
     }
 
     #[test]
@@ -753,8 +856,8 @@ mod tests {
             "conic-gradient(red calc(10px + 1%), blue)",
             "conic-gradient(red calc(10% + 5deg), blue)",
             "conic-gradient(from 0deg,)",
-            // As for the other gradients, no color interpolation method.
-            "conic-gradient(in oklab, red, blue)",
+            "conic-gradient(in oklab from 10deg in oklab, red, blue)",
+            "conic-gradient(from 10deg in oklab at 10px 20px, red, blue)",
         ] {
             assert_eq!(image(bad), None, "{bad}");
         }
@@ -845,8 +948,8 @@ mod tests {
             "30%, red, blue",
             "red, blue, 30%",
             "",
-            "in oklab, red, blue",
-            "circle in srgb, red, blue",
+            "circle in oklab at 10px 20px, red, blue",
+            "in foo, red, blue",
         ] {
             assert_eq!(image(&format!("radial-gradient({css})")), None, "{css}");
         }

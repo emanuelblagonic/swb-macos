@@ -20,6 +20,8 @@ on macOS 26.4 with Rust 1.99.
 | Styles | a change restyles only what its rules can reach, also in shadow trees (ADR 0197); a sheet that arrives and a query container that changes too (ADR 0198) |
 | Rows, columns and grids | flex and grid containers align and size their boxes as Chrome does (ADR 0200), also with size keywords, aspect ratios and percentage heights (ADR 0202) |
 | `@scope` | works, with its interface for scripts (ADR 0201) |
+| Gradients | the color spaces of CSS Images 4, and the angle toward a corner, as in Chrome 159 (ADR 0206) |
+| Math in styles, colors made of other colors | `round()`, `sin()` and the other functions, relative colors, `contrast-color()` (ADR 0208) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |

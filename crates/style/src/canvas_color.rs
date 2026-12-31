@@ -6,7 +6,7 @@
 //!
 //! Chromium's rules (measured, cases `fillstyle-*` of
 //! `tools/probes/canvas-2d.json`): whitespace around the color is allowed;
-//! `light-dark()`, `var()`, CSS-wide keywords and anything after the color
+//! `light-dark()`, `contrast-color()` (Chrome 159), `var()`, CSS-wide keywords and anything after the color
 //! are invalid; an opaque color serializes as `#rrggbb`, another as
 //! `rgba(r, g, b, a)` with the alpha in 2 or 3 decimals; `color()`, `lab()`,
 //! `lch()`, `oklab()`, `oklch()` and `color-mix()` keep their CSS
@@ -36,7 +36,9 @@ pub fn parse_canvas_color(text: &str) -> Option<Color> {
         .rposition(|v| !matches!(v, ComponentValue::Whitespace))?;
     let values = values.get(start..=end)?;
     if let [ComponentValue::Function(f)] = values
-        && f.name.eq_ignore_ascii_case("light-dark")
+        && ["light-dark", "contrast-color"]
+            .iter()
+            .any(|name| f.name.eq_ignore_ascii_case(name))
     {
         return None;
     }

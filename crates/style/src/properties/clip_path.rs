@@ -22,12 +22,13 @@ use super::longhand::{keyword, parse_position};
 use super::path_data;
 use super::shorthand::{one_to_four, parse_radii};
 use super::specified::{SpecifiedPosition, clamp_non_negative};
+use crate::animation::interpolate::linear_parts;
 use crate::parse::ParseResult;
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::values::{
-    BasicShape, CalcNode, ClipPath, CornerRadius, FillRule, GeometryBox, Inset, LengthContext,
-    LengthPercentage, LengthUnit, MAX_RELATIVE_SHAPE_POINTS, MAX_SHAPE_POINTS, ShapeClip,
-    ShapePosition, ShapeRadius, SpecifiedLengthPercentage as Lp, TreeReference,
+    BasicShape, ClipPath, ComputedCalc, CornerRadius, FillRule, GeometryBox, Inset, LengthContext,
+    LengthPercentage, MAX_RELATIVE_SHAPE_POINTS, MAX_SHAPE_POINTS, ShapeClip, ShapePosition,
+    ShapeRadius, SpecifiedLengthPercentage as Lp, TreeReference,
 };
 
 /// A specified `clip-path`.
@@ -335,32 +336,9 @@ impl SpecifiedShapeClip {
 /// True if `lp` is in absolute units or a percentage.
 fn absolute(lp: &Lp) -> bool {
     match lp {
-        Lp::Length(l) => absolute_unit(l.unit),
+        Lp::Length(l) => l.unit.is_absolute(),
         Lp::Percentage(_) => true,
-        Lp::Calc(node) => absolute_node(node),
-    }
-}
-
-fn absolute_unit(unit: LengthUnit) -> bool {
-    matches!(
-        unit,
-        LengthUnit::Px
-            | LengthUnit::Cm
-            | LengthUnit::Mm
-            | LengthUnit::Q
-            | LengthUnit::In
-            | LengthUnit::Pt
-            | LengthUnit::Pc
-    )
-}
-
-fn absolute_node(node: &CalcNode) -> bool {
-    match node {
-        CalcNode::Length(l) => absolute_unit(l.unit),
-        CalcNode::Percentage(_) | CalcNode::Number(_) => true,
-        CalcNode::Sum(c) | CalcNode::Min(c) | CalcNode::Max(c) => c.iter().all(absolute_node),
-        CalcNode::Product(a, b) | CalcNode::Quotient(a, b) => absolute_node(a) && absolute_node(b),
-        CalcNode::Clamp(a, b, c) => absolute_node(a) && absolute_node(b) && absolute_node(c),
+        Lp::Calc(node) => node.is_absolute(),
     }
 }
 
@@ -531,37 +509,39 @@ fn compute_position(
     })
 }
 
-/// `(px, percent)` of a computed length-percentage that is linear in the
-/// percentage basis (the percentage as a fraction).
-fn linear(v: &LengthPercentage) -> (f32, f32) {
-    match v {
-        LengthPercentage::Px(px) => (*px, 0.0),
-        LengthPercentage::Percent(p) => (0.0, *p),
-        LengthPercentage::Calc(c) => {
-            let fixed = c.resolve(0.0);
-            (fixed, (c.resolve(100.0) - fixed) / 100.0)
-        }
-    }
-}
-
 /// `100% - a - b ...` for `rect()` and `xywh()`. A pure length stays a
 /// length, a pure percentage a percentage (`0%` stays `0%`), a mix is
-/// `calc()` with the percentage first, as Chromium writes it.
+/// `calc()` with the percentage first, as Chromium writes it. Parts that are not linear in the percentage
+/// (`min(10%, 5px)`) stay as they are.
 fn sub_from_full(parts: &[&LengthPercentage]) -> LengthPercentage {
     let (mut px, mut percent) = (0.0, 1.0);
+    let mut others = Vec::new();
     for part in parts {
-        let (p, f) = linear(part);
-        px -= p;
-        percent -= f;
+        match (linear_parts(part), part) {
+            (Some((p, f)), _) => {
+                px -= p as f32;
+                percent -= f as f32;
+            }
+            (None, LengthPercentage::Calc(calc)) => others.push(ComputedCalc::Product(
+                Box::new(ComputedCalc::Number(-1.0)),
+                Box::new(calc.as_ref().clone()),
+            )),
+            (None, _) => {}
+        }
+    }
+    if !others.is_empty() {
+        others.insert(0, ComputedCalc::Px(px));
+        others.insert(0, ComputedCalc::Percent(percent));
+        return LengthPercentage::Calc(Arc::new(ComputedCalc::Sum(others)));
     }
     if px == 0.0 {
         LengthPercentage::Percent(percent)
     } else if percent == 0.0 {
         LengthPercentage::Px(px)
     } else {
-        LengthPercentage::Calc(Arc::new(crate::values::ComputedCalc::Sum(vec![
-            crate::values::ComputedCalc::Percent(percent),
-            crate::values::ComputedCalc::Px(px),
+        LengthPercentage::Calc(Arc::new(ComputedCalc::Sum(vec![
+            ComputedCalc::Percent(percent),
+            ComputedCalc::Px(px),
         ])))
     }
 }
@@ -662,8 +642,8 @@ mod tests {
         assert_eq!(r.top, px(10.0));
         assert_eq!(r.left, px(40.0));
         // `100% - 20px`, as Chromium writes `inset(10px calc(100% - 20px) ...)`.
-        assert_eq!(linear(&r.right), (-20.0, 1.0));
-        assert_eq!(linear(&r.bottom), (-30.0, 1.0));
+        assert_eq!(linear_parts(&r.right), Some((-20.0, 1.0)));
+        assert_eq!(linear_parts(&r.bottom), Some((-30.0, 1.0)));
         let BasicShape::Inset(a) = clip("rect(auto auto auto auto)").shape.clone().unwrap() else {
             panic!("rect")
         };

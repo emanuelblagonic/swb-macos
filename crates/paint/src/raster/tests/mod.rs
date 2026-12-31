@@ -718,7 +718,9 @@ fn gradient_masks_tile() {
     use swb_style::{Color, LinearGradient};
     // Opaque on the left, transparent on the right of each tile.
     let gradient = Arc::new(LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops: vec![
             (Color::Rgba(Rgba::BLACK), None),
             (Color::Rgba(Rgba::TRANSPARENT), None),
@@ -766,7 +768,9 @@ fn gradient_masks_tile() {
     // A hard stop in a tile much larger than the visible area stays
     // sharp (each visible tile is drawn as a gradient).
     let hard = Arc::new(LinearGradient {
-        angle_deg: 90.0,
+        direction: swb_style::GradientDirection::Angle(90.0),
+        prefixed: false,
+        interpolation: None,
         stops: vec![
             (
                 Color::Rgba(Rgba::BLACK),
@@ -842,7 +846,9 @@ fn gradient_layer(area: Rect, tile: Rect) -> MaskLayer {
     use swb_style::{Color, LinearGradient};
     mask_layer(MaskLayerImage::Gradient {
         gradient: Arc::new(LinearGradient {
-            angle_deg: 90.0,
+            direction: swb_style::GradientDirection::Angle(90.0),
+            prefixed: false,
+            interpolation: None,
             stops: vec![
                 (Color::Rgba(Rgba::BLACK), None),
                 (Color::Rgba(Rgba::TRANSPARENT), None),

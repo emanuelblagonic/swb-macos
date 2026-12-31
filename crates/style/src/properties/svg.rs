@@ -55,7 +55,13 @@ pub(crate) fn parse_alpha(p: &mut Parser<'_>) -> ParseResult<f32> {
     if let Ok(v) = p.expect_percentage() {
         return Ok(v / 100.0);
     }
-    parse_number(p)
+    if let Ok(v) = parse_number(p) {
+        return Ok(v);
+    }
+    p.try_parse(|p| {
+        let expr = crate::parse::math::parse_math_function(p)?;
+        expr.as_number_or_percentage().ok_or(ParseError::Invalid)
+    })
 }
 
 /// `stroke-width`: `<length-percentage [0,∞]> | <number [0,∞]>`.

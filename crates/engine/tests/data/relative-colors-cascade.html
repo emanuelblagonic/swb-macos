@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<!-- Relative colors in the cascade: `currentcolor` of the element that inherits, custom properties, other values. -->
+<meta charset="utf-8">
+<style>
+@property --reg { syntax: '<color>'; inherits: true; initial-value: red; }
+@property --reg2 { syntax: '<color>#'; inherits: true; initial-value: red; }
+body { margin: 0; font: 16px/20px sans-serif; color: rgb(0 128 0); }
+#outer { --brand: #3b82f6; --soft: rgb(from var(--brand) r g b / 20%); --l: 0.8; --reg: rgb(from currentcolor b g r); --reg2: red, oklch(from currentcolor l c h / 0.5); }
+#inherit { background-color: rgb(from currentcolor r g b / 0.5); color: rgb(200 0 0); }
+#inherit > * { color: rgb(0 0 200); background-color: inherit; }
+</style>
+<div id="outer"><p id="p">a</p><div id="inherit"><p id="child">b</p></div></div>
+<svg width="10" height="10"><rect id="r" width="10" height="10"/></svg>
+<canvas id="c" width="10" height="10"></canvas>

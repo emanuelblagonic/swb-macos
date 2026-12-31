@@ -1,13 +1,14 @@
 //! The color stop list of the gradients that compute each pixel themselves
-//! (`radial.rs`, `conic.rs`): the color stop fixup
+//! (`radial.rs`, `conic.rs`, `linear.rs`): the color stop fixup
 //! (<https://www.w3.org/TR/css-images-3/#color-stop-fixup>), the transition
 //! hints, repeating, and the interpolation in premultiplied space
-//! (<https://www.w3.org/TR/css-images-3/#coloring-gradient-line>).
+//! (<https://www.w3.org/TR/css-images-3/#coloring-gradient-line>), in sRGB or in another color
+//! space (<https://www.w3.org/TR/css-images-4/#color-interpolation-method>).
 //!
 //! The pixel colors are not dithered (Chromium dithers CSS gradients; the
 //! linear gradient does not either).
 
-use swb_style::Rgba;
+use swb_style::{Color, ColorPair, Interpolation, Rgba};
 
 use super::gradient::spread;
 
@@ -23,6 +24,14 @@ struct Stop {
     /// The color as given, for a solid fill.
     rgba: Rgba,
 }
+
+/// The straight pieces in sRGB that stand for the way between two stops in another color space:
+/// the error is below half a level, also next to black in linear light.
+const SPACE_PIECES: usize = 256;
+
+/// The most pieces of all pairs of stops together. A list with many stops gets fewer pieces for
+/// each pair; one with more pairs than this mixes in sRGB, where the stops are too close to see it.
+const MAX_SPACE_PIECES: usize = 8192;
 
 /// The number of steps of a [`Table`].
 const TABLE_STEPS: usize = 4096;
@@ -86,9 +95,12 @@ pub(super) struct Ramp {
 
 impl Ramp {
     /// The stop list of the colors with their given positions (`hints` holds
-    /// the hint after each), or `None` without color stops.
+    /// the hint after each), or `None` without color stops. `method` is the color space that mixes them
+    /// if it is not sRGB, `current` the color of the element.
     pub(super) fn new(
-        colors: &[(Rgba, Option<f64>)],
+        colors: &[(Color, Option<f64>)],
+        current: Rgba,
+        method: Option<Interpolation>,
         mut hints: Vec<Option<f64>>,
         repeating: bool,
     ) -> Option<Ramp> {
@@ -119,10 +131,13 @@ impl Ramp {
         let stops: Vec<Stop> = colors
             .iter()
             .zip(&at)
-            .map(|(&(rgba, _), &at)| Stop {
-                at,
-                color: premultiply(rgba),
-                rgba,
+            .map(|(&(color, _), &at)| {
+                let rgba = color.resolve(current);
+                Stop {
+                    at,
+                    color: premultiply(rgba),
+                    rgba,
+                }
             })
             .collect();
         // The hint after stop `i`, relative to the pair of stops `i` and `i + 1`.
@@ -140,8 +155,61 @@ impl Ramp {
             repeating,
             table: None,
         };
-        ramp.table = ramp.smooth_table();
+        let smooth = ramp.is_smooth();
+        if let Some(method) = method
+            && colors.len() <= MAX_SPACE_PIECES
+        {
+            let pairs: Vec<ColorPair> = colors
+                .windows(2)
+                .map(|w| method.between(w[0].0, w[1].0, current))
+                .collect();
+            ramp.mix_with(&pairs);
+        }
+        if smooth {
+            ramp.table = ramp.make_table();
+        }
         Some(ramp)
+    }
+
+    /// Replaces the way between each two stops (`pairs`, in another color space, with the hint
+    /// between them) by straight pieces in sRGB.
+    fn mix_with(&mut self, pairs: &[ColorPair]) {
+        let pieces = (MAX_SPACE_PIECES / pairs.len().max(1)).clamp(1, SPACE_PIECES);
+        let mut stops: Vec<Stop> = Vec::with_capacity(pairs.len() * 2 + 1);
+        for (i, (ends, pair)) in self.stops.windows(2).zip(pairs).enumerate() {
+            let (from, to) = (ends[0], ends[1]);
+            let width = to.at - from.at;
+            let hint = self.hints.get(i).and_then(Option::as_ref);
+            // No pixel mixes the colors of a pair without width.
+            let pieces = if width > 0.0 { pieces } else { 1 };
+            let stop = |at: f64, along: f64| Stop {
+                at,
+                color: pair.at(along as f32).map(|c| f64::from(c) * 255.0),
+                rgba: to.rgba,
+            };
+            // A hint at a stop acts between the two stops only: outside them are the colors of the stops.
+            if hint.is_some() {
+                stops.push(stop(from.at, 0.0));
+            }
+            // The ends too: a missing component is the one of the other color.
+            stops.extend((0..=pieces).map(|k| {
+                let u = k as f64 / pieces as f64;
+                let at = if k == pieces {
+                    to.at
+                } else {
+                    from.at + width * u
+                };
+                stop(at, hint.map_or(u, |h| h.apply(u)))
+            }));
+            if hint.is_some() {
+                stops.push(stop(to.at, 1.0));
+            }
+        }
+        if stops.is_empty() {
+            return;
+        }
+        self.hints = vec![None; stops.len()];
+        self.stops = stops;
     }
 
     /// The positions of the stops.
@@ -150,21 +218,26 @@ impl Ramp {
         self.stops.iter().map(|s| s.at).collect()
     }
 
-    /// The [`Table`] of the stop list, if it is smooth.
-    fn smooth_table(&self) -> Option<Table> {
-        let (first, last) = (self.stops.first()?, self.stops.last()?);
+    /// True if a [`Table`] is as good as the stop list.
+    fn is_smooth(&self) -> bool {
+        let (Some(first), Some(last)) = (self.stops.first(), self.stops.last()) else {
+            return false;
+        };
         let span = last.at - first.at;
-        let smooth = self.stops.len() >= 2
+        self.stops.len() >= 2
             && span.is_finite()
             && span > 1e-9
             && self.hints.iter().all(Option::is_none)
             && self
                 .stops
                 .windows(2)
-                .all(|w| w[1].at - w[0].at >= span / 16.0);
-        if !smooth {
-            return None;
-        }
+                .all(|w| w[1].at - w[0].at >= span / 16.0)
+    }
+
+    /// The [`Table`] of the stop list.
+    fn make_table(&self) -> Option<Table> {
+        let (first, last) = (self.stops.first()?, self.stops.last()?);
+        let span = last.at - first.at;
         let colors = (0..=TABLE_STEPS)
             .map(|i| {
                 let c = self.interpolate(first.at + span * i as f64 / TABLE_STEPS as f64);
@@ -341,4 +414,60 @@ fn premultiply(c: Rgba) -> Premultiplied {
         f64::from(c.b) * a / 255.0,
         a,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use swb_style::Rgba;
+
+    fn list(count: usize) -> Vec<(Color, Option<f64>)> {
+        (0..count)
+            .map(|i| {
+                let color = if i % 2 == 0 {
+                    Rgba::rgb(255, 0, 0)
+                } else {
+                    Rgba::rgb(0, 0, 255)
+                };
+                (Color::Rgba(color), None)
+            })
+            .collect()
+    }
+
+    fn oklab(css_colors: usize) -> Ramp {
+        // The method of a list with a color that is not a legacy one.
+        let method = swb_style::LinearGradient {
+            direction: swb_style::GradientDirection::DOWN,
+            prefixed: false,
+            interpolation: Some(Interpolation::OKLAB),
+            stops: vec![(Color::Rgba(Rgba::BLACK), None)],
+            hints: Vec::new(),
+            repeating: false,
+        }
+        .mixes_in();
+        let hints = vec![None; css_colors];
+        Ramp::new(&list(css_colors), Rgba::BLACK, method, hints, false).expect("a ramp")
+    }
+
+    #[test]
+    fn the_way_in_another_space_is_cut_into_pieces() {
+        let ramp = oklab(2);
+        assert_eq!(ramp.stops.len(), SPACE_PIECES + 1);
+        assert_eq!(ramp.color_of(-1.0), [255, 0, 0, 255]);
+        assert_eq!(ramp.color_of(2.0), [0, 0, 255, 255]);
+        let [r, g, b, a] = ramp.color_of(128.5 / 256.0);
+        assert!(r.abs_diff(140) <= 1 && g.abs_diff(83) <= 1 && b.abs_diff(162) <= 1 && a == 255);
+    }
+
+    /// The work of a long list of stops is bounded.
+    #[test]
+    fn many_stops_get_few_pieces() {
+        for count in [100, 5000, MAX_SPACE_PIECES, 100_000] {
+            let ramp = oklab(count);
+            assert!(
+                ramp.stops.len() <= count.max(2 * MAX_SPACE_PIECES + 1),
+                "{count}"
+            );
+        }
+    }
 }

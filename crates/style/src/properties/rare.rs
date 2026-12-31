@@ -31,7 +31,7 @@ use crate::ComputedStyle;
 use crate::cssom::resolved::image_text;
 use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
-use crate::parse::{ParseResult, ParserContext, parse_integer};
+use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
     BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
@@ -280,8 +280,8 @@ pub(crate) fn parse_longhand(
         L::FontKerning => V::FontKerning(keyword(p, FontKerning::from_ident)?),
         L::TextRendering => V::TextRendering(keyword(p, TextRendering::from_ident)?),
         L::FontOpticalSizing => V::FontOpticalSizing(keyword(p, FontOpticalSizing::from_ident)?),
-        L::Orphans => V::Orphans(parse_line_count(p)?),
-        L::Widows => V::Widows(parse_line_count(p)?),
+        L::Orphans => V::Orphans(parse_positive_integer(p)?),
+        L::Widows => V::Widows(parse_positive_integer(p)?),
         L::ForcedColorAdjust => V::ForcedColorAdjust(keyword(p, ForcedColorAdjust::from_ident)?),
         _ => return Err(ParseError::Invalid),
     })
@@ -358,7 +358,7 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BorderImageSource => r
             .border_image_source
             .as_ref()
-            .map_or_else(|| "none".to_owned(), image_text),
+            .map_or_else(|| "none".to_owned(), |i| image_text(i, s.color)),
         L::BorderImageSlice => border_image::slice_text(&r.border_image_slice),
         L::BorderImageWidth => border_image::side_text(&r.border_image_width),
         L::BorderImageOutset => border_image::side_text(&r.border_image_outset),
@@ -649,14 +649,6 @@ fn rounded_slice(mut slice: BorderImageSlice) -> BorderImageSlice {
         }
     }
     slice
-}
-
-/// `<integer [1,∞]>`.
-fn parse_line_count(p: &mut Parser<'_>) -> ParseResult<i32> {
-    match parse_integer(p)? {
-        n if n >= 1 => Ok(n),
-        _ => Err(ParseError::Invalid),
-    }
 }
 
 #[cfg(test)]

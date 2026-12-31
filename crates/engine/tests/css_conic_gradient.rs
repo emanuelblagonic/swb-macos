@@ -11,7 +11,7 @@
 //!   as in the radial test;
 //! - the computed `background-image` of the forms of
 //!   `tools/probes/css-conic-gradient-style.json`
-//!   (`tests/data/css-conic-gradient-style.json`), except [`STYLE_DEPARTURES`];
+//!   (`tests/data/css-conic-gradient-style.json`);
 //! - the specified value of each form parses again.
 
 // Test helpers outside `#[test]` functions unwrap too.
@@ -81,21 +81,6 @@ const DEPARTURES: &[(&str, &str, usize, &str)] = &[
     ),
 ];
 
-/// The forms of the computed-style case where swb's `background-image`
-/// differs from Chromium's: (the input, why).
-const STYLE_DEPARTURES: &[(&str, &str)] = &[
-    (
-        "conic-gradient(in oklab, red, blue)",
-        "the color interpolation method is not supported: swb drops the declaration, as it does \
-         for the other gradients",
-    ),
-    (
-        "conic-gradient(currentcolor, transparent)",
-        "swb keeps `currentcolor` in a gradient's computed value (also for the other \
-         gradients), Chromium resolves it",
-    ),
-];
-
 fn run_case(case: &'static Value, answers: &'static Value) -> Vec<String> {
     let name = case["name"].as_str().unwrap();
     let html = case["html"].as_str().unwrap();
@@ -162,14 +147,8 @@ fn computed_conic_gradients_match_chromium() {
         let mut failures = Vec::new();
         for (got, want) in got.iter().zip(want) {
             let (got, want) = (got.as_str().unwrap(), want.as_str().unwrap());
-            let input = want.split(" => ").next().unwrap_or_default();
-            let listed = STYLE_DEPARTURES.iter().any(|(form, _)| *form == input);
-            match (got == want, listed) {
-                (false, false) => failures.push(format!("swb `{got}`, Chromium `{want}`")),
-                (true, true) => failures.push(format!(
-                    "`{input}` matches Chromium now: remove it from STYLE_DEPARTURES"
-                )),
-                _ => {}
+            if got != want {
+                failures.push(format!("swb `{got}`, Chromium `{want}`"));
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));

@@ -622,7 +622,7 @@ with its reason.
   mix takes the other color's value); the hue of a gray that swb writes in
   a mix result is a number, Chromium writes `none`; a color outside the
   gamut, `color(srgb 2 0 -1)`, is clamped when it is parsed (Chromium keeps
-  the coordinates); `calc(NaN * 1%)` is invalid (Chromium: 0%); the
+  the coordinates); `calc(NaN * 1%)` was invalid until ADR 0206; the
   `element.style` text of a `calc()` percentage is not normalized (Chromium
   simplifies it and writes it after the color); Lab, Lch,
   Oklab and XYZ results differ from Chromium in the fifth significant digit

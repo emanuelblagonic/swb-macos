@@ -63,7 +63,8 @@ impl TransformFunction {
             _ => basis.map(|b| f64::from(v.resolve(b))),
         };
         let (width, height) = (reference.map(|r| r.0), reference.map(|r| r.1));
-        let tan = |degrees: f32| f64::from(degrees).to_radians().tan();
+        // The turns come off first: they are exact in degrees, and not in radians.
+        let tan = |degrees: f32| f64::from(degrees % 360.0).to_radians().tan();
         Some(match self {
             TransformFunction::Matrix(m) => Matrix4::affine(m.map(f64::from)),
             TransformFunction::Translate(x, y) => {

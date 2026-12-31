@@ -16,7 +16,7 @@ use swb_css::{ComponentValue, FontFaceRule, ParseError, Parser};
 use crate::font_settings::{
     FontFeatureSettings, FontVariationSettings, parse_feature_settings, parse_variation_settings,
 };
-use crate::parse::length::{CalcKind, parse_math_function};
+use crate::parse::math::{CalcKind, parse_math_function};
 use crate::parse::{ParserContext, parse_angle};
 use crate::properties::CssWideKeyword;
 use crate::properties::longhand::{parse_font_stretch, parse_weight_number};

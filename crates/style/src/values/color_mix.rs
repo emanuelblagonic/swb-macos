@@ -9,12 +9,16 @@
 //! value is on, so an inherited mix follows the color of the element that
 //! inherits it (measured in Chromium 148, `cm-inheritance`).
 //!
+//! Relative colors with `currentcolor` wait in the same way
+//! ([`Relative`]); a mix can hold them and other mixes.
+//!
 //! [`Color`](super::Color) is `Copy` and 8 bytes, so these values live in
 //! a process-wide table and the color holds a [`ColorId`]. The table is
 //! shared by all documents and never shrinks. It has at most
-//! [`MAX_WIDE_COLORS`] `Wide` entries (2^20) and, apart from them, at most
-//! [`MAX_MIXES`] `Mix` entries (2^16): a page that fills the room of the
-//! wide colors cannot take the room of the mixes of later pages. A full
+//! [`MAX_WIDE_COLORS`] `Wide` entries (2^20) and, apart from them, colors
+//! with `currentcolor` of at most [`MAX_MIXES`] units (2^16; a mix of two
+//! simple colors is one, see [`Special::units`]): a page that fills the
+//! room of the wide colors cannot take the room of the mixes of later pages. A full
 //! table of both kinds takes about 200 MB (the entries, and a copy of each
 //! in the map that finds them; measured with 1.1 million `lab()` colors).
 //! When a kind is full (`warn!` once per document, see
@@ -24,7 +28,7 @@
 //!   the `color` property) becomes the 8-bit `Color::Rgba` of the same
 //!   color: paint stays right, and only the digits that `getComputedStyle`
 //!   shows differ;
-//! - a mix with `currentcolor` ([`Special::Mix`]) is an invalid value.
+//! - a color with `currentcolor` is an invalid value.
 //!
 //! One table, not one per document: a table per document needs a table
 //! handle at every parse, cascade, CSSOM and paint site, and values move
@@ -35,9 +39,9 @@
 //! <https://www.w3.org/TR/css-color-5/#color-mix>
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
-use super::{Color, Rgba};
+use super::{Color, Relative, Rgba};
 use crate::parse::color::{
     LINEAR_SRGB_TO_XYZ_D65, Matrix, P3_TO_XYZ_D65, d50_to_d65, d65_to_d50, hsl_to_srgb,
     hwb_to_srgb, lab_to_xyz_d50, linear_srgb_to_rgba, linear_to_srgb, mul, srgb_to_linear,
@@ -47,9 +51,13 @@ use crate::parse::color::{
 /// The most distinct wide colors that the table holds.
 pub(crate) const MAX_WIDE_COLORS: usize = 1 << 20;
 
-/// The most distinct mixes with `currentcolor` that the table holds, in
+/// The units of the colors with `currentcolor` that the table holds, in
 /// addition to the wide colors.
 pub(crate) const MAX_MIXES: usize = 1 << 16;
+
+/// The most units of one color: a larger one is an invalid value, so that a page cannot make the
+/// cascade evaluate a long text for each element.
+const MAX_UNITS: usize = 256;
 
 /// How many entries of each kind a table may hold.
 #[derive(Clone, Copy)]
@@ -68,46 +76,81 @@ const LIMITS: Limits = Limits {
 pub struct ColorId(u32);
 
 /// A color that does not fit in 8-bit sRGB or that depends on `currentcolor`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Special {
     /// A computed color with float coordinates.
     Wide(Wide),
     /// A mix with `currentcolor`.
     Mix(Mix),
+    /// A relative color with `currentcolor`.
+    Relative(Arc<Relative>),
+}
+
+impl Special {
+    /// The room that the color takes among those that wait for `currentcolor`: one for each function,
+    /// and more for a long relative color.
+    fn units(&self) -> usize {
+        match self {
+            Special::Wide(_) => 0,
+            Special::Mix(mix) => 1 + mix.first.units() + mix.second.units(),
+            Special::Relative(relative) => relative.units(),
+        }
+    }
+
+    /// The color with `currentcolor` as `current`.
+    pub(crate) fn resolve(&self, current: Wide) -> Wide {
+        match self {
+            Special::Wide(wide) => *wide,
+            Special::Mix(mix) => mix.resolve(current),
+            Special::Relative(relative) => relative.resolve(current),
+        }
+    }
+
+    /// The computed value of a registered custom property, in which `currentcolor` stays.
+    pub(crate) fn serialize(&self) -> String {
+        match self {
+            Special::Wide(wide) => wide.serialize(),
+            Special::Mix(mix) => mix.serialize(),
+            Special::Relative(relative) => relative.text(),
+        }
+    }
 }
 
 #[derive(Default)]
 struct Table {
     entries: Vec<Special>,
     ids: HashMap<Special, u32>,
-    /// The entries that are mixes (the others are wide colors).
-    mixes: usize,
-    /// Whether the table was found full for `[wide, mix]` since the last
+    /// The number of wide colors.
+    wide: usize,
+    /// The units of the other colors.
+    units: usize,
+    /// Whether the table was found full for `[wide, mix]`, or a color too long, since the last
     /// [`reset_color_table_warnings`] (so that one document logs it once).
-    warned: [bool; 2],
+    warned: [bool; 3],
 }
 
 impl Table {
-    /// The id of `special`, adding it; `None` if the entries of its kind
-    /// are at their `limits`.
-    fn intern(&mut self, special: Special, limits: Limits) -> Option<ColorId> {
+    /// The id of `special`, which has `units`, adding it; `None` if there
+    /// is no room for its kind in the `limits`.
+    fn intern(&mut self, special: Special, units: usize, limits: Limits) -> Option<ColorId> {
         if let Some(&id) = self.ids.get(&special) {
             return Some(ColorId(id));
         }
-        let is_mix = matches!(special, Special::Mix(_));
+        let is_mix = !matches!(special, Special::Wide(_));
         let (count, limit) = if is_mix {
-            (self.mixes, limits.mix)
+            (&mut self.units, limits.mix)
         } else {
-            (self.entries.len() - self.mixes, limits.wide)
+            (&mut self.wide, limits.wide)
         };
-        if count >= limit {
+        let after = *count + units.max(1);
+        if after > limit {
             let warned = &mut self.warned[usize::from(is_mix)];
             if !*warned {
                 *warned = true;
                 log::warn!(
                     "the color table has {limit} {}: more are {}",
                     if is_mix {
-                        "mixes with currentcolor"
+                        "units of colors with currentcolor"
                     } else {
                         "wide colors"
                     },
@@ -121,8 +164,8 @@ impl Table {
             return None;
         }
         let id = u32::try_from(self.entries.len()).ok()?;
-        self.entries.push(special);
-        self.mixes += usize::from(is_mix);
+        *count = after;
+        self.entries.push(special.clone());
         self.ids.insert(special, id);
         Some(ColorId(id))
     }
@@ -130,7 +173,7 @@ impl Table {
     /// The color for `wide`: an id, or its 8-bit color if the table is
     /// full.
     fn wide_color(&mut self, wide: Wide, limits: Limits) -> Color {
-        match self.intern(Special::Wide(wide), limits) {
+        match self.intern(Special::Wide(wide), 0, limits) {
             Some(id) => Color::Special(id),
             None => Color::Rgba(wide.to_rgba()),
         }
@@ -140,8 +183,11 @@ impl Table {
 static TABLE: LazyLock<Mutex<Table>> = LazyLock::new(Mutex::default);
 
 /// The color for `wide`: an id in the process-wide table, or the 8-bit
-/// color if the table is full.
+/// color if it is a legacy color or the table is full.
 pub(crate) fn wide_color(wide: Wide) -> Color {
+    if let Some(rgba) = wide.legacy() {
+        return Color::Rgba(rgba);
+    }
     match TABLE.lock() {
         Ok(mut table) => table.wide_color(wide, LIMITS),
         Err(_) => Color::Rgba(wide.to_rgba()),
@@ -152,31 +198,42 @@ pub(crate) fn wide_color(wide: Wide) -> Color {
 /// this, so that the log shows the limit once per document.
 pub fn reset_color_table_warnings() {
     if let Ok(mut table) = TABLE.lock() {
-        table.warned = [false; 2];
+        table.warned = [false; 3];
     }
 }
 
 impl ColorId {
     /// The id of `special`, adding it to the table; `None` if the table
-    /// is full.
+    /// is full or the color is too large.
     pub(crate) fn intern(special: Special) -> Option<ColorId> {
-        TABLE.lock().ok()?.intern(special, LIMITS)
+        // Before the lock: the units of a mix are those of the colors in it, which are in the table.
+        let units = special.units();
+        let mut table = TABLE.lock().ok()?;
+        if units > MAX_UNITS {
+            if !std::mem::replace(&mut table.warned[2], true) {
+                log::warn!("a color with currentcolor is too long or too deep: invalid");
+            }
+            return None;
+        }
+        table.intern(special, units, LIMITS)
     }
 
     /// The color that this id stands for.
     pub(crate) fn get(self) -> Special {
         let table = TABLE.lock().ok();
         table
-            .and_then(|t| t.entries.get(self.0 as usize).copied())
+            .and_then(|t| t.entries.get(self.0 as usize).cloned())
             .unwrap_or(Special::Wide(Wide::TRANSPARENT))
     }
 
     /// The used color, given the element's `color`.
     pub(crate) fn resolve(self, current: Rgba) -> Rgba {
-        match self.get() {
-            Special::Wide(w) => w.to_rgba(),
-            Special::Mix(m) => m.resolve(current).to_rgba(),
-        }
+        self.get().resolve(Wide::from_rgba(current)).to_rgba()
+    }
+
+    /// True if the color depends on `currentcolor`.
+    pub(crate) fn waits(self) -> bool {
+        !matches!(self.get(), Special::Wide(_))
     }
 }
 
@@ -203,6 +260,8 @@ pub(crate) enum Space {
     SrgbLinear,
     /// `display-p3`
     DisplayP3,
+    /// `display-p3-linear`
+    DisplayP3Linear,
     /// `a98-rgb`
     A98Rgb,
     /// `prophoto-rgb`
@@ -234,6 +293,7 @@ impl Space {
             "srgb" => Space::Srgb,
             "srgb-linear" => Space::SrgbLinear,
             "display-p3" => Space::DisplayP3,
+            "display-p3-linear" => Space::DisplayP3Linear,
             "a98-rgb" => Space::A98Rgb,
             "prophoto-rgb" => Space::ProphotoRgb,
             "rec2020" => Space::Rec2020,
@@ -249,6 +309,12 @@ impl Space {
         })
     }
 
+    /// True for the spaces of `color()`.
+    pub(crate) fn is_predefined(self) -> bool {
+        let rectangular = matches!(self, Space::Lab | Space::Oklab);
+        !rectangular && !self.is_polar()
+    }
+
     /// True for the spaces that have a hue.
     pub(crate) fn is_polar(self) -> bool {
         matches!(self, Space::Lch | Space::Oklch | Space::Hsl | Space::Hwb)
@@ -260,6 +326,7 @@ impl Space {
             Space::Srgb | Space::Hsl | Space::Hwb => "srgb",
             Space::SrgbLinear => "srgb-linear",
             Space::DisplayP3 => "display-p3",
+            Space::DisplayP3Linear => "display-p3-linear",
             Space::A98Rgb => "a98-rgb",
             Space::ProphotoRgb => "prophoto-rgb",
             Space::Rec2020 => "rec2020",
@@ -272,20 +339,24 @@ impl Space {
         }
     }
 
-    /// The space of the result: `hsl` and `hwb` mixes are in sRGB.
-    fn result(self) -> Space {
+    /// The index of the hue among the coordinates.
+    pub(crate) fn hue_index(self) -> Option<usize> {
         match self {
-            Space::Hsl | Space::Hwb => Space::Srgb,
-            other => other,
+            Space::Lch | Space::Oklch => Some(2),
+            Space::Hsl | Space::Hwb => Some(0),
+            _ => None,
         }
     }
 
-    /// The index of the hue among the coordinates.
-    fn hue_index(self) -> Option<usize> {
+    /// What each coordinate stands for.
+    fn components(self) -> [Component; 3] {
+        use Component::{A, B, Blue, Chroma, Green, Hue, Light, Other, Red};
         match self {
-            Space::Lch | Space::Oklch | Space::Hsl => Some(2),
-            Space::Hwb => Some(0),
-            _ => None,
+            Space::Lab | Space::Oklab => [Light, A, B],
+            Space::Lch | Space::Oklch => [Light, Chroma, Hue],
+            Space::Hsl => [Hue, Chroma, Light],
+            Space::Hwb => [Hue, Other, Other],
+            _ => [Red, Green, Blue],
         }
     }
 
@@ -297,6 +368,29 @@ impl Space {
             other => other.name(),
         }
     }
+}
+
+/// What a coordinate stands for: a component that is `none` stays so in a space that has the same one.
+/// <https://www.w3.org/TR/css-color-4/#interpolation-missing>
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Component {
+    /// Also `x`.
+    Red,
+    /// Also `y`.
+    Green,
+    /// Also `z`.
+    Blue,
+    /// Lightness.
+    Light,
+    /// `a` of `lab()` and `oklab()`.
+    A,
+    /// `b` of `lab()` and `oklab()`.
+    B,
+    /// Also the saturation.
+    Chroma,
+    Hue,
+    /// The whiteness and the blackness.
+    Other,
 }
 
 /// The hue interpolation method.
@@ -312,7 +406,8 @@ pub(crate) enum HueMethod {
     Decreasing,
 }
 
-/// A color with float coordinates in a space.
+/// A color with float coordinates in a space. The coordinates of `hsl` and `hwb` are the hue in
+/// degrees and two fractions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Wide {
     space: Space,
@@ -321,6 +416,9 @@ pub(crate) struct Wide {
     /// The components that are `none` (bits 0 to 2: the coordinates, bit 3:
     /// the alpha). Their stored values are 0.
     none: u8,
+    /// True for a color of the syntaxes that give 8-bit channels (a name, a hash, `rgb()`, `hsl()`,
+    /// `hwb()`) and for `currentcolor`: its text is `rgb()`.
+    legacy: bool,
 }
 
 /// The bit of the alpha in [`Wide::none`].
@@ -456,6 +554,7 @@ impl Wide {
         c: [Bits(0), Bits(0), Bits(0)],
         alpha: Bits(0),
         none: 0,
+        legacy: true,
     };
 
     /// An 8-bit color.
@@ -465,6 +564,7 @@ impl Wide {
             c: [c.r, c.g, c.b].map(|v| Bits::new(f32::from(v) / 255.0)),
             alpha: Bits::new(c.alpha_f32()),
             none: 0,
+            legacy: true,
         }
     }
 
@@ -474,6 +574,15 @@ impl Wide {
             c: c.map(Bits::new),
             alpha: Bits::new(alpha.clamp(0.0, 1.0)),
             none: 0,
+            legacy: false,
+        }
+    }
+
+    /// The color as one of a legacy syntax ([`Wide::legacy`]).
+    pub(crate) fn as_legacy(self) -> Wide {
+        Wide {
+            legacy: true,
+            ..self
         }
     }
 
@@ -491,8 +600,44 @@ impl Wide {
         self
     }
 
-    fn coords(self) -> [f32; 3] {
+    /// The 8-bit color of a legacy syntax ([`Wide::legacy`]).
+    pub(crate) fn legacy(self) -> Option<Rgba> {
+        self.legacy.then(|| self.to_rgba())
+    }
+
+    pub(crate) fn coords(self) -> [f32; 3] {
         self.c.map(Bits::get)
+    }
+
+    /// The components that are `none` (see [`Wide::none`]).
+    pub(crate) fn missing(self) -> u8 {
+        self.none
+    }
+
+    /// The color with another alpha, which is `none` if `missing`.
+    pub(crate) fn with_alpha(self, alpha: f32, missing: bool) -> Wide {
+        let none = self.none & !NONE_ALPHA | (u8::from(missing) * NONE_ALPHA);
+        Wide {
+            alpha: Bits::new(alpha.clamp(0.0, 1.0)),
+            legacy: false,
+            ..self
+        }
+        .with_none(none)
+    }
+
+    /// The color as the result of a function: `hsl` and `hwb` coordinates stay only if one is `none`.
+    pub(crate) fn as_result(self) -> Wide {
+        if self.none == 0 && matches!(self.space, Space::Hsl | Space::Hwb) {
+            return Wide::new(Space::Srgb, self.srgb(), self.alpha());
+        }
+        self
+    }
+
+    /// The color in `space`: with the components that are missing in both, and without the hue of a
+    /// gray. A color of the space keeps its coordinates.
+    pub(crate) fn to(self, space: Space) -> Wide {
+        let (coords, none) = self.coords_in(space);
+        Wide::new(space, coords, self.alpha()).with_none(none | self.none & NONE_ALPHA)
     }
 
     /// The alpha, 0 to 1.
@@ -501,14 +646,25 @@ impl Wide {
     }
 
     /// The linear sRGB coordinates.
-    fn to_linear(self) -> [f32; 3] {
+    pub(crate) fn to_linear(self) -> [f32; 3] {
         from_space(self.space, self.coords())
+    }
+
+    /// The sRGB coordinates, not clamped.
+    fn srgb(self) -> [f32; 3] {
+        let [x, y, z] = self.coords();
+        match self.space {
+            Space::Srgb => [x, y, z],
+            Space::Hsl => hsl_to_srgb(x, y, z),
+            Space::Hwb => hwb_to_srgb(x, y, z),
+            _ => self.to_linear().map(linear_to_srgb),
+        }
     }
 
     /// The 8-bit sRGB color that is painted.
     pub(crate) fn to_rgba(self) -> Rgba {
-        if self.space == Space::Srgb {
-            let [r, g, b] = self.coords();
+        if matches!(self.space, Space::Srgb | Space::Hsl | Space::Hwb) {
+            let [r, g, b] = self.srgb();
             return Rgba::from_f32(r * 255.0, g * 255.0, b * 255.0, self.alpha());
         }
         linear_srgb_to_rgba(self.to_linear(), self.alpha())
@@ -518,9 +674,15 @@ impl Wide {
     /// a)`, `lab(L a b / a)`, and so on, with six significant digits;
     /// missing components are `none`.
     pub(crate) fn serialize(self) -> String {
+        if let Some(rgba) = self.legacy() {
+            return crate::cssom::rgba_text(rgba);
+        }
+        let percentages = matches!(self.space, Space::Hsl | Space::Hwb);
         let [a, b, c] = [0, 1, 2].map(|i| {
             if self.none & (1 << i) != 0 {
                 "none".to_owned()
+            } else if percentages && i > 0 {
+                format!("{}%", number(self.coords()[i] * 100.0))
             } else {
                 number(self.coords()[i])
             }
@@ -534,8 +696,8 @@ impl Wide {
             String::new()
         };
         match self.space {
-            Space::Lab | Space::Lch | Space::Oklab | Space::Oklch => {
-                format!("{}({a} {b} {c}{tail})", self.space.name())
+            Space::Lab | Space::Lch | Space::Oklab | Space::Oklch | Space::Hsl | Space::Hwb => {
+                format!("{}({a} {b} {c}{tail})", self.space.mix_name())
             }
             space => format!("color({} {a} {b} {c}{tail})", space.name()),
         }
@@ -574,10 +736,11 @@ fn number(v: f32) -> String {
 fn from_space(space: Space, c: [f32; 3]) -> [f32; 3] {
     match space {
         Space::Srgb => c.map(srgb_to_linear),
-        Space::Hsl => hsl_to_srgb(c[2], c[1], c[0]).map(srgb_to_linear),
+        Space::Hsl => hsl_to_srgb(c[0], c[1], c[2]).map(srgb_to_linear),
         Space::Hwb => hwb_to_srgb(c[0], c[1], c[2]).map(srgb_to_linear),
         Space::SrgbLinear => c,
         Space::DisplayP3 => xyz_d65_to_linear_srgb(mul(&P3_TO_XYZ_D65, c.map(srgb_to_linear))),
+        Space::DisplayP3Linear => xyz_d65_to_linear_srgb(mul(&P3_TO_XYZ_D65, c)),
         Space::A98Rgb => xyz_d65_to_linear_srgb(mul(&A98_TO_XYZ_D65, c.map(a98_to_linear))),
         Space::Rec2020 => {
             xyz_d65_to_linear_srgb(mul(&REC2020_TO_XYZ_D65, c.map(rec2020_to_linear)))
@@ -601,56 +764,78 @@ fn from_space(space: Space, c: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// The coordinates of `color` in `space`, and whether the hue is missing
-/// (powerless: a gray). Colors that are in the space (or in sRGB for `hsl`
-/// and `hwb`) are not converted through linear light, which would round.
-fn coords_in(space: Space, color: Wide) -> ([f32; 3], bool) {
-    if color.space == space {
-        // A color in the space keeps its coordinates. Its hue is missing
-        // if it is `none` or if the chroma is too small to tell it (a
-        // chroma that is `none` takes the other color's, and the hue
-        // stays).
-        let c = color.coords();
-        let small = |eps: f32| color.none & 2 == 0 && c[1] < eps;
-        let missing = match space {
-            Space::Lch => color.none & 4 != 0 || small(0.0015),
-            Space::Oklch => color.none & 4 != 0 || small(0.000_004),
+/// The chroma of `lch` and `oklch` below which Chrome takes a converted color for a gray, whose hue is
+/// missing (measured in Chrome 159, the same in both spaces).
+const GRAY_CHROMA: f32 = 0.02;
+
+impl Wide {
+    /// The coordinates in `space` and the components that are missing there: those that are `none` here
+    /// and mean the same, and the hue of a gray. Colors that are in the space, or in sRGB for `hsl` and
+    /// `hwb`, are not converted through linear light, which would round.
+    fn coords_in(self, space: Space) -> ([f32; 3], u8) {
+        let c = self.coords();
+        if self.space == space {
+            // Also the hue of a gray.
+            return (c, self.none & 7);
+        }
+        let coords = match (self.space, space) {
+            // The polar form of a rectangular space and back are exact.
+            (Space::Lch, Space::Lab) | (Space::Oklch, Space::Oklab) => {
+                let hue = c[2].to_radians();
+                [c[0], c[1] * hue.cos(), c[1] * hue.sin()]
+            }
+            (Space::Lab, Space::Lch) | (Space::Oklab, Space::Oklch) => polar(c),
+            (Space::Hsl | Space::Hwb, Space::Srgb) => self.srgb(),
+            (Space::Srgb | Space::Hsl | Space::Hwb, Space::Hsl | Space::Hwb) => {
+                hsl_or_hwb(space, self.srgb())
+            }
+            _ => to_space(space, self.to_linear()),
+        };
+        let mut none = self.none_in(space);
+        let gray = match space {
+            Space::Lch | Space::Oklch => coords[1] <= GRAY_CHROMA,
+            Space::Hsl => coords[1] == 0.0,
+            Space::Hwb => {
+                let [r, g, b] = self.srgb();
+                r == g && g == b
+            }
             _ => false,
         };
-        return (c, missing);
-    }
-    // The polar form of a rectangular space and back are exact: no trip
-    // through linear light, which rounds.
-    match (color.space, space) {
-        (Space::Lch, Space::Lab) | (Space::Oklch, Space::Oklab) => {
-            let [l, c, h] = color.coords();
-            let h = h.to_radians();
-            return ([l, c * h.cos(), c * h.sin()], false);
+        if gray && let Some(hue) = space.hue_index() {
+            none |= 1 << hue;
         }
-        (Space::Lab, Space::Lch) | (Space::Oklab, Space::Oklch) => {
-            let [l, a, b] = color.coords();
-            let chroma = a.hypot(b);
-            let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
-            let eps = if space == Space::Lch {
-                0.0015
-            } else {
-                0.000_004
+        (coords, none)
+    }
+
+    /// The components of `space` that mean the same as one that is `none` here.
+    fn none_in(self, space: Space) -> u8 {
+        let (here, there) = (self.space.components(), space.components());
+        let missing = |component: Component| {
+            component != Component::Other
+                && (0..3).any(|i| self.none & (1 << i) != 0 && here[i] == component)
+        };
+        let mut none = 0;
+        for (i, component) in there.into_iter().enumerate() {
+            // `a` and `b` together are the chroma and the hue.
+            let same = match component {
+                Component::A | Component::B if here[1] == Component::Chroma => {
+                    missing(Component::Chroma) && missing(Component::Hue)
+                }
+                Component::Chroma | Component::Hue if here[1] == Component::A => {
+                    missing(Component::A) && missing(Component::B)
+                }
+                other => missing(other),
             };
-            return ([l, chroma, hue], chroma < eps);
+            none |= u8::from(same) << i;
         }
-        _ => {}
+        none
     }
-    if color.space == Space::Srgb && matches!(space, Space::Hsl | Space::Hwb) {
-        return hsl_or_hwb(space, color.coords());
-    }
-    to_space(space, color.to_linear())
 }
 
-/// The `hsl` or `hwb` coordinates of the sRGB color `rgb`.
-fn hsl_or_hwb(space: Space, [r, g, b]: [f32; 3]) -> ([f32; 3], bool) {
+/// The `hsl` or `hwb` coordinates of the sRGB color `rgb`, which can be out of its gamut.
+fn hsl_or_hwb(space: Space, [r, g, b]: [f32; 3]) -> [f32; 3] {
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
     let delta = max - min;
-    let light = f32::midpoint(max, min);
     let hue = if delta == 0.0 {
         0.0
     } else if max == r {
@@ -661,77 +846,77 @@ fn hsl_or_hwb(space: Space, [r, g, b]: [f32; 3]) -> ([f32; 3], bool) {
         ((r - g) / delta + 4.0) * 60.0
     };
     if space == Space::Hwb {
-        return ([hue, min, 1.0 - max], delta < 1e-6);
+        return [hue, min, 1.0 - max];
     }
-    let sat = if light <= 0.0 || light >= 1.0 {
+    let light = f32::midpoint(max, min);
+    let sat = if light == 0.0 || light == 1.0 {
         0.0
     } else {
         (max - light) / light.min(1.0 - light)
     };
-    // The hsl coordinates are in the order (light, sat, hue) so that the
-    // hue is index 2 as in lch.
-    ([light, sat, hue], sat < 1e-6)
+    // A color darker than black or lighter than white.
+    if sat < 0.0 {
+        return [(hue + 180.0).rem_euclid(360.0), -sat, light];
+    }
+    [hue, sat, light]
 }
 
-/// The coordinates of the linear sRGB color `lin` in `space`, and whether
-/// the hue is missing.
-fn to_space(space: Space, lin: [f32; 3]) -> ([f32; 3], bool) {
-    let polar = |l: f32, a: f32, b: f32, epsilon: f32| {
-        let chroma = a.hypot(b);
-        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
-        ([l, chroma, hue], chroma < epsilon)
-    };
+/// The lightness, chroma and hue of a color of `lab` or `oklab`.
+fn polar([l, a, b]: [f32; 3]) -> [f32; 3] {
+    [l, a.hypot(b), b.atan2(a).to_degrees().rem_euclid(360.0)]
+}
+
+/// The coordinates of the linear sRGB color `lin` in `space`.
+fn to_space(space: Space, lin: [f32; 3]) -> [f32; 3] {
+    let xyz = || mul(&LINEAR_SRGB_TO_XYZ_D65, lin);
     match space {
-        Space::Srgb => (lin.map(linear_to_srgb), false),
-        Space::SrgbLinear => (lin, false),
-        Space::DisplayP3 => {
-            let p3 = mul(&XYZ_D65_TO_P3, mul(&LINEAR_SRGB_TO_XYZ_D65, lin));
-            (p3.map(linear_to_srgb), false)
-        }
-        Space::A98Rgb => {
-            let xyz = mul(&LINEAR_SRGB_TO_XYZ_D65, lin);
-            (mul(&invert(&A98_TO_XYZ_D65), xyz).map(linear_to_a98), false)
-        }
-        Space::Rec2020 => {
-            let xyz = mul(&LINEAR_SRGB_TO_XYZ_D65, lin);
-            (
-                mul(&invert(&REC2020_TO_XYZ_D65), xyz).map(linear_to_rec2020),
-                false,
-            )
-        }
+        Space::Srgb => lin.map(linear_to_srgb),
+        Space::SrgbLinear => lin,
+        Space::DisplayP3 => mul(&XYZ_D65_TO_P3, xyz()).map(linear_to_srgb),
+        Space::DisplayP3Linear => mul(&XYZ_D65_TO_P3, xyz()),
+        Space::A98Rgb => mul(&invert(&A98_TO_XYZ_D65), xyz()).map(linear_to_a98),
+        Space::Rec2020 => mul(&invert(&REC2020_TO_XYZ_D65), xyz()).map(linear_to_rec2020),
         Space::ProphotoRgb => {
-            let xyz = d65_to_d50(mul(&LINEAR_SRGB_TO_XYZ_D65, lin));
-            (
-                mul(&invert(&PROPHOTO_TO_XYZ_D50), xyz).map(linear_to_prophoto),
-                false,
-            )
+            mul(&invert(&PROPHOTO_TO_XYZ_D50), d65_to_d50(xyz())).map(linear_to_prophoto)
         }
-        Space::Lab => (
-            xyz_d50_to_lab(d65_to_d50(mul(&LINEAR_SRGB_TO_XYZ_D65, lin))),
-            false,
-        ),
-        Space::Lch => {
-            let [l, a, b] = xyz_d50_to_lab(d65_to_d50(mul(&LINEAR_SRGB_TO_XYZ_D65, lin)));
-            polar(l, a, b, 0.0015)
-        }
-        Space::Oklab => (linear_to_oklab(lin), false),
-        Space::Oklch => {
-            let [l, a, b] = linear_to_oklab(lin);
-            polar(l, a, b, 0.000_004)
-        }
-        Space::XyzD50 => (d65_to_d50(mul(&LINEAR_SRGB_TO_XYZ_D65, lin)), false),
-        Space::XyzD65 => (mul(&LINEAR_SRGB_TO_XYZ_D65, lin), false),
+        Space::Lab => xyz_d50_to_lab(d65_to_d50(xyz())),
+        Space::Lch => polar(xyz_d50_to_lab(d65_to_d50(xyz()))),
+        Space::Oklab => linear_to_oklab(lin),
+        Space::Oklch => polar(linear_to_oklab(lin)),
+        Space::XyzD50 => d65_to_d50(xyz()),
+        Space::XyzD65 => xyz(),
         Space::Hsl | Space::Hwb => hsl_or_hwb(space, lin.map(linear_to_srgb)),
     }
 }
 
-/// One side of a mix.
+/// A color inside a color function.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Item {
     /// `currentcolor`.
     Current,
     /// A color.
     Color(Wide),
+    /// A mix or a relative color with `currentcolor`.
+    Waiting(ColorId),
+}
+
+impl Item {
+    /// See [`Special::units`].
+    pub(crate) fn units(self) -> usize {
+        match self {
+            Item::Current | Item::Color(_) => 0,
+            Item::Waiting(id) => id.get().units(),
+        }
+    }
+
+    /// The color with `currentcolor` as `current`.
+    pub(crate) fn resolve(self, current: Wide) -> Wide {
+        match self {
+            Item::Current => current,
+            Item::Color(wide) => wide,
+            Item::Waiting(id) => id.get().resolve(current),
+        }
+    }
 }
 
 /// `color-mix()` with `currentcolor` among its two colors.
@@ -765,39 +950,23 @@ impl Mix {
     }
 
     /// Resolves `currentcolor` and mixes.
-    pub(crate) fn resolve(self, current: Rgba) -> Wide {
-        self.resolve_wide(Wide::from_rgba(current))
-    }
-
-    /// [`Mix::resolve`] with `currentcolor` a color with float coordinates
-    /// (the exact `color` of the parent, for the `color` property).
-    pub(crate) fn resolve_wide(self, current: Wide) -> Wide {
-        let color = |item: Item| match item {
-            Item::Current => current,
-            Item::Color(w) => w,
-        };
+    fn resolve(self, current: Wide) -> Wide {
         mix(
             self.space,
             self.hue,
-            color(self.first),
-            color(self.second),
+            self.first.resolve(current),
+            self.second.resolve(current),
             [self.percent[0].get(), self.percent[1].get()],
         )
     }
 
     /// The computed value as Chromium writes it when the color stays a
     /// mix: `color-mix(in srgb, currentcolor 25%, rgb(255, 255, 255))`.
-    pub(crate) fn serialize(self) -> String {
+    fn serialize(self) -> String {
         let item = |i: Item| match i {
             Item::Current => "currentcolor".to_owned(),
-            Item::Color(w) => {
-                let rgba = w.to_rgba();
-                if w.space == Space::Srgb && Wide::from_rgba(rgba) == w {
-                    crate::cssom::rgba_text(rgba)
-                } else {
-                    w.serialize()
-                }
-            }
+            Item::Color(wide) => wide.serialize(),
+            Item::Waiting(id) => id.get().serialize(),
         };
         let [p1, p2] = self.percent.map(Bits::get);
         let percents = percent_suffixes(p1, p2);
@@ -813,7 +982,7 @@ impl Mix {
 }
 
 /// `in srgb`, `in lch longer hue`.
-fn space_text(space: Space, hue: HueMethod) -> String {
+pub(super) fn space_text(space: Space, hue: HueMethod) -> String {
     let mut text = format!("in {}", space.mix_name());
     if space.is_polar() {
         match hue {
@@ -908,6 +1077,104 @@ pub(crate) fn percent_suffixes(p1: f32, p2: f32) -> [String; 2] {
     }
 }
 
+/// Two colors in the space that mixes them: what is missing in one is taken from the other, and
+/// the hues are those of the method.
+struct Ends {
+    coords: [[f32; 3]; 2],
+    alpha: [f32; 2],
+    /// The components that are missing in both ([`Wide::none`]).
+    none: u8,
+}
+
+/// The colors `first` and `second` in `space`. A component that is missing takes the one of the other
+/// color.
+/// <https://www.w3.org/TR/css-color-4/#interpolation-missing>
+fn ends(space: Space, method: HueMethod, first: Wide, second: Wide) -> Ends {
+    let ((mut ca, miss_a), (mut cb, miss_b)) = (first.coords_in(space), second.coords_in(space));
+    let (mut aa, mut ab) = (first.alpha(), second.alpha());
+    // A missing alpha takes the other color's.
+    match (first.none & NONE_ALPHA != 0, second.none & NONE_ALPHA != 0) {
+        (true, false) => aa = ab,
+        (false, true) => ab = aa,
+        _ => {}
+    }
+    let mut none_out = miss_a & miss_b;
+    for i in 0..3 {
+        match (miss_a & (1 << i) != 0, miss_b & (1 << i) != 0) {
+            (true, false) => ca[i] = cb[i],
+            (false, true) => cb[i] = ca[i],
+            _ => {}
+        }
+    }
+    if let Some(at) = space.hue_index() {
+        let (hue_a, hue_b) = fix_hue(ca[at], cb[at], method);
+        ca[at] = hue_a;
+        cb[at] = hue_b;
+    }
+    if first.none & second.none & NONE_ALPHA != 0 {
+        none_out |= NONE_ALPHA;
+    }
+    Ends {
+        coords: [ca, cb],
+        alpha: [aa, ab],
+        none: none_out,
+    }
+}
+
+/// A color stop of a gradient in the space that mixes it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct StopColor {
+    /// The coordinates, all but the hue premultiplied by the alpha.
+    c: [f32; 3],
+    alpha: f32,
+}
+
+impl StopColor {
+    /// Two stops that follow each other.
+    pub(super) fn pair(
+        space: Space,
+        method: HueMethod,
+        first: Wide,
+        second: Wide,
+    ) -> (StopColor, StopColor) {
+        let ends = ends(space, method, first, second);
+        let hue = space.hue_index();
+        let stop = |i: usize| {
+            let alpha = ends.alpha[i];
+            let mut c = ends.coords[i];
+            for (k, v) in c.iter_mut().enumerate() {
+                if Some(k) != hue {
+                    *v *= alpha;
+                }
+            }
+            StopColor { c, alpha }
+        };
+        (stop(0), stop(1))
+    }
+
+    /// The color at `along` between two stops: premultiplied sRGB and the alpha, 0 to 1.
+    pub(super) fn mix(space: Space, from: &StopColor, to: &StopColor, along: f32) -> [f32; 4] {
+        let between = |a: f32, b: f32| a + (b - a) * along;
+        let alpha = between(from.alpha, to.alpha).clamp(0.0, 1.0);
+        if alpha <= 0.0 {
+            return [0.0; 4];
+        }
+        let hue = space.hue_index();
+        let c = [0, 1, 2].map(|k| {
+            let v = between(from.c[k], to.c[k]);
+            if Some(k) == hue { v } else { v / alpha }
+        });
+        let rgb = match space {
+            Space::Srgb => c,
+            Space::Hsl => hsl_to_srgb(c[0], c[1], c[2]),
+            Space::Hwb => hwb_to_srgb(c[0], c[1], c[2]),
+            _ => from_space(space, c).map(linear_to_srgb),
+        };
+        let [r, g, b] = rgb.map(|v| v.clamp(0.0, 1.0) * alpha);
+        [r, g, b, alpha]
+    }
+}
+
 /// The mix of two colors (CSS Color 5 section 3.3 to 3.5): the coordinates
 /// are interpolated premultiplied by the alpha, the hue by its method;
 /// percentages that add up to less than 100% scale the alpha.
@@ -922,41 +1189,12 @@ pub(crate) fn mix(
     let sum = percent[0] + percent[1];
     let weight = if sum > 0.0 { percent[1] / sum } else { 0.5 };
     let alpha_scale = (sum / 100.0).min(1.0);
-    let ((mut ca, miss_a), (mut cb, miss_b)) = (coords_in(space, first), coords_in(space, second));
-    let (mut aa, mut ab) = (first.alpha(), second.alpha());
-    // A missing alpha takes the other color's.
-    match (first.none & NONE_ALPHA != 0, second.none & NONE_ALPHA != 0) {
-        (true, false) => aa = ab,
-        (false, true) => ab = aa,
-        _ => {}
-    }
+    let Ends {
+        coords: [ca, cb],
+        alpha: [aa, ab],
+        none,
+    } = ends(space, method, first, second);
     let hue = space.hue_index();
-    // A missing coordinate of a color in the space takes the other
-    // color's, if that one is in the space too (CSS Color 4 section 12.2).
-    let both = first.space == space && second.space == space;
-    let mut none_out = 0;
-    if both {
-        for i in 0..3 {
-            let (na, nb) = (first.none & (1 << i) != 0, second.none & (1 << i) != 0);
-            match (na, nb) {
-                (true, false) => ca[i] = cb[i],
-                (false, true) => cb[i] = ca[i],
-                (true, true) => none_out |= 1 << i,
-                _ => {}
-            }
-        }
-    }
-    if let Some(at) = hue {
-        // A missing hue takes the other color's.
-        match (miss_a, miss_b) {
-            (true, false) => ca[at] = cb[at],
-            (false, true) => cb[at] = ca[at],
-            _ => {}
-        }
-        let (hue_a, hue_b) = fix_hue(ca[at], cb[at], method);
-        ca[at] = hue_a;
-        cb[at] = hue_b;
-    }
     let alpha = aa * (1.0 - weight) + ab * weight;
     let mut out = [0.0; 3];
     for i in 0..3 {
@@ -968,25 +1206,12 @@ pub(crate) fn mix(
             0.0
         };
     }
-    let result = space.result();
-    let coords = match space {
-        Space::Hsl => hsl_to_srgb(out[2], out[1], out[0]),
-        Space::Hwb => hwb_to_srgb(out[0], out[1], out[2]),
-        _ => {
-            if let Some(at) = hue {
-                out[at] = out[at].rem_euclid(360.0);
-            }
-            out
-        }
-    };
-    let mut wide = Wide::new(result, coords, alpha * alpha_scale);
-    if first.none & second.none & NONE_ALPHA != 0 {
-        none_out |= NONE_ALPHA;
+    if let Some(at) = hue {
+        out[at] = out[at].rem_euclid(360.0);
     }
-    if none_out != 0 {
-        wide = wide.with_none(none_out);
-    }
-    wide
+    Wide::new(space, out, alpha * alpha_scale)
+        .with_none(none)
+        .as_result()
 }
 
 /// The two hues after the interpolation method (CSS Color 4 section 12.4).
@@ -1101,11 +1326,11 @@ mod tests {
             [50.0, 50.0],
         );
         assert_eq!(
-            m.resolve(Rgba::rgb(0, 128, 0)).serialize(),
+            m.resolve(srgb(0, 128, 0)).serialize(),
             "color(srgb 0 0.501961 0 / 0.5)"
         );
         assert_eq!(
-            m.resolve(Rgba::rgb(255, 0, 0)).serialize(),
+            m.resolve(srgb(255, 0, 0)).serialize(),
             "color(srgb 1 0 0 / 0.5)"
         );
         assert_eq!(
@@ -1140,7 +1365,7 @@ mod tests {
             [50.0, 50.0],
         ));
         // The full wide colors do not take the room of the mixes.
-        assert!(table.intern(mix, two).is_some());
+        assert!(table.intern(mix.clone(), 1, two).is_some());
         let other = Special::Mix(Mix::new(
             Space::Srgb,
             HueMethod::Shorter,
@@ -1149,8 +1374,8 @@ mod tests {
             [50.0, 50.0],
         ));
         // The mixes are full too: an invalid value; a known one is found.
-        assert_eq!(table.intern(other, two), None);
-        assert!(table.intern(mix, two).is_some());
+        assert_eq!(table.intern(other, 1, two), None);
+        assert!(table.intern(mix, 1, two).is_some());
         assert!(table.warned[0] && table.warned[1]);
     }
 

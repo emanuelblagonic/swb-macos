@@ -1,0 +1,70 @@
+font-weight: calc(1em / 1px * 10) = font-weight: calc((1em / 1px) * 10); | fontWeight=160
+font-weight: calc(1rem / 1px * 10) = font-weight: calc((1rem / 1px) * 10); | fontWeight=160
+font-weight: calc(1lh / 1px * 10) = font-weight: calc((1lh / 1px) * 10); | fontWeight=180
+font-stretch: calc(1em / 1px * 2%) = font-stretch: calc((1em / 1px) * 2%); | fontStretch=32%
+font: 40px/calc(1em / 20px) serif = font: 40px / calc(1em / 20px) serif; | fontSize=40px lineHeight=80px
+font: calc(1em / 1px * 10) 40px/calc(1em / 20px) serif = font: calc((1em / 1px) * 10) 40px / calc(1em / 20px) serif; | fontWeight=160 lineHeight=80px fontSize=40px
+font: 40px/2 serif; line-height: calc(1em / 20px) = font: 40px / calc(1em / 20px) serif; | lineHeight=80px
+font: calc(1em * (1em / 8px))/calc(1em / 16px) serif = font: calc(1em * (1em / 8px)) / calc(1em / 16px) serif; | fontSize=32px lineHeight=64px
+--n: calc(1em / 1px * 10); font-weight: var(--n) = --n: calc(1em / 1px * 10); font-weight: var(--n); | fontWeight=160
+column-count: calc(0) = column-count: calc(0); | columnCount=1
+columns: calc(-3) = columns: calc(-3); | columnCount=1
+grid-template-columns: repeat(calc(0), 10px) = grid-template-columns: repeat(calc(0), 10px); | gridTemplateColumns=repeat(1, 10px)
+-webkit-line-clamp: calc(0) = -webkit-line-clamp: calc(0); | webkitLineClamp=1
+widows: calc(0) = widows: calc(0); | widows=1
+grid-row-start: calc(0) =  | gridRowStart=auto
+grid-row-start: span calc(-2) = grid-row-start: span calc(-2); | gridRowStart=span 1
+aspect-ratio: calc(-1) / 2 = aspect-ratio: calc(-1) / 2; | aspectRatio=0 / 2
+aspect-ratio: calc(2) / 2 = aspect-ratio: calc(2) / 2; | aspectRatio=2 / 2
+flex: calc(-1) calc(-2) 0px = flex: calc(-1) calc(-2) 0px; | flexGrow=0 flexShrink=0
+font: calc(-5) 12px serif = font: calc(-5) 12px serif; | fontWeight=1
+font: calc(1200) 12px serif = font: calc(1200) 12px serif; | fontWeight=1000
+text-size-adjust: calc(-5%) = text-size-adjust: calc(-5%); | textSizeAdjust=0%
+font-stretch: calc(50% + 10%) = font-stretch: calc(60%); | fontStretch=60%
+border-image-slice: calc(-5) = border-image-slice: calc(-5); | borderImageSlice=0
+border-image-width: calc(-5) = border-image-width: calc(-5); | borderImageWidth=0
+border-image-outset: calc(-5) = border-image-outset: calc(-5); | borderImageOutset=0
+scale: calc(-5) = scale: calc(-5); | scale=-5
+order: calc(100vw / 1px - 790) = order: calc((100vw / 1px) - 790); | order=10
+column-count: calc(100vw / 1px - 798) = column-count: calc((100vw / 1px) - 798); | columnCount=2
+column-count: calc(100vw / 1px - 801) = column-count: calc((100vw / 1px) - 801); | columnCount=1
+fill-opacity: calc(-5) = fill-opacity: calc(-5); | fillOpacity=0
+stroke-miterlimit: calc(0) = stroke-miterlimit: calc(0); | strokeMiterlimit=0
+font-variation-settings: "wght" calc(-1) = font-variation-settings: "wght" calc(-1); | fontVariationSettings="wght" -1
+font-feature-settings: "liga" calc(-1) = font-feature-settings: "liga" calc(-1); | fontFeatureSettings="liga" -1
+letter-spacing: calc(-1) =  | letterSpacing=normal
+font-style: oblique calc(200deg) = font-style: oblique calc(200deg); | fontStyle=oblique 90deg
+font-style: oblique 200deg =  | fontStyle=normal
+font-style: oblique calc(20px) =  | fontStyle=normal
+font-weight: 1200 =  | fontWeight=400
+font-weight: calc(NaN) = font-weight: calc(NaN); | fontWeight=1
+column-count: 0 =  | columnCount=auto
+grid-row-start: span 0 =  | gridRowStart=auto
+text-size-adjust: -5% =  | textSizeAdjust=auto
+counter-reset: a calc(1.5) = counter-reset: a calc(1.5); | counterReset=a 2
+scale: round(down, 1, 0.1) = scale: calc(0.9); | scale=0.9
+scale: round(down, 0.3, 0.1) = scale: calc(0.2); | scale=0.2
+scale: round(up, 0.3, 0.1) = scale: calc(0.3); | scale=0.3
+scale: round(down, 0.7, 0.1) = scale: calc(0.6); | scale=0.6
+scale: round(up, 0.7, 0.1) = scale: calc(0.7); | scale=0.7
+scale: round(0.25, 0.1) = scale: calc(0.2); | scale=0.2
+scale: round(0.15, 0.1) = scale: calc(0.1); | scale=0.1
+width: round(down, 100px, 0.1px) = width: calc(99.9px); | width=99.8906px
+width: round(down, 0.3px, 0.1px) = width: calc(0.2px); | width=0.1875px
+width: round(up, 0.3px, 0.1px) = width: calc(0.3px); | width=0.296875px
+width: round(up, 100px, 0.1px) = width: calc(100px); | width=100px
+width: round(down, 1em, 0.1px) = width: round(down, 1em, 0.1px); | width=39.8906px
+width: round(down, 1.1em, 0.1em) = width: round(down, 1.1em, 0.1em); | width=44px
+width: round(up, 1.1em, 0.1em) = width: round(up, 1.1em, 0.1em); | width=44px
+width: round(down, 33.3px, 0.3px) = width: calc(33px); | width=33px
+width: round(up, 33.3px, 0.3px) = width: calc(33.3px); | width=33.2969px
+width: round(down, 2.4em, 0.8em) = width: round(down, 2.4em, 0.8em); | width=96px
+width: round(to-zero, 2.4em, 0.8em) = width: round(to-zero, 2.4em, 0.8em); | width=96px
+width: round(down, 100vw, 0.1px) = width: round(down, 100vw, 0.1px); | width=799.891px
+width: round(up, 30%, 0.1px) = width: round(up, 30%, 0.1px); | width=235.297px
+width: round(down, 30%, 0.1px) = width: round(down, 30%, 0.1px); | width=235.188px
+scale: mod(1, 0.1) = scale: calc(0.1); | scale=0.1
+scale: rem(1, 0.1) = scale: calc(0.1); | scale=0.1
+scale: mod(0.3, 0.1) = scale: calc(0.1); | scale=0.1
+width: mod(100px, 0.1px) = width: calc(0.1px); | width=0.09375px
+width: rem(1.1em, 0.1em) = width: rem(1.1em, 0.1em); | width=0px

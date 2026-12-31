@@ -9,7 +9,10 @@ pub(crate) mod color;
 pub(crate) mod grid;
 pub(crate) mod image;
 pub(crate) mod length;
+pub(crate) mod math;
+pub(crate) mod relative_color;
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use swb_css::{ComponentValue, ParseError, Parser};
@@ -80,20 +83,57 @@ pub(crate) fn parse_number(p: &mut Parser<'_>) -> ParseResult<f32> {
         return Ok(n);
     }
     p.try_parse(|p| {
-        let node = length::parse_math_function(p)?;
+        let node = math::parse_math_function(p)?;
         node.as_number().ok_or(ParseError::Invalid)
+    })
+}
+
+/// Consumes a value of `range` with `parse`. Outside of it a written value is invalid, but the value of
+/// a math function is the nearest that is in it.
+/// <https://www.w3.org/TR/css-values-4/#calc-range>
+pub(crate) fn parse_in_range<T: PartialOrd + Copy>(
+    p: &mut Parser<'_>,
+    parse: impl FnOnce(&mut Parser<'_>) -> ParseResult<T>,
+    range: RangeInclusive<T>,
+) -> ParseResult<T> {
+    p.try_parse(|p| {
+        let is_math = matches!(p.peek(), Some(ComponentValue::Function(_)));
+        let value = parse(p)?;
+        if range.contains(&value) {
+            Ok(value)
+        } else if !is_math {
+            Err(ParseError::Invalid)
+        } else if value < *range.start() {
+            Ok(*range.start())
+        } else {
+            Ok(*range.end())
+        }
     })
 }
 
 /// Consumes a non-negative `<number>`.
 pub(crate) fn parse_non_negative_number(p: &mut Parser<'_>) -> ParseResult<f32> {
+    parse_in_range(p, parse_number, 0.0..=f32::INFINITY)
+}
+
+/// Consumes an `<integer [1,∞]>`.
+pub(crate) fn parse_positive_integer(p: &mut Parser<'_>) -> ParseResult<i32> {
+    parse_in_range(p, parse_integer, 1..=i32::MAX)
+}
+
+/// Consumes a `<percentage>`, including a math function that gives one; 100 for `100%`.
+pub(crate) fn parse_percentage(p: &mut Parser<'_>) -> ParseResult<f32> {
+    if let Ok(v) = p.expect_percentage() {
+        return Ok(v);
+    }
     p.try_parse(|p| {
-        let n = parse_number(p)?;
-        if n < 0.0 {
-            Err(ParseError::Invalid)
-        } else {
-            Ok(n)
+        let expr = math::parse_math_function(p)?;
+        if expr.kind != math::CalcKind::Percentage {
+            return Err(ParseError::Invalid);
         }
+        expr.as_number_or_percentage()
+            .map(|fraction| fraction * 100.0)
+            .ok_or(ParseError::Invalid)
     })
 }
 
@@ -105,7 +145,7 @@ pub(crate) fn parse_integer(p: &mut Parser<'_>) -> ParseResult<i32> {
         return Ok(n);
     }
     p.try_parse(|p| {
-        let node = length::parse_math_function(p)?;
+        let node = math::parse_math_function(p)?;
         let n = node.as_number().ok_or(ParseError::Invalid)?;
         // `round` takes halves away from zero; a negative half goes up.
         let n = if n.fract() == -0.5 {
@@ -119,7 +159,7 @@ pub(crate) fn parse_integer(p: &mut Parser<'_>) -> ParseResult<i32> {
 
 /// Converts an angle dimension to degrees.
 /// <https://www.w3.org/TR/css-values-4/#angles>
-fn angle_to_degrees(value: f32, unit: &str) -> Option<f32> {
+pub(crate) fn angle_to_degrees(value: f32, unit: &str) -> Option<f32> {
     let degrees = match unit.to_ascii_lowercase().as_str() {
         "deg" => value,
         "grad" => value * 0.9,
@@ -130,12 +170,27 @@ fn angle_to_degrees(value: f32, unit: &str) -> Option<f32> {
     Some(degrees)
 }
 
-/// Consumes an `<angle>` and returns it in degrees. With `allow_zero`, a
-/// unitless zero is accepted (as in gradients).
+/// The largest angle in degrees, 2.86708e15 as in Chrome 159: the largest multiple of 360 that is
+/// below its limit, so that a box turned by `calc(infinity * 1deg)` stands as before.
+const MAX_ANGLE: f32 = 10_680_705.0 * 268_435_456.0;
+
+/// Consumes an `<angle>`, also a math function that gives one, and returns it in degrees. With
+/// `allow_zero`, a unitless zero is accepted (as in gradients). An angle that is not a number is 0.
 pub(crate) fn parse_angle(p: &mut Parser<'_>, allow_zero: bool) -> ParseResult<f32> {
+    if let Ok(angle) = p.try_parse(|p| match math::parse_angle_math(p)? {
+        (value, math::CalcKind::Angle) => Ok(value as f32),
+        _ => Err(ParseError::Invalid),
+    }) {
+        return Ok(if angle.is_nan() {
+            0.0
+        } else {
+            angle.clamp(-MAX_ANGLE, MAX_ANGLE)
+        });
+    }
     p.try_parse(|p| match p.next() {
         Some(ComponentValue::Dimension { number, unit }) => {
-            angle_to_degrees(number.value, unit).ok_or(ParseError::Unexpected)
+            let angle = angle_to_degrees(number.value, unit).ok_or(ParseError::Unexpected)?;
+            Ok(angle.clamp(-MAX_ANGLE, MAX_ANGLE))
         }
         Some(ComponentValue::Number(n)) if allow_zero && n.value == 0.0 => Ok(0.0),
         Some(_) => Err(ParseError::Unexpected),

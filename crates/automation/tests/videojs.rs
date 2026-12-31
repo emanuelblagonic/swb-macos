@@ -170,7 +170,10 @@ const RECT_TOLERANCE: f64 = 0.1;
 /// 8,973 in the two title lines (glyph and stroke edges, and the poster behind
 /// them), 813 on the glyph edges of the header (logo, search button, links,
 /// y 40 to 80), 257 on the sponsor line (y 720 to 760) and 81 in the controls.
-const JS_OFF_DIFFERENT: usize = 30_099;
+/// (These numbers are of M13. Since the gradients of the controls have their colors in Oklab,
+/// as in Chromium, 30,206: the pixels that changed are nearer to the reference, 1.64 levels
+/// instead of 1.83 in the mean, but on the photo some more of them pass the tolerance.)
+const JS_OFF_DIFFERENT: usize = 30_206;
 
 /// The height of the viewport.
 const VIEWPORT_HEIGHT: f64 = 800.0;

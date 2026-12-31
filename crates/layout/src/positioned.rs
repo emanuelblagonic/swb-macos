@@ -1951,13 +1951,13 @@ pub(crate) fn style_transform(style: &ComputedStyle, reference: Rect) -> Matrix 
             }
             TransformFunction::Scale(x, y) => Matrix::new(*x, 0.0, 0.0, *y, 0.0, 0.0),
             TransformFunction::Rotate(degrees) => {
-                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (sin, cos) = (degrees % 360.0).to_radians().sin_cos();
                 Matrix::new(cos, sin, -sin, cos, 0.0, 0.0)
             }
             TransformFunction::Skew(x, y) => Matrix::new(
                 1.0,
-                y.to_radians().tan(),
-                x.to_radians().tan(),
+                (y % 360.0).to_radians().tan(),
+                (x % 360.0).to_radians().tan(),
                 1.0,
                 0.0,
                 0.0,
@@ -2014,7 +2014,7 @@ fn exact_sin_cos(degrees: f32) -> (f32, f32) {
             _ => (-1.0, 0.0),
         };
     }
-    degrees.to_radians().sin_cos()
+    (degrees % 360.0).to_radians().sin_cos()
 }
 
 #[cfg(test)]

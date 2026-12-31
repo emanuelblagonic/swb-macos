@@ -1,6 +1,6 @@
 //! Drawing the gradients of a display list: one gradient in a box, and the
 //! tiles of a gradient layer (CSS Images 3 §3.1, `background-image` and
-//! mask layers). The color math is in `gradient.rs` (linear), `radial.rs`
+//! mask layers). The color math is in `gradient.rs` and `linear.rs`, `radial.rs`
 //! and `conic.rs`.
 
 use swb_layout::{Point, Rect};
@@ -16,7 +16,7 @@ use crate::svg::MAX_RENDER_PIXELS;
 /// one; with more, one tile is rendered and repeated as an image.
 pub(crate) const MAX_GRADIENT_TILES: i64 = 16;
 
-/// The most pixels of a radial or conic gradient that are rendered at once, in
+/// The most pixels of a gradient of [`PointShader`] that are rendered at once, in
 /// a band of rows (4 MB).
 const SHADED_BAND_PIXELS: f64 = 1_048_576.0;
 
@@ -39,7 +39,8 @@ impl Rasterizer<'_> {
         if n == 0 {
             return;
         }
-        let (start, end, line_len) = gradient_line(rect, gradient.angle_deg);
+        let (start, end, line_len) =
+            gradient_line(rect, gradient.angle_in(rect.width, rect.height));
         let start = self.to_device_point(start);
         let end = self.to_device_point(end);
         let shader = gradient_shader(
@@ -139,34 +140,35 @@ impl Rasterizer<'_> {
         if is_tiled(area, tile) {
             self.gradient_tiles(gradient, current, area, tile);
         } else {
-            self.gradient_copy(tile, area, gradient, current);
+            let shader = PointShader::new(gradient, current, tile.width, tile.height);
+            self.gradient_copy(tile, area, gradient, (current, shader.as_ref()));
         }
     }
 
-    /// Draws one gradient whose box is `rect` in the part `clip` of it.
-    fn gradient_copy(&mut self, rect: Rect, clip: Rect, gradient: GradientRef<'_>, current: Rgba) {
-        match gradient {
-            GradientRef::Linear(g) => self.linear_gradient(rect, clip, g, current),
-            GradientRef::Radial(_) | GradientRef::Conic(_) => {
-                self.shaded_gradient(rect, clip, gradient, current);
-            }
-        }
-    }
-
-    /// Fills the part of `rect` inside `clip` with a radial or conic
-    /// gradient: the color of each device pixel is the one at its center
-    /// ([`PointShader`]), in bands that bound the memory.
-    fn shaded_gradient(
+    /// Draws one gradient whose box is `rect` in the part `clip` of it. `shader` is its
+    /// [`PointShader`], made once for all copies.
+    fn gradient_copy(
         &mut self,
         rect: Rect,
         clip: Rect,
         gradient: GradientRef<'_>,
-        current: Rgba,
+        (current, shader): (Rgba, Option<&PointShader>),
     ) {
+        match (gradient, shader) {
+            (_, Some(shader)) => self.shaded_gradient(rect, clip, shader),
+            (GradientRef::Linear(g), None) if !gradient.is_shaded() => {
+                self.linear_gradient(rect, clip, g, current);
+            }
+            // No color stops.
+            _ => {}
+        }
+    }
+
+    /// Fills the part of `rect` inside `clip` with a gradient whose pixels swb computes: the color
+    /// of each device pixel is the one at its center
+    /// ([`PointShader`]), in bands that bound the memory.
+    fn shaded_gradient(&mut self, rect: Rect, clip: Rect, shader: &PointShader) {
         let Some(fill) = rect.intersection(&clip) else {
-            return;
-        };
-        let Some(shader) = PointShader::new(gradient, current, rect.width, rect.height) else {
             return;
         };
         if let Some(color) = shader.solid() {
@@ -180,7 +182,7 @@ impl Rasterizer<'_> {
         let scale = f64::from(self.params.scale);
         for piece in self.pieces(snap(self.to_device(fill))) {
             if let Some(piece) = piece.intersection(&visible) {
-                self.shaded_piece(&shader, piece, (origin, scale));
+                self.shaded_piece(shader, piece, (origin, scale));
             }
         }
     }
@@ -245,6 +247,7 @@ impl Rasterizer<'_> {
         };
         match self.tile_plan(area, tile, visible) {
             TilePlan::Copies { columns, rows, .. } => {
+                let shader = PointShader::new(gradient, current, tile.width, tile.height);
                 for row in rows.0..rows.1 {
                     for column in columns.0..columns.1 {
                         let copy = Rect::new(
@@ -254,7 +257,7 @@ impl Rasterizer<'_> {
                             tile.height,
                         );
                         if let Some(part) = copy.intersection(&area) {
-                            self.gradient_copy(copy, part, gradient, current);
+                            self.gradient_copy(copy, part, gradient, (current, shader.as_ref()));
                         }
                     }
                 }

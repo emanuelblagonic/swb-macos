@@ -580,7 +580,7 @@ Differences that stay (reasons and numbers: the tables in the tests):
 - Step 5 (`css_second_set_small.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): text is not justified,
   so `text-align: justify` and `text-align-last: justify` align to the start (22 rows of rects
   and characters); `calc()` in `orphans` and `widows` is written as the rounded integer in
-  `element.style` (8 values); `caret-color: AccentColor` is valid; the legacy `page-break-*` names with `var()` store the
+  `element.style` (8 values; Chrome's text since ADR 0208); `caret-color: AccentColor` is valid; the legacy `page-break-*` names with `var()` store the
   value of the longhand (3 values); `scrollbar-gutter` takes no space (2 rows); `paint-order` is
   ignored in SVG (1 row); the stroke of 20 px and the stroke with an underline and a shadow differ
   at the corners and the bottom by 1 to 3 px of ink (4 rows); the text that an ellipsis cuts has one client

@@ -907,7 +907,7 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
     reads back; the rule and the matching stay (Chromium changes the face).
   - Departures (the rows of `font_faces.rs`): `FontFaceSet` is a global (Chromium
     has no interface object); `calc()` in a descriptor reads back as written
-    and `oblique 1turn`, a `calc()` stretch and `"wght"` without a number do not
+    and `oblique 1turn` and `"wght"` without a number do not
     parse; `url(` without `)` as a source is an error (Chromium takes it as an
     empty URL: status `unloaded`); the prototype of the set's iterators has
     `%IteratorPrototype%` as its parent (in Chromium 148 it has not: the

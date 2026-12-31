@@ -15,8 +15,50 @@ pub(crate) fn compare(
     html: &'static str,
     script: &'static str,
     chrome: &'static str,
-    departures: &'static [(&'static str, &'static str, &'static str)],
+    departures: &[(&'static str, &'static str, &'static str)],
 ) {
+    compare_with(html, script, chrome, departures, |a, b| a == b);
+}
+
+/// [`compare`], but numbers can differ by 0.001 of their size (or by 0.0002): coordinates of colors, which
+/// Chrome converts with other rounded matrices.
+#[allow(dead_code)] // Not every test program has colors.
+pub(crate) fn compare_near(
+    html: &'static str,
+    script: &'static str,
+    chrome: &'static str,
+    departures: &[(&'static str, &'static str, &'static str)],
+) {
+    compare_with(html, script, chrome, departures, near);
+}
+
+/// True if the texts have the same words and nearly the same numbers.
+fn near(a: &str, b: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split_inclusive([' ', ',', '(', ')', '%'])
+            .flat_map(|w| {
+                let (word, end) = w.split_at(w.len() - usize::from(w.len() > 1));
+                [word.to_owned(), end.to_owned()]
+            })
+            .collect()
+    };
+    let (a, b) = (words(a), words(b));
+    let same = |(a, b): (&String, &String)| {
+        a == b
+            || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y))
+                if (x - y).abs() <= (y.abs() * 0.001).max(0.0002))
+    };
+    a.len() == b.len() && a.iter().zip(&b).all(same)
+}
+
+fn compare_with(
+    html: &'static str,
+    script: &'static str,
+    chrome: &'static str,
+    departures: &[(&'static str, &'static str, &'static str)],
+    same: fn(&str, &str) -> bool,
+) {
+    let departures = departures.to_vec();
     on_page_thread(move || {
         let mut page = new_page(Arc::new(OnePage::new(html)), 1, Size::new(800.0, 600.0));
         page.set_javascript(true);
@@ -37,7 +79,7 @@ pub(crate) fn compare(
             let departure = departures.iter().find(|d| d.0 == name);
             let want = &departure.map_or(want.to_owned(), |d| want.replace(d.1, d.2));
             let got = got.next().unwrap_or("nothing");
-            if got != want {
+            if !same(got, want) {
                 wrong.push(format!("{got}\n  Chrome: {want}"));
             }
         }

@@ -182,9 +182,9 @@ fn round_half_away(v: f64) -> i32 {
     v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
-/// True for a `color-mix()` value (it may hold `currentcolor`).
+/// True for a color function that waits for `currentcolor`.
 fn is_mix(c: Color) -> bool {
-    matches!(c, Color::Special(id) if matches!(id.get(), crate::values::color_mix::Special::Mix(_)))
+    matches!(c, Color::Special(id) if id.waits())
 }
 
 /// The number of a computed dimension in `unit` (`2s`, `1dppx`).

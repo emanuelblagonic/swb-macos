@@ -717,8 +717,8 @@ fn line_height(a: LineHeight, b: LineHeight, p: Blend) -> Option<LineHeight> {
 // ----- Lengths and percentages -----
 
 /// The px and percentage parts of a length-percentage whose expression is
-/// linear (no `min()`, `max()`, `clamp()`).
-fn linear_parts(v: &LengthPercentage) -> Option<(f64, f64)> {
+/// linear (no `min()`, `max()`, `clamp()` or other function).
+pub(crate) fn linear_parts(v: &LengthPercentage) -> Option<(f64, f64)> {
     match v {
         LengthPercentage::Px(px) => Some((f64::from(*px), 0.0)),
         LengthPercentage::Percent(pct) => Some((0.0, f64::from(*pct))),
@@ -810,6 +810,10 @@ fn calc_of(v: &LengthPercentage) -> ComputedCalc {
 
 /// The clamp of a non-negative length-percentage.
 fn clamp_non_negative(v: LengthPercentage) -> LengthPercentage {
+    // The size that percentages refer to is not negative, so neither is a sum without a negative term.
+    if linear_parts(&v).is_some_and(|(px, pct)| px >= 0.0 && pct >= 0.0) {
+        return v;
+    }
     match v {
         LengthPercentage::Px(px) => LengthPercentage::Px(px.max(0.0)),
         LengthPercentage::Percent(pct) => LengthPercentage::Percent(pct.max(0.0)),

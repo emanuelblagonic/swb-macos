@@ -66,7 +66,7 @@ pub enum Color {
     CurrentColor,
     /// A concrete color.
     Rgba(Rgba),
-    /// A `color-mix()` result with float coordinates, or a mix with
+    /// A color with float coordinates, or a function that waits for
     /// `currentcolor` (see [`super::color_mix`]).
     Special(ColorId),
 }
@@ -91,19 +91,21 @@ impl Color {
         let Color::Special(id) = self else {
             return None;
         };
-        match id.get() {
-            Special::Wide(_) => Some(id),
-            Special::Mix(m) => {
-                // `currentcolor` of the `color` property is the exact color
-                // of the parent, if it has one.
-                let current = match exact.map(ColorId::get) {
-                    Some(Special::Wide(w)) => w,
-                    _ => Wide::from_rgba(current_color),
-                };
-                // `None` if the table is full: the caller uses the 8-bit
-                // color.
-                ColorId::intern(Special::Wide(m.resolve_wide(current)))
-            }
+        let special = id.get();
+        if let Special::Wide(_) = special {
+            return Some(id);
+        }
+        // `currentcolor` of the `color` property is the exact color of the
+        // parent, if it has one.
+        let current = match exact.map(ColorId::get) {
+            Some(Special::Wide(w)) => w,
+            _ => Wide::from_rgba(current_color),
+        };
+        // `None` for an 8-bit color, and if the table is full: the caller
+        // uses the 8-bit color.
+        match super::color_mix::wide_color(special.resolve(current)) {
+            Color::Special(id) => Some(id),
+            _ => None,
         }
     }
 
@@ -112,10 +114,10 @@ impl Color {
     /// coordinates is serialized in its space.
     pub fn resolved_text(self, current_color: Rgba) -> String {
         match self {
-            Color::Special(id) => match id.get() {
-                Special::Wide(w) => w.serialize(),
-                Special::Mix(m) => m.resolve(current_color).serialize(),
-            },
+            Color::Special(id) => {
+                let current = Wide::from_rgba(current_color);
+                id.get().resolve(current).serialize()
+            }
             other => crate::cssom::rgba_text(other.resolve(current_color)),
         }
     }
@@ -126,10 +128,7 @@ impl Color {
         match self {
             Color::CurrentColor => "currentcolor".to_owned(),
             Color::Rgba(c) => crate::cssom::rgba_text(c),
-            Color::Special(id) => match id.get() {
-                Special::Wide(w) => w.serialize(),
-                Special::Mix(m) => m.serialize(),
-            },
+            Color::Special(id) => id.get().serialize(),
         }
     }
 }

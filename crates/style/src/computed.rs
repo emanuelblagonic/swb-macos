@@ -818,7 +818,7 @@ impl ComputedStyle {
             }
             _ => (f64::from(unrounded) * s * unit + 0.5 + 1e-4).floor() / unit,
         };
-        (device / s) as f32
+        crate::Length::clamp_px((device / s) as f32)
     }
 
     /// The computed line height in px, for `lh` and `rlh`: `normal` is

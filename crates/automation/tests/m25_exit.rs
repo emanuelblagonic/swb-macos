@@ -589,9 +589,8 @@ mod item5_style_images {
     //! (Chromium takes the first, swb the last; backlog "Exif (M25 step 4, ADR 0067)") and
     //! `image-orientation: none` (computed `from-image` in swb). `css_conic_gradient.rs` has 8 rows
     //! of pixels (a pixel center exactly on the start-angle line or a hard stop there; tiles of
-    //! 33.3 px; anti-aliasing at curves; backlog "Conic gradients (M25 step 4, ADR 0067)") and 2 style
-    //! forms (`in oklab`; `currentcolor`; backlog "Gradients: the linear gradient ignores transition
-    //! hints"). `static_position_align.rs` has 2 rows (a float of the same inline formatting
+    //! 33.3 px; anti-aliasing at curves; backlog "Conic gradients (M25 step 4, ADR 0067)"; its
+    //! 2 style forms went with ADR 0206). `static_position_align.rs` has 2 rows (a float of the same inline formatting
     //! context; `direction: rtl`; backlog "Static positions (M25 step 4, ADR 0067)"). `computed-initial`:
     //! 44 prefixes of properties that swb leaves without a value on purpose. The owner's open
     //! decision: a page that sets a property of the initial-value table (for example
@@ -1123,8 +1122,8 @@ const BACKLOG: &[(&str, &str, &str)] = &[
     ("item 5", "Conic gradients (M25 step 4, ADR 0067)", ""),
     (
         "item 5",
-        "Gradients: the computed value of a linear gradient keeps no specified",
-        "currentcolor",
+        "Gradients: `-webkit-radial-gradient()` is valid and paints nothing",
+        "ADR 0206",
     ),
     (
         "item 6",
@@ -1253,11 +1252,7 @@ mod guards {
             // row of `exif-css` img[3] went).
             ("crates/engine/tests/exif_orientation.rs", "DEPARTURES", 2),
             ("crates/engine/tests/css_conic_gradient.rs", "DEPARTURES", 8),
-            (
-                "crates/engine/tests/css_conic_gradient.rs",
-                "STYLE_DEPARTURES",
-                2,
-            ),
+            // `STYLE_DEPARTURES` had 2 rows and went: ADR 0206.
             (
                 "crates/engine/tests/static_position_align.rs",
                 "DEPARTURES",

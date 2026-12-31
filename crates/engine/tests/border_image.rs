@@ -51,13 +51,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "g-source-forms",
-        "border-image-source: -webkit-linear-gradient(red, blue)",
-        "[true,\"-webkit-linear-gradient(top, red, blue)\",\"border-image-source: -webkit-linear-gradient(top, red, blue);\",\"-webkit-linear-gradient(top, rgb(255, 0, 0), rgb(0, 0, 255))\"]",
-        "[true,\"-webkit-linear-gradient(red, blue)\",\"border-image-source: -webkit-linear-gradient(red, blue);\",\"linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))\"]",
-        "swb takes the prefixed linear gradient as the standard one; Chromium keeps the prefixed text and the direction `top`",
-    ),
-    (
-        "g-source-forms",
         "border-image-source: -webkit-radial-gradient(red, blue)",
         "[true,\"-webkit-radial-gradient(center, red, blue)\",\"border-image-source: -webkit-radial-gradient(center, red, blue);\",\"-webkit-radial-gradient(center, rgb(255, 0, 0), rgb(0, 0, 255))\"]",
         "[true,\"-webkit-radial-gradient(red, blue)\",\"border-image-source: -webkit-radial-gradient(red, blue);\",\"none\"]",
@@ -90,13 +83,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
         "[true,\"image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 1x);\",\"image-set(url(\\\"BASE/a.png\\\") 1dppx)\"]",
         "[true,\"image-set(url(\\\"a.png\\\") 1x)\",\"border-image-source: image-set(url(\\\"a.png\\\") 1x);\",\"url(\\\"BASE/a.png\\\")\"]",
         "swb keeps the chosen candidate as `url()` in the computed value; Chromium keeps `image-set()` with the resolution in `dppx` (the same for `background-image`)",
-    ),
-    (
-        "g-source-forms",
-        "border-image-source: linear-gradient(currentcolor, blue)",
-        "[true,\"linear-gradient(currentcolor, blue)\",\"border-image-source: linear-gradient(currentcolor, blue);\",\"linear-gradient(rgb(1, 2, 3), rgb(0, 0, 255))\"]",
-        "[true,\"linear-gradient(currentcolor, blue)\",\"border-image-source: linear-gradient(currentcolor, blue);\",\"linear-gradient(currentcolor, rgb(0, 0, 255))\"]",
-        "swb writes `currentcolor` in the computed gradient; Chromium writes the color of the element (the same for `background-image`)",
     ),
     (
         "g-source-forms",

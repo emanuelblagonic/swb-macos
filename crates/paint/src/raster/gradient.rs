@@ -18,7 +18,7 @@ use super::{solid_paint, to_skia_color};
 /// each kind.
 #[derive(Clone, Copy)]
 pub(super) enum GradientRef<'a> {
-    /// `linear-gradient()`: tiny-skia's shader.
+    /// `linear-gradient()`: tiny-skia's shader, or the pixels of `linear.rs`.
     Linear(&'a swb_style::LinearGradient),
     /// `radial-gradient()`: the pixels of `radial.rs`.
     Radial(&'a swb_style::RadialGradient),
@@ -27,12 +27,20 @@ pub(super) enum GradientRef<'a> {
 }
 
 impl GradientRef<'_> {
+    /// True if swb computes the pixels itself ([`PointShader`]).
+    pub(super) fn is_shaded(self) -> bool {
+        match self {
+            GradientRef::Linear(g) => is_shaded(g),
+            GradientRef::Radial(_) | GradientRef::Conic(_) => true,
+        }
+    }
+
     /// One tile of the gradient rendered at `size` (the tile is the
     /// gradient's box).
     pub(super) fn tile(self, current: Rgba, tile: Rect, size: IntSize) -> Option<Pixmap> {
         match self {
-            GradientRef::Linear(g) => gradient_tile(g, current, tile, size),
-            GradientRef::Radial(_) | GradientRef::Conic(_) => {
+            GradientRef::Linear(g) if !self.is_shaded() => gradient_tile(g, current, tile, size),
+            _ => {
                 let shader = PointShader::new(self, current, tile.width, tile.height)?;
                 let step = (
                     f64::from(tile.width) / f64::from(size.width()),
@@ -42,6 +50,16 @@ impl GradientRef<'_> {
             }
         }
     }
+}
+
+/// The most color stops of a linear gradient that tiny-skia's shader paints: it looks for the
+/// place of each pixel among them one after the other (100,000 stops: 16 s for a page).
+const MAX_SHADER_STOPS: usize = 64;
+
+/// True if swb computes the pixels of `gradient` itself (`linear.rs`): its colors do not mix as 8-bit
+/// colors in sRGB, or it has many stops.
+pub(crate) fn is_shaded(gradient: &swb_style::LinearGradient) -> bool {
+    gradient.stops.len() > MAX_SHADER_STOPS || gradient.mixes_in().is_some()
 }
 
 /// The gradient line of a linear gradient whose box is `rect`: its start
@@ -366,7 +384,7 @@ pub(super) fn gradient_tile(
     let to_pixmap = Transform::from_scale(width / tile.width, height / tile.height);
     let (start, end, line_len) = gradient_line(
         Rect::new(0.0, 0.0, tile.width, tile.height),
-        gradient.angle_deg,
+        gradient.angle_in(tile.width, tile.height),
     );
     let paint = match gradient_shader(gradient, current, line_len, (start, end), to_pixmap) {
         Some(shader) => Paint {

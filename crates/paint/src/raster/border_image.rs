@@ -231,7 +231,7 @@ impl Rasterizer<'_> {
         current: Rgba,
     ) {
         let shaded = PointShader::new(gradient, current, size.0, size.1);
-        if shaded.is_none() && !matches!(gradient, GradientRef::Linear(_)) {
+        if shaded.is_none() && gradient.is_shaded() {
             return;
         }
         for part in parts {
@@ -244,9 +244,9 @@ impl Rasterizer<'_> {
                 let x = start.x - part.from.x * sx;
                 let y = start.y - part.from.y * sy;
                 match (gradient, &shaded) {
-                    (GradientRef::Linear(g), _) => {
+                    (GradientRef::Linear(g), None) => {
                         let whole = Rect::new(0.0, 0.0, size.0, size.1);
-                        let (start, end, length) = gradient_line(whole, g.angle_deg);
+                        let (start, end, length) = gradient_line(whole, g.angle_in(size.0, size.1));
                         let to_device = Transform::from_row(sx, 0.0, 0.0, sy, x, y);
                         let shader = gradient_shader(g, current, length, (start, end), to_device);
                         if let Some(shader) = shader {

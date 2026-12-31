@@ -25,13 +25,38 @@ use std::sync::Arc;
 use serde_json::Value;
 use swb_engine::{Page, Size, Url};
 
-/// The values where swb departs from Chromium on purpose: (case, query
-/// index, the list entries `[property, value, computed]` that differ as
-/// swb gives them). Each entry replaces the entry with the same property
-/// and value.
+/// The values where swb departs from Chromium 148, the version of the probe
+/// files: (case, property, value, computed value as swb gives it). Each entry
+/// replaces the entry with the same property and value.
 const SWB_ENTRIES: &[(&str, &str, &str, &str)] = &[
-    // swb's `calc()` has no angles (as for `filter`): `hue-rotate()`.
-    ("rotate-values", "rotate", "calc(10deg + 5deg)", "invalid"),
+    // Chrome 159 keeps a missing component of `rgb()`, `hsl()` and `hwb()`
+    // (measured; ADR 0208).
+    ("c-color", "color", "rgb(none 0 0)", "color(srgb none 0 0)"),
+    (
+        "c-color",
+        "color",
+        "hsl(none 100% 50%)",
+        "hsl(none 100% 50%)",
+    ),
+    ("c-color", "color", "hwb(none 0% 0%)", "hwb(none 0% 0%)"),
+    (
+        "c-background-color",
+        "background-color",
+        "rgb(none 0 0)",
+        "color(srgb none 0 0)",
+    ),
+    (
+        "c-background-color",
+        "background-color",
+        "hsl(none 100% 50%)",
+        "hsl(none 100% 50%)",
+    ),
+    (
+        "c-background-color",
+        "background-color",
+        "hwb(none 0% 0%)",
+        "hwb(none 0% 0%)",
+    ),
     // Feature 2b: `subgrid` is not parsed (plan in ADR 0046).
     ("props-7", "grid-template-rows", "subgrid", "invalid"),
     (

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!-- Math functions with infinite values and NaN in a style sheet, whose text swb never writes. -->
+<meta charset="utf-8">
+<style>
+body { margin: 0; font: 16px/20px sans-serif; }
+#box { width: 500px; display: grid; }
+#box div { position: relative; grid-area: 1 / 1; }
+#r0 { width: calc(1px / 0); }
+#r1 { width: calc(-1px / 0); }
+#r2 { width: calc(0px / 0); }
+#r3 { width: calc(10px + 1px / 0); }
+#r4 { width: calc(10px + NaN * 1px); }
+#r5 { width: calc(1em + NaN * 1px); }
+#r6 { width: calc(1px * infinity); }
+#r7 { width: calc(10px + infinity * 1px - infinity * 1px); }
+#r8 { width: calc(1% / 0); }
+#r9 { width: calc(10% + 1px / 0); }
+#r10 { width: calc(10% + 0px / 0); }
+#r11 { width: calc(10% * NaN); }
+#r12 { width: max(NaN * 1px, 5px); }
+#r13 { width: max(NaN * 1px, 5%); }
+#r14 { width: min(infinity * 1px, 5px); }
+#r15 { width: min(10%, 1px / 0); }
+#r16 { width: max(10%, 1px / 0); }
+#r17 { width: clamp(none, 5em, none); }
+#r18 { width: clamp(none, 10%, none); }
+#r19 { width: clamp(1px, NaN * 1px, 5px); }
+#r20 { width: clamp(1px, 5px, 1px / 0); }
+#r21 { width: calc(1px / (1 / 0)); }
+#r22 { width: calc(1px / -0); }
+#r23 { width: calc(1em * (1 / 0)); }
+#r24 { width: calc(10px / 0 * 0); }
+#r25 { margin-left: calc(-1px / 0); }
+#r26 { margin-left: calc(1px / 0); }
+#r27 { margin-left: calc(5px + 0px / 0); }
+#r28 { margin-left: calc(10% - 1px / 0); }
+#r29 { margin-left: calc(NaN * 1%); }
+#r30 { opacity: calc(1 / 0); }
+#r31 { opacity: calc(-1 / 0); }
+#r32 { opacity: calc(0 / 0); }
+#r33 { opacity: calc(1% / 0); }
+#r34 { opacity: calc(0.5 + NaN); }
+#r35 { opacity: calc(infinity); }
+#r36 { opacity: max(NaN, 0.5); }
+#r37 { z-index: calc(1 / 0); }
+#r38 { z-index: calc(-1 / 0); }
+#r39 { z-index: calc(0 / 0); }
+#r40 { z-index: calc(NaN); }
+#r41 { z-index: calc(3 + NaN); }
+#r42 { line-height: calc(1 / 0); }
+#r43 { line-height: calc(0 / 0); }
+#r44 { line-height: calc(1px / 0); }
+#r45 { line-height: calc(1em + 0px / 0); }
+#r46 { line-height: calc(1% / 0); }
+#r47 { font-size: calc(1px / 0); }
+#r48 { font-size: calc(0px / 0); }
+#r49 { font-size: calc(10px + NaN * 1px); }
+#r50 { font-size: calc(1% / 0); }
+#r51 { font-size: calc(1em / 0); }
+#r52 { letter-spacing: calc(1px / 0); }
+#r53 { letter-spacing: calc(0px / 0); }
+#r54 { letter-spacing: calc(-1px / 0); }
+#r55 { flex-grow: calc(1 / 0); }
+#r56 { flex-grow: calc(0 / 0); }
+#r57 { flex-grow: calc(2 + NaN); }
+#r58 { transform: translateX(calc(1px / 0)); }
+#r59 { transform: translateX(calc(0px / 0)); }
+#r60 { transform: translateX(calc(10% + 0px / 0)); }
+#r61 { transform: scale(calc(1 / 0)); }
+#r62 { transform: scale(calc(0 / 0)); }
+#r63 { transform: skewX(calc(infinity * 1deg)); }
+#r64 { transform: skewX(calc(1deg / 0)); }
+#r65 { transform: skewX(calc(1rad / 0)); }
+#r66 { transform: skewX(calc(NaN * 1deg)); }
+#r67 { transform: rotate3d(1, 1, 0, calc(infinity * 1deg)); }
+#r68 { transform: rotate(calc(infinity * 1deg)); }
+#r69 { transform: skewX(1e20deg); }
+#r70 { transform: rotate3d(1, 1, 0, 3.6e20deg); }
+#r71 { filter: hue-rotate(calc(infinity * 1deg)); }
+#r72 { filter: hue-rotate(calc(NaN * 1deg)); }
+#r73 { filter: blur(calc(1px / 0)); }
+#r74 { filter: blur(calc(0px / 0)); }
+#r75 { filter: brightness(calc(1 / 0)); }
+#r76 { filter: brightness(calc(0 / 0)); }
+#r77 { filter: opacity(calc(1 / 0)); }
+#r78 { border-radius: calc(1px / 0); }
+#r79 { border-radius: calc(0px / 0); }
+#r80 { background-position: calc(1px / 0) 0px; }
+#r81 { background-position: calc(50% + 0px / 0) 0px; }
+#r82 { transition-duration: calc(1s / 0); }
+#r83 { transition-duration: calc(0s / 0); }
+#r84 { grid-template-columns: calc(1px / 0); }
+#r85 { grid-template-columns: calc(0px / 0); }
+#r86 { grid-template-columns: calc(1fr); }
+#r87 { color: rgb(calc(1 / 0) 0 0); }
+#r88 { color: rgb(calc(0 / 0) 0 0); }
+#r89 { color: rgb(calc(20 + NaN) 7 7); }
+#r90 { color: rgb(1 2 3 / calc(1 / 0)); }
+#r91 { color: rgb(1 2 3 / calc(0 / 0)); }
+#r92 { color: rgb(1 2 3 / calc(0.5 + NaN)); }
+#r93 { color: hsl(calc(1deg / 0) 50% 50%); }
+#r94 { color: hsl(calc(40deg + NaN * 1deg) 50% 50%); }
+#r95 { color: oklch(0.5 calc(1 / 0) 30); }
+#r96 { color: lab(calc(0 / 0) 10 10); }
+#r97 { color: color(srgb calc(1 / 0) 0 0); }
+#r98 { color: color(srgb calc(0 / 0) 0.5 0); }
+</style>
+<div id="box"></div>
+<script>
+const R = [["width", "calc(1px / 0)"], ["width", "calc(-1px / 0)"], ["width", "calc(0px / 0)"], ["width", "calc(10px + 1px / 0)"], ["width", "calc(10px + NaN * 1px)"], ["width", "calc(1em + NaN * 1px)"], ["width", "calc(1px * infinity)"], ["width", "calc(10px + infinity * 1px - infinity * 1px)"], ["width", "calc(1% / 0)"], ["width", "calc(10% + 1px / 0)"], ["width", "calc(10% + 0px / 0)"], ["width", "calc(10% * NaN)"], ["width", "max(NaN * 1px, 5px)"], ["width", "max(NaN * 1px, 5%)"], ["width", "min(infinity * 1px, 5px)"], ["width", "min(10%, 1px / 0)"], ["width", "max(10%, 1px / 0)"], ["width", "clamp(none, 5em, none)"], ["width", "clamp(none, 10%, none)"], ["width", "clamp(1px, NaN * 1px, 5px)"], ["width", "clamp(1px, 5px, 1px / 0)"], ["width", "calc(1px / (1 / 0))"], ["width", "calc(1px / -0)"], ["width", "calc(1em * (1 / 0))"], ["width", "calc(10px / 0 * 0)"], ["margin-left", "calc(-1px / 0)"], ["margin-left", "calc(1px / 0)"], ["margin-left", "calc(5px + 0px / 0)"], ["margin-left", "calc(10% - 1px / 0)"], ["margin-left", "calc(NaN * 1%)"], ["opacity", "calc(1 / 0)"], ["opacity", "calc(-1 / 0)"], ["opacity", "calc(0 / 0)"], ["opacity", "calc(1% / 0)"], ["opacity", "calc(0.5 + NaN)"], ["opacity", "calc(infinity)"], ["opacity", "max(NaN, 0.5)"], ["z-index", "calc(1 / 0)"], ["z-index", "calc(-1 / 0)"], ["z-index", "calc(0 / 0)"], ["z-index", "calc(NaN)"], ["z-index", "calc(3 + NaN)"], ["line-height", "calc(1 / 0)"], ["line-height", "calc(0 / 0)"], ["line-height", "calc(1px / 0)"], ["line-height", "calc(1em + 0px / 0)"], ["line-height", "calc(1% / 0)"], ["font-size", "calc(1px / 0)"], ["font-size", "calc(0px / 0)"], ["font-size", "calc(10px + NaN * 1px)"], ["font-size", "calc(1% / 0)"], ["font-size", "calc(1em / 0)"], ["letter-spacing", "calc(1px / 0)"], ["letter-spacing", "calc(0px / 0)"], ["letter-spacing", "calc(-1px / 0)"], ["flex-grow", "calc(1 / 0)"], ["flex-grow", "calc(0 / 0)"], ["flex-grow", "calc(2 + NaN)"], ["transform", "translateX(calc(1px / 0))"], ["transform", "translateX(calc(0px / 0))"], ["transform", "translateX(calc(10% + 0px / 0))"], ["transform", "scale(calc(1 / 0))"], ["transform", "scale(calc(0 / 0))"], ["transform", "skewX(calc(infinity * 1deg))"], ["transform", "skewX(calc(1deg / 0))"], ["transform", "skewX(calc(1rad / 0))"], ["transform", "skewX(calc(NaN * 1deg))"], ["transform", "rotate3d(1, 1, 0, calc(infinity * 1deg))"], ["transform", "rotate(calc(infinity * 1deg))"], ["transform", "skewX(1e20deg)"], ["transform", "rotate3d(1, 1, 0, 3.6e20deg)"], ["filter", "hue-rotate(calc(infinity * 1deg))"], ["filter", "hue-rotate(calc(NaN * 1deg))"], ["filter", "blur(calc(1px / 0))"], ["filter", "blur(calc(0px / 0))"], ["filter", "brightness(calc(1 / 0))"], ["filter", "brightness(calc(0 / 0))"], ["filter", "opacity(calc(1 / 0))"], ["border-radius", "calc(1px / 0)"], ["border-radius", "calc(0px / 0)"], ["background-position", "calc(1px / 0) 0px"], ["background-position", "calc(50% + 0px / 0) 0px"], ["transition-duration", "calc(1s / 0)"], ["transition-duration", "calc(0s / 0)"], ["grid-template-columns", "calc(1px / 0)"], ["grid-template-columns", "calc(0px / 0)"], ["grid-template-columns", "calc(1fr)"], ["color", "rgb(calc(1 / 0) 0 0)"], ["color", "rgb(calc(0 / 0) 0 0)"], ["color", "rgb(calc(20 + NaN) 7 7)"], ["color", "rgb(1 2 3 / calc(1 / 0))"], ["color", "rgb(1 2 3 / calc(0 / 0))"], ["color", "rgb(1 2 3 / calc(0.5 + NaN))"], ["color", "hsl(calc(1deg / 0) 50% 50%)"], ["color", "hsl(calc(40deg + NaN * 1deg) 50% 50%)"], ["color", "oklch(0.5 calc(1 / 0) 30)"], ["color", "lab(calc(0 / 0) 10 10)"], ["color", "color(srgb calc(1 / 0) 0 0)"], ["color", "color(srgb calc(0 / 0) 0.5 0)"]];
+for (let i = 0; i < R.length; i++) { const d = document.createElement('div'); d.id = 'r' + i; document.getElementById('box').append(d); }
+</script>

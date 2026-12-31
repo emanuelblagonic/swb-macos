@@ -121,7 +121,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
 | Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | cbc7ce85 | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
-| `DataTransfer.items`, `DataTransferItemList`, `DataTransferItem`: a script fills `input.files` | All | this commit | none | No `getAsFileSystemHandle`; `webkitGetAsEntry()` gives `null`; 10,000 files; no drag and drop |
+| `DataTransfer.items`, `DataTransferItemList`, `DataTransferItem`: a script fills `input.files` | All | dc514a27 | none | No `getAsFileSystemHandle`; `webkitGetAsEntry()` gives `null`; 10,000 files; no drag and drop |
 | Look of a file field: a button (`::file-selector-button`) and the names beside it | macOS (`swb_style::FIELD_PARTS`) | 9f6a8a67 | 0195 | English texts; the button stays on the left with `dir=rtl` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
 
@@ -258,6 +258,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - A percentage height is one of the container's height after its `min-height` and `max-height`; a button with a definite height is a base for the boxes in it;
   boxes that fit their contents count pictures with a percentage height or width as Chrome does; a row of a table takes its baseline from the final layout of
   its cells (ADR 0202).
+- The resampler of sound starts with an empty channel layout. Before, it freed what the stack happened to hold: a page with sound could stop the browser. The
+  original has the same line (`resampler_prepare` in `csrc/ffmpeg.c`).
 - `url(#id)` in `fill`, `stroke`, `clip-path` and `mask`, and the `href` of `<use>`, gradients and patterns, find the element in the tree of the element that has the
   declaration, the document or a shadow tree (ADR 0204). Before, they found only elements of the document, also from a shadow tree.
 - `new FormData(form)` has the entries of a form that is not in the document; before, it was empty. The `form` attribute of a control counts only while the
@@ -265,6 +267,18 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Radio buttons of a form or a tree outside the document have groups; before, several of a group could be checked. In all groups the newest button wins, as in Chrome (inserted, moved or
   renamed while it is checked, or checked by its attribute); before, the last one in the tree won.
 - A form body is at most 512 MB, and the files that a script gives to an input are at most 256 MB together.
+- Gradients (ADR 0206): `in <color space>` acts; before, a gradient with it was dropped. Stops that are not legacy colors mix in Oklab, not in sRGB. A line toward a
+  corner has the angle that belongs to the box, not 45°. `getComputedStyle` keeps the direction as written and gives the element's color for `currentcolor`; the
+  specified text follows Chrome's order. A linear gradient with more than 64 stops is computed by swb and not by tiny-skia: a channel can differ by 2 levels.
+- `calc()`, `min()`, `max()` and `clamp()` give angles everywhere, such as in `rotate(calc(3 * 45deg))` (ADR 0206); before, only in conic gradients. Their
+  text has canonical units (`calc(1in + 1px)` is `calc(97px)`). `clamp(none, …)`, `NaN` and a calculated percentage in `opacity` are valid.
+- Math (ADR 0208): the functions `round()`, `mod()`, `rem()`, `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()`, `exp()`,
+  `abs()`, `sign()` and `progress()`; units that multiply and divide (`calc(100px / 1px)`); numbers and angles that depend on the element. Before, a declaration with one of
+  them was dropped. A division by 0 is infinite; before, it was invalid. A calculated number out of the range of its property is the nearest one in it (`flex-grow: calc(-5)`);
+  before, it was invalid. A product has at most 256 operators. A font size is at most 10,000 px.
+- Colors (ADR 0208): relative colors (`rgb(from red r g b / 20%)`), `alpha()`, `contrast-color()`, `display-p3-linear`, and mixes in mixes with `currentcolor`. `none` in
+  `rgb()`, `hsl()` and `hwb()` stays; before, it was 0. Missing components carry over to other color spaces, and the colors of a `color-mix()` are not rounded to 8 bits first, so a
+  mix of `hsl()` colors can differ by one level.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and
   `@container` outside of style rules, a rule does not end at `;`: `@media all { a {}; b {} }` has no `b`, as in Chrome.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their

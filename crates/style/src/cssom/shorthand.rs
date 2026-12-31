@@ -19,8 +19,9 @@ use super::Value;
 use super::longhand::serialize_longhand;
 use super::props::{Kind, Ser, Shorthand, TABLE};
 use super::value::{Style, serialize};
-use crate::animation::transition_properties::{expand_transition, transition_value};
+use crate::animation::transition_properties::{expand_transition, split_outside, transition_value};
 use crate::parse::ParserContext;
+use crate::parse::math::is_number;
 use crate::properties::parse_declaration;
 
 /// The values that the shorthand `def` (index `index`) with the value
@@ -437,8 +438,7 @@ impl Parts<'_> {
         let mut factors = Vec::new();
         let mut basis = None;
         for part in p {
-            let number = matches!(part, [ComponentValue::Number(_)]);
-            if number && factors.len() < 2 {
+            if factors.len() < 2 && is_number(part) {
                 factors.push(serialize(part, Style::PLAIN));
             } else if basis.is_none() {
                 basis = Some(serialize_longhand(Ser::Length, part));
@@ -778,7 +778,7 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
         }
         Kind::Radius => {
             let split = |s: &str| {
-                let mut it = s.split(' ');
+                let mut it = split_outside(s, ' ').into_iter();
                 let h = it.next().unwrap_or("").to_owned();
                 let v = it.next().map_or_else(|| h.clone(), str::to_owned);
                 (h, v)
@@ -794,8 +794,8 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
         Kind::Font => font(&t),
         Kind::Background => background(&t, &implicit),
         Kind::Position => {
-            let xs: Vec<&str> = get(0).split(", ").collect();
-            let ys: Vec<&str> = get(1).split(", ").collect();
+            let xs = split_outside(get(0), ',');
+            let ys = split_outside(get(1), ',');
             if xs.len() != ys.len() {
                 return String::new();
             }
@@ -1021,7 +1021,7 @@ fn background(t: &[&str], implicit: &dyn Fn(usize) -> bool) -> String {
     // Layers (the image and the color may have commas of their own).
     if [1, 2, 3, 4, 5, 6, 7]
         .iter()
-        .any(|&i| t.get(i).is_some_and(|s| s.contains(',')))
+        .any(|&i| t.get(i).is_some_and(|s| split_outside(s, ',').len() > 1))
     {
         return String::new();
     }

@@ -29,7 +29,7 @@ use swb_css::{ComponentValue, ParseError, Parser};
 use super::time::{Number, Written, parse_number, saturate_literal};
 use crate::cssom::format_number;
 use crate::parse::ParseResult;
-use crate::parse::length::{CalcKind, parse_context_free_math};
+use crate::parse::math::{CalcKind, parse_context_free_math};
 
 /// The position of the jumps of `steps()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

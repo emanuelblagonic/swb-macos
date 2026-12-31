@@ -9,14 +9,17 @@ pub use color_mix::{ColorId, reset_color_table_warnings};
 mod conic;
 mod filter;
 mod font_variant;
+mod gradient;
 mod grid;
 #[macro_use]
 mod keywords;
 mod length;
 mod mask;
+mod math;
 pub(crate) mod matrix4;
 mod quotes;
 mod radial;
+mod relative;
 mod shape;
 mod svg;
 mod transform;
@@ -30,6 +33,7 @@ pub use conic::{ConicGradient, ConicItem, ConicPosition};
 pub use effects::{BoxShadow, CornerShape, Rotate, Scale, TextShadow, Translate};
 pub use filter::{DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS};
 pub use font_variant::{FeatureSetting, FontVariantLigatures, FontVariantNumeric};
+pub use gradient::{ColorPair, GradientDirection, Interpolation, LinearGradient};
 pub use grid::{
     GenericTrackBreadth, GenericTrackList, GenericTrackListEntry, GenericTrackListValue,
     GenericTrackRepeat, GenericTrackSize, GridAutoFlow, GridLine, GridTemplateAreas, LineName,
@@ -44,9 +48,12 @@ pub use length::{
     take_container_units_read,
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};
+pub(crate) use math::Signature;
+pub use math::{AngleUnit, MathFunction, Rounding};
 pub use matrix4::Matrix4;
 pub use quotes::{QuoteLang, Quotes};
 pub use radial::{GradientItem, RadialExtent, RadialGradient, RadialShape, RadialSize};
+pub(crate) use relative::{ColorFunction, Relative};
 pub use shape::{
     BasicShape, GeometryBox, Inset, MAX_PATH_DATA_BYTES, MAX_RELATIVE_SHAPE_POINTS,
     MAX_SHAPE_POINTS, ShapeClip, ShapePosition, ShapeRadius,
@@ -139,7 +146,7 @@ impl LineHeight {
     pub fn resolve(self, font_size: f32) -> Option<f32> {
         match self {
             LineHeight::Normal => None,
-            LineHeight::Number(n) => Some(n * font_size),
+            LineHeight::Number(n) => Some(Length::clamp_px(n * font_size)),
             LineHeight::Px(px) => Some(px),
         }
     }
@@ -184,22 +191,6 @@ pub enum Image {
     RadialGradient(Arc<RadialGradient>),
     /// A conic gradient.
     ConicGradient(Arc<ConicGradient>),
-}
-
-/// A computed `linear-gradient()`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LinearGradient {
-    /// The gradient line angle in degrees (0 = to top, 90 = to right).
-    pub angle_deg: f32,
-    /// Color stops, positions as fractions of the gradient line (resolved
-    /// at computed-value time when given as percentages; `None` means
-    /// "distribute evenly").
-    pub stops: Vec<(Color, Option<LengthPercentage>)>,
-    /// The transition hints: the index of the color stop before each one,
-    /// and its position. In order, at most one for each pair of stops.
-    pub hints: Vec<(usize, LengthPercentage)>,
-    /// True for `repeating-linear-gradient()`.
-    pub repeating: bool,
 }
 
 /// One axis of a `background-position`.

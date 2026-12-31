@@ -95,13 +95,7 @@ const TOLERANCE: i32 = 2;
 /// Lines of the answers of queries that test many values (one value per
 /// line) where swb departs from Chromium on purpose: (case, query index,
 /// line, swb's line, why).
-const SWB_LINES: &[(&str, usize, usize, &str, &str)] = &[(
-    "flt-syntax-hue-rotate",
-    0,
-    9,
-    r#""hue-rotate(calc(1deg + 2deg))" => false [] {}"#,
-    "swb's `calc()` has no angles",
-)];
+const SWB_LINES: &[(&str, usize, usize, &str, &str)] = &[];
 
 /// The pixel items where swb departs from Chromium on purpose: (case, item,
 /// why). The colors are not compared there.

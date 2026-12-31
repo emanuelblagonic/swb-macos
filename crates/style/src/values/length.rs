@@ -6,6 +6,8 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
+use super::math::MathFunction;
+
 use crate::font_units::{self, FontUnitRatios};
 
 thread_local! {
@@ -85,6 +87,14 @@ pub enum LengthUnit {
 }
 
 impl LengthUnit {
+    /// True if the size of the unit depends neither on the element nor on the window.
+    pub(crate) fn is_absolute(self) -> bool {
+        matches!(
+            self,
+            Self::Px | Self::Cm | Self::Mm | Self::Q | Self::In | Self::Pt | Self::Pc
+        )
+    }
+
     /// Parses a unit name (ASCII case-insensitive).
     ///
     /// The small, large and dynamic viewport units map to the plain ones
@@ -302,9 +312,24 @@ pub enum CalcNode {
     Max(Vec<CalcNode>),
     /// `clamp(min, value, max)`.
     Clamp(Box<CalcNode>, Box<CalcNode>, Box<CalcNode>),
+    /// Another math function; angles are in degrees.
+    Function(MathFunction, Vec<CalcNode>),
 }
 
 impl CalcNode {
+    /// True if no length in the expression depends on the element or the window.
+    pub(crate) fn is_absolute(&self) -> bool {
+        match self {
+            Self::Length(l) => l.unit.is_absolute(),
+            Self::Percentage(_) | Self::Number(_) => true,
+            Self::Sum(c) | Self::Min(c) | Self::Max(c) | Self::Function(_, c) => {
+                c.iter().all(Self::is_absolute)
+            }
+            Self::Product(a, b) | Self::Quotient(a, b) => a.is_absolute() && b.is_absolute(),
+            Self::Clamp(a, b, c) => a.is_absolute() && b.is_absolute() && c.is_absolute(),
+        }
+    }
+
     /// Computes this expression: lengths become px; percentages stay.
     pub fn compute(&self, ctx: &LengthContext) -> ComputedCalc {
         match self {
@@ -325,6 +350,9 @@ impl CalcNode {
                 Box::new(b.compute(ctx)),
                 Box::new(c.compute(ctx)),
             ),
+            CalcNode::Function(function, args) => {
+                ComputedCalc::Function(*function, args.iter().map(|n| n.compute(ctx)).collect())
+            }
         }
     }
 }
@@ -351,31 +379,56 @@ pub enum ComputedCalc {
     Max(Vec<ComputedCalc>),
     /// `clamp(min, value, max)`.
     Clamp(Box<ComputedCalc>, Box<ComputedCalc>, Box<ComputedCalc>),
+    /// Another math function; angles are in degrees.
+    Function(MathFunction, Vec<ComputedCalc>),
+}
+
+/// `choose(a, b)`, or NaN if one of them is NaN: `min()`, `max()` and `clamp()` pass NaN on
+/// (CSS Values 4 section 10.9), which `f32::min` and `f32::max` do not.
+fn or_nan(a: f32, b: f32, choose: fn(f32, f32) -> f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else {
+        choose(a, b)
+    }
 }
 
 impl ComputedCalc {
-    /// Evaluates the expression with `basis` as the 100% reference.
+    /// Evaluates the expression with `basis` as the 100% reference. The arithmetic is that of
+    /// IEEE 754 (`1px / 0` is infinite); of the result, NaN is 0 and an infinite value is the
+    /// largest `f32` (<https://www.w3.org/TR/css-values-4/#calc-ieee>).
     pub fn resolve(&self, basis: f32) -> f32 {
+        let value = self.evaluate(basis);
+        if value.is_nan() {
+            0.0
+        } else {
+            value.clamp(f32::MIN, f32::MAX)
+        }
+    }
+
+    /// The value of the expression, which can be infinite or NaN.
+    fn evaluate(&self, basis: f32) -> f32 {
         match self {
             ComputedCalc::Px(v) | ComputedCalc::Number(v) => *v,
             ComputedCalc::Percent(p) => p * basis,
-            ComputedCalc::Sum(c) => c.iter().map(|n| n.resolve(basis)).sum(),
-            ComputedCalc::Product(a, b) => a.resolve(basis) * b.resolve(basis),
-            ComputedCalc::Quotient(a, b) => {
-                let d = b.resolve(basis);
-                if d == 0.0 { 0.0 } else { a.resolve(basis) / d }
-            }
+            ComputedCalc::Sum(c) => c.iter().map(|n| n.evaluate(basis)).sum(),
+            ComputedCalc::Product(a, b) => a.evaluate(basis) * b.evaluate(basis),
+            ComputedCalc::Quotient(a, b) => a.evaluate(basis) / b.evaluate(basis),
             ComputedCalc::Min(c) => c
                 .iter()
-                .map(|n| n.resolve(basis))
-                .fold(f32::INFINITY, f32::min),
+                .map(|n| n.evaluate(basis))
+                .fold(f32::INFINITY, |a, b| or_nan(a, b, f32::min)),
             ComputedCalc::Max(c) => c
                 .iter()
-                .map(|n| n.resolve(basis))
-                .fold(f32::NEG_INFINITY, f32::max),
+                .map(|n| n.evaluate(basis))
+                .fold(f32::NEG_INFINITY, |a, b| or_nan(a, b, f32::max)),
             ComputedCalc::Clamp(lo, v, hi) => {
-                let lo = lo.resolve(basis);
-                v.resolve(basis).min(hi.resolve(basis)).max(lo)
+                let v = or_nan(v.evaluate(basis), hi.evaluate(basis), f32::min);
+                or_nan(lo.evaluate(basis), v, f32::max)
+            }
+            ComputedCalc::Function(function, args) => {
+                let args: Vec<f64> = args.iter().map(|n| n.evaluate(basis).into()).collect();
+                function.apply(&args) as f32
             }
         }
     }
@@ -385,9 +438,10 @@ impl ComputedCalc {
         match self {
             ComputedCalc::Px(_) | ComputedCalc::Number(_) => false,
             ComputedCalc::Percent(_) => true,
-            ComputedCalc::Sum(c) | ComputedCalc::Min(c) | ComputedCalc::Max(c) => {
-                c.iter().any(ComputedCalc::has_percentage)
-            }
+            ComputedCalc::Sum(c)
+            | ComputedCalc::Min(c)
+            | ComputedCalc::Max(c)
+            | ComputedCalc::Function(_, c) => c.iter().any(ComputedCalc::has_percentage),
             ComputedCalc::Product(a, b) | ComputedCalc::Quotient(a, b) => {
                 a.has_percentage() || b.has_percentage()
             }

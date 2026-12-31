@@ -23,8 +23,8 @@ use crate::parse::grid;
 use crate::parse::image::{SpecifiedImage, parse_image};
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{
-    Origin, ParseResult, ParserContext, parse_angle, parse_integer, parse_non_negative_number,
-    parse_number,
+    Origin, ParseResult, ParserContext, parse_angle, parse_in_range, parse_integer,
+    parse_non_negative_number, parse_number, parse_percentage, parse_positive_integer,
 };
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
@@ -394,23 +394,7 @@ fn parse_text_size_adjust(p: &mut Parser<'_>) -> ParseResult<TextSizeAdjust> {
     if p.expect_ident_matching("none").is_ok() {
         return Ok(TextSizeAdjust::Percent(100.0));
     }
-    let percent = if let Ok(v) = p.expect_percentage() {
-        v
-    } else {
-        p.try_parse(|p| {
-            let expr = crate::parse::length::parse_math_function(p)?;
-            if expr.kind != crate::parse::length::CalcKind::Percentage {
-                return Err(ParseError::Invalid);
-            }
-            expr.as_number_or_percentage()
-                .map(|fraction| fraction * 100.0)
-                .ok_or(ParseError::Invalid)
-        })?
-    };
-    if percent < 0.0 {
-        return Err(ParseError::Invalid);
-    }
-    Ok(TextSizeAdjust::Percent(percent))
+    parse_in_range(p, parse_percentage, 0.0..=f32::INFINITY).map(TextSizeAdjust::Percent)
 }
 
 /// `-webkit-line-clamp`: `none | <integer [1,∞]>`.
@@ -418,11 +402,7 @@ fn parse_line_clamp(p: &mut Parser<'_>) -> ParseResult<Option<i32>> {
     if p.expect_ident_matching("none").is_ok() {
         return Ok(None);
     }
-    let n = parse_integer(p)?;
-    if n < 1 {
-        return Err(ParseError::Invalid);
-    }
-    Ok(Some(n))
+    parse_positive_integer(p).map(Some)
 }
 
 /// Parses a comma-separated list into a shared slice.
@@ -519,27 +499,23 @@ pub(crate) fn parse_font_weight(p: &mut Parser<'_>) -> ParseResult<SpecifiedFont
     ]) {
         return Ok(v);
     }
-    p.try_parse(|p| parse_weight_number(p).map(SpecifiedFontWeight::Absolute))
+    parse_weight_number(p).map(SpecifiedFontWeight::Absolute)
 }
 
 /// A font weight number: `<number [1,1000]>`.
 pub(crate) fn parse_weight_number(p: &mut Parser<'_>) -> ParseResult<f32> {
-    let w = parse_number(p)?;
-    if (1.0..=1000.0).contains(&w) {
-        Ok(w)
-    } else {
-        Err(ParseError::Invalid)
-    }
+    parse_in_range(p, parse_number, 1.0..=1000.0)
 }
 
 /// `font-style`: `normal | italic | oblique <angle>?`.
 pub(crate) fn parse_font_style(p: &mut Parser<'_>) -> ParseResult<FontStyle> {
     let style = keyword(p, FontStyle::from_ident)?;
-    if style == FontStyle::Oblique
-        && let Ok(angle) = p.try_parse(|p| parse_angle(p, false))
-        && !(-90.0..=90.0).contains(&angle)
-    {
-        return Err(ParseError::Invalid);
+    if style == FontStyle::Oblique {
+        let mut is_angle = false;
+        let angle = |p: &mut Parser<'_>| parse_angle(p, false).inspect(|_| is_angle = true);
+        if parse_in_range(p, angle, -90.0..=90.0).is_err() && is_angle {
+            return Err(ParseError::Invalid);
+        }
     }
     Ok(style)
 }
@@ -559,14 +535,7 @@ pub(crate) fn parse_font_stretch(p: &mut Parser<'_>) -> ParseResult<f32> {
     ]) {
         return Ok(v);
     }
-    p.try_parse(|p| {
-        let v = p.expect_percentage()?;
-        if v >= 0.0 {
-            Ok(v)
-        } else {
-            Err(ParseError::Invalid)
-        }
-    })
+    parse_in_range(p, parse_percentage, 0.0..=f32::INFINITY)
 }
 
 /// `line-height`: `normal | <number [0,∞]> | <length-percentage [0,∞]>`.
@@ -1570,12 +1539,7 @@ pub(crate) fn parse_column_count(p: &mut Parser<'_>) -> ParseResult<Option<u32>>
     if p.expect_ident_matching("auto").is_ok() {
         return Ok(None);
     }
-    let n = parse_integer(p)?;
-    u32::try_from(n)
-        .ok()
-        .filter(|n| *n >= 1)
-        .map(Some)
-        .ok_or(ParseError::Invalid)
+    Ok(u32::try_from(parse_positive_integer(p)?).ok())
 }
 
 /// `row-gap` / `column-gap`: `normal | <length-percentage [0,∞]>`.

@@ -55,8 +55,8 @@ use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 use crate::filter;
 use crate::image::ImageKind;
 use crate::raster::{
-    ImageSource, PixelRect, RasterParams, SHADER_BAND, draws_rings, gradient_line, is_tiled,
-    round_half_up, snap, snap_by_size, snap_out, subpixel_position, vector_render_size,
+    ImageSource, PixelRect, RasterParams, SHADER_BAND, draws_rings, gradient_line, is_shaded,
+    is_tiled, round_half_up, snap, snap_by_size, snap_out, subpixel_position, vector_render_size,
 };
 
 /// The most rectangles of damage after a scroll: they are cut into disjoint
@@ -816,10 +816,18 @@ impl Walk<'_> {
                 clip,
                 gradient,
                 ..
-            } => rect.intersection(clip).is_none_or(|area| {
-                self.linear_moves(&scrolled, &state, cut, (area, *tile, gradient.angle_deg))
+            } if !is_shaded(gradient) => rect.intersection(clip).is_none_or(|area| {
+                self.linear_moves(
+                    &scrolled,
+                    &state,
+                    cut,
+                    (area, *tile, gradient.angle_in(tile.width, tile.height)),
+                )
             }),
-            DisplayItem::RadialGradient {
+            DisplayItem::LinearGradient {
+                rect, tile, clip, ..
+            }
+            | DisplayItem::RadialGradient {
                 rect, tile, clip, ..
             }
             | DisplayItem::ConicGradient {

@@ -38,6 +38,7 @@ use ids::LonghandValue;
 pub(crate) use ids::{ComputedSlot, LonghandId};
 use shorthand::ShorthandId;
 
+use crate::parse::math::with_known_lengths;
 use crate::parse::{ParseResult, ParserContext, is_custom_property_name};
 
 /// A CSS-wide keyword.
@@ -111,7 +112,8 @@ impl PropertyId {
     }
 }
 
-/// A declaration value that contains `var()` or `env()`, kept as written.
+/// A declaration value that contains `var()` or `env()`, or a number that depends on the element
+/// (`calc(1em / 1px)`), kept as written.
 #[derive(Debug, PartialEq)]
 pub(crate) struct UnparsedValue {
     /// The property as declared.
@@ -484,7 +486,10 @@ pub(crate) fn parse_declaration(
             ..cx.clone()
         })
     };
-    if has_references(value) {
+    let references = has_references(value);
+    let mut values = Vec::new();
+    let valid = !references && parse_property_value(property, value, &cx, &mut values).is_ok();
+    if references || (!valid && waits_for_lengths(property, value, &cx)) {
         let unparsed = Arc::new(UnparsedValue {
             property,
             tokens: value.to_vec(),
@@ -498,13 +503,19 @@ pub(crate) fn parse_declaration(
         );
         return true;
     }
-    let mut values = Vec::new();
-    if parse_property_value(property, value, &cx, &mut values).is_err() {
+    if !valid {
         trace!("invalid value for `{name}`");
         return false;
     }
     out.extend(values.into_iter().map(PropertyDeclaration::Value));
     true
+}
+
+/// True if a value that is invalid at parse time is valid for known lengths: a number in it depends on
+/// the element.
+fn waits_for_lengths(property: PropertyId, value: &[ComponentValue], cx: &ParserContext) -> bool {
+    with_known_lengths(value, &crate::values::LengthContext::DEFAULT)
+        .is_some_and(|known| parse_property_value(property, &known, cx, &mut Vec::new()).is_ok())
 }
 
 /// Parses the value of a longhand or shorthand (without CSS-wide keywords

@@ -24,7 +24,8 @@ use swb_css::{ParseError, Parser};
 
 use super::compute::ComputeContext;
 use crate::parse::color::parse_color;
-use crate::parse::length::{LengthOptions, parse_length_percentage, parse_math_function};
+use crate::parse::length::{LengthOptions, parse_length_percentage};
+use crate::parse::math::parse_math_function;
 use crate::parse::{ParseResult, ParserContext, parse_angle};
 use crate::values::{
     Color, DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS,

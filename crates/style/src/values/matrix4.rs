@@ -186,7 +186,7 @@ pub(crate) fn sin_cos(degrees: f64) -> (f64, f64) {
             _ => (-1.0, 0.0),
         };
     }
-    degrees.to_radians().sin_cos()
+    (degrees % 360.0).to_radians().sin_cos()
 }
 
 /// A rotation as a unit quaternion: x, y, z, w.
@@ -200,7 +200,7 @@ impl Quaternion {
         if length == 0.0 || !length.is_finite() {
             return Quaternion([0.0, 0.0, 0.0, 1.0]);
         }
-        let (sin, cos) = (degrees.to_radians() / 2.0).sin_cos();
+        let (sin, cos) = ((degrees % 720.0).to_radians() / 2.0).sin_cos();
         let [x, y, z] = axis.map(|v| v / length * sin);
         Quaternion([x, y, z, cos])
     }

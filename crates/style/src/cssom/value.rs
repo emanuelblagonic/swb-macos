@@ -19,10 +19,7 @@
 //!   `hsla()` and `hwb()` become `rgb(r, g, b)` or `rgba(r, g, b, a)`;
 //!   names and keywords stay names. Other color functions keep their form.
 //! - Strings use double quotes; `url()` contains a quoted string.
-//! - `calc()` sums whose terms have one unit are computed (`calc(15px)`);
-//!   other sums keep their terms, sorted (numbers, percentages, then
-//!   dimensions by unit), as CSS Values 4 §10.12 "simplification".
-//!   `min()` and `max()` of one unit are computed into `calc()`.
+//! - Math functions are simplified ([`math_text`]).
 //!
 //! Deliberate departures: numbers are the `f32` values of swb's tokenizer
 //! (Chromium keeps doubles, so values past six digits of precision near
@@ -33,12 +30,14 @@
 use std::fmt::Write as _;
 
 use swb_css::{
-    BlockKind, ComponentValue, Function, Number, Parser, serialize_identifier, split_on_commas,
+    BlockKind, ComponentValue, Function, Number, serialize_identifier, split_on_commas,
     trim_whitespace,
 };
 
-use crate::parse::color::parse_color;
-use crate::values::{Color, Rgba};
+use super::{gradient_text, math_text};
+
+use super::color_text::{self, write_color_value};
+use crate::values::Rgba;
 
 /// What a bare `0` (and in quirks mode any unitless number) is in a
 /// context.
@@ -136,7 +135,7 @@ fn trim_end_space(out: &mut String) {
 }
 
 /// Writes one component value.
-fn write_value(value: &ComponentValue, style: Style, out: &mut String) {
+pub(super) fn write_value(value: &ComponentValue, style: Style, out: &mut String) {
     match value {
         ComponentValue::Ident(name) => {
             if style.keep_case {
@@ -221,14 +220,18 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
             write_color_value(&ComponentValue::Function(f.clone()), out);
             return;
         }
+        name if color_text::holds_colors(f) => {
+            out.push_str(&color_text::color_function_text(name, &f.arguments));
+            return;
+        }
         "url" => {
             if let [ComponentValue::String(s)] = trim_whitespace(&f.arguments) {
                 write_url(s, out);
                 return;
             }
         }
-        "calc" | "min" | "max" | "clamp" | "-webkit-calc" => {
-            write_math(f, &lower, style, out);
+        name if math_text::is_math(name) => {
+            math_text::write_math(f, name, style, out);
             return;
         }
         _ => {}
@@ -252,7 +255,10 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
     } else {
         let arguments = trim_whitespace(&f.arguments);
         if lower.ends_with("-gradient") {
-            write_gradient_arguments(&lower, arguments, inner, out);
+            match gradient_text::arguments(&lower, arguments, inner) {
+                Some(text) => out.push_str(&text),
+                None => write_list(arguments, inner, out),
+            }
         } else if lower.starts_with("scale") {
             // A factor in percent is written as a number (`scale3d(50%, 2, 3)`
             // is `scale3d(0.5, 2, 3)`, measured in Chromium 148).
@@ -274,53 +280,6 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
         }
     }
     out.push(')');
-}
-
-/// The arguments of a gradient. The first part can hold zeros of another
-/// kind than the rest: the angle of a linear gradient, and the position
-/// after `at` of a conic gradient, so that the text parses again.
-fn write_gradient_arguments(
-    function: &str,
-    args: &[ComponentValue],
-    style: Style,
-    out: &mut String,
-) {
-    let comma = args
-        .iter()
-        .position(|v| matches!(v, ComponentValue::Comma))
-        .unwrap_or(args.len());
-    let (first, rest) = args.split_at(comma);
-    let at = first
-        .iter()
-        .position(|v| matches!(v, ComponentValue::Ident(name) if name.eq_ignore_ascii_case("at")));
-    match (style.zero, at) {
-        (Zero::Angle, Some(at)) => {
-            let (angle, position) = first.split_at(at);
-            write_list(angle, style, out);
-            if !angle.is_empty() {
-                out.push(' ');
-            }
-            let lengths = Style {
-                zero: Zero::Length,
-                ..style
-            };
-            write_list(position, lengths, out);
-        }
-        // `linear-gradient(0, …)`: a lone zero is the angle. In a radial
-        // gradient it is the radius, a length.
-        (Zero::Length, _)
-            if function.ends_with("linear-gradient")
-                && matches!(trim_whitespace(first), [ComponentValue::Number(n)] if n.value == 0.0) =>
-        {
-            let angle = Style {
-                zero: Zero::Angle,
-                ..style
-            };
-            write_list(first, angle, out);
-        }
-        _ => write_list(first, style, out),
-    }
-    write_list(rest, style, out);
 }
 
 /// What a bare `0` is among the arguments of the function `name`.
@@ -347,7 +306,7 @@ fn function_zero(name: &str, outer: Zero) -> Zero {
         | "repeat"
         | "rect" => Zero::Length,
         // A bare 0 is a stop, a hint or the `from` angle; the zeros of a
-        // position are lengths (`write_gradient_arguments`).
+        // position are lengths (`gradient_text`).
         "rotate"
         | "rotatex"
         | "rotatey"
@@ -359,7 +318,9 @@ fn function_zero(name: &str, outer: Zero) -> Zero {
         | "conic-gradient"
         | "repeating-conic-gradient" => Zero::Angle,
         "matrix" | "matrix3d" | "scale" | "scalex" | "scaley" | "scalez" | "scale3d"
-        | "rotate3d" | "cubic-bezier" | "steps" => Zero::Number,
+        | "rotate3d" | "cubic-bezier" | "steps" | "lab" | "lch" | "oklab" | "oklch" | "color" => {
+            Zero::Number
+        }
         _ => outer,
     }
 }
@@ -395,50 +356,6 @@ fn write_rect_arguments(args: &[ComponentValue], out: &mut String) {
 /// Splits values at top-level commas.
 pub(crate) fn split_commas(values: &[ComponentValue]) -> Vec<&[ComponentValue]> {
     split_on_commas(values).map(trim_whitespace).collect()
-}
-
-/// Writes a color value (a hash or a color function): as `rgb()` or
-/// `rgba()` if swb parses it, else as written.
-fn write_color_value(value: &ComponentValue, out: &mut String) {
-    let values = std::slice::from_ref(value);
-    let mut p = Parser::new(values);
-    match parse_color(&mut p) {
-        Ok(Color::Rgba(c)) => write_rgba(c, out),
-        Ok(Color::Special(id)) => {
-            let text = match value {
-                ComponentValue::Function(f) if f.name.eq_ignore_ascii_case("color-mix") => {
-                    crate::values::color_mix::specified_text(&f.arguments, &color_tokens_text)
-                }
-                // `oklch()`, `color()` and the like: written as computed.
-                ComponentValue::Function(f) if !f.name.eq_ignore_ascii_case("light-dark") => {
-                    match id.get() {
-                        crate::values::color_mix::Special::Wide(w) => Some(w.serialize()),
-                        crate::values::color_mix::Special::Mix(_) => None,
-                    }
-                }
-                _ => None,
-            };
-            match text {
-                Some(text) => out.push_str(&text),
-                None => out.push_str(&swb_css::serialize_component_values(values)),
-            }
-        }
-        _ => out.push_str(&swb_css::serialize_component_values(values)),
-    }
-}
-
-/// A color inside `color-mix()`: names in lower case, functions and hashes
-/// as `write_color_value` writes them.
-fn color_tokens_text(tokens: &[ComponentValue]) -> String {
-    let mut out = String::new();
-    match tokens {
-        [ComponentValue::Ident(name)] => out.push_str(&name.to_ascii_lowercase()),
-        [value @ (ComponentValue::Function(_) | ComponentValue::Hash { .. })] => {
-            write_color_value(value, &mut out);
-        }
-        other => out.push_str(&swb_css::serialize_component_values(other)),
-    }
-    out
 }
 
 /// `rgb(r, g, b)` or `rgba(r, g, b, a)`.
@@ -502,225 +419,6 @@ fn trim_zeros(text: &str) -> &str {
         return text;
     }
     text.trim_end_matches('0').trim_end_matches('.')
-}
-
-// ----- calc() -----
-
-/// A sum of terms: the value of each unit ("" for numbers, "%" for
-/// percentages), in the order of first appearance.
-#[derive(Clone, Debug, Default)]
-struct Sum {
-    terms: Vec<(String, f64)>,
-}
-
-impl Sum {
-    fn single(unit: &str, value: f64) -> Sum {
-        Sum {
-            terms: vec![(unit.to_owned(), value)],
-        }
-    }
-
-    fn add(mut self, other: Sum, sign: f64) -> Sum {
-        for (unit, value) in other.terms {
-            match self.terms.iter_mut().find(|(u, _)| *u == unit) {
-                Some(term) => term.1 += sign * value,
-                None => self.terms.push((unit, sign * value)),
-            }
-        }
-        self
-    }
-
-    /// The number if the sum is a plain number.
-    fn number(&self) -> Option<f64> {
-        match self.terms.as_slice() {
-            [(unit, value)] if unit.is_empty() => Some(*value),
-            [] => Some(0.0),
-            _ => None,
-        }
-    }
-
-    fn scale(mut self, factor: f64) -> Sum {
-        for term in &mut self.terms {
-            term.1 *= factor;
-        }
-        self
-    }
-
-    /// The terms in the order of CSS Values 4 §10.12: the number, the
-    /// percentage, then the dimensions by unit.
-    fn sorted(&self) -> Vec<(String, f64)> {
-        let mut terms = self.terms.clone();
-        terms.sort_by_key(|t| rank(&t.0));
-        terms
-    }
-
-    fn write(&self, out: &mut String) {
-        for (i, (unit, value)) in self.sorted().iter().enumerate() {
-            if i == 0 {
-                out.push_str(&format_number(*value));
-            } else if *value < 0.0 {
-                out.push_str(" - ");
-                out.push_str(&format_number(-value));
-            } else {
-                out.push_str(" + ");
-                out.push_str(&format_number(*value));
-            }
-            out.push_str(unit);
-        }
-    }
-}
-
-fn rank(unit: &str) -> (u8, String) {
-    match unit {
-        "" => (0, String::new()),
-        "%" => (1, String::new()),
-        other => (2, other.to_owned()),
-    }
-}
-
-/// Writes `calc()`, `min()`, `max()` or `clamp()`: computed where the
-/// terms allow it, else as written with the spacing normalized.
-fn write_math(f: &Function, lower: &str, style: Style, out: &mut String) {
-    let simplified = match lower {
-        "calc" | "-webkit-calc" => parse_sum(trim_whitespace(&f.arguments)),
-        "min" | "max" => {
-            let sums: Option<Vec<Sum>> = split_commas(&f.arguments)
-                .into_iter()
-                .map(parse_sum)
-                .collect();
-            sums.and_then(|sums| min_max(&sums, lower == "max"))
-        }
-        _ => None,
-    };
-    if let Some(sum) = simplified {
-        out.push_str("calc(");
-        if sum.terms.is_empty() {
-            out.push('0');
-        } else {
-            sum.write(out);
-        }
-        out.push(')');
-        return;
-    }
-    let name = if lower == "-webkit-calc" {
-        "calc"
-    } else {
-        lower
-    };
-    out.push_str(name);
-    out.push('(');
-    let parts = split_commas(&f.arguments);
-    for (i, part) in parts.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        match parse_sum(part) {
-            Some(sum) if !sum.terms.is_empty() => sum.write(out),
-            // A sum that swb keeps (a division by zero): its numbers are
-            // numbers, whatever a bare 0 is around the function.
-            _ => {
-                let numbers = Style {
-                    zero: Zero::Number,
-                    quirky_lengths: false,
-                    ..style
-                };
-                write_list(part, numbers, out);
-            }
-        }
-    }
-    out.push(')');
-}
-
-/// The value of `min()` or `max()` of sums of one and the same unit.
-fn min_max(sums: &[Sum], max: bool) -> Option<Sum> {
-    let mut unit: Option<&str> = None;
-    let mut best: Option<f64> = None;
-    for sum in sums {
-        let [(u, v)] = sum.terms.as_slice() else {
-            return None;
-        };
-        if unit.is_some_and(|x| x != u) {
-            return None;
-        }
-        unit = Some(u);
-        best = Some(match best {
-            Some(b) if max => b.max(*v),
-            Some(b) => b.min(*v),
-            None => *v,
-        });
-    }
-    Some(Sum::single(unit?, best?))
-}
-
-/// Parses a sum of products of numbers, percentages, dimensions and
-/// parenthesized sums. `None` for anything else (`var()`, other
-/// functions, a product of two dimensions).
-fn parse_sum(values: &[ComponentValue]) -> Option<Sum> {
-    let tokens: Vec<&ComponentValue> = values
-        .iter()
-        .filter(|v| !matches!(v, ComponentValue::Whitespace))
-        .collect();
-    let mut pos = 0;
-    let sum = sum_at(&tokens, &mut pos)?;
-    (pos == tokens.len()).then_some(sum)
-}
-
-fn sum_at(tokens: &[&ComponentValue], pos: &mut usize) -> Option<Sum> {
-    let mut sum = product_at(tokens, pos)?;
-    loop {
-        let sign = match tokens.get(*pos) {
-            Some(ComponentValue::Delim('+')) => 1.0,
-            Some(ComponentValue::Delim('-')) => -1.0,
-            _ => return Some(sum),
-        };
-        *pos += 1;
-        let next = product_at(tokens, pos)?;
-        sum = sum.add(next, sign);
-    }
-}
-
-fn product_at(tokens: &[&ComponentValue], pos: &mut usize) -> Option<Sum> {
-    let mut value = factor_at(tokens, pos)?;
-    loop {
-        let divide = match tokens.get(*pos) {
-            Some(ComponentValue::Delim('*')) => false,
-            Some(ComponentValue::Delim('/')) => true,
-            _ => return Some(value),
-        };
-        *pos += 1;
-        let right = factor_at(tokens, pos)?;
-        value = match (value.number(), right.number()) {
-            (_, Some(n)) if divide => {
-                if n == 0.0 {
-                    return None;
-                }
-                value.scale(1.0 / n)
-            }
-            (_, Some(n)) => value.scale(n),
-            (Some(n), None) if !divide => right.scale(n),
-            _ => return None,
-        };
-    }
-}
-
-fn factor_at(tokens: &[&ComponentValue], pos: &mut usize) -> Option<Sum> {
-    let token = tokens.get(*pos)?;
-    *pos += 1;
-    match token {
-        ComponentValue::Number(n) => Some(Sum::single("", f64::from(n.value))),
-        ComponentValue::Percentage(n) => Some(Sum::single("%", f64::from(n.value))),
-        ComponentValue::Dimension { number, unit } => Some(Sum::single(
-            &unit.to_ascii_lowercase(),
-            f64::from(number.value),
-        )),
-        ComponentValue::Block(block) if block.kind == BlockKind::Paren => {
-            parse_sum(&block.contents)
-        }
-        ComponentValue::Function(f) if f.name.eq_ignore_ascii_case("calc") => {
-            parse_sum(&f.arguments)
-        }
-        _ => None,
-    }
 }
 
 #[cfg(test)]

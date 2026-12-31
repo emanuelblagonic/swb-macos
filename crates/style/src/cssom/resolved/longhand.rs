@@ -5,16 +5,17 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use super::super::math_text;
 use super::{BoxKind, Resolver, UsedBox, layout_px, number, px, rgba, snap};
 use crate::properties::LonghandId;
 use crate::values::LegacyBox;
 use crate::values::{
     Alignment, BackgroundBox, BackgroundRepeatKeyword, BackgroundSize, BoxSizing, ClipPath, Color,
-    CompositeOperator, ComputedCalc, Content, ContentItem, CounterList, Direction, FlexBasis,
-    FontFamily, FontStyle, GenericFamily, GridLine, Image, LengthPercentage,
+    CompositeOperator, Content, ContentItem, CounterList, Direction, FlexBasis, FontFamily,
+    FontStyle, GenericFamily, GridLine, Image, Interpolation, LengthPercentage,
     LengthPercentageOrAuto, LineHeight, ListStyleType, MaskClip, MaskImage, MaskMode, Matrix4,
-    MaxSize, Position, PositionComponent, Size, SvgPaint, TextAlign, TextSizeAdjust, TrackBreadth,
-    TrackList, TrackListValue, TrackSize, TransformFunction, VerticalAlign, ZIndex,
+    MaxSize, Position, PositionComponent, Rgba, Size, SvgPaint, TextAlign, TextSizeAdjust,
+    TrackBreadth, TrackList, TrackListValue, TrackSize, TransformFunction, VerticalAlign, ZIndex,
 };
 use crate::{ComputedStyle, InertStyle, PseudoKind};
 
@@ -568,7 +569,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         })),
         "line-height" => match s.line_height {
             LineHeight::Normal => "normal".to_owned(),
-            LineHeight::Number(n) => px(n * s.font_size),
+            LineHeight::Number(n) => px((n * s.font_size).min(f32::MAX)),
             LineHeight::Px(v) => px(v),
         },
         "text-align" => match s.text_align {
@@ -634,7 +635,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "list-style-image" => s
             .list_style_image
             .as_ref()
-            .map_or_else(|| "none".to_owned(), image),
+            .map_or_else(|| "none".to_owned(), |i| image(i, s.color)),
         "cursor" => s.cursor.as_str().to_owned(),
         "direction" => s.direction.as_str().to_owned(),
         "border-collapse" => s.border_collapse.as_str().to_owned(),
@@ -766,9 +767,10 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "outline-offset" => px(s.outline_offset),
         "background-color" => color(s.background_color),
         "background-image" => join(
-            s.background_image
-                .iter()
-                .map(|i| i.as_ref().map_or_else(|| "none".to_owned(), image)),
+            s.background_image.iter().map(|i| {
+                i.as_ref()
+                    .map_or_else(|| "none".to_owned(), |i| image(i, s.color))
+            }),
             ", ",
         ),
         "background-position-x" => {
@@ -792,7 +794,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
                 a.as_str().to_owned()
             })
         }
-        "mask-image" => join(s.mask_image.iter().map(mask_image), ", "),
+        "mask-image" => join(s.mask_image.iter().map(|m| mask_image(m, s.color)), ", "),
         "mask-mode" => layers(s.mask_image.len(), &s.mask_mode, |m| {
             match m {
                 MaskMode::MatchSource => "match-source",
@@ -888,7 +890,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "grid-column-start" => grid_line(&s.grid_column_start),
         "grid-column-end" => grid_line(&s.grid_column_end),
         "table-layout" => s.table_layout.as_str().to_owned(),
-        "content" => content(&s.content, r.pseudo),
+        "content" => content(&s.content, r.pseudo, s.color),
         "counter-reset" => counters(&s.counter_reset),
         "counter-increment" => counters(&s.counter_increment),
         "counter-set" => counters(&s.counter_set),
@@ -981,57 +983,12 @@ pub(crate) fn lp(v: &LengthPercentage) -> String {
     match v {
         LengthPercentage::Px(v) => px(*v),
         LengthPercentage::Percent(p) => percent(*p),
-        LengthPercentage::Calc(c) => calc(c),
+        LengthPercentage::Calc(c) => math_text::computed(c),
     }
 }
 
 fn percent(fraction: f32) -> String {
     format!("{}%", number(fraction * 100.0))
-}
-
-/// A `calc()` with percentages: `calc(P% + Npx)` when it is linear in the
-/// percentage basis (Chromium's form), else its terms.
-fn calc(c: &ComputedCalc) -> String {
-    let at = |basis: f32| c.resolve(basis);
-    let fixed = at(0.0);
-    let per_cent = at(100.0) - fixed;
-    if (at(200.0) - at(100.0) - per_cent).abs() <= 1e-3 {
-        return match (per_cent == 0.0, fixed == 0.0) {
-            // A percentage that is 0 stays when the value has one
-            // (Chromium 148: `background-size: calc(0% + 20px)`, also at the
-            // start of an interpolation, `values-by-class`).
-            (true, false) if c.has_percentage() => {
-                let sign = if fixed < 0.0 { '-' } else { '+' };
-                format!("calc(0% {sign} {})", px(fixed.abs()))
-            }
-            (true, _) => px(fixed),
-            (false, true) => format!("{}%", number(per_cent)),
-            (false, false) => {
-                let sign = if fixed < 0.0 { '-' } else { '+' };
-                format!("calc({}% {sign} {})", number(per_cent), px(fixed.abs()))
-            }
-        };
-    }
-    format!("calc({})", calc_terms(c))
-}
-
-fn calc_terms(c: &ComputedCalc) -> String {
-    match c {
-        ComputedCalc::Px(v) => px(*v),
-        ComputedCalc::Percent(p) => percent(*p),
-        ComputedCalc::Number(n) => number(*n),
-        ComputedCalc::Sum(terms) => join(terms.iter().map(calc_terms), " + "),
-        ComputedCalc::Product(a, b) => format!("{} * {}", calc_terms(a), calc_terms(b)),
-        ComputedCalc::Quotient(a, b) => format!("{} / {}", calc_terms(a), calc_terms(b)),
-        ComputedCalc::Min(terms) => format!("min({})", join(terms.iter().map(calc_terms), ", ")),
-        ComputedCalc::Max(terms) => format!("max({})", join(terms.iter().map(calc_terms), ", ")),
-        ComputedCalc::Clamp(a, b, c) => format!(
-            "clamp({}, {}, {})",
-            calc_terms(a),
-            calc_terms(b),
-            calc_terms(c)
-        ),
-    }
 }
 
 pub(super) fn lp_auto(v: &LengthPercentageOrAuto) -> String {
@@ -1153,9 +1110,9 @@ pub(super) fn composite(c: CompositeOperator) -> &'static str {
     }
 }
 
-pub(super) fn mask_image(m: &MaskImage) -> String {
+pub(super) fn mask_image(m: &MaskImage, current: Rgba) -> String {
     match m {
-        MaskImage::Image(i) => image(i),
+        MaskImage::Image(i) => image(i, current),
         MaskImage::Reference(id) => url(&format!("#{}", id.text())),
         MaskImage::None | MaskImage::Failed | MaskImage::Unsupported => "none".to_owned(),
     }
@@ -1169,50 +1126,52 @@ pub(super) fn url(u: &str) -> String {
     out
 }
 
-/// A gradient color stop: the color (`rgb()`, `currentcolor` kept), then
-/// its position when it has one.
-fn stop_text(color: Color, stop: Option<&LengthPercentage>) -> String {
-    let color = match color {
-        Color::Rgba(c) => rgba(c),
-        Color::Special(_) => color.computed_text(),
-        Color::CurrentColor => "currentcolor".to_owned(),
-    };
+/// A gradient color stop: the color, then its position when it has one. `current` is the color of
+/// the element.
+fn stop_text(color: Color, stop: Option<&LengthPercentage>, current: Rgba) -> String {
+    let color = color.resolved_text(current);
     match stop {
         Some(stop) => format!("{color} {}", lp(stop)),
         None => color,
     }
 }
 
-pub(crate) fn image(i: &Image) -> String {
+/// The direction and the color space of a linear gradient.
+fn linear_header(g: &crate::values::LinearGradient) -> Option<String> {
+    use crate::values::GradientDirection as D;
+    let direction = match g.direction {
+        D::Angle(180.0) | D::DOWN if !g.prefixed => None,
+        D::Angle(a) => Some(format!("{}deg", number(a))),
+        D::Side { x, y } if g.prefixed => Some(D::side_text(x, y).to_owned()),
+        D::Side { x, y } => Some(format!("to {}", D::side_text(x, y))),
+    };
+    let method = g.interpolation.map(Interpolation::text);
+    let parts: Vec<String> = direction.into_iter().chain(method).collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// A computed image; `currentcolor` is `current`.
+pub(crate) fn image(i: &Image, current: Rgba) -> String {
     match i {
         Image::Url(u) => url(u),
         Image::LinearGradient(g) => {
-            let mut out = String::from(if g.repeating {
-                "repeating-linear-gradient("
-            } else {
-                "linear-gradient("
-            });
-            let direction = match g.angle_deg {
-                180.0 => None,
-                0.0 => Some("to top".to_owned()),
-                90.0 => Some("to right".to_owned()),
-                270.0 => Some("to left".to_owned()),
-                a => Some(format!("{}deg", number(a))),
-            };
-            let mut parts: Vec<String> = direction.into_iter().collect();
+            let mut parts: Vec<String> = linear_header(g).into_iter().collect();
             let mut hints = g.hints.iter().peekable();
             for (i, (color, stop)) in g.stops.iter().enumerate() {
-                parts.push(stop_text(*color, stop.as_ref()));
+                parts.push(stop_text(*color, stop.as_ref(), current));
                 if let Some((_, hint)) = hints.next_if(|(before, _)| *before == i) {
                     parts.push(lp(hint));
                 }
             }
-            out.push_str(&parts.join(", "));
-            out.push(')');
-            out
+            format!(
+                "{}{}linear-gradient({})",
+                if g.prefixed { "-webkit-" } else { "" },
+                if g.repeating { "repeating-" } else { "" },
+                parts.join(", ")
+            )
         }
-        Image::RadialGradient(g) => radial_gradient(g),
-        Image::ConicGradient(g) => conic_gradient(g),
+        Image::RadialGradient(g) => radial_gradient(g, current),
+        Image::ConicGradient(g) => conic_gradient(g, current),
     }
 }
 
@@ -1221,7 +1180,7 @@ pub(crate) fn image(i: &Image) -> String {
 /// size is a radius, never `ellipse` (the default), the size as given, `at`
 /// and the position unless it is the center, then the stops with `rgb()`
 /// colors.
-fn radial_gradient(g: &crate::values::RadialGradient) -> String {
+fn radial_gradient(g: &crate::values::RadialGradient, current: Rgba) -> String {
     use crate::values::{GradientItem, RadialExtent, RadialShape, RadialSize};
     let mut header = Vec::new();
     if g.effective_shape() == RadialShape::Circle && !matches!(g.size, Some(RadialSize::Radius(_)))
@@ -1247,13 +1206,14 @@ fn radial_gradient(g: &crate::values::RadialGradient) -> String {
     {
         header.push(format!("at {} {}", position(x), position(y)));
     }
+    header.extend(g.interpolation.map(Interpolation::text));
     let mut parts = Vec::new();
     if !header.is_empty() {
         parts.push(header.join(" "));
     }
     for item in &g.items {
         parts.push(match item {
-            GradientItem::Stop(color, stop) => stop_text(*color, stop.as_ref()),
+            GradientItem::Stop(color, stop) => stop_text(*color, stop.as_ref(), current),
             GradientItem::Hint(position) => lp(position),
         });
     }
@@ -1267,7 +1227,7 @@ fn radial_gradient(g: &crate::values::RadialGradient) -> String {
 /// A computed `conic-gradient()` as Chromium 148 serializes it
 /// (`tools/probes/css-conic-gradient-style.json`): `from` unless the angle is
 /// 0, `at` unless the position is the center, then the stops.
-fn conic_gradient(g: &crate::values::ConicGradient) -> String {
+fn conic_gradient(g: &crate::values::ConicGradient, current: Rgba) -> String {
     use crate::values::{ConicItem, ConicPosition};
     let turn = |p: &ConicPosition| match *p {
         ConicPosition::Degrees(d) => format!("{}deg", number(d)),
@@ -1282,15 +1242,16 @@ fn conic_gradient(g: &crate::values::ConicGradient) -> String {
     {
         header.push(format!("at {} {}", position(x), position(y)));
     }
+    header.extend(g.interpolation.map(Interpolation::text));
     let mut parts = Vec::new();
     if !header.is_empty() {
         parts.push(header.join(" "));
     }
     for item in &g.items {
         parts.push(match item {
-            ConicItem::Stop(color, None) => stop_text(*color, None),
+            ConicItem::Stop(color, None) => stop_text(*color, None, current),
             ConicItem::Stop(color, Some(at)) => {
-                format!("{} {}", stop_text(*color, None), turn(at))
+                format!("{} {}", stop_text(*color, None, current), turn(at))
             }
             ConicItem::Hint(at) => turn(at),
         });
@@ -1503,7 +1464,7 @@ pub(super) fn grid_line(l: &GridLine) -> String {
 /// `content`: on an element `none` is `normal`, on `::before` and
 /// `::after` `normal` is `none` (CSS Content 3 §2); adjacent strings are
 /// one string (Chromium joins them, after `attr()` became a string).
-fn content(c: &Content, pseudo: Option<PseudoKind>) -> String {
+fn content(c: &Content, pseudo: Option<PseudoKind>, current: Rgba) -> String {
     let before_after = matches!(pseudo, Some(PseudoKind::Before | PseudoKind::After));
     let items = match c {
         Content::Normal | Content::None if before_after => return "none".to_owned(),
@@ -1526,7 +1487,7 @@ fn content(c: &Content, pseudo: Option<PseudoKind>) -> String {
             other => {
                 flush(&mut text, &mut parts);
                 parts.push(match other {
-                    ContentItem::Image(i) => image(i),
+                    ContentItem::Image(i) => image(i, current),
                     ContentItem::Counter {
                         name,
                         separator,

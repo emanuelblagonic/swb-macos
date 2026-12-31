@@ -181,7 +181,11 @@ fn linear_item(r: &mut Rng) -> DisplayItem {
         tile,
         clip: area,
         gradient: Arc::new(LinearGradient {
-            angle_deg: [180.0, 90.0, r.f(0.0, 360.0)][r.below(3)],
+            direction: swb_style::GradientDirection::Angle(
+                [180.0, 90.0, r.f(0.0, 360.0)][r.below(3)],
+            ),
+            prefixed: false,
+            interpolation: None,
             stops,
             hints: Vec::new(),
             repeating: r.below(5) == 0,
@@ -206,6 +210,7 @@ fn radial_item(r: &mut Rng) -> DisplayItem {
         gradient: Arc::new(RadialGradient {
             shape: None,
             size: None,
+            interpolation: None,
             position: None,
             items: vec![
                 GradientItem::Stop(Color::Rgba(color(r)), at(0.3)),
