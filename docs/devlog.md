@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: `@scope`
+
+- A large shop puts the variables of its design in an `@scope` rule, and swb dropped it: the shop had no colors and spaces. The rule works now, with its
+  interface for scripts (ADR 0201), in documents and shadow trees.
+- What the specification leaves open was measured in Chrome 159: 103 sheets, most with a scope in a scope or in a style rule.
+- Random pages differed from Chrome in 3 % of the cases, always with scopes in each other. A small program that
+  follows the definition word by word agreed with swb in all of 480 pages, and with Chrome in 478: there Chrome's answer depends on what it styled before.
+- The tests of changes passed at first with parts of the code taken out. Their random selectors were so special that a scope almost never
+  matched. Now each part that is taken out makes one fail. To be done with every random test: break the code once and look.
+- The full check on the Mac: 8,824 tests passed, 4 failed. Three were lists of what swb does not have or of the names on `window`, and are
+  corrected; the fourth is a WebGL test that waits too short beside a build (3 of 3 alone, as before). Linux: linted, not run.
+
 ## 2026-12-31: flex and grid containers align as in Chrome
 
 - Looked at 40 pages beside Chrome. The most frequent difference was the place of boxes in rows: links a few px too high, buttons in a

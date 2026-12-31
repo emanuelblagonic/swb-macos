@@ -38,6 +38,7 @@
 //! See `docs/adr/0007-style-system.md` for the design.
 
 pub mod animation;
+mod at_scope;
 mod bloom;
 mod canvas_color;
 mod cascade;
@@ -72,6 +73,7 @@ mod svg_attributes;
 mod transform_list;
 mod values;
 
+pub use at_scope::ImplicitScope;
 pub use canvas_color::{
     canvas_color_parts, canvas_color_text, parse_canvas_color, parse_hex_color,
 };

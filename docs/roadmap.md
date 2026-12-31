@@ -1241,8 +1241,12 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS Nesting (ADR 0074), the rest: `@scope` and `@starting-style` are dropped, also
+- CSS Nesting (ADR 0074), the rest: `@starting-style` is dropped, also
   inside style rules; `CSSStyleRule.styleMap`.
+- `@scope` (ADR 0201), the rest: `insertRule('@namespace …')` in a group gives `SyntaxError` in place of
+  `HierarchyRequestError`; `@supports at-rule()` is false for the at-rules that swb does not have (`@page`, `@namespace`,
+  `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@starting-style`, `@view-transition`, `@position-try`,
+  `@function`; Chrome 159 has them).
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
   (Chromium false); `:lang(en)` serializes as `:lang("en")` (Chromium
@@ -7499,6 +7503,7 @@ findings to the area where they belong.
   - On the Mac, 6 test programs at once beside builds in another tree (the check of ADR 0197, 2026-12-31): `websocket_probe.rs`
     `handshakes` (`ws-cross-origin` without its `close`), `webgl.rs` `query_results_and_syncs_come_in_a_later_task` and
     `language_hostile.rs` `locale_compare_of_long_strings` (3.04 s) again; each passed 9 of 9 alone.
+  - The same in the check of ADR 0201 (2026-12-31): `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

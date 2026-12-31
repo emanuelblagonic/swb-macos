@@ -607,7 +607,8 @@ impl<'a> Planner<'a> {
         self.plan.marked.insert(n);
     }
 
-    /// Makes `n` a root whose descendants with one of `keys` are restyled.
+    /// Makes `n` a root: it and its descendants with one of `keys` are restyled. (The
+    /// selectors for the changes of scopes rely on that it is one of them.)
     pub(crate) fn root(&mut self, n: NodeId, keys: &KeySet) {
         self.count(1);
         self.plan.roots.entry(n).or_default().merge(keys);

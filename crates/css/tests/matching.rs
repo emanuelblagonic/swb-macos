@@ -882,6 +882,7 @@ fn host_selectors_match_the_featureless_host_of_the_tree() {
             &first(css),
             &t.el(el),
             host.as_ref(),
+            None,
             &mut MatchingContext::default(),
         )
     };
@@ -929,6 +930,48 @@ fn host_selectors_match_the_featureless_host_of_the_tree() {
 }
 
 #[test]
+fn the_scoping_root_of_a_shadow_tree_can_be_the_host() {
+    use swb_css::{matches_in_tree, matches_slotted};
+    let d = shadow_doc();
+    let t = &d.tree;
+    let host = t.el(d.h);
+    let check = |css: &str, el: usize, scope: Option<usize>| {
+        let scope = scope.map(|s| t.el(s));
+        matches_in_tree(
+            &first(css),
+            &t.el(el),
+            Some(&host),
+            scope.as_ref(),
+            &mut MatchingContext::default(),
+        )
+    };
+    for css in [":scope", "&", ":host:scope", ":is(&)", ":scope:host(.a)"] {
+        assert!(check(css, d.h, Some(d.h)), "{css}");
+        assert!(!check(css, d.h, Some(d.top)), "{css}");
+        assert!(!check(css, d.h, None), "{css}");
+    }
+    // The host stays featureless.
+    assert!(!check("div:scope", d.h, Some(d.h)));
+    assert!(check(":scope > div", d.top, Some(d.h)));
+    assert!(check("& span", d.inner, Some(d.h)));
+    assert!(check("div:scope span", d.inner, Some(d.top)));
+    assert!(!check("& > span", d.inner, Some(d.h)));
+    let slotted = |css: &str, scope: usize| {
+        matches_slotted(
+            &first(css),
+            &t.el(d.ls),
+            &t.el(d.sl),
+            Some(&host),
+            Some(&t.el(scope)),
+            &mut MatchingContext::default(),
+        )
+    };
+    assert!(slotted(":scope ::slotted(b)", d.top));
+    assert!(slotted("&::slotted(b)", d.sl));
+    assert!(!slotted("& ::slotted(b)", d.sl));
+}
+
+#[test]
 fn slotted_and_part_selectors_cross_one_boundary() {
     use swb_css::{matches, matches_part, matches_slotted};
     let d = shadow_doc();
@@ -939,6 +982,7 @@ fn slotted_and_part_selectors_cross_one_boundary() {
             &t.el(d.ls),
             &t.el(d.sl),
             Some(&t.el(d.h)),
+            None,
             &mut MatchingContext::default(),
         )
     };
@@ -961,6 +1005,7 @@ fn slotted_and_part_selectors_cross_one_boundary() {
             &t.el(d.inner),
             &t.el(element_host),
             host.as_ref(),
+            None,
             &mut MatchingContext::default(),
         )
     };

@@ -1,19 +1,21 @@
 //! `@supports` conditions.
 //!
 //! <https://www.w3.org/TR/css-conditional-3/#at-supports> and
-//! <https://www.w3.org/TR/css-conditional-4/#at-supports-ext> (`selector()`).
+//! <https://www.w3.org/TR/css-conditional-4/#at-supports-ext> (`selector()`), and
+//! <https://drafts.csswg.org/css-conditional-5/#at-supports-ext> (`at-rule()`).
 //!
 //! The css crate does not know which properties and values are supported,
 //! so [`SupportsCondition::evaluate`] asks the caller about each
 //! declaration. `selector()` is evaluated here: a selector is supported if
-//! it parses and has no unknown `::-webkit-` pseudo-element. `<general-enclosed>` (including `font-tech()` and
+//! it parses and has no unknown `::-webkit-` pseudo-element, and an at-rule if the parser
+//! makes a rule of it. `<general-enclosed>` (including `font-tech()` and
 //! `font-format()`) evaluates to false.
 
 use crate::cursor::{ParseError, Parser};
-use crate::parser::parse_declaration_from_values;
+use crate::parser::{RULE_AT_RULES, parse_declaration_from_values};
 use crate::selector::{PseudoElement, Selector, SelectorList};
 use crate::stylesheet::Declaration;
-use crate::values::{BlockKind, ComponentValue};
+use crate::values::{BlockKind, ComponentValue, trim_whitespace};
 
 /// A parsed `@supports` condition.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +30,8 @@ pub enum SupportsCondition {
     Declaration(Declaration),
     /// `selector(...)`: true if the selector is supported.
     Selector(bool),
+    /// `at-rule(@name)`: true if the at-rule is supported.
+    AtRule(bool),
     /// `<general-enclosed>`: always false.
     Unknown,
 }
@@ -51,7 +55,9 @@ impl SupportsCondition {
             SupportsCondition::And(list) => list.iter().all(|c| c.evaluate(supports_declaration)),
             SupportsCondition::Or(list) => list.iter().any(|c| c.evaluate(supports_declaration)),
             SupportsCondition::Declaration(d) => supports_declaration(d),
-            SupportsCondition::Selector(supported) => *supported,
+            SupportsCondition::Selector(supported) | SupportsCondition::AtRule(supported) => {
+                *supported
+            }
             SupportsCondition::Unknown => false,
         }
     }
@@ -102,6 +108,12 @@ fn parse_in_parens(p: &mut Parser<'_>) -> Result<SupportsCondition, ParseError> 
             let list = SelectorList::parse(&f.arguments);
             let known = |s: &Selector| s.pseudo_element() != Some(PseudoElement::Vendor);
             SupportsCondition::Selector(list.is_ok_and(|l| l.len() == 1 && l.iter().all(known)))
+        } else if f.name.eq_ignore_ascii_case("at-rule") {
+            let name = match trim_whitespace(&f.arguments) {
+                [ComponentValue::AtKeyword(name)] => name.to_ascii_lowercase(),
+                _ => String::new(),
+            };
+            SupportsCondition::AtRule(RULE_AT_RULES.contains(&name.as_str()))
         } else {
             SupportsCondition::Unknown
         }
@@ -153,6 +165,12 @@ mod tests {
     fn evaluation_table() {
         let cases: &[(&str, Option<bool>)] = &[
             ("(display: grid)", Some(true)),
+            ("at-rule( @SCOPE )", Some(true)),
+            ("(at-rule(@media))", Some(true)),
+            ("at-rule(@nope)", Some(false)),
+            ("at-rule(@charset)", Some(false)),
+            ("at-rule(scope)", Some(false)),
+            ("at-rule(@scope x)", Some(false)),
             ("(display:grid)", Some(true)),
             ("( display : grid )", Some(true)),
             ("(DISPLAY: grid)", Some(true)),

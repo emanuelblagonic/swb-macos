@@ -44,7 +44,10 @@ const SCRIPT: &str = "
     'slot { color: rgb(0, 8, 0) } div:focus-within { left: 11px } ::slotted(:focus) { top: 11px }',
     '::slotted(:defined) { left: 12px } :host(:state(on)) { top: 12px } ::slotted(*)::after { content: counter(list-item) }',
     '::slotted(:is(.a, .b)) { left: 13px } :host:has(.b) { top: 13px } :host(:is(.a, .b)) .a { left: 14px }',
-    ':host-context(.b) .a { left: 15px } :host-context(:is(#two, .a)) p { top: 15px } :is(.a, slot):not(.b) { right: 15px }'];
+    ':host-context(.b) .a { left: 15px } :host-context(:is(#two, .a)) p { top: 15px } :is(.a, slot):not(.b) { right: 15px }',
+    '@scope (:host) to (.b) { p { left: 16px } :scope { top: 16px } }', '@scope { .a { left: 17px } > p { top: 17px } }',
+    '@scope (.b) { .a { left: 18px } ::slotted(.a) { top: 18px } @scope to (p:last-child) { * { right: 18px } } }',
+    '@scope (:host(.b)) to (:has(.b)) { .a { color: rgb(0, 9, 0) } } :host { @scope (p) { :scope { left: 19px } } }'];
   const inner = () => pick(['<p class=a>x</p>', '<p class=b>x</p><p class=a part=p>y</p>',
     '<slot></slot><p part=p>z</p>', '<x-h class=a><p class=a>s</p></x-h><slot></slot>',
     '<div class=b><slot name=s><p class=a>fallback</p></slot></div><div><slot><y-0>f</y-0></slot></div>',
@@ -77,7 +80,7 @@ const SCRIPT: &str = "
         r.insertBefore(n, pick([null, ...r.children])); } },
     media() { const s = pick(styles()); if (s) s.media = pick(['', 'print', '(min-width: 5px)']); },
     disabled() { const s = pick(styles()); if (s) s.sheet.disabled = !s.sheet.disabled; },
-    insertRule() { const s = pick([...styles().map(s => s.sheet), ...sheets]); if (s) s.insertRule(pick(texts.slice(1, 8)).split('} ')[0], 0); },
+    insertRule() { const s = pick([...styles().map(s => s.sheet), ...sheets]); if (s) s.insertRule(pick([...texts.slice(1, 8), ...texts.slice(-4)]).split('} ')[0], 0); },
     deleteRule() { const s = pick([...styles().map(s => s.sheet), ...sheets]); if (s && s.cssRules.length) s.deleteRule(0); },
     rule() { const s = pick([...styles().map(s => s.sheet), ...sheets]); const r = s && s.cssRules[0];
       if (r && r.style) { if (random(2)) r.style.bottom = random(9) + 'px'; else r.selectorText = pick(['.a', '.b', 'p']); } },

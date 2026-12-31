@@ -109,16 +109,24 @@ impl Writer {
                 combinators.push(*c);
             }
         }
+        // The combinator that a selector in `@scope` can start with.
+        let leading = combinators.len();
         for (i, compound) in compounds.iter().enumerate().rev() {
             for component in *compound {
                 self.component(component, out);
             }
             if i > 0 {
-                out.push_str(match combinators[i - 1] {
+                let combinator = match combinators[i - 1] {
                     Combinator::Descendant => " ",
                     Combinator::Child => " > ",
                     Combinator::NextSibling => " + ",
                     Combinator::SubsequentSibling => " ~ ",
+                };
+                let starts = i == leading && compound.is_empty();
+                out.push_str(if starts {
+                    combinator.trim_start()
+                } else {
+                    combinator
                 });
             }
         }

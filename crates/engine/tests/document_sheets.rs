@@ -36,7 +36,9 @@ const SCRIPT: &str = "
     'content: \"x\"', 'display: ' + pick(['none', 'block', 'contents']), 'font-size: ' + (10 + random(9)) + 'px', '--v: ' + random(3) + 'em',
     'right: var(--v)', 'animation: ' + pick(['k', 'j']) + ' 9s', 'width: 10cqw', 'background: url(i' + random(3) + ')']);
   const simple = () => selector() + ' { ' + declaration() + '; ' + declaration() + ' }';
-  const rule = () => { switch (random(16)) {
+  const scope = inner => '@scope' + pick(['', ' (' + selector() + ')', ' (.b)', ' (div, #two)']) + pick(['', ' to (' + selector() + ')', ' to (> .a)', ' to (:scope .c)']) +
+    ' { ' + inner + ' }';
+  const rule = () => { switch (random(19)) {
     case 0: return '@media ' + pick(['(min-width: 1px)', 'print', '(max-width: 9999px)']) + ' { ' + simple() + ' }';
     case 1: return '@layer ' + pick(['l', 'm', 'l.n']) + ' { ' + simple() + ' }';
     case 2: return '@layer ' + pick(['m, l', 'l', 'l.n, l.o']) + ';';
@@ -45,6 +47,9 @@ const SCRIPT: &str = "
     case 5: return random(3) ? simple() : '@property --v { syntax: \"<length>\"; inherits: ' + pick(['true', 'false']) + '; initial-value: 1px }';
     case 6: return '@font-face { font-family: f' + random(3) + '; src: local(none) }';
     case 7: return compound() + ' { ' + declaration() + '; & ' + compound() + ' { ' + declaration() + ' } }';
+    case 8: return scope(pick(['', '> ', ':scope ', '& ']) + simple());
+    case 9: return scope(declaration() + '; ' + scope(simple()));
+    case 10: return compound() + ' { ' + scope(simple()) + ' }';
     default: return simple(); } };
   const text = () => Array.from({ length: random(5) }, rule).join('\\n');
   const adopted = [0, 1, 2].map(() => { const s = new CSSStyleSheet(); s.replaceSync(text()); return s; });

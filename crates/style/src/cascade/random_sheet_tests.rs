@@ -2,8 +2,8 @@
 //! (ADR 0198): the stylist that takes the changes must give the styles of a new
 //! one, and the targeted restyle those of a full one. The rules have what
 //! depends on their order and on each other: cascade layers, `@media`,
-//! `@container`, nesting, `@keyframes`, `@property` and `@font-face`; some select
-//! parts of the shadow trees that some elements have.
+//! `@container`, `@scope`, nesting, `@keyframes`, `@property` and `@font-face`; some
+//! select parts of the shadow trees that some elements have.
 
 use std::fmt::Write;
 use std::time::Duration;
@@ -17,7 +17,7 @@ use super::test_util::*;
 use super::*;
 use crate::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
 use crate::stylist::SheetPart;
-use crate::{DomChanges, LastRegistry};
+use crate::{DomChanges, ImplicitScope, LastRegistry};
 
 /// A rule of a sheet.
 fn rule(n: &mut Numbers) -> String {
@@ -44,19 +44,9 @@ fn rule(n: &mut Numbers) -> String {
         }
         _ => {}
     }
-    complex(n, 1, false, &mut out);
-    if n.below(5) == 0 {
-        out.push_str(n.pick(&[
-            "::part(p)",
-            "::part(p q)",
-            "::part(q):hover",
-            "::part(p)::before",
-        ]));
-    }
     let value = n.below(100);
-    let _ = write!(
-        out,
-        " {{ --p{}: {value}{}; {} }}",
+    let block = format!(
+        "--p{}: {value}{}; {}",
         n.below(3),
         n.pick(&["", "", " !important"]),
         n.pick(&[
@@ -70,6 +60,19 @@ fn rule(n: &mut Numbers) -> String {
             "width: 10cqw",
         ])
     );
+    if n.below(4) == 0 {
+        return scoped_rule(n, &block);
+    }
+    complex(n, 1, false, &mut out);
+    if n.below(5) == 0 {
+        out.push_str(n.pick(&[
+            "::part(p)",
+            "::part(p q)",
+            "::part(q):hover",
+            "::part(p)::before",
+        ]));
+    }
+    let _ = write!(out, " {{ {block} }}");
     if n.below(3) > 0 {
         return out;
     }
@@ -86,6 +89,21 @@ fn rule(n: &mut Numbers) -> String {
         ".b &",
     ]);
     format!("{around} {{ {out} }}")
+}
+
+/// The root of the scopes without a selector: mostly an element.
+fn implicit(n: &mut Numbers, doc: &Document) -> ImplicitScope {
+    let body = doc.body().expect("body");
+    let all: Vec<NodeId> = doc
+        .descendants(body)
+        .filter(|&e| doc.element(e).is_some())
+        .collect();
+    match n.below(4) {
+        0 => ImplicitScope::None,
+        1 => ImplicitScope::Element(body),
+        _ if all.is_empty() => ImplicitScope::Host,
+        _ => ImplicitScope::Element(all[n.below(all.len())]),
+    }
 }
 
 /// Gives up to three elements a shadow tree with parts, one of them in a
@@ -141,6 +159,7 @@ fn change_part(n: &mut Numbers, doc: &mut Document) {
 struct Sheet {
     rules: Vec<String>,
     object: SheetRef,
+    implicit: ImplicitScope,
     part: SheetPart,
 }
 
@@ -153,19 +172,21 @@ fn new_stylist(doc: &Document, sheets: &mut [Sheet], last: &LastRegistry) -> Sty
     let mut stylist = Stylist::new(doc.quirks_mode);
     stylist.share_registry(last);
     for sheet in sheets {
-        sheet.part = stylist.add_cssom_sheet(&sheet.object.borrow(), &base());
+        sheet.part = stylist.add_cssom_sheet(&sheet.object.borrow(), &base(), sheet.implicit);
     }
     stylist
 }
 
 /// Gives `stylist` a random sheet, before its first use.
-fn first_sheet(n: &mut Numbers, stylist: &mut Stylist) -> Sheet {
+fn first_sheet(n: &mut Numbers, doc: &Document, stylist: &mut Stylist) -> Sheet {
     let rules: Vec<String> = (0..=n.below(4)).map(|_| rule(n)).collect();
     let object = parse(&rules);
-    let part = stylist.add_cssom_sheet(&object.borrow(), &base());
+    let implicit = implicit(n, doc);
+    let part = stylist.add_cssom_sheet(&object.borrow(), &base(), implicit);
     Sheet {
         rules,
         object,
+        implicit,
         part,
     }
 }
@@ -174,6 +195,7 @@ fn first_sheet(n: &mut Numbers, stylist: &mut Stylist) -> Sheet {
 /// gone, some with other rules, the others where they were.
 fn change_sheets(
     n: &mut Numbers,
+    doc: &Document,
     stylist: &mut Stylist,
     sheets: &mut Vec<Sheet>,
     env: &MediaEnvironment,
@@ -184,10 +206,12 @@ fn change_sheets(
         if n.below(6) == 0 {
             let rules: Vec<String> = (0..=n.below(4)).map(|_| rule(n)).collect();
             let object = parse(&rules);
-            let part = update.add(&object.borrow(), &base());
+            let implicit = implicit(n, doc);
+            let part = update.add(&object.borrow(), &base(), implicit);
             sheets.push(Sheet {
                 rules,
                 object,
+                implicit,
                 part,
             });
         }
@@ -205,7 +229,12 @@ fn change_sheets(
                     }
                 }
                 sheet.object = parse(&sheet.rules);
-                sheet.part = update.replace(sheet.part, &sheet.object.borrow(), &base());
+                if n.below(3) == 0 {
+                    sheet.implicit = implicit(n, doc);
+                }
+                let object = sheet.object.borrow();
+                sheet.part = update.replace(sheet.part, &object, &base(), sheet.implicit);
+                drop(object);
             }
             _ => update.keep(sheet.part),
         }
@@ -214,10 +243,12 @@ fn change_sheets(
     if n.below(3) == 0 {
         let rules = vec![rule(n)];
         let object = parse(&rules);
-        let part = update.add(&object.borrow(), &base());
+        let implicit = implicit(n, doc);
+        let part = update.add(&object.borrow(), &base(), implicit);
         sheets.push(Sheet {
             rules,
             object,
+            implicit,
             part,
         });
     }
@@ -243,7 +274,7 @@ fn random_sheet_changes_equal_a_new_stylist() {
         let last = LastRegistry::default();
         let mut st = new_stylist(&doc, &mut [], &last);
         let mut sheets: Vec<Sheet> = (0..n.below(4))
-            .map(|_| first_sheet(&mut n, &mut st))
+            .map(|_| first_sheet(&mut n, &doc, &mut st))
             .collect();
         let mut sizes = random_sizes(&mut n, &doc);
         let mut states = ElementStates::default();
@@ -255,7 +286,7 @@ fn random_sheet_changes_equal_a_new_stylist() {
             // The sheets can change more than once, before and after the DOM.
             for _ in 0..n.below(3) {
                 if n.below(3) > 0 {
-                    if let Some(rules) = change_sheets(&mut n, &mut st, &mut sheets, &env) {
+                    if let Some(rules) = change_sheets(&mut n, &doc, &mut st, &mut sheets, &env) {
                         changes.record_rules(rules);
                     } else {
                         st = new_stylist(&doc, &mut sheets, &last);
@@ -296,7 +327,8 @@ fn random_sheet_changes_equal_a_new_stylist() {
             }
             let full = compute_styles_with_containers(&doc, &fresh, &env, &states, &base(), &sizes);
             let text = || {
-                let sheets: Vec<String> = sheets.iter().map(|s| s.rules.join("\n")).collect();
+                let one = |s: &Sheet| format!("{:?}\n{}", s.implicit, s.rules.join("\n"));
+                let sheets: Vec<String> = sheets.iter().map(one).collect();
                 let html = swb_dom::outer_html(&doc, doc.body().expect("body"));
                 format!("{}\n{html}\n{states:?}", sheets.join("\n---\n"))
             };
@@ -345,7 +377,8 @@ fn with_new_sheet(content: &str, css: &str) -> (Document, StyleMap, Restyle) {
     let (states, sizes) = (ElementStates::default(), ContainerSizes::default());
     let mut map = compute_styles_with_containers(&doc, &st, &env, &states, &base(), &sizes);
     let mut update = st.update_sheets(&env);
-    update.add(&parse(&[css.to_owned()]).borrow(), &base());
+    let sheet = parse(&[css.to_owned()]);
+    update.add(&sheet.borrow(), &base(), ImplicitScope::None);
     let mut changes = DomChanges::default();
     changes.record_rules(update.finish().expect("an update"));
     let inputs = RestyleInputs {

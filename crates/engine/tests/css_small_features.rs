@@ -47,11 +47,6 @@ const DEPARTURES: &[(&str, &[usize], &str)] = &[
         "swb lists the custom properties sorted; Chromium lists the element's own first, then the registered ones",
     ),
     (
-        "ap-supports",
-        &[0],
-        "`CSS.supports('at-rule(@property)')`: swb has no `at-rule()` in `@supports` (as in 7a)",
-    ),
-    (
         "cv-hidden-boxes",
         &[14],
         "`scrollHeight` of a box with skipped contents: Chromium reports the overflow of the skipped content, swb 0 (the children are out of the fragment tree)",

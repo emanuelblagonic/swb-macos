@@ -23,23 +23,24 @@ use std::collections::HashMap;
 
 use swb_css::MediaEnvironment;
 use swb_dom::NodeId;
-use swb_style::Stylist;
 use swb_style::cssom::sheet::SheetRef;
+use swb_style::{ImplicitScope, Stylist};
 
 use super::DocumentState;
-use crate::resources::text_key;
+use crate::resources::{SheetSlot, text_key};
 
 /// What makes two sheets of shadow trees give the same rules, now or at a
 /// later look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum SheetKey {
     /// A sheet whose rules are the parse of its text: the text, the base URL
-    /// of its `url()` values ([`text_key`] of both), and what it imports.
-    Text(u128, u128, Option<u64>),
+    /// of its `url()` values ([`text_key`] of both), what it imports, and the
+    /// scoping root of its `@scope` rules without one, if it can have some.
+    Text(u128, u128, Option<u64>, ImplicitScope),
     /// A sheet that a script changed, or an adopted sheet: the number of its
-    /// state ([`swb_style::cssom::sheet::StyleSheet::version`]), and what it
-    /// imports.
-    Object(u64, Option<u64>),
+    /// state ([`swb_style::cssom::sheet::StyleSheet::version`]), what it
+    /// imports, and the scoping root as above.
+    Object(u64, Option<u64>, ImplicitScope),
 }
 
 /// The scoped stylists of the document's stylist, by the list of sheets that
@@ -168,27 +169,44 @@ impl DocumentState {
         }
     }
 
+    /// The scoping root of the `@scope` rules without one in the sheet of `slot`:
+    /// the parent of its element, or the host for a child of the shadow root
+    /// (measured in Chromium 159, also for a `link`).
+    pub(super) fn implicit_scope(&self, slot: &SheetSlot) -> ImplicitScope {
+        match self.dom.parent(slot.owner) {
+            Some(root) if root == slot.scope && root != NodeId::DOCUMENT => ImplicitScope::Host,
+            Some(parent) if self.dom.element(parent).is_some() => ImplicitScope::Element(parent),
+            _ => ImplicitScope::None,
+        }
+    }
+
     /// The key of `sheet` (see [`SheetKey`]).
     fn sheet_key(&self, sheet: &ScopeSheet) -> Option<SheetKey> {
-        let object = |sheet: &SheetRef| {
+        let object = |sheet: &SheetRef, implicit| {
             let sheet = sheet.borrow();
-            SheetKey::Object(sheet.version(), sheet.imports_key())
+            SheetKey::Object(sheet.version(), sheet.imports_key(), implicit)
         };
         let index = match sheet {
             ScopeSheet::Slot(index) => *index,
-            ScopeSheet::Adopted(sheet) => return Some(object(sheet)),
+            ScopeSheet::Adopted(sheet) => return Some(object(sheet, ImplicitScope::Host)),
         };
         let slot = self.sheets.get(index)?;
+        let implicit = self.implicit_scope(slot);
         // A sheet that was not made yet has no imports.
         let mut imports = None;
         if let Some(sheet) = slot.existing_sheet() {
             if sheet.borrow().is_modified() {
-                return Some(object(sheet));
+                return Some(object(sheet, implicit));
             }
             imports = sheet.borrow().imports_key();
         }
         let base = text_key(slot.base_url.as_str());
-        Some(SheetKey::Text(slot.text_key(), base, imports))
+        let implicit = if slot.may_scope() {
+            implicit
+        } else {
+            ImplicitScope::None
+        };
+        Some(SheetKey::Text(slot.text_key(), base, imports, implicit))
     }
 
     /// Builds the scoped stylist of the sheets of `list` and adds it to
@@ -211,13 +229,14 @@ impl DocumentState {
                         continue;
                     }
                     if let Some(slot) = self.sheets.get(*index) {
-                        scoped.add_cssom_sheet(&sheet, &slot.base_url);
+                        let implicit = self.implicit_scope(slot);
+                        scoped.add_cssom_sheet(&sheet, &slot.base_url, implicit);
                     }
                 }
                 ScopeSheet::Adopted(sheet) => {
                     let sheet = sheet.borrow();
                     if let Some(base) = sheet.constructed_base_url() {
-                        scoped.add_cssom_sheet(&sheet, base);
+                        scoped.add_cssom_sheet(&sheet, base, ImplicitScope::Host);
                     }
                 }
             }

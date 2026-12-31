@@ -712,6 +712,11 @@ impl<'a> DomElement<'a> {
         DomElement::new(self.doc, id?, self.states)
     }
 
+    /// The element `id` of the same document.
+    pub(crate) fn at(&self, id: NodeId) -> Option<Self> {
+        self.handle(Some(id))
+    }
+
     /// Form-control states from attributes, and the [`CONTROL_STATES`]
     /// from the page if it knows them.
     /// <https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes>

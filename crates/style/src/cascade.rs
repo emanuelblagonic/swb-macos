@@ -60,6 +60,8 @@ mod animated;
 #[cfg(test)]
 mod animated_tests;
 #[cfg(test)]
+mod at_scope_tests;
+#[cfg(test)]
 mod container_tests;
 #[cfg(test)]
 mod dom_tests;
@@ -113,6 +115,7 @@ use url::Url;
 use crate::ComputedStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::animation::{AnimationOwner, DocumentAnimations};
+use crate::at_scope::ScopeRoots;
 use crate::bloom::AncestorFilter;
 use crate::container::{ContainerSizes, Containers};
 use crate::custom::{
@@ -131,7 +134,7 @@ use crate::properties::{
 };
 use crate::registered::Registry;
 use crate::style_map::{PseudoKind, StyleMap};
-use crate::stylist::{CascadeOrigin, Rule, RuleSet, RuleTarget, ScopeIndex, Stylist};
+use crate::stylist::{CascadeOrigin, Rule, RuleSet, RuleTarget, RuleTree, ScopeIndex, Stylist};
 use crate::values::{
     ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, LegacyBox, LengthContext,
     ListStylePosition, ListStyleType, Overflow, TextAlign, UserSelect, take_container_units_read,
@@ -569,7 +572,9 @@ struct Styler<'a> {
     /// The rules of shadow trees (and the document's `::part()` rules) that
     /// match the element being styled.
     scoped_matched: Vec<ScopedMatch>,
-    found: Vec<u32>,
+    found: Vec<(u32, u32)>,
+    /// The scoping roots of the elements, for the rules in `@scope`.
+    scope_roots: ScopeRoots,
     /// True if the document has shadow roots and the stylist has rules of
     /// shadow trees or `::part()` rules: only then are they looked up.
     shadow_rules: bool,
@@ -673,6 +678,7 @@ impl<'a> Styler<'a> {
             scope: NodeId::DOCUMENT,
             scoped_matched: Vec::new(),
             found: Vec::new(),
+            scope_roots: ScopeRoots::default(),
             shadow_rules: doc.has_shadow_state() && stylist.has_shadow_rules(),
             scope_cascades: Vec::new(),
             depths: HashMap::new(),
@@ -782,7 +788,7 @@ impl<'a> Styler<'a> {
 
     fn style_element(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         parent: &Arc<ComputedStyle>,
         layout_parent: Option<Display>,
         is_root: bool,
@@ -798,6 +804,7 @@ impl<'a> Styler<'a> {
             self.filter.as_ref(),
             self.scope == NodeId::DOCUMENT,
             &mut self.matching,
+            &mut self.scope_roots,
             &mut self.containers,
             &mut self.scratch,
             &mut matched,
@@ -1275,7 +1282,7 @@ impl<'a> Styler<'a> {
     /// `pseudo_layout_parent` is the display of their parent box.
     fn style_pseudo_elements(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         style: &Arc<ComputedStyle>,
         pseudo_layout_parent: Option<Display>,
         map: &mut StyleMap,
@@ -1343,7 +1350,7 @@ impl<'a> Styler<'a> {
     /// placeholder (which always have a box), unless `always`.
     fn style_pseudo_element(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         style: &Arc<ComputedStyle>,
         kind: PseudoKind,
         pseudo_layout_parent: Option<Display>,
@@ -1362,6 +1369,7 @@ impl<'a> Styler<'a> {
                 self.filter.as_ref(),
                 self.scope == NodeId::DOCUMENT,
                 &mut self.matching,
+                &mut self.scope_roots,
                 &mut self.containers,
                 &mut self.scratch,
                 &mut matched,
@@ -1848,7 +1856,18 @@ impl<'d> ImportantPhase<'_, 'd> {
 struct AuthorRule<'r> {
     context: u32,
     rank: u32,
+    /// The order in the layer.
+    order: AuthorOrder,
     rule: &'r Rule,
+}
+
+/// The order of an author rule among those of its context and layer.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum AuthorOrder {
+    /// A rule of the document for an element of it: its place in the sorted list.
+    Sorted(usize),
+    /// A rule of a shadow tree ([`Rule::order_key`]).
+    Key((u32, u32, u32)),
 }
 
 /// Runs the cascade for one element or pseudo-element and computes its
@@ -1901,27 +1920,31 @@ fn cascade(
         ranks.get(r.layer as usize).copied().unwrap_or(0)
     };
     let own = matched.own;
-    // Sorted by context, then layer rank, then specificity and order (the
-    // document's rules are sorted already).
+    // Sorted by context, then layer rank, then specificity, distance to the
+    // scoping root and order (the document's rules, which are alone in their
+    // context, are sorted already).
     let mut author: Vec<AuthorRule<'_>> =
         Vec::with_capacity(document.len() - author_start + matched.scoped.len());
-    author.extend(document[author_start..].iter().map(|&i| {
+    author.extend(document[author_start..].iter().enumerate().map(|(at, &i)| {
         let rule = stylist.rule(i);
         AuthorRule {
             context: own,
             rank: rank_of(rule),
+            order: AuthorOrder::Sorted(at),
             rule,
         }
     }));
     if !matched.scoped.is_empty() {
         author.extend(matched.scoped.iter().filter_map(|m| {
+            let rule = cx.scoped_rule(m)?;
             Some(AuthorRule {
                 context: m.context,
                 rank: m.rank,
-                rule: cx.scoped_rule(m)?,
+                order: AuthorOrder::Key(rule.order_key(m.distance)),
+                rule,
             })
         }));
-        author.sort_by_key(|a| (a.context, a.rank, a.rule.sort_key));
+        author.sort_by_key(|a| (a.context, a.rank, a.order));
     }
     // The `style` attribute stands above every layer of its context.
     let attr_position = position(own, ATTRIBUTE_POSITION);

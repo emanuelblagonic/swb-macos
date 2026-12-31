@@ -10,7 +10,8 @@
 //! ([`LayerStatementRule`]); `@import` keeps its `layer` and `layer(name)`.
 //! The model keeps the layer structure; the style crate's stylist decides
 //! the order (CSS Cascade 5, <https://www.w3.org/TR/css-cascade-5/#layering>).
-//! `@container` ([`ContainerRule`], ADR 0038) keeps its condition and rules.
+//! `@container` ([`ContainerRule`], ADR 0038) keeps its condition and rules, and
+//! `@scope` ([`ScopeRule`], ADR 0201) its selectors and rules.
 //! `@charset` is ignored. All other at-rules (`@page`, `@namespace`,
 //! `@counter-style` and unknown ones) are dropped.
 
@@ -56,7 +57,10 @@ pub enum CssRule {
     Container(ContainerRule),
     /// `@property`.
     Property(PropertyRule),
-    /// Declarations inside a style rule, after or inside a nested rule.
+    /// `@scope`.
+    Scope(ScopeRule),
+    /// Declarations inside a style rule, after or inside a nested rule, or directly
+    /// inside `@scope`.
     NestedDeclarations(NestedDeclarationsRule),
 }
 
@@ -75,7 +79,8 @@ pub struct StyleRule {
 
 /// Declarations of a style rule that follow a nested rule, or that are in a conditional
 /// rule or a layer inside the style rule: they apply to what the style rule matches, at
-/// their place in the order of the rules.
+/// their place in the order of the rules. Directly inside `@scope` they apply to the
+/// scoping root, with no specificity.
 /// <https://drafts.csswg.org/css-nesting-1/#nested-declarations-rule>
 #[derive(Clone, Debug, PartialEq)]
 pub struct NestedDeclarationsRule {
@@ -111,6 +116,22 @@ pub struct ContainerRule {
     /// The container name and query.
     pub condition: ContainerCondition,
     /// The rules inside the block.
+    pub rules: Vec<CssRule>,
+}
+
+/// An `@scope` rule (ADR 0201).
+/// <https://drafts.csswg.org/css-cascade-6/#scoped-styles>
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScopeRule {
+    /// The selectors of the scoping roots (`<scope-start>`), as those of a style rule
+    /// at the same place. Without them, the root is the parent element of the `style`
+    /// element.
+    pub start: Option<SelectorList>,
+    /// The selectors of the elements that end the scope (`<scope-end>`), relative to
+    /// the root ([`SelectorList::parse_scoped`]).
+    pub end: Option<SelectorList>,
+    /// The rules inside the block. The selectors of the style rules are relative to
+    /// the root ([`SelectorList::parse_scoped`]).
     pub rules: Vec<CssRule>,
 }
 

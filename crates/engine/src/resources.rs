@@ -135,6 +135,8 @@ pub(crate) struct SheetSlot {
     css: Option<String>,
     /// [`SheetSlot::text_key`] of `css`, once it was asked for.
     text_key: OnceCell<u128>,
+    /// [`SheetSlot::may_scope`] of `css`, once it was asked for.
+    may_scope: OnceCell<bool>,
     /// The CSSOM sheet of `css` (an empty one after a failed load), made at
     /// its first use: a stylist build or a script.
     sheet: Option<SheetRef>,
@@ -185,6 +187,7 @@ impl SheetSlot {
             serial: 0,
             css: Some(css),
             text_key: OnceCell::new(),
+            may_scope: OnceCell::new(),
             sheet: None,
             base_url,
             media,
@@ -210,6 +213,7 @@ impl SheetSlot {
             serial,
             css: None,
             text_key: OnceCell::new(),
+            may_scope: OnceCell::new(),
             sheet: None,
             base_url: url,
             media,
@@ -267,6 +271,23 @@ impl SheetSlot {
             .get_or_init(|| text_key(self.css().unwrap_or("")))
     }
 
+    /// True if the rules of the sheet can depend on the place of the element: the CSS
+    /// text has an `@scope` rule, or it imports others.
+    pub(crate) fn may_scope(&self) -> bool {
+        *self.may_scope.get_or_init(|| {
+            let mut at_rules = self.css().unwrap_or("").split('@').skip(1);
+            // An escape (`@sc\6fpe`) is the same name.
+            at_rules.any(|rest| {
+                let is = |name: &str| {
+                    let start = rest.get(..name.len());
+                    start.is_some_and(|start| start.eq_ignore_ascii_case(name))
+                };
+                let mut name = rest.bytes().take_while(|b| !b" \t\r\n\x0c({;".contains(b));
+                is("scope") || is("import") || name.any(|b| b == b'\\')
+            })
+        })
+    }
+
     /// Sets the CSS text. The CSSOM sheet of the old text (if any) loses its
     /// owner; a new one is made from the text at its next use. `script` is
     /// true if a script made the text.
@@ -274,6 +295,7 @@ impl SheetSlot {
         self.detach();
         self.css = css;
         self.text_key = OnceCell::new();
+        self.may_scope = OnceCell::new();
         self.script_made = script;
         self.new_text = true;
         self.imports = SlotImports::default();

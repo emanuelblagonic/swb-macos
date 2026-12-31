@@ -19,6 +19,7 @@ on macOS 26.4 with Rust 1.99.
 | Memory of a page | elements that a page removed and that nothing reaches give theirs back (ADR 0196) |
 | Styles | a change restyles only what its rules can reach, also in shadow trees (ADR 0197); a sheet that arrives and a query container that changes too (ADR 0198) |
 | Rows, columns and grids | flex and grid containers align and size their boxes as Chrome does (ADR 0200) |
+| `@scope` | works, with its interface for scripts (ADR 0201) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
@@ -366,7 +367,7 @@ Candidates for the next round:
    sound, menus. No automatic check covers these.
 3. What pages miss most: the `<image>` element and filters of
    inline SVG, `visualViewport` and
-   `document.open()` after the load, `@scope`.
+   `document.open()` after the load, `@starting-style`.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and

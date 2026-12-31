@@ -7,7 +7,7 @@ use swb_css::{MediaEnvironment, MediaQueryList};
 use swb_dom::{NodeId, QuirksMode};
 use swb_net::Url;
 use swb_style::cssom::sheet::SheetRef;
-use swb_style::{SheetPart, Stylist};
+use swb_style::{ImplicitScope, SheetPart, Stylist};
 
 use super::DocumentState;
 
@@ -15,6 +15,8 @@ use super::DocumentState;
 struct Applying {
     sheet: SheetRef,
     base_url: Url,
+    /// The scoping root of its `@scope` rules without one.
+    implicit: ImplicitScope,
 }
 
 /// A sheet whose rules the stylist has.
@@ -24,6 +26,7 @@ pub(super) struct StyledSheet {
     /// ([`swb_style::cssom::sheet::StyleSheet::version`]).
     state: (u64, Option<u64>),
     base_url: Url,
+    implicit: ImplicitScope,
     part: SheetPart,
 }
 
@@ -32,8 +35,16 @@ impl StyledSheet {
         StyledSheet {
             state: state(from),
             base_url: from.base_url.clone(),
+            implicit: from.implicit,
             part,
         }
+    }
+
+    /// True if the rules of `from` are those that the stylist has of this sheet.
+    fn is_of(&self, from: &Applying) -> bool {
+        self.state == state(from)
+            && self.base_url == from.base_url
+            && self.implicit == from.implicit
     }
 }
 
@@ -90,6 +101,7 @@ impl DocumentState {
             let applies = !sheet.borrow().disabled && sheet.borrow().media.matches(env);
             if applies && let Some(slot) = self.sheets.get(index) {
                 applying.push(Applying {
+                    implicit: self.implicit_scope(slot),
                     sheet,
                     base_url: slot.base_url.clone(),
                 });
@@ -99,7 +111,11 @@ impl DocumentState {
         // join their layer order (measured in feature 1 and 5c-2).
         for sheet in self.adopted.document_sheets(env) {
             let base_url = sheet.borrow().constructed_base_url().cloned();
-            applying.extend(base_url.map(|base_url| Applying { sheet, base_url }));
+            applying.extend(base_url.map(|base_url| Applying {
+                sheet,
+                base_url,
+                implicit: ImplicitScope::None,
+            }));
         }
         applying
     }
@@ -114,7 +130,8 @@ impl DocumentState {
         self.styled_sheets = applying
             .iter()
             .map(|from| {
-                let part = stylist.add_cssom_sheet(&from.sheet.borrow(), &from.base_url);
+                let sheet = from.sheet.borrow();
+                let part = stylist.add_cssom_sheet(&sheet, &from.base_url, from.implicit);
                 StyledSheet::new(from, part)
             })
             .collect();
@@ -137,11 +154,10 @@ impl DocumentState {
         let mut next = 0;
         let mut kept: Vec<Option<usize>> = Vec::with_capacity(applying.len());
         for from in &applying {
-            let key = state(from);
             let found = old
                 .iter()
                 .skip(next)
-                .position(|o| o.state == key && o.base_url == from.base_url)
+                .position(|o| o.is_of(from))
                 .map(|at| next + at);
             next = found.map_or(next, |at| at + 1);
             kept.push(found);
@@ -167,9 +183,9 @@ impl DocumentState {
             let part = match old.get(place).filter(|_| place < end) {
                 Some(o) => {
                     place += 1;
-                    update.replace(o.part, &sheet, &from.base_url)
+                    update.replace(o.part, &sheet, &from.base_url, from.implicit)
                 }
-                None => update.add(&sheet, &from.base_url),
+                None => update.add(&sheet, &from.base_url, from.implicit),
             };
             styled.push(StyledSheet::new(from, part));
         }

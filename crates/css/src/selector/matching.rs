@@ -36,6 +36,7 @@ use std::collections::HashMap;
 use bitflags::bitflags;
 use log::debug;
 
+use super::nesting::contains_scope;
 use super::{
     AttrCase, AttrOperator, AttributeSelector, ClassName, Combinator, Component, Direction, Nth,
     PseudoClass, RelativeSelector, Selector, SelectorList, ShadowPseudo,
@@ -278,12 +279,14 @@ pub fn matches_with_scope<E: Element>(
 /// featureless: only `:host`, `:host()` and `:host-context()` match it (also
 /// inside `:is()` and `:where()`; measured in Chromium 148), and it is the
 /// parent of the elements at the top of its tree. Selectors with
-/// `::slotted()` or `::part()` never match here.
+/// `::slotted()` or `::part()` never match here. `scope` is the scoping root
+/// (`:scope`), which can be the host; without one, `:scope` is the root element.
 /// <https://drafts.csswg.org/css-scoping/#host-element-in-tree>
 pub fn matches_in_tree<E: Element>(
     selector: &Selector,
     element: &E,
     host: Option<&E>,
+    scope: Option<&E>,
     context: &mut MatchingContext,
 ) -> bool {
     if selector.shadow.is_some() {
@@ -292,10 +295,10 @@ pub fn matches_in_tree<E: Element>(
     let components = &selector.components;
     match host {
         // The document's rules: the matcher without the host's steps.
-        None => run::<E, false>(selector, None, None, context, |m| {
+        None => run::<E, false>(selector, scope, None, context, |m| {
             m.match_from(components, element, None) == MatchResult::Matched
         }),
-        Some(_) => run::<E, true>(selector, None, host, context, |m| {
+        Some(_) => run::<E, true>(selector, scope, host, context, |m| {
             m.match_from(components, element, None) == MatchResult::Matched
         }),
     }
@@ -304,19 +307,21 @@ pub fn matches_in_tree<E: Element>(
 /// True if `selector`, with `::slotted()`, of a rule of the tree scope whose
 /// shadow host is `host`, matches `element`, which is assigned (after
 /// flattening) to `slot`, a slot of that tree: the argument matches
-/// `element`, and the rest of the selector matches `slot`.
+/// `element`, and the rest of the selector matches `slot`. `scope`: as in
+/// [`matches_in_tree()`].
 /// <https://drafts.csswg.org/css-scoping/#slotted-pseudo>
 pub fn matches_slotted<E: Element>(
     selector: &Selector,
     element: &E,
     slot: &E,
     host: Option<&E>,
+    scope: Option<&E>,
     context: &mut MatchingContext,
 ) -> bool {
     let Some(ShadowPseudo::Slotted(argument)) = selector.shadow.as_deref() else {
         return false;
     };
-    run::<E, true>(selector, None, host, context, |m| {
+    run::<E, true>(selector, scope, host, context, |m| {
         m.match_compound(argument, element)
             && m.match_from(&selector.components, slot, None) == MatchResult::Matched
     })
@@ -328,13 +333,14 @@ pub fn matches_slotted<E: Element>(
 /// attribute) and matches the pseudo-classes after `::part()`, and the rest
 /// of the selector matches `element_host`. Without `exportparts`,
 /// `element_host` is an element of the rule's tree, or its host itself
-/// (`:host::part(x)`).
+/// (`:host::part(x)`). `scope`: as in [`matches_in_tree()`].
 /// <https://drafts.csswg.org/css-shadow-parts/#part>
 pub fn matches_part<E: Element>(
     selector: &Selector,
     element: &E,
     element_host: &E,
     host: Option<&E>,
+    scope: Option<&E>,
     context: &mut MatchingContext,
 ) -> bool {
     let Some(ShadowPseudo::Part { names, after }) = selector.shadow.as_deref() else {
@@ -349,7 +355,7 @@ pub fn matches_part<E: Element>(
     {
         return false;
     }
-    run::<E, true>(selector, None, host, context, |m| {
+    run::<E, true>(selector, scope, host, context, |m| {
         m.match_compound(after, element)
             && m.match_from(&selector.components, element_host, None) == MatchResult::Matched
     })
@@ -611,7 +617,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
     /// Matches a simple selector against the featureless host
     /// (`self.host`). Measured in Chromium 148 (`host-featureless`): `*:host`,
     /// `div:host`, `.a:host` and `:host:not(.b)` do not match, `:is(:host)`
-    /// does.
+    /// does. As the scoping root (`@scope (:host)`) it matches `:scope`.
     fn match_featureless(&mut self, component: &Component) -> bool {
         let Some(host) = self.host else {
             return false;
@@ -622,6 +628,9 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
             }
             Component::PseudoClass(PseudoClass::Is(list) | PseudoClass::Where(list)) => {
                 self.match_nested_list(list, host)
+            }
+            Component::Nesting | Component::PseudoClass(PseudoClass::Scope) => {
+                self.scope.is_some_and(|scope| scope.same_element(host))
             }
             _ => false,
         }
@@ -644,11 +653,13 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
     /// element that only a shadow-including ancestor matches does not).
     fn match_host_context(&mut self, argument: &Selector, host: &E) -> bool {
         let argument_key = std::ptr::from_ref(argument) as usize;
+        // An argument with `:scope` has another answer for each scoping root.
+        let memo = self.scope.is_none() || !contains_scope(&argument.components, None);
         let mut path = Vec::new();
         let mut current = Some(host.clone());
         let mut result = false;
         while let Some(element) = current {
-            let key = element.cache_key();
+            let key = element.cache_key().filter(|_| memo);
             if let Some(known) =
                 key.and_then(|k| self.context.host_context.get(&(argument_key, k)).copied())
             {

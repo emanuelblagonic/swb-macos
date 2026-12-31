@@ -100,6 +100,7 @@ MODULES = (
     "editing_clipboard",
     "editing_commands",
     "css_nesting",
+    "css_scope",
     "aspect_ratio",
     "css_small_properties",
     "scroll_shift",

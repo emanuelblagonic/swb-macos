@@ -28,6 +28,7 @@ mod matching;
 mod nesting;
 mod parse;
 mod reach;
+mod scope;
 mod specificity;
 
 pub use anb::AnB;
@@ -37,6 +38,7 @@ pub use matching::{
 };
 pub use nesting::NestingParent;
 pub use reach::{DependencyKey, DependencyView, StateReach};
+pub use scope::ScopeSuperset;
 pub use specificity::Specificity;
 
 use crate::cursor::ParseError;
@@ -67,6 +69,13 @@ impl SelectorList {
         parse::parse_nested_list(input)
     }
 
+    /// Parses the selector list of a style rule in `@scope`, or of the end of the scope:
+    /// a selector can start with a combinator, and `&` means the scoping root. The list
+    /// is as written, for CSSOM; match with [`SelectorList::implied_in_scope`].
+    pub fn parse_scoped(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+        parse::parse_scoped_list(input)
+    }
+
     /// The selectors.
     pub fn selectors(&self) -> &[Selector] {
         &self.selectors
@@ -92,6 +101,13 @@ impl SelectorList {
     /// (the size of the parsed list, for memory estimates).
     pub fn component_count(&self) -> usize {
         self.selectors.iter().map(|s| s.components.len()).sum()
+    }
+}
+
+impl FromIterator<Selector> for SelectorList {
+    fn from_iter<I: IntoIterator<Item = Selector>>(selectors: I) -> Self {
+        let selectors = selectors.into_iter().collect();
+        SelectorList { selectors }
     }
 }
 

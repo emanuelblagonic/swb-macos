@@ -90,6 +90,7 @@ CSSSupportsRule:dwc
 CSSContainerRule:dwc
 CSSLayerBlockRule:dwc
 CSSLayerStatementRule:dwc
+CSSScopeRule:dwc
 CSSFontFaceRule:dwc
 CSSKeyframesRule:dwc
 CSSPropertyRule:dwc

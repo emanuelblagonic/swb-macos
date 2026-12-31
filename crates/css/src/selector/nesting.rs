@@ -5,10 +5,11 @@
 //!
 //! A parsed list keeps `&` as [`Component::Nesting`], because CSSOM shows it and the
 //! selectors of the parent rule can change. [`SelectorList::nested_in`] gives the list to
-//! match with. Unresolved (a rule that is not nested), `&` matches what `:scope` matches
-//! and adds no specificity.
+//! match with. Unresolved (a rule that is not nested, or one in `@scope`), `&` matches what
+//! `:scope` matches and adds no specificity.
 
 use super::parse::selector_match_depth;
+use super::scope::is_scope;
 use super::{
     Combinator, Component, Nth, PseudoClass, RelativeSelector, Selector, SelectorList,
     ShadowPseudo, matching,
@@ -74,17 +75,37 @@ impl SelectorList {
     /// The simple selectors and combinators of all selectors and, unlike
     /// [`SelectorList::component_count`], of their arguments.
     pub fn total_components(&self) -> usize {
-        self.iter().map(|s| count(s, &|_| true)).sum()
+        self.iter().map(Selector::total_components).sum()
+    }
+}
+
+impl Selector {
+    /// The simple selectors and combinators, with those of the arguments.
+    pub fn total_components(&self) -> usize {
+        count(self, &|_| true)
     }
 }
 
 /// True if `&` occurs in the selector, also in an argument.
-pub(super) fn contains_nesting(components: &[Component], shadow: Option<&ShadowPseudo>) -> bool {
+fn contains_nesting(components: &[Component], shadow: Option<&ShadowPseudo>) -> bool {
+    contains(components, shadow, &is_nesting)
+}
+
+/// True if `:scope` or `&` occurs in the selector, also in an argument.
+pub(super) fn contains_scope(components: &[Component], shadow: Option<&ShadowPseudo>) -> bool {
+    contains(components, shadow, &is_scope)
+}
+
+fn contains(
+    components: &[Component],
+    shadow: Option<&ShadowPseudo>,
+    accepts: &dyn Fn(&Component) -> bool,
+) -> bool {
     let slotted = match shadow {
-        Some(ShadowPseudo::Slotted(argument)) => count_components(argument, &is_nesting),
+        Some(ShadowPseudo::Slotted(argument)) => count_components(argument, accepts),
         _ => 0,
     };
-    slotted + count_components(components, &is_nesting) > 0
+    slotted + count_components(components, accepts) > 0
 }
 
 fn is_nesting(component: &Component) -> bool {
@@ -105,7 +126,11 @@ fn count(selector: &Selector, counts: &dyn Fn(&Component) -> bool) -> usize {
     shadow + count_components(&selector.components, counts)
 }
 
-fn count_components(components: &[Component], counts: &dyn Fn(&Component) -> bool) -> usize {
+/// The number of `components` and components in their arguments that `counts` accepts.
+pub(super) fn count_components(
+    components: &[Component],
+    counts: &dyn Fn(&Component) -> bool,
+) -> usize {
     let of_list = |list: &SelectorList| list.iter().map(|s| count(s, counts)).sum::<usize>();
     components
         .iter()

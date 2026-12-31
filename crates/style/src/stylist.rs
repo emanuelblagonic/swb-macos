@@ -29,6 +29,10 @@
 //! origin, layer rank, specificity and source order. The cascade reverses
 //! the layer order for `!important` declarations.
 //!
+//! `@scope` (ADR 0201): a scoped rule is in the maps with selectors that stand
+//! for its scoping root; the selector of the rule is tested with each root
+//! ([`crate::at_scope`]).
+//!
 //! Shadow trees (ADR 0036 section 5): the sheets of a shadow tree go into a
 //! scoped stylist ([`Stylist::new_scoped`]: author rules only, its own layer
 //! tree, no `@font-face`), which the document's stylist holds
@@ -52,13 +56,17 @@ use log::{debug, trace, warn};
 use swb_css::{
     BucketKey, ContainerCondition, CssRule, ElementState, FontFaceRule, HostRelation, ImportLayer,
     LayerName, MatchingContext, MediaEnvironment, MediaQueryList, NestingParent, PseudoElement,
-    Selector, SelectorList, ShadowPseudoKind, Stylesheet, matches, parse_stylesheet,
+    Selector, SelectorList, ShadowPseudoKind, Stylesheet, matches, matches_with_scope,
+    parse_stylesheet,
 };
 use url::Url;
 
 use smallvec::SmallVec;
 
 use crate::animation::KeyframeSet;
+use crate::at_scope::{
+    AtScope, ImplicitScope, ScopeRoots, ScopeTree, ScopedSelector, scoped_selectors,
+};
 use crate::bloom::{AncestorFilter, MAX_ANCESTOR_HASHES, ancestor_hashes};
 use crate::container::Containers;
 use crate::cssom::sheet::{Hold, RuleKind, RuleRef, StyleSheet};
@@ -79,6 +87,25 @@ pub use update::{RuleChanges, SheetsUpdate};
 /// Nesting): each `&` stands for the selectors of the parent rule, so that a short sheet can
 /// describe very long lists.
 const MAX_NESTED_COMPONENTS: usize = 1 << 18;
+
+/// The most components of the selectors that `@scope` rules and the rules in them add. The
+/// first half has room for some 25,000 rules in a scope of one class with an end of one;
+/// those after it are smaller ([`scoped_selectors`]), some 100,000 more.
+const MAX_SCOPED_COMPONENTS: usize = 1 << 20;
+
+/// The selectors that the invalidation index has of `rules`.
+fn indexed_selectors<'a>(
+    rules: impl Iterator<Item = &'a Rule>,
+) -> impl Iterator<Item = &'a Selector> {
+    let mut seen = HashSet::default();
+    rules.flat_map(move |rule| {
+        let scoped = rule.scoped.as_deref();
+        let shared = scoped.map(|scoped| scoped.shared_reach(&mut seen));
+        let own = scoped.map(|scoped| &scoped.reach);
+        let reach = own.into_iter().chain(shared.into_iter().flatten());
+        std::iter::once(&rule.selector).chain(reach.flat_map(SelectorList::iter))
+    })
+}
 
 /// The user-agent stylesheet.
 static UA_SHEET: LazyLock<Stylesheet> = LazyLock::new(|| parse_stylesheet(UA_CSS));
@@ -108,8 +135,8 @@ pub(crate) enum CascadeOrigin {
     Author = 2,
 }
 
-/// Where rules are added: inside which `@media` chain, which layer and
-/// which `@container` chain.
+/// Where rules are added: inside which `@media` chain, which layer, which
+/// `@container` chain and which `@scope`.
 #[derive(Clone, Copy, Debug)]
 struct Scope {
     /// The index of the `@media` condition chain.
@@ -118,6 +145,8 @@ struct Scope {
     layer: u32,
     /// The index of the `@container` condition chain.
     container: Option<u32>,
+    /// The index of the `@scope` rule.
+    within: Option<u32>,
 }
 
 impl Default for Scope {
@@ -126,6 +155,7 @@ impl Default for Scope {
             media: None,
             layer: UNLAYERED,
             container: None,
+            within: None,
         }
     }
 }
@@ -133,7 +163,11 @@ impl Default for Scope {
 /// One selector of a style rule and the rule's declarations.
 #[derive(Debug)]
 pub(crate) struct Rule {
+    /// The selector; for a rule in `@scope` one without `:scope`, which matches at
+    /// least what `scoped` matches.
     pub(crate) selector: Selector,
+    /// The selector of a rule in `@scope`, with its scope.
+    scoped: Option<Box<ScopedSelector>>,
     pub(crate) block: Arc<DeclarationBlock>,
     pub(crate) origin: CascadeOrigin,
     /// Cascade order within the origin and the layer: specificity, then
@@ -184,10 +218,38 @@ impl Rule {
             && self.origin == other.origin
             && (Arc::ptr_eq(&self.block, &other.block) || self.block == other.block)
             && self.selector == other.selector
+            && match (&self.scoped, &other.scoped) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.is_same(b),
+                _ => false,
+            }
     }
 
-    /// The full cascade sort key of normal declarations: origin, layer rank
-    /// (`ranks` from [`Stylist::layer_ranks`]), specificity, source order.
+    /// The states that the elements that the rule matches depend on.
+    fn state_dependencies(&self) -> ElementState {
+        let scoped = self.scoped.as_ref();
+        let scoped = scoped.map_or(ElementState::empty(), |s| s.state_dependencies());
+        self.selector.state_dependencies() | scoped
+    }
+
+    /// True if a test of [`Rule::selector`] comes before that of the scoping roots.
+    fn tests_selector_first(&self) -> bool {
+        !self
+            .scoped
+            .as_ref()
+            .is_some_and(|scoped| scoped.many_starts)
+    }
+
+    /// The order of the rule among those of its layer: specificity, then the nearer
+    /// scoping root (`distance`: the steps up to it, [`UNSCOPED`] without one), then
+    /// source order. <https://drafts.csswg.org/css-cascade-6/#cascade-proximity>
+    pub(crate) fn order_key(&self, distance: u32) -> (u32, u32, u32) {
+        let specificity = (self.sort_key >> 32) as u32;
+        (specificity, UNSCOPED - distance, self.sort_key as u32)
+    }
+
+    /// The cascade sort key of normal declarations of a rule outside `@scope`: origin,
+    /// layer rank (`ranks` from [`Stylist::layer_ranks`]), specificity, source order.
     fn cascade_key(&self, ranks: &[u32]) -> (CascadeOrigin, u32, u64) {
         debug_assert!(
             (self.layer as usize) < ranks.len(),
@@ -197,6 +259,9 @@ impl Rule {
         (self.origin, rank, self.sort_key)
     }
 }
+
+/// The distance to the scoping root of a rule that is not in `@scope`: farther than all.
+pub(crate) const UNSCOPED: u32 = u32::MAX;
 
 /// The size below which a class keeps the rules whose selectors name it first
 /// ([`RuleMap::rarest_class`]).
@@ -395,6 +460,15 @@ const FIELD_PART_KINDS: usize = 4;
 /// The number of [`RuleTarget`]s that have rules.
 const TARGETS: usize = 10;
 
+/// The tree of rules that are matched, and the element that is in their scopes or not.
+#[derive(Clone, Copy)]
+pub(crate) struct RuleTree<'x, 'd> {
+    /// The shadow host of the tree (`None` for the document).
+    pub(crate) host: Option<&'x DomElement<'d>>,
+    /// The element itself; the slot for `::slotted()`, the host for `::part()`.
+    pub(crate) subject: &'x DomElement<'d>,
+}
+
 /// The sets of rules of a stylist that match across a shadow boundary (ADR
 /// 0036 section 5): rules whose subject is the featureless host (`:host`,
 /// `:host()`, `:host-context()`), `::slotted()` rules and `::part()` rules.
@@ -456,8 +530,13 @@ pub struct Stylist {
     /// The components of the resolved selectors of the nested rules
     /// ([`MAX_NESTED_COMPONENTS`]).
     nested_components: usize,
+    /// The components that the rules in `@scope` add ([`MAX_SCOPED_COMPONENTS`]).
+    scoped_components: usize,
     /// True once the stylist has warned about nested rules that it ignores.
     nested_warned: bool,
+    /// True once rules in `@scope` were ignored for [`MAX_SCOPED_COMPONENTS`]: the later
+    /// ones are too. (A stylist with a warning is not updated, but built again.)
+    scoped_full: bool,
     /// The rules, in the order in which they were added. One of a sheet that
     /// is gone stays, in the `@media` chain [`GONE`].
     rules: Vec<Rule>,
@@ -499,6 +578,13 @@ pub struct Stylist {
     container_chains: Vec<Arc<[Arc<ContainerCondition>]>>,
     /// As [`Stylist::media_index`], of the `@container` chains.
     container_index: HashMap<(Option<u32>, String), u32>,
+    /// The `@scope` rules.
+    at_scopes: Vec<AtScope>,
+    /// As [`Stylist::media_index`], of the `@scope` rules.
+    at_scope_index: HashMap<(Option<u32>, String), u32>,
+    /// The scoping root of the `@scope` rules without selectors of the root, in the sheet
+    /// that is being added.
+    implicit_scope: ImplicitScope,
     /// True if some rule's declarations use container query units.
     container_units: bool,
     /// True if a rule for a pseudo-element sets a `transition-*` longhand.
@@ -671,10 +757,15 @@ impl Stylist {
             media_index: HashMap::new(),
             container_chains: Vec::new(),
             container_index: HashMap::new(),
+            at_scopes: Vec::new(),
+            at_scope_index: HashMap::new(),
+            implicit_scope: ImplicitScope::None,
             container_units: false,
             pseudo_transitions: false,
             nested_components: 0,
+            scoped_components: 0,
             nested_warned: false,
+            scoped_full: false,
             layers: LayerTree::default(),
             next_order: 0,
             state_dependencies: ElementState::empty(),
@@ -800,9 +891,8 @@ impl Stylist {
         let selectors = new
             .iter()
             .filter_map(|&i| self.scopes.get(i as usize)?.as_ref())
-            .flat_map(|scope| scope.stylist.rules.iter())
-            .map(|r| &r.selector);
-        index.extend(selectors, self.quirks);
+            .flat_map(|scope| scope.stylist.rules.iter());
+        index.extend(indexed_selectors(selectors), self.quirks);
     }
 
     /// The rules of the stylist and of its scoped stylists.
@@ -885,7 +975,7 @@ impl Stylist {
     /// first call.
     pub(crate) fn invalidation_index(&self) -> &InvalidationIndex {
         self.invalidation_index.get_or_init(|| {
-            let selectors = self.all_rules().map(|r| &r.selector);
+            let selectors = indexed_selectors(self.all_rules());
             let started = std::time::Instant::now();
             let index = InvalidationIndex::new(selectors, self.quirks);
             log::debug!(
@@ -916,6 +1006,12 @@ impl Stylist {
         self.animations
     }
 
+    /// The components of the selectors that `@scope` adds ([`MAX_SCOPED_COMPONENTS`]).
+    #[cfg(test)]
+    pub(crate) fn scoped_components(&self) -> usize {
+        self.scoped_components
+    }
+
     /// The number of rules (one per selector).
     #[cfg(test)]
     fn rule_count(&self) -> usize {
@@ -938,7 +1034,8 @@ impl Stylist {
         for rule in rules {
             match rule {
                 CssRule::Style(style) => {
-                    let Some(selectors) = self.resolve_nested(&style.selectors, parent) else {
+                    let selectors = self.resolve_nested(&style.selectors, scope, parent);
+                    let Some(selectors) = selectors else {
                         continue;
                     };
                     let block = DeclarationBlock::parse(&style.declarations, cx);
@@ -949,11 +1046,9 @@ impl Stylist {
                     }
                 }
                 CssRule::NestedDeclarations(rule) => {
-                    if let Some(selectors) = parent.map(NestingParent::selectors)
-                        && self.charge_nested(selectors)
-                    {
+                    if let Some(selectors) = self.outer_selectors(scope, parent) {
                         let block = DeclarationBlock::parse(&rule.declarations, cx);
-                        self.add_style_rule(selectors, &Arc::new(block), origin, scope);
+                        self.add_style_rule(&selectors, &Arc::new(block), origin, scope);
                     }
                 }
                 CssRule::Media(m) => {
@@ -990,20 +1085,93 @@ impl Stylist {
                     };
                     self.add_rules(&c.rules, cx, origin, inner, parent);
                 }
+                CssRule::Scope(s) => {
+                    let (start, end) = (s.start.as_ref(), s.end.as_ref());
+                    if let Some(inner) = self.enter_at_scope(start, end, scope, parent) {
+                        self.add_rules(&s.rules, cx, origin, inner, None);
+                    }
+                }
             }
         }
     }
 
-    /// The selectors that a style rule with the list `selectors` has inside the rule
-    /// `parent` (CSS Nesting 1). `None` if the list is too large or all lists together
-    /// are.
+    /// The place of the rules in an `@scope` rule in `scope`, inside the style rule
+    /// `parent`. `None` if its selectors are too large.
+    fn enter_at_scope(
+        &mut self,
+        start: Option<&SelectorList>,
+        end: Option<&SelectorList>,
+        scope: Scope,
+        parent: Option<&NestingParent>,
+    ) -> Option<Scope> {
+        if self.scoped_full {
+            return None;
+        }
+        let start = match start {
+            Some(start) => Some(self.resolve_nested(start, scope, parent)?.into_owned()),
+            None => None,
+        };
+        let outer = scope.within;
+        let outer = outer.and_then(|i| Some((i, self.at_scopes.get(i as usize)?)));
+        let Some(new) = AtScope::new(outer, start, self.implicit_scope, end) else {
+            self.warn_nested("an @scope rule has selectors that are too large and is ignored");
+            return None;
+        };
+        let key = new.key();
+        let known = self.at_scope_index.get(&key).copied();
+        let same = known.filter(|&i| {
+            let known = self.at_scopes.get(i as usize);
+            known.is_some_and(|known| known.is_same(&new))
+        });
+        let index = if let Some(same) = same {
+            same
+        } else {
+            // The scope stays when its sheet goes, and so does its part of the limit; a
+            // stylist that reaches it is built again.
+            if !self.charge_scoped(new.components()) {
+                return None;
+            }
+            self.kept_text += key.1.len();
+            let index = self.at_scopes.len() as u32;
+            self.at_scopes.push(new);
+            self.at_scope_index.insert(key, index);
+            index
+        };
+        Some(Scope {
+            within: Some(index),
+            ..scope
+        })
+    }
+
+    /// The selectors of declarations that are not directly in a style rule: those of the
+    /// style rule `parent` around them, or the scoping root in `@scope`.
+    fn outer_selectors<'a>(
+        &mut self,
+        scope: Scope,
+        parent: Option<&'a NestingParent>,
+    ) -> Option<Cow<'a, SelectorList>> {
+        let Some(selectors) = parent.map(NestingParent::selectors) else {
+            let in_scope = scope.within.is_some();
+            return in_scope.then(|| Cow::Owned(SelectorList::scoping_root()));
+        };
+        let fits = self.charge_nested(selectors);
+        fits.then_some(Cow::Borrowed(selectors))
+    }
+
+    /// The selectors that a style rule with the list `selectors` has in `scope`, inside
+    /// the rule `parent` (CSS Nesting 1). `None` if the list is too large or all lists
+    /// together are.
     fn resolve_nested<'a>(
         &mut self,
         selectors: &'a SelectorList,
+        scope: Scope,
         parent: Option<&NestingParent>,
     ) -> Option<Cow<'a, SelectorList>> {
         let Some(parent) = parent else {
-            return Some(Cow::Borrowed(selectors));
+            return Some(match scope.within {
+                Some(_) => Cow::Owned(selectors.implied_in_scope()),
+                None => Cow::Borrowed(selectors),
+            });
         };
         if self.nested_components > MAX_NESTED_COMPONENTS {
             return None;
@@ -1032,6 +1200,19 @@ impl Stylist {
         let fits = self.nested_components <= MAX_NESTED_COMPONENTS;
         if !fits {
             self.warn_nested("too many selectors; the nested rules from here on are ignored");
+        }
+        fits
+    }
+
+    /// Counts `components` of selectors of `@scope`. False, with one warning, if the stylist
+    /// has too many of them: it ignores what they belong to.
+    fn charge_scoped(&mut self, components: usize) -> bool {
+        let fits = self.scoped_components + components <= MAX_SCOPED_COMPONENTS;
+        if fits {
+            self.scoped_components += components;
+        } else {
+            self.scoped_full = true;
+            self.warn_nested("too many selectors; the rules in @scope from here on are ignored");
         }
         fits
     }
@@ -1106,11 +1287,19 @@ impl Stylist {
     /// 10): the declaration blocks that an earlier build parsed are reused,
     /// so a rebuild after a change of the rules parses nothing again but
     /// the changed rules. Relative `url()` values resolve against
-    /// `base_url`. Sheets must be added in document order; later changes go
+    /// `base_url`; `implicit` is the scoping root of the `@scope` rules without
+    /// one. Sheets must be added in document order; later changes go
     /// through [`Stylist::update_sheets`], which names the sheet by the result.
-    pub fn add_cssom_sheet(&mut self, sheet: &StyleSheet, base_url: &Url) -> SheetPart {
+    pub fn add_cssom_sheet(
+        &mut self,
+        sheet: &StyleSheet,
+        base_url: &Url,
+        implicit: ImplicitScope,
+    ) -> SheetPart {
         let cx = ParserContext::author(Some(Arc::new(base_url.clone())), self.quirks);
+        self.implicit_scope = implicit;
         self.add_cssom_rules(sheet.rules(), &cx, Scope::default(), None);
+        self.implicit_scope = ImplicitScope::None;
         self.close_part(cx.base_url)
     }
 
@@ -1128,7 +1317,8 @@ impl Stylist {
             match &mut rule.kind {
                 RuleKind::Style(style) => {
                     let block = style.cascade_block(cx);
-                    let Some(selectors) = self.resolve_nested(style.selectors(), parent) else {
+                    let selectors = self.resolve_nested(style.selectors(), scope, parent);
+                    let Some(selectors) = selectors else {
                         continue;
                     };
                     self.add_style_rule(&selectors, &block, CascadeOrigin::Author, scope);
@@ -1138,11 +1328,9 @@ impl Stylist {
                     }
                 }
                 RuleKind::NestedDeclarations(style) => {
-                    if let Some(selectors) = parent.map(NestingParent::selectors)
-                        && self.charge_nested(selectors)
-                    {
+                    if let Some(selectors) = self.outer_selectors(scope, parent) {
                         let block = style.cascade_block(cx);
-                        self.add_style_rule(selectors, &block, CascadeOrigin::Author, scope);
+                        self.add_style_rule(&selectors, &block, CascadeOrigin::Author, scope);
                     }
                 }
                 RuleKind::Media { media: list, rules } => {
@@ -1183,6 +1371,12 @@ impl Stylist {
                         ..scope
                     };
                     self.add_cssom_rules(rules, cx, inner, parent);
+                }
+                RuleKind::Scope { start, end, rules } => {
+                    let (start, end) = (start.as_ref(), end.as_ref());
+                    if let Some(inner) = self.enter_at_scope(start, end, scope, parent) {
+                        self.add_cssom_rules(rules, cx, inner, None);
+                    }
                 }
             }
         }
@@ -1463,7 +1657,10 @@ impl Stylist {
                 )
             )
         });
-        for selector in selectors {
+        let Some(selectors) = self.scoped_rules(selectors, scope.within) else {
+            return;
+        };
+        for (selector, scoped) in selectors {
             if RuleTarget::of(selector.pseudo_element()).is_none() {
                 if let Some(other) = selector.pseudo_element() {
                     trace!(
@@ -1473,23 +1670,27 @@ impl Stylist {
                 }
                 continue;
             }
-            if self.rule_sets(selector).is_empty() {
+            if self.rule_sets(&selector).is_empty() {
                 continue;
             }
             let specificity = if origin == CascadeOrigin::PresentationalHint {
                 0
             } else {
-                selector.specificity().value()
+                let own = scoped.as_ref().map_or(&*selector, |s| &s.selector);
+                own.specificity().value()
             };
             let rule = Rule {
-                selector: selector.clone(),
+                ancestor_hashes: ancestor_hashes(&selector, self.quirks)
+                    .into_iter()
+                    .collect(),
+                selector: selector.into_owned(),
+                scoped: scoped.map(Box::new),
                 block: Arc::clone(block),
                 origin,
                 sort_key: u64::from(specificity) << 32,
                 layer: scope.layer,
                 media: scope.media,
                 container: scope.container,
-                ancestor_hashes: ancestor_hashes(selector, self.quirks).into_iter().collect(),
                 uses_element_data,
                 sets_content,
                 sets_transitions,
@@ -1501,6 +1702,40 @@ impl Stylist {
                 self.part.rules.push(index);
             }
         }
+    }
+
+    /// The selectors of the rules of a style rule with the list `selectors` in the
+    /// `@scope` rule `at_scope`: for the maps, and in the scope. `None` if they are too
+    /// large.
+    fn scoped_rules<'a>(
+        &mut self,
+        selectors: &'a SelectorList,
+        at_scope: Option<u32>,
+    ) -> Option<Vec<(Cow<'a, Selector>, Option<ScopedSelector>)>> {
+        let Some(at_scope) = at_scope else {
+            let plain = selectors.iter().map(|s| (Cow::Borrowed(s), None));
+            return Some(plain.collect());
+        };
+        if self.scoped_full {
+            return None;
+        }
+        let share = self.scoped_components > MAX_SCOPED_COMPONENTS / 2;
+        let Some(rules) = scoped_selectors(&self.at_scopes, at_scope, selectors, share) else {
+            self.warn_nested("a rule in @scope has selectors that are too large and is ignored");
+            return None;
+        };
+        let size = |(wide, scoped): &(Selector, ScopedSelector)| {
+            wide.total_components() + scoped.reach.total_components()
+        };
+        let components = rules.iter().map(size).sum();
+        if !self.charge_scoped(components) {
+            return None;
+        }
+        self.part.scoped_components += components;
+        let owned = rules
+            .into_iter()
+            .map(|(s, scoped)| (Cow::Owned(s), Some(scoped)));
+        Some(owned.collect())
     }
 
     /// Puts `rule` after all others and into the maps; returns its index.
@@ -1515,7 +1750,7 @@ impl Stylist {
             }
             self.pseudo_transitions |= rule.sets_transitions && target != RuleTarget::Element;
         }
-        self.state_dependencies |= selector.state_dependencies();
+        self.state_dependencies |= rule.state_dependencies();
         self.container_units |= rule.block.uses_container_units;
         rule.set_order(self.next_order);
         self.next_order += 1;
@@ -1594,9 +1829,10 @@ impl Stylist {
     /// element, also for `::slotted()`; the host for `:host`), whose `@media`
     /// chain matches (`media`), whose ancestor keys `filter` (the flat
     /// ancestors of the styled element) may hold, for which `test` answers
-    /// true, and whose `@container` chain matches (`containers`). Unsorted.
+    /// true, and whose `@container` chain matches (`containers`). `test` gets the
+    /// scoping root of the selector. Each rule has the distance to it. Unsorted.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn collect(
+    pub(crate) fn collect<'d>(
         &self,
         set: RuleSet,
         target: RuleTarget,
@@ -1604,9 +1840,12 @@ impl Stylist {
         media: &[bool],
         filter: Option<&AncestorFilter>,
         scratch: &mut Vec<u32>,
-        mut test: impl FnMut(&Selector) -> bool,
+        tree: RuleTree<'_, 'd>,
+        mut test: impl FnMut(&Selector, Option<&DomElement<'d>>, &mut MatchingContext) -> bool,
+        context: &mut MatchingContext,
+        scope_roots: &mut ScopeRoots,
         containers: &mut Containers<'_>,
-        out: &mut Vec<u32>,
+        out: &mut Vec<(u32, u32)>,
     ) {
         let Some(map) = self.set_map(set, target) else {
             return;
@@ -1629,12 +1868,32 @@ impl Stylist {
             {
                 continue;
             }
-            if test(&rule.selector)
-                && rule
-                    .container
-                    .is_none_or(|c| containers.chain_matches(self.container_chain(c)))
+            if rule.tests_selector_first() && !test(&rule.selector, None, context) {
+                continue;
+            }
+            let distance = match &rule.scoped {
+                None => UNSCOPED,
+                Some(scoped) => {
+                    let RuleTree { host, subject } = tree;
+                    let scopes = &self.at_scopes;
+                    let found = scope_roots.distance(
+                        ScopeTree { scopes, host },
+                        scoped,
+                        subject,
+                        context,
+                        |root, cx| test(&scoped.selector, Some(root), cx),
+                    );
+                    match found {
+                        Some(distance) => distance,
+                        None => continue,
+                    }
+                }
+            };
+            if rule
+                .container
+                .is_none_or(|c| containers.chain_matches(self.container_chain(c)))
             {
-                out.push(index);
+                out.push((index, distance));
             }
         }
         // A rule can be under several keys of the element, and in quirks mode
@@ -1709,9 +1968,11 @@ impl Stylist {
 
     /// Finds the rules that match `el` (or its pseudo-element), sorted by
     /// the cascade order of normal declarations (origin, layer rank,
-    /// specificity, source order). `layer_ranks` is from
+    /// specificity, distance to the scoping root, source order). `layer_ranks`
+    /// is from
     /// [`Stylist::layer_ranks`]. `filter`, if given, must hold exactly the
-    /// ancestors of `el`. `containers` evaluates the `@container` chains of
+    /// ancestors of `el`. `scope_roots` finds the scoping roots of rules in
+    /// `@scope`, `containers` evaluates the `@container` chains of
     /// rules whose selector matches. `scratch` is a reusable buffer.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn matching_rules(
@@ -1723,6 +1984,7 @@ impl Stylist {
         filter: Option<&AncestorFilter>,
         author: bool,
         context: &mut MatchingContext,
+        scope_roots: &mut ScopeRoots,
         containers: &mut Containers<'_>,
         scratch: &mut Vec<u32>,
         out: &mut Vec<u32>,
@@ -1734,6 +1996,8 @@ impl Stylist {
             // section 5): the document's author rules do not match it.
             scratch.retain(|&i| self.rules[i as usize].origin != CascadeOrigin::Author);
         }
+        // The distances to the scoping roots of the rules in `@scope`.
+        let mut distances: Vec<(u32, u32)> = Vec::new();
         for &index in scratch.iter() {
             let rule = &self.rules[index as usize];
             if let Some(chain) = rule.media
@@ -1749,15 +2013,44 @@ impl Stylist {
             {
                 continue;
             }
-            if matches(&rule.selector, el, context)
-                && rule
-                    .container
-                    .is_none_or(|c| containers.chain_matches(self.container_chain(c)))
+            if rule.tests_selector_first() && !matches(&rule.selector, el, context) {
+                continue;
+            }
+            if let Some(scoped) = &rule.scoped {
+                let tree = ScopeTree {
+                    scopes: &self.at_scopes,
+                    host: None,
+                };
+                let found = scope_roots.distance(tree, scoped, el, context, |root, cx| {
+                    matches_with_scope(&scoped.selector, el, Some(root), cx)
+                });
+                let Some(distance) = found else {
+                    continue;
+                };
+                distances.push((index, distance));
+            }
+            if rule
+                .container
+                .is_none_or(|c| containers.chain_matches(self.container_chain(c)))
             {
                 out.push(index);
             }
         }
-        out.sort_unstable_by_key(|&i| self.rules[i as usize].cascade_key(layer_ranks));
+        if distances.is_empty() {
+            out.sort_unstable_by_key(|&i| self.rules[i as usize].cascade_key(layer_ranks));
+        } else {
+            distances.sort_unstable();
+            out.sort_unstable_by_key(|&i| {
+                let distance = distances
+                    .binary_search_by_key(&i, |&(rule, _)| rule)
+                    .ok()
+                    .and_then(|at| distances.get(at))
+                    .map_or(UNSCOPED, |&(_, distance)| distance);
+                let rule = &self.rules[i as usize];
+                let (origin, rank, _) = rule.cascade_key(layer_ranks);
+                (origin, rank, rule.order_key(distance))
+            });
+        }
         // A rule can be under several keys of the element, and in quirks mode
         // two classes that differ only in case look up the same bucket.
         out.dedup();

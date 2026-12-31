@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use swb_css::{ImportLayer, MediaQueryList};
+use swb_css::{ImportLayer, MediaQueryList, SelectorList};
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError};
 use swb_style::cssom::sheet::{
@@ -270,6 +270,7 @@ pub(crate) fn wrap_rule(cx: &mut Cx<'_>, rule: RuleRef) -> b::Result<Gc<Object>>
         RuleKind::Container { .. } => g::CSS_CONTAINER_RULE,
         RuleKind::Property(_) => g::CSS_PROPERTY_RULE,
         RuleKind::NestedDeclarations(_) => g::CSS_NESTED_DECLARATIONS,
+        RuleKind::Scope { .. } => g::CSS_SCOPE_RULE,
     };
     let realm = cx.realm();
     let data = cx.rt.alloc_host_data(RuleData {
@@ -968,6 +969,28 @@ impl g::css_layer_block_rule::CSSLayerBlockRuleImpl for WebState {
                 name.as_ref().map(ToString::to_string).unwrap_or_default()
             }
             _ => String::new(),
+        })
+    }
+}
+
+impl g::css_scope_rule::CSSScopeRuleImpl for WebState {
+    /// The selectors of the scoping root as written, null without them.
+    fn start(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<String>> {
+        let rule = rule_of(cx.rt, this)?;
+        let rule = rule.borrow();
+        Ok(match &rule.kind {
+            RuleKind::Scope { start, .. } => start.as_ref().map(SelectorList::cssom_text),
+            _ => None,
+        })
+    }
+
+    /// The selectors of the scope's end as written, null without them.
+    fn end(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<String>> {
+        let rule = rule_of(cx.rt, this)?;
+        let rule = rule.borrow();
+        Ok(match &rule.kind {
+            RuleKind::Scope { end, .. } => end.as_ref().map(SelectorList::cssom_text),
+            _ => None,
         })
     }
 }

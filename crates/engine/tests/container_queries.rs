@@ -46,11 +46,6 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         2,
         "swb has no writing-mode: cqi is cqw and the axes are horizontal",
     ),
-    (
-        "supports-container-type",
-        2,
-        "`CSS.supports('at-rule(@container)')`: swb has no `at-rule()` in `@supports` (backlog)",
-    ),
 ];
 
 /// Rows that wait for a later feature: (case, row, why).

@@ -274,8 +274,8 @@ fn style_changes_reach_the_cascade_declarations() {
     let block = style.cascade_block(&ParserContext::author(None, false));
     assert_eq!(block.normal.len(), 2);
     assert_eq!(style.declarations.len(), 2);
-    assert!(style.set_selectors("#a, #b", false, memory));
-    assert!(!style.set_selectors("a::after *", false, memory));
+    assert!(style.set_selectors("#a, #b", Inside::Sheet, memory));
+    assert!(!style.set_selectors("a::after *", Inside::Sheet, memory));
     assert_eq!(style.selectors().cssom_text(), "#a, #b");
 }
 

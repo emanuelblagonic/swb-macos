@@ -23,7 +23,8 @@ use swb_dom::{Document, NodeId};
 use url::Url;
 
 use super::parts::Part;
-use super::{GONE, KeyframesEntry, Rule, RuleMap, SheetPart, Stylist};
+use super::{GONE, KeyframesEntry, Rule, RuleMap, SheetPart, Stylist, indexed_selectors};
+use crate::at_scope::ImplicitScope;
 use crate::bloom::{AncestorFilter, MAX_ANCESTOR_HASHES, ancestor_hashes};
 use crate::cssom::sheet::StyleSheet;
 use crate::element::{DomElement, StateSet};
@@ -204,10 +205,15 @@ impl SheetsUpdate<'_> {
         }
     }
 
-    /// `sheet` is new.
-    pub fn add(&mut self, sheet: &StyleSheet, base_url: &Url) -> SheetPart {
+    /// `sheet` is new ([`Stylist::add_cssom_sheet`]).
+    pub fn add(
+        &mut self,
+        sheet: &StyleSheet,
+        base_url: &Url,
+        implicit: ImplicitScope,
+    ) -> SheetPart {
         let first = self.stylist.rules.len();
-        let id = self.stylist.add_cssom_sheet(sheet, base_url);
+        let id = self.stylist.add_cssom_sheet(sheet, base_url, implicit);
         self.placed
             .extend((first..self.stylist.rules.len()).map(|i| i as u32));
         if let Some(part) = self.stylist.parts.last() {
@@ -219,18 +225,24 @@ impl SheetsUpdate<'_> {
 
     /// `sheet` takes the place of the sheet `id`: the same one with other
     /// rules, or one that shares rules with it.
-    pub fn replace(&mut self, id: SheetPart, sheet: &StyleSheet, base_url: &Url) -> SheetPart {
+    pub fn replace(
+        &mut self,
+        id: SheetPart,
+        sheet: &StyleSheet,
+        base_url: &Url,
+        implicit: ImplicitScope,
+    ) -> SheetPart {
         let Some(old) = self.take(id) else {
-            return self.add(sheet, base_url);
+            return self.add(sheet, base_url, implicit);
         };
         // The values with `var()` resolve their URLs later.
         if old.base_url.as_deref() != Some(base_url) {
             self.remove(old);
-            return self.add(sheet, base_url);
+            return self.add(sheet, base_url, implicit);
         }
         self.stylist.forget_counts(&old);
         self.stylist.collected = Some(Vec::new());
-        let id = self.stylist.add_cssom_sheet(sheet, base_url);
+        let id = self.stylist.add_cssom_sheet(sheet, base_url, implicit);
         let rules = self.stylist.collected.take().unwrap_or_default();
         let Some(mut part) = self.stylist.parts.pop() else {
             return id;
@@ -343,10 +355,8 @@ impl SheetsUpdate<'_> {
         // change of before can have ended their match.
         if let Some(index) = stylist.invalidation_index.get_mut() {
             let new = self.placed.iter();
-            let selectors = new
-                .filter_map(|&i| stylist.rules.get(i as usize))
-                .map(|rule| &rule.selector);
-            index.extend(selectors, stylist.quirks);
+            let new = new.filter_map(|&i| stylist.rules.get(i as usize));
+            index.extend(indexed_selectors(new), stylist.quirks);
         }
         if self.reorder {
             stylist.number_rules();
@@ -390,9 +400,10 @@ fn same_order(old: &[u32], new: &[u32]) -> bool {
 }
 
 impl Stylist {
-    /// The number of chains of `@media` and `@container` conditions.
+    /// The number of chains of `@media` and `@container` conditions and of `@scope`
+    /// rules.
     fn conditions(&self) -> usize {
-        self.media_chains.len() + self.container_chains.len()
+        self.media_chains.len() + self.container_chains.len() + self.at_scopes.len()
     }
 
     /// Takes the counts of `part`, which goes, out of those of the stylist.
@@ -401,6 +412,9 @@ impl Stylist {
         self.nested_components = self
             .nested_components
             .saturating_sub(part.nested_components);
+        self.scoped_components = self
+            .scoped_components
+            .saturating_sub(part.scoped_components);
     }
 
     /// Numbers the rules in the order of the sheets.
@@ -528,7 +542,7 @@ impl<'a> ChangedRules<'a> {
                         return false;
                     }
                     let matches = |selector: &&Selector| {
-                        matches_part(selector, &part_el, &el, None, &mut context)
+                        matches_part(selector, &part_el, &el, None, None, &mut context)
                     };
                     if self.parts.iter().any(matches) {
                         found(part);
@@ -568,7 +582,8 @@ mod tests {
         let user_agent = stylist.rules.len();
         let sheet = |css: &str| StyleSheet::parse_in(css, false, &StyleMemory::default(), false);
         let first = sheet(".a { top: 1px } .b { top: 2px } .c { top: 3px }");
-        let mut part = stylist.add_cssom_sheet(&first.borrow(), &base());
+        let none = ImplicitScope::None;
+        let mut part = stylist.add_cssom_sheet(&first.borrow(), &base(), none);
         let mut builds = 0;
         for i in 0..12_000 {
             // One rule in the middle, in a condition of its own; then none.
@@ -582,14 +597,14 @@ mod tests {
             );
             let next = sheet(&css);
             let mut update = stylist.update_sheets(&env);
-            part = update.replace(part, &next.borrow(), &base());
+            part = update.replace(part, &next.borrow(), &base(), none);
             if let Some(changes) = update.finish() {
                 assert!(changes.selectors.len() <= 2, "{:?}", changes.selectors);
                 assert!(!changes.is_everything());
             } else {
                 builds += 1;
                 stylist = Stylist::new(swb_dom::QuirksMode::NoQuirks);
-                part = stylist.add_cssom_sheet(&next.borrow(), &base());
+                part = stylist.add_cssom_sheet(&next.borrow(), &base(), none);
             }
             assert!(stylist.rules.len() <= user_agent * 2 + 2 * MAX_GONE);
             assert!(stylist.conditions() <= 2 * MAX_CONDITIONS);
@@ -601,6 +616,7 @@ mod tests {
     /// enough for a new stylist.
     #[test]
     fn large_rules_do_not_stay() {
+        let none = ImplicitScope::None;
         let env = MediaEnvironment::default();
         let long = "a".repeat(1 << 20);
         let changes: [fn(usize, &str) -> String; 3] = [
@@ -617,13 +633,13 @@ mod tests {
                     StyleSheet::parse_in(&css(i, &long), false, &StyleMemory::default(), false);
                 let mut update = stylist.update_sheets(&env);
                 part = Some(match part {
-                    Some(part) => update.replace(part, &next.borrow(), &base()),
-                    None => update.add(&next.borrow(), &base()),
+                    Some(part) => update.replace(part, &next.borrow(), &base(), none),
+                    None => update.add(&next.borrow(), &base(), none),
                 });
                 if update.finish().is_none() {
                     builds += 1;
                     stylist = Stylist::new(swb_dom::QuirksMode::NoQuirks);
-                    part = Some(stylist.add_cssom_sheet(&next.borrow(), &base()));
+                    part = Some(stylist.add_cssom_sheet(&next.borrow(), &base(), none));
                 }
                 let blocks = stylist.rules.iter().filter(|r| r.media == Some(GONE));
                 assert!(blocks.into_iter().all(|r| r.block.normal.is_empty()));

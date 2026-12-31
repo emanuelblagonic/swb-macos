@@ -234,7 +234,8 @@ Rules:
   keeps the rules of the others: the stylist has a part for each sheet (`style/src/stylist/parts.rs`),
   `engine/src/document/document_styles.rs` gives it the new list
   (`Stylist::update_sheets`, `style/src/stylist/update.rs`), and the restyle marks the elements that a rule which came or
-  went matches. A query container whose new size or style changes what its readers got marks those (ADR 0198). A targeted restyle (states, DOM changes and animation ticks,
+  went matches. A rule in `@scope` has two selectors (ADR 0201): one without `:scope`, for the rule tables and what a change
+  reaches, and its own, which `style/src/at_scope.rs` tests with each scoping root above the element. A query container whose new size or style changes what its readers got marks those (ADR 0198). A targeted restyle (states, DOM changes and animation ticks,
   ADR 0044 section 9 and 17) also reports whether every changed style
   differs from its old one in *paint properties* only
   (`style/src/paint.rs`, `Restyle::Done::paint`). The layout then stays:

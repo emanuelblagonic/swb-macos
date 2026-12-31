@@ -299,7 +299,8 @@ containers.
 the binding `CSSContainerRule : CSSConditionRule` (`containerName`,
 `containerQuery`, `conditionText`, `cssRules`, `cssText`) in
 `crates/web/idl/cssom.idl`. `CSS.supports` follows the property parsers;
-`at-rule()` in `@supports` is a general `@supports` feature (backlog).
+`at-rule()` in `@supports` is a general `@supports` feature (done in ADR
+0201).
 
 ### 8. Performance and limits
 

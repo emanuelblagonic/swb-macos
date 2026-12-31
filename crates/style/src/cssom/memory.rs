@@ -163,6 +163,10 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
                 container.condition.to_string().len().saturating_mul(16)
                     + rules_bytes(&container.rules)
             }
+            CssRule::Scope(scope) => {
+                let selectors = scope.start.iter().chain(&scope.end);
+                selectors.map(selectors_bytes).sum::<usize>() + rules_bytes(&scope.rules)
+            }
             CssRule::NestedDeclarations(rule) => declarations_bytes(&rule.declarations),
             CssRule::FontFace(face) => declarations_bytes(&face.declarations),
             CssRule::Property(rule) => rule.name.len() + declarations_bytes(&rule.declarations),

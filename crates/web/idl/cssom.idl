@@ -268,6 +268,15 @@ interface CSSLayerStatementRule : CSSRule {
   readonly attribute FrozenArray<CSSOMString> nameList;
 };
 
+// CSS Cascade 6 (https://drafts.csswg.org/css-cascade-6/#the-cssscoperule-interface):
+// `type` is 0 (Chromium 159).
+
+[Exposed=Window]
+interface CSSScopeRule : CSSGroupingRule {
+  readonly attribute CSSOMString? start;
+  readonly attribute CSSOMString? end;
+};
+
 // CSS Fonts 4 (https://drafts.csswg.org/css-fonts-4/, §16.1): without
 // `style`.
 

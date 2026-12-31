@@ -113,13 +113,29 @@ pub(crate) fn parse_selector_list(input: &[ComponentValue]) -> Result<SelectorLi
 
 /// Parses the selector list of a nested rule ([`SelectorList::parse_nested`]).
 pub(crate) fn parse_nested_list(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+    parse_relative_list(input, imply_nesting)
+}
+
+/// Parses the selector list of a rule in `@scope` ([`SelectorList::parse_scoped`]).
+pub(crate) fn parse_scoped_list(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+    parse_relative_list(input, |components, _, leading| {
+        components.extend(leading.map(Component::Combinator));
+    })
+}
+
+/// Parses a list of selectors that can start with a combinator; `finish` gets the
+/// components of each selector, its `::slotted()` or `::part()` and its combinator.
+fn parse_relative_list(
+    input: &[ComponentValue],
+    finish: impl Fn(&mut Vec<Component>, Option<&ShadowPseudo>, Option<Combinator>),
+) -> Result<SelectorList, ParseError> {
     let selectors = split_on_commas(input)
         .map(|part| {
             let mut p = Parser::new(part);
             let leading = leading_combinator(&mut p);
             let (mut components, pseudos) = parse_components(p.remaining(), TOP_LEVEL)?;
             let (shadow, pseudo_element) = pseudos.finish();
-            imply_nesting(&mut components, shadow.as_ref(), leading);
+            finish(&mut components, shadow.as_ref(), leading);
             Ok(Selector::new(components, shadow, pseudo_element))
         })
         .collect::<Result<Vec<_>, ParseError>>()?;

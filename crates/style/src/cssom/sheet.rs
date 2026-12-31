@@ -24,7 +24,7 @@
 //! An `@import` rule owns the sheet that it imports ([`imports`]).
 //!
 //! The rules are those of the stylesheet parser: style rules, `@media`,
-//! `@supports`, `@import`, `@font-face`, `@keyframes` and the cascade layer
+//! `@supports`, `@import`, `@font-face`, `@keyframes`, `@scope` and the cascade layer
 //! rules (`@layer` blocks, which hold rules, and `@layer` statements). Rules
 //! that the parser drops (`@page`, `@namespace`, ...) are not in the lists
 //! (a departure from Chromium, which has an object for each).
@@ -38,8 +38,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use swb_css::{
     ComponentValue, ContainerCondition, CssRule, Declaration, FontFaceRule, ImportLayer,
     ImportRule, KeyframesRule, LayerName, MediaQueryList, PropertyRule, SelectorList,
-    SupportsCondition, parse_component_values, parse_nested_rule, parse_rule, parse_stylesheet,
-    serialize_component_values, serialize_identifier, serialize_string, trim_whitespace,
+    SupportsCondition, parse_component_values, parse_nested_rule, parse_rule, parse_scoped_rule,
+    parse_stylesheet, serialize_component_values, serialize_identifier, serialize_string,
+    trim_whitespace,
 };
 use swb_dom::NodeId;
 use url::Url;
@@ -207,6 +208,15 @@ pub enum RuleKind {
     /// (`CSSNestedDeclarations`): a style rule whose own selectors are
     /// empty, because it has those of the style rule around it.
     NestedDeclarations(StyleRule),
+    /// `@scope` (`CSSScopeRule`, ADR 0201).
+    Scope {
+        /// The selectors of the scoping root, as written.
+        start: Option<SelectorList>,
+        /// The selectors of the scope's end, as written.
+        end: Option<SelectorList>,
+        /// The rules inside.
+        rules: Vec<RuleRef>,
+    },
 }
 
 /// A style rule.
@@ -476,6 +486,7 @@ impl StyleSheet {
                     RuleKind::Media { rules, .. }
                     | RuleKind::Supports { rules, .. }
                     | RuleKind::Container { rules, .. }
+                    | RuleKind::Scope { rules, .. }
                     | RuleKind::LayerBlock { rules, .. } => {
                         clear(rules);
                     }
@@ -593,6 +604,7 @@ impl Rule {
             | RuleKind::LayerBlock { .. }
             | RuleKind::LayerStatement { .. }
             | RuleKind::Container { .. }
+            | RuleKind::Scope { .. }
             | RuleKind::NestedDeclarations(_) => rule_type::NONE,
         }
     }
@@ -608,6 +620,7 @@ impl Rule {
             RuleKind::Media { rules, .. }
             | RuleKind::Supports { rules, .. }
             | RuleKind::Container { rules, .. }
+            | RuleKind::Scope { rules, .. }
             | RuleKind::LayerBlock { rules, .. } => Some(rules),
             RuleKind::Style(style) => Some(&style.rules),
             _ => None,
@@ -620,6 +633,7 @@ impl Rule {
             RuleKind::Media { rules, .. }
             | RuleKind::Supports { rules, .. }
             | RuleKind::Container { rules, .. }
+            | RuleKind::Scope { rules, .. }
             | RuleKind::LayerBlock { rules, .. } => Some(rules),
             RuleKind::Style(style) => Some(&mut style.rules),
             _ => None,
@@ -713,6 +727,16 @@ impl Rule {
                     .map_or_else(|| "@layer".to_owned(), |n| format!("@layer {n}"));
                 grouping_block(&keyword, "", rules, quirks)
             }
+            RuleKind::Scope { start, end, rules } => {
+                let mut prelude = "@scope".to_owned();
+                if let Some(start) = start {
+                    let _ = write!(prelude, " ({})", start.cssom_text());
+                }
+                if let Some(end) = end {
+                    let _ = write!(prelude, " to ({})", end.cssom_text());
+                }
+                grouping_block(&prelude, "", rules, quirks)
+            }
             RuleKind::LayerStatement { names } => {
                 let names: Vec<String> = names.iter().map(ToString::to_string).collect();
                 format!("@layer {};", names.join(", "))
@@ -756,16 +780,31 @@ pub fn rule_quirks(rule: &RuleRef) -> bool {
     parent_sheet(rule).is_some_and(|s| s.borrow().quirks)
 }
 
-/// True if `rule` is inside a style rule.
-fn is_nested(rule: &RuleRef) -> bool {
-    let mut ancestor = rule.borrow().parent_rule();
+/// What a rule is in: this decides how its text is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Inside {
+    /// Only grouping rules, or nothing.
+    Sheet,
+    /// The nearest style or `@scope` rule is a style rule.
+    Style,
+    /// The nearest one is an `@scope` rule, `nested` in a style rule or not.
+    Scope { nested: bool },
+}
+
+/// What the rules in `rule` (or with `None` in the sheet) are in.
+fn inside(rule: Option<RuleRef>) -> Inside {
+    let mut place = Inside::Sheet;
+    let mut ancestor = rule;
     while let Some(rule) = ancestor {
-        if matches!(rule.borrow().kind, RuleKind::Style(_)) {
-            return true;
+        match (&rule.borrow().kind, place) {
+            (RuleKind::Style(_), Inside::Sheet) => return Inside::Style,
+            (RuleKind::Style(_), _) => return Inside::Scope { nested: true },
+            (RuleKind::Scope { .. }, _) => place = Inside::Scope { nested: false },
+            _ => {}
         }
         ancestor = rule.borrow().parent_rule();
     }
-    false
+    place
 }
 
 /// Parses `text` as one rule for a place inside a style rule. The errors are those of
@@ -785,6 +824,27 @@ fn parse_for_style_rule(text: &str) -> Result<CssRule, RuleError> {
     }
 }
 
+/// Parses `text` as one rule for a place inside an `@scope` rule, `nested` in a style rule
+/// or not. The errors are those of Chromium 159.
+fn parse_for_scope_rule(text: &str, nested: bool) -> Result<CssRule, RuleError> {
+    let parsed = parse_scoped_rule(text, nested);
+    let other = match &parsed {
+        Ok(CssRule::LayerBlock(_)) if nested => return Err(RuleError::NotNested),
+        Ok(_) => return parsed.map_err(|_| RuleError::Syntax),
+        Err(_) => parse_rule(text),
+    };
+    Err(match other {
+        Ok(CssRule::Import(_)) => RuleError::ImportInGroup,
+        Ok(
+            CssRule::FontFace(_)
+            | CssRule::Keyframes(_)
+            | CssRule::Property(_)
+            | CssRule::LayerStatement(_),
+        ) => RuleError::NotNested,
+        _ => RuleError::Syntax,
+    })
+}
+
 /// `insertRule(rule, index)` of a grouping rule (CSSOM §6.4.4) or of a style
 /// rule (CSS Nesting 1): parses `text` as one rule and inserts it into the
 /// rules of `group` at `index`.
@@ -798,10 +858,10 @@ pub fn insert_into_group(group: &RuleRef, text: &str, index: u32) -> Result<u32,
     if !memory.fits(estimate_style_bytes(text), "insertRule") {
         return Err(RuleError::Memory);
     }
-    let parsed = if matches!(group.borrow().kind, RuleKind::Style(_)) || is_nested(group) {
-        parse_for_style_rule(text)?
-    } else {
-        parse_rule(text).map_err(|_| RuleError::Syntax)?
+    let parsed = match inside(Some(Rc::clone(group))) {
+        Inside::Style => parse_for_style_rule(text)?,
+        Inside::Scope { nested } => parse_for_scope_rule(text, nested)?,
+        Inside::Sheet => parse_rule(text).map_err(|_| RuleError::Syntax)?,
     };
     if matches!(parsed, CssRule::Import(_)) {
         return Err(RuleError::ImportInGroup);
@@ -883,11 +943,11 @@ pub fn set_declarations_text(rule: &RuleRef, text: &str, quirks: bool) -> bool {
 /// changes nothing. Returns true if the selectors changed; false for a rule
 /// of another kind.
 pub fn set_selector_text(rule: &RuleRef, text: &str) -> bool {
-    let nested = is_nested(rule);
+    let place = inside(rule.borrow().parent_rule());
     let mut guard = rule.borrow_mut();
     let Rule { kind, memory, .. } = &mut *guard;
     match kind {
-        RuleKind::Style(style) => style.set_selectors(text, nested, memory),
+        RuleKind::Style(style) => style.set_selectors(text, place, memory),
         _ => false,
     }
 }
@@ -910,23 +970,23 @@ impl StyleRule {
         &self.selectors
     }
 
-    /// Sets the selectors from `text` (the `selectorText` setter; `nested`:
-    /// of a rule inside a style rule). An invalid list changes nothing, and
+    /// Sets the selectors from `text` (the `selectorText` setter) of a rule
+    /// that is in `place`. An invalid list changes nothing, and
     /// so does a list whose estimated bytes do not fit in `memory` (ADR 0028
     /// section 16; the text is checked before the parse). The bytes of the
     /// selectors that a script set before return. Returns true if it
     /// changed.
-    fn set_selectors(&mut self, text: &str, nested: bool, memory: &StyleMemory) -> bool {
+    fn set_selectors(&mut self, text: &str, place: Inside, memory: &StyleMemory) -> bool {
         let old = self.selector_hold.as_ref().map_or(0, Hold::bytes);
         let what = "selectorText";
         if !memory.fits(estimate_style_bytes(text).saturating_sub(old), what) {
             return false;
         }
         let values = parse_component_values(text);
-        let parsed = if nested {
-            SelectorList::parse_nested(&values)
-        } else {
-            SelectorList::parse(&values)
+        let parsed = match place {
+            Inside::Style => SelectorList::parse_nested(&values),
+            Inside::Scope { .. } => SelectorList::parse_scoped(&values),
+            Inside::Sheet => SelectorList::parse(&values),
         };
         let Ok(list) = parsed else {
             return false;
@@ -1056,7 +1116,7 @@ fn convert(
 ) -> Vec<RuleRef> {
     rules
         .into_iter()
-        .filter(|r| !is_invalid_property_rule(r))
+        .filter(|r| !is_invalid_property_rule(r) && !has_no_declarations(r))
         .map(|r| convert_one(r, parent_rule, parent_sheet, memory, budget))
         .collect()
 }
@@ -1065,6 +1125,19 @@ fn convert(
 /// not in the CSSOM (and `insertRule` throws).
 fn is_invalid_property_rule(rule: &CssRule) -> bool {
     matches!(rule, CssRule::Property(p) if Registration::from_rule(p).is_none())
+}
+
+/// True for nested declarations that are all invalid: they are not in the CSSOM (as in
+/// Chromium).
+fn has_no_declarations(rule: &CssRule) -> bool {
+    let CssRule::NestedDeclarations(rule) = rule else {
+        return false;
+    };
+    // The cascade has properties that the CSSOM has not.
+    let declarations = &rule.declarations;
+    let mut names = declarations.iter().map(|d| &*d.name);
+    names.all(|name| crate::set_keywords::entries_of(name) == 0)
+        && StyleDeclarations::from_declarations(declarations, true).is_empty()
 }
 
 /// Converts one parsed rule (and the rules inside it).
@@ -1132,6 +1205,14 @@ fn convert_one(
                 rules: Vec::new(),
             },
             Some(container.rules),
+        ),
+        CssRule::Scope(scope) => (
+            RuleKind::Scope {
+                start: scope.start,
+                end: scope.end,
+                rules: Vec::new(),
+            },
+            Some(scope.rules),
         ),
     };
     let rule = Rc::new(RefCell::new(Rule {

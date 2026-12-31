@@ -550,7 +550,7 @@ struct Descend {
     inserted: bool,
 }
 
-impl Styler<'_> {
+impl<'a> Styler<'a> {
     /// The pruned walk (ADR 0041 section 2). Fails with the reason of a
     /// late fallback.
     fn run_targeted(&mut self, map: &StyleMap, plan: &Plan) -> Result<Changes, FullReason> {
@@ -643,7 +643,7 @@ impl Styler<'_> {
     /// not go below it (no style, or `display: none`).
     fn visit_targeted(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         visit: &Visit,
         root: NodeId,
         map: &StyleMap,
@@ -744,7 +744,7 @@ impl Styler<'_> {
     /// object if equal) and whether it changed; fails on a late fallback.
     fn restyle_one(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         visit: &Visit,
         is_root: bool,
         old: Option<&Arc<ComputedStyle>>,

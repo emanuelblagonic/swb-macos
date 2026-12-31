@@ -33,6 +33,8 @@ pub(super) struct Part {
     pub(super) layers: Vec<(u32, Option<u32>)>,
     /// The components of the resolved selectors of the nested rules.
     pub(super) nested_components: usize,
+    /// The components that its rules in `@scope` add to the index of changes.
+    pub(super) scoped_components: usize,
 }
 
 impl Stylist {

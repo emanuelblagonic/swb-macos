@@ -5,9 +5,11 @@
 //! each with the number that orders its cascade context. The rest of the
 //! cascade is in `cascade.rs`.
 
+use swb_css::Selector;
+
 use super::{
-    Arc, DomElement, ElementData, MatchingContext, NodeId, RuleSet, RuleTarget, ScopeIndex, Styler,
-    Stylist,
+    Arc, DomElement, ElementData, MatchingContext, NodeId, RuleSet, RuleTarget, RuleTree,
+    ScopeIndex, Styler, Stylist,
 };
 
 /// The evaluated `@media` conditions and the layer ranks of a scoped
@@ -43,9 +45,12 @@ pub(super) struct ScopedMatch {
     pub(super) rule: u32,
     /// The rank of the rule's layer in its stylist.
     pub(super) rank: u32,
+    /// The distance to the scoping root of a rule in `@scope`
+    /// ([`crate::stylist::Rule::order_key`]).
+    pub(super) distance: u32,
 }
 
-impl Styler<'_> {
+impl<'a> Styler<'a> {
     /// The nesting depth of the tree scope `scope`: 0 for the document (and
     /// for the root of a detached tree), 1 for the shadow root of a host in
     /// the document, and so on. Memoized, so that a walk down nested trees
@@ -96,8 +101,9 @@ impl Styler<'_> {
         }
     }
 
-    /// Appends to `out` the rules of `set` of the stylist `index` that
-    /// match, by `test`, with the cascade context `context`. `key` is the
+    /// Appends to `out` the rules of `set` of the stylist `index`, whose
+    /// tree is `tree`, that match, by `test` (which gets the selector and its
+    /// scoping root), with the cascade context `context`. `key` is the
     /// element whose keys the rules' buckets are looked up by.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn collect_scoped(
@@ -105,9 +111,10 @@ impl Styler<'_> {
         index: ScopeIndex,
         set: RuleSet,
         target: RuleTarget,
-        key: &DomElement<'_>,
+        key: &DomElement<'a>,
+        tree: RuleTree<'_, 'a>,
         context: u32,
-        mut test: impl FnMut(&swb_css::Selector, &mut MatchingContext) -> bool,
+        test: impl FnMut(&Selector, Option<&DomElement<'a>>, &mut MatchingContext) -> bool,
         out: &mut Vec<ScopedMatch>,
     ) {
         let (stylist, media, ranks): (&Stylist, &[bool], &[u32]) = if index == DOCUMENT_STYLIST {
@@ -125,7 +132,6 @@ impl Styler<'_> {
             }
         };
         self.found.clear();
-        let matching = &mut self.matching;
         stylist.collect(
             set,
             target,
@@ -133,11 +139,14 @@ impl Styler<'_> {
             media,
             self.filter.as_ref(),
             &mut self.scratch,
-            |selector| test(selector, matching),
+            tree,
+            test,
+            &mut self.matching,
+            &mut self.scope_roots,
             &mut self.containers,
             &mut self.found,
         );
-        out.extend(self.found.iter().map(|&rule| {
+        out.extend(self.found.iter().map(|&(rule, distance)| {
             ScopedMatch {
                 context,
                 stylist: index,
@@ -146,8 +155,54 @@ impl Styler<'_> {
                     .get(stylist.rule(rule).layer as usize)
                     .copied()
                     .unwrap_or(0),
+                distance,
             }
         }));
+    }
+
+    /// The step of [`Self::match_scoped`] for an element with parts in the tree of `host`:
+    /// `::part()` rules of the tree around the host, and `:host::part()` rules of the
+    /// element's own tree.
+    fn match_parts(
+        &mut self,
+        el: &DomElement<'a>,
+        target: RuleTarget,
+        host: &DomElement<'a>,
+        out: &mut Vec<ScopedMatch>,
+    ) {
+        let doc = self.doc;
+        let stylist = self.cx.stylist;
+        let own = self.depth(self.scope);
+        let outer = doc.root(host.node_id());
+        let outer_host = doc.shadow_host(outer);
+        let outer_host = outer_host.and_then(|id| DomElement::new(doc, id, self.states));
+        let outer_host = outer_host.as_ref();
+        let outer_index = if outer == NodeId::DOCUMENT {
+            Some(DOCUMENT_STYLIST)
+        } else {
+            stylist.scope_of(outer)
+        };
+        let own_index = stylist.scope_of(self.scope);
+        let trees = [
+            (outer_index, outer_host, own.saturating_sub(1)),
+            (own_index, Some(host), own),
+        ];
+        for (index, tree_host, context) in trees {
+            let Some(index) = index else { continue };
+            self.collect_scoped(
+                index,
+                RuleSet::Part,
+                target,
+                el,
+                RuleTree {
+                    host: tree_host,
+                    subject: host,
+                },
+                context,
+                |s, root, cx| swb_css::matches_part(s, el, host, tree_host, root, cx),
+                out,
+            );
+        }
     }
 
     /// Appends to `out` the rules of shadow trees, and the document's
@@ -157,7 +212,7 @@ impl Styler<'_> {
     /// of the document are the document stylist's (step 1).
     pub(super) fn match_scoped(
         &mut self,
-        el: &DomElement<'_>,
+        el: &DomElement<'a>,
         target: RuleTarget,
         out: &mut Vec<ScopedMatch>,
     ) {
@@ -177,43 +232,17 @@ impl Styler<'_> {
                     RuleSet::Tree,
                     target,
                     el,
+                    RuleTree {
+                        host: Some(host),
+                        subject: el,
+                    },
                     own,
-                    |s, cx| swb_css::matches_in_tree(s, el, Some(host), cx),
+                    |s, root, cx| swb_css::matches_in_tree(s, el, Some(host), root, cx),
                     out,
                 );
             }
-            // `::part()` rules of the tree around the host, and `:host::part()`
-            // rules of the element's own tree.
             if el.data().has_attr("part") {
-                let outer = doc.root(host.node_id());
-                let outer_host = handle(doc.shadow_host(outer));
-                let outer_index = if outer == NodeId::DOCUMENT {
-                    Some(DOCUMENT_STYLIST)
-                } else {
-                    stylist.scope_of(outer)
-                };
-                if let Some(index) = outer_index {
-                    self.collect_scoped(
-                        index,
-                        RuleSet::Part,
-                        target,
-                        el,
-                        own.saturating_sub(1),
-                        |s, cx| swb_css::matches_part(s, el, host, outer_host.as_ref(), cx),
-                        out,
-                    );
-                }
-                if let Some(index) = stylist.scope_of(scope) {
-                    self.collect_scoped(
-                        index,
-                        RuleSet::Part,
-                        target,
-                        el,
-                        own,
-                        |s, cx| swb_css::matches_part(s, el, host, Some(host), cx),
-                        out,
-                    );
-                }
+                self.match_parts(el, target, host, out);
             }
         }
         let mut context = own.saturating_add(1);
@@ -232,13 +261,18 @@ impl Styler<'_> {
             let root = doc.root(slot);
             if let (Some(index), Some(slot_el)) = (stylist.scope_of(root), handle(Some(slot))) {
                 let slot_host = handle(doc.shadow_host(root));
+                let slot_host = slot_host.as_ref();
                 self.collect_scoped(
                     index,
                     RuleSet::Slotted,
                     target,
                     el,
+                    RuleTree {
+                        host: slot_host,
+                        subject: &slot_el,
+                    },
                     context,
-                    |s, cx| swb_css::matches_slotted(s, el, &slot_el, slot_host.as_ref(), cx),
+                    |s, root, cx| swb_css::matches_slotted(s, el, &slot_el, slot_host, root, cx),
                     out,
                 );
             }
@@ -255,8 +289,12 @@ impl Styler<'_> {
                 RuleSet::Host,
                 target,
                 el,
+                RuleTree {
+                    host: Some(el),
+                    subject: el,
+                },
                 context,
-                |s, cx| swb_css::matches_in_tree(s, el, Some(el), cx),
+                |s, root, cx| swb_css::matches_in_tree(s, el, Some(el), root, cx),
                 out,
             );
         }

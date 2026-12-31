@@ -227,6 +227,77 @@ pub(super) fn next_states(n: &mut Numbers, doc: &Document, old: &ElementStates) 
     new
 }
 
+/// Writes a selector for a rule in a scope, or for its root or end: mostly a short one,
+/// which matches something often enough that a change of a root shows.
+fn near(n: &mut Numbers, out: &mut String) {
+    if n.below(4) == 0 {
+        return complex(n, 1, false, out);
+    }
+    out.push_str(n.pick(&[".a", ".b", ".c", ".a", ".b", ".c", "p", "div", "*"]));
+    if n.below(4) == 0 {
+        out.push_str(n.pick(&STEPS));
+        out.push_str(n.pick(&[".a", ".b", ".c", "p"]));
+    }
+}
+
+/// Conditions on the scoping root, most of which fail when more elements are roots.
+const ON_ROOT: [&str; 6] = [
+    ":not(:scope)",
+    ":not(:scope > *)",
+    ":is(:scope, :scope *)",
+    ":not(:scope.a *)",
+    ":not(:scope.b > *)",
+    ":not(.c:scope *)",
+];
+
+/// A rule with the block `block` in one `@scope` rule or in several in each other.
+pub(super) fn scoped_rule(n: &mut Numbers, block: &str) -> String {
+    let mut out = String::new();
+    out.push_str(n.pick(&["", "", "", "", "> ", ":scope ", ":scope > ", ":scope, "]));
+    near(n, &mut out);
+    if n.below(6) == 0 {
+        out.push_str(n.pick(&ON_ROOT));
+    }
+    // With so many selectors, the rule has the shared reach of its scopes.
+    if n.below(8) == 0 {
+        for i in 0..70 {
+            let _ = write!(out, ", .other{i}");
+        }
+    }
+    let _ = write!(out, " {{ {block} }}");
+    for _ in 0..=n.below(5) / 3 {
+        let mut around = String::from("@scope");
+        if n.below(6) > 0 {
+            around.push_str(" (");
+            near(n, &mut around);
+            if n.below(4) == 0 {
+                around.push_str(n.pick(&ON_ROOT));
+            }
+            // With many starts, the roots are found before a selector is tested.
+            if n.below(8) == 0 {
+                for i in 0..40 {
+                    let _ = write!(around, ", .other{i}");
+                }
+            }
+            around.push(')');
+        }
+        if n.below(2) == 0 {
+            around.push_str(" to (");
+            around.push_str(n.pick(&["", "", "> ", ":scope > .a ", ":scope:has(.c), "]));
+            near(n, &mut around);
+            if n.below(6) == 0 {
+                around.push_str(n.pick(&ON_ROOT));
+            }
+            around.push(')');
+        }
+        out = format!("{around} {{ {out} }}");
+        if n.below(6) == 0 {
+            out = format!("{} {{ {out} }}", n.pick(&[".a", "@layer l", "p"]));
+        }
+    }
+    out
+}
+
 /// Rules that make some elements query containers and let others read them, by
 /// the classes that the changes set and remove.
 fn container_rules(n: &mut Numbers, css: &mut String) {
@@ -270,20 +341,38 @@ pub(super) fn random_sizes(n: &mut Numbers, doc: &Document) -> ContainerSizes {
 
 #[test]
 fn random_changes_equal_a_full_restyle() {
-    let env = MediaEnvironment::default();
-    let mut n = Numbers(0x9e37_79b9_7f4a_7c15);
-    let (mut targeted, mut full_runs) = (0, 0);
-    for case in 0..1500 {
-        let mut doc = tree(&mut n, 14);
-        let mut css = String::new();
+    compare(Numbers(0x9e37_79b9_7f4a_7c15), 1500, |n, case, css| {
         for i in 0..3 {
             if i == 0 {
-                nested_has(&mut n, &mut css);
+                nested_has(n, css);
             } else {
-                complex(&mut n, 2, false, &mut css);
+                complex(n, 2, false, css);
             }
             let _ = writeln!(css, " {{ --p{i}: {case} }}");
         }
+    });
+}
+
+/// The rules of scopes, of which two can set the same property: then the nearer root wins.
+#[test]
+fn random_changes_of_scopes_equal_a_full_restyle() {
+    compare(Numbers(0x71c4_0b5e_92d3_a86f), 5000, |n, _, css| {
+        for i in 0..3 {
+            let block = format!("--p{}: {i}", n.below(2));
+            let _ = writeln!(css, "{}", scoped_rule(n, &block));
+        }
+    });
+}
+
+/// Compares the targeted restyles of random changes with full ones in `cases` documents
+/// with the rules that `rules` writes.
+fn compare(mut n: Numbers, cases: usize, rules: impl Fn(&mut Numbers, usize, &mut String)) {
+    let env = MediaEnvironment::default();
+    let (mut targeted, mut full_runs) = (0, 0);
+    for case in 0..cases {
+        let mut doc = tree(&mut n, 14);
+        let mut css = String::new();
+        rules(&mut n, case, &mut css);
         let containers = n.below(3) == 0;
         if containers {
             container_rules(&mut n, &mut css);

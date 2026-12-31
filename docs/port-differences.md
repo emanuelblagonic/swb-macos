@@ -104,6 +104,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
+| `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | this commit | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
 | Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
@@ -249,6 +250,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Flex and grid containers (ADR 0200): `baseline`, `last baseline`, `safe` and `wrap-reverse` act; before, the items stood at the
   start. A percentage height counts inside flex items with a definite height, and in an image or an inline block that stands
   beside blocks. A form field with a percentage width shrinks in a row. `getComputedStyle` gives `safe` and `last baseline`.
+- `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and
+  `@container` outside of style rules, a rule does not end at `;`: `@media all { a {}; b {} }` has no `b`, as in Chrome.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their
   wrappers lived as long as the document. An observer goes with the last node that it observes.
 - `rel=preload` makes requests that did not exist before.

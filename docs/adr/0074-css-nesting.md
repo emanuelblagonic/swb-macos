@@ -95,7 +95,7 @@ this.
 
 ### 6. Not in this step
 
-`@scope` and `@starting-style` (swb has neither). The `@nest` rule of the first drafts is
+`@scope` (since ADR 0201) and `@starting-style` (swb does not have it). The `@nest` rule of the first drafts is
 not valid in Chromium 148 and is dropped.
 
 ## Departures
