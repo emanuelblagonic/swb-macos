@@ -857,11 +857,77 @@ CSS and rendering features from the fork. The owner accepted M28 on
 Details: devlog, 2026-12-29. Works list and step results:
 [milestone records](milestone-records.md#m28).
 
-## M29: multi-column layout (planned)
+## M29: multi-column layout (in progress)
 
-From the fork: `column-count`, `column-width`, column rules, spanners,
-balancing and nested columns, with a cap on the relayouts of nested
-balancing and hostile cases.
+Multi-column layout from the fork ([CSS Multicol
+1](https://www.w3.org/TR/css-multicol-1/), the breaks of [CSS
+Fragmentation 3](https://www.w3.org/TR/css-break-3/)). Base: 1c5b9728; the
+scores of the base are those of the M28 exit (the commits after it changed
+no rendering). The rules of M25 to M29 above apply. ADR 0079.
+
+Target: Wikipedia at the widths where Chromium 148 sets the references in 2
+columns (1024 px, and 1422 px and more: a wide window, or 1280 px at a zoom
+of 50 to 90 % and 125 %). Its geometry scores 0.41 there and 0.998 at 1280
+px.
+
+Before the plan (2026-12-31): the 406 pages of the fork, measured in Chrome
+159 on macOS, ran three times in Chromium 148 with equal results. 403 have
+the same values; two differ by the font; in the third Chromium 148 does not
+make columns in a `button`.
+
+Works list:
+
+1. Properties: `column-fill`, `column-rule` and its longhands and
+   `column-span` get values (`column-count`, `column-width`, `break-*`,
+   `orphans` and `widows` have them), the `-webkit-column-*` names, the
+   texts of `getComputedStyle`, the interpolation of those that
+   Chromium 148 interpolates.
+2. Layout as the fork does it: the content is laid out once in one long
+   column (the strip); the finished fragments are cut into columns. Breaks
+   between lines, blocks, table rows, flex lines and grid rows; forced
+   breaks, `avoid`, `orphans` and `widows`; margins at breaks; balancing;
+   `column-fill: auto`; columns that overflow; `column-span: all`;
+   absolutely positioned boxes; columns in columns; the content sizes of a
+   container.
+3. Bounds: the columns of a container, the fragments that cuts add, the
+   work of balancing, the containers in each other. A page without columns
+   pays nothing that `just perf` shows. Hostile cases: columns in columns, a
+   column height of 1 px, thousands of columns of a table with collapsed
+   borders, spanners in deep blocks, extreme sizes.
+4. Paint: the column rules; a box in several columns paints as one box that
+   is cut (`box-decoration-break: slice`): backgrounds, gradients, radii,
+   shadows, borders; clips, transforms, masks and `clip-path` of pieces. The
+   frame damage and the scroll that moves pixels stay exact.
+5. The readers of the layout: `getClientRects()`, the bounding box, the
+   offset, client and scroll members, `elementFromPoint()`, the observers,
+   `scrollIntoView()`, the selection, the caret keys, find in page.
+6. Accuracy: the fork lists 9 kinds of departures from Chrome, and 72 of its
+   304 random pages differ. New pages (like real pages, and hard ones),
+   written for swb and measured in Chromium 148, show what is left. The
+   departures that a real page can show are fixed.
+7. Exit, as for M25 to M29 above, and: Wikipedia at the target's widths has
+   the geometry score of 1280 px.
+
+Not in M29 (Chromium 148 has them; no target page uses them; they go to the
+backlog): `column-height` and `column-wrap`, the pseudo-element `::column`,
+`box-decoration-break: clone`. Not in swb: printing.
+
+Steps (each: an implementer, one `reviewer`, the full checks in main).
+Steps 2 and 3 change separate crates (step 2: `paint`, `engine`, `web`; step
+3: `layout`), so they run beside each other, on top of the reviewed step 1.
+
+1. Works items 1 to 3, `implementer-hard`. Fork: 6dba543a
+   (`layout/src/columns/`, its hooks in `block.rs`, `box_tree.rs`,
+   `intrinsic.rs`, `positioned.rs`, `inline/`, `table/cells.rs`; the
+   properties in `style`).
+2. Works items 4 and 5, `implementer`. Fork: 6dba543a
+   (`paint/src/display_list/builder/columns.rs` and the slices in
+   `paint`, `engine/src/document/geometry.rs`, `editing/lines.rs`,
+   `web/src/intersection_observer.rs`, `engine/tests/multi_column.rs`).
+3. Works item 6, `implementer-hard`.
+4. Works item 7 and the cleanup (CLAUDE.md, "Maintenance").
+
+M29 also measures the workflow of ADR 0078: after step 2 and at the end.
 
 ## Backlog
 

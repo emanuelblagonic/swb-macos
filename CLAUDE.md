@@ -224,9 +224,9 @@ The end of a milestone does not run one step after another (ADR 0078):
    last feature is committed, beside the cleanup. If the cleanup changes
    behaviour after all, repeat the measurements that it touches.
 4. The cleanup and the exit test are one commit after one `just check-all
-   --media` (and `--webgl` when WebGL code changed in the milestone). If it
-   is red and the cause is not clear, run the failed programs without the
-   patch of the exit test.
+   --media --webgl` (always with WebGL: a limit of that build broke unseen in
+   M27). If it is red and the cause is not clear, run the failed programs
+   without the patch of the exit test.
 
 ## Code conventions
 
