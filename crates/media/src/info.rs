@@ -36,6 +36,10 @@ pub enum Codec {
     Vp8,
     /// VP9.
     Vp9,
+    /// AV1.
+    Av1,
+    /// HEVC (H.265).
+    Hevc,
     /// AAC.
     Aac,
     /// MP3 (MPEG-1/2 audio layer III).
@@ -59,6 +63,8 @@ impl Codec {
             "h264" => Codec::H264,
             "vp8" => Codec::Vp8,
             "vp9" => Codec::Vp9,
+            "av1" => Codec::Av1,
+            "hevc" => Codec::Hevc,
             "aac" => Codec::Aac,
             "mp3" => Codec::Mp3,
             "opus" => Codec::Opus,

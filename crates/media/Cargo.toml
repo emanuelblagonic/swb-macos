@@ -14,7 +14,7 @@ workspace = true
 [features]
 # Demuxing and decoding with FFmpeg (ADR 0047 section 3). Off: the byte
 # sources, the metadata types and the color rules only.
-ffmpeg = ["swb-media-ffi/ffmpeg"]
+ffmpeg = ["swb-media-ffi/ffmpeg", "dep:re_rav1d"]
 # The audio output over PipeWire (`output::Output::pipewire`, M14 feature
 # 8; ADR 0047 section 3). Off: the mixer, the output and the fake device
 # exist, and no device connects to PipeWire.
@@ -26,10 +26,17 @@ net = ["dep:swb-net"]
 
 [dependencies]
 log.workspace = true
+# The AV1 decoder (ADR 0207).
+re_rav1d = { workspace = true, optional = true }
 swb-media-ffi.workspace = true
 swb-net = { workspace = true, optional = true }
 thiserror.workspace = true
 tiny-skia.workspace = true
+
+# The hand-written NEON code of the decoder: the build needs only the C
+# compiler. (On x86-64 it would need `nasm` at every build.)
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+re_rav1d = { workspace = true, optional = true, features = ["asm", "asm_arm64_dotprod", "asm_arm64_i8mm"] }
 
 [dev-dependencies]
 serde_json.workspace = true

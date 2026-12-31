@@ -8,6 +8,15 @@ mod common;
 use common::{decode_all, open, repo_path};
 use swb_media::{Codec, MediaError, timeline};
 
+/// The HEVC files play where the system has a decoder (ADR 0209).
+fn hevc(frames: usize) -> Expect {
+    if cfg!(target_os = "macos") {
+        ok(V, End::Complete, frames)
+    } else {
+        Err(unsupported)
+    }
+}
+
 /// How decoding a file ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
@@ -64,9 +73,15 @@ fn table() -> Vec<(&'static str, Expect)> {
         ("m4a-aac.m4a", ok(A, Complete, 0)),
         // 17 streams: the Matroska demuxer reads the first 16 (`max_streams`).
         ("mka-pcm-17-streams.mka", ok(A, Complete, HOSTILE)),
+        ("mkv-hevc.mkv", hevc(24)),
         ("mp3-long.mp3", ok(A, Complete, 0)),
         ("mp3-truncated.mp3", ok(A, Complete, HOSTILE)),
         ("mp3.mp3", ok(A, Complete, 0)),
+        // ADR 0207: recorded by Chrome 159, 24 frames; 7 of them start before
+        // the edit list.
+        ("mp4-av1-1920x1080.mp4", ok(V, Complete, 24)),
+        ("mp4-av1-edit-list.mp4", ok(V, Complete, 17)),
+        ("mp4-av1.mp4", ok(V, Complete, 24)),
         // M14 feature 7a, fix round 2: widths that are not a multiple of 16
         // (0.4 s each).
         ("mp4-h264-322x242-10bit.mp4", ok(V, Complete, 10)),
@@ -122,6 +137,10 @@ fn table() -> Vec<(&'static str, Expect)> {
         ("mp4-h264-untagged-bt709-960x720.mp4", ok(V, Complete, 15)),
         ("mp4-h264-untagged-bt709.mp4", ok(V, Complete, 50)),
         ("mp4-h264-video-only.mp4", ok(V, Complete, 50)),
+        ("mp4-hevc-10bit-322x242.mp4", hevc(24)),
+        ("mp4-hevc-hev1.mp4", hevc(24)),
+        ("mp4-hevc-open-gop.mp4", hevc(24)),
+        ("mp4-hevc.mp4", hevc(24)),
         ("mp4-opus.mp4", ok(A, Complete, 0)),
         ("ogg-flac.oga", ok(A, Complete, 0)),
         // M14 feature 10a: 100 Opus streams: the Ogg demuxer fails at the
@@ -132,6 +151,7 @@ fn table() -> Vec<(&'static str, Expect)> {
         ("poster-200x100.png", Err(not_media)),
         ("poster-320x240.png", Err(not_media)),
         ("wav-pcm-s16.wav", ok(A, Complete, 0)),
+        ("webm-av1.webm", ok(V, Complete, 24)),
         // M14 feature 10a, review fixes: the frame size changes in the
         // stream (16 x 16 for 0.2 s, then 8192 x 4352 for 1 s at 10 fps).
         ("webm-vp8-16x16-to-8192x4352.webm", ok(V, Complete, 12)),

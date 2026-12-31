@@ -4,20 +4,24 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use swb_layout::{GroupTransform, Matrix, Point, Rect, Size, StickyConstraints};
-use swb_style::{FilterFunction, MixBlendMode, Rgba};
+use swb_dom::NodeId;
+use swb_layout::{GroupTransform, Matrix, Point, Rect, Size, StickyConstraints, rounded_path};
+use swb_style::{FillRule, FilterFunction, MixBlendMode, Rgba};
 use swb_text::FontContext;
 use tiny_skia::Pixmap;
 
-use super::build::Undivided;
+use super::build::{Undivided, live_items};
 use super::software::Software;
-use super::{MovedPicture, Picture, Scene, SceneCache, SceneInput, Scrolls};
+use super::{MovedPicture, Picture, Scene, SceneCache, SceneInput, Scrolls, TextureId, Textures};
+use crate::PixelRect;
 use crate::damage::group_ends;
 use crate::damage::random_bands::enrich;
 use crate::damage::random_pairs::{NoImages, PAGE, Rng, finished, generate, mutate};
-use crate::display_list::{DisplayItem, DisplayList};
+use crate::display_list::{DisplayItem, DisplayList, ImageRef, path_clip_item};
+use crate::image::DecodedImage;
 use crate::mask::{MaskLayer, MaskLayerImage};
-use crate::raster::{RasterParams, rasterize};
+use crate::raster::{ImageSource, RasterParams, rasterize};
+use crate::svg::VectorCache;
 
 fn params(scroll: Point, scale: f32) -> RasterParams {
     RasterParams {
@@ -180,7 +184,7 @@ const BOTH: Scrolls = Scrolls { x: true, y: true };
 /// The number of layers of `items`, or why they are not divided.
 fn divide(items: &[DisplayItem]) -> Result<usize, Undivided> {
     let list = finished(items);
-    let scene = Scene::build(&list, 1.0, Point::default(), DOWN);
+    let scene = Scene::build(&list, 1.0, Point::default(), DOWN, &[]);
     scene.map(|scene| scene.layers.len())
 }
 
@@ -326,6 +330,289 @@ fn a_frame_moves_without_the_page_as_far_as_its_tiles_go() {
     assert!(h.moved(&input, at(0.0)).is_none() && !h.ahead(&input, &near));
 }
 
+/// A video whose frame number the test changes: the frame `n` has the color `n`.
+struct Player {
+    frame: u64,
+    image: DecodedImage,
+}
+
+impl Player {
+    fn at(frame: u64) -> Player {
+        let mut pixmap = Pixmap::new(4, 4).expect("a size");
+        crate::fill(&mut pixmap, Rgba::new(frame as u8 * 40, 90, 200, 255));
+        Player {
+            frame,
+            image: DecodedImage::from_pixmap(pixmap),
+        }
+    }
+}
+
+impl ImageSource for Player {
+    fn image(&self, _image: &ImageRef) -> Option<&DecodedImage> {
+        Some(&self.image)
+    }
+
+    fn vector_cache(&self) -> Option<&VectorCache> {
+        None
+    }
+
+    fn generation(&self, _image: &ImageRef) -> u64 {
+        self.frame
+    }
+
+    fn is_live(&self, _image: &ImageRef) -> bool {
+        true
+    }
+
+    fn rounds_size(&self, _image: &ImageRef) -> bool {
+        true
+    }
+}
+
+/// The layers of `list` at each scroll offset of `scrolls`, with another frame of the video each
+/// time. The pictures are those of one raster, but for px whose values are `levels` away.
+fn play(list: &DisplayList, size: (u32, u32), scrolls: &[f32], levels: i32) -> usize {
+    let mut h = Harness::new();
+    for (frame, y) in (1..).zip(scrolls) {
+        let (images, p) = (Player::at(frame), params(Point::new(0.0, *y), 1.0));
+        let input = h.input(list, p, size, DOWN);
+        let with = (&mut h.fonts, &images as &dyn ImageSource);
+        let picture = h.cache.frame(input, with.0, with.1, &mut h.textures);
+        let steps = picture.as_ref().map(|p| &p.steps);
+        let moved = h.moved(&input, input.params.scroll);
+        assert_eq!(moved.as_ref().map(|m| &m.steps), steps, "frame {frame}");
+        let picture = picture.and_then(|picture| h.textures.draw(&picture));
+        let picture = picture.expect("the list is divided");
+        let mut expected = Pixmap::new(size.0, size.1).expect("a size");
+        crate::fill(&mut expected, Rgba::WHITE);
+        rasterize(list, &mut expected, p, &mut h.fonts, &images);
+        let (count, most) = difference(&picture, &expected, levels);
+        assert_eq!(count, 0, "frame {frame}: up to {most} levels");
+    }
+    h.cache.stats().layers
+}
+
+/// The image of the element `node`, without a clip.
+fn picture_of(node: usize, rect: Rect) -> DisplayItem {
+    DisplayItem::Image {
+        image: ImageRef::Node(NodeId::from_index(node).expect("a small number")),
+        rect,
+        tile: rect,
+        clip: rect,
+        pixelated: false,
+    }
+}
+
+#[test]
+fn a_new_frame_of_a_video_draws_only_the_video() {
+    let video = Rect::new(20.0, 30.0, 120.0, 100.0);
+    let list = finished(&[
+        rect(0.0, 0.0, 160.0, 300.0, RED),
+        DisplayItem::PushClip(Rect::new(20.0, 30.0, 120.0, 90.0)),
+        picture_of(3, video),
+        DisplayItem::PopClip,
+        // The controls above it, and a box beside it.
+        rect(30.0, 100.0, 60.0, 10.0, BLUE),
+        rect(0.0, 200.0, 60.0, 10.0, GREEN),
+    ]);
+    let (size, p) = ((160, 300), params(Point::default(), 1.0));
+    let mut h = Harness::new();
+    let mut drawn = Vec::new();
+    let mut images = Player::at(0);
+    for frame in [1, 2, 2, 3] {
+        if frame != images.frame {
+            images = Player::at(frame);
+        }
+        let input = h.input(&list, p, size, DOWN);
+        let picture = h
+            .cache
+            .frame(input, &mut h.fonts, &images, &mut h.textures)
+            .and_then(|picture| h.textures.draw(&picture))
+            .expect("the list is divided");
+        let mut expected = Pixmap::new(size.0, size.1).expect("a size");
+        crate::fill(&mut expected, Rgba::WHITE);
+        rasterize(&list, &mut expected, p, &mut h.fonts, &images);
+        assert_eq!(difference(&picture, &expected, 0), (0, 0), "frame {frame}");
+        assert_eq!(h.cache.stats().layers, 3);
+        drawn.push(h.cache.stats().drawn);
+    }
+    // The clip shows 120 x 90 px of it; the damage has 1 px more around.
+    assert!(drawn[1] >= 120 * 90 && drawn[1] <= 124 * 104, "{drawn:?}");
+    assert_eq!((drawn[2], drawn[3]), (0, drawn[1]), "{drawn:?}");
+}
+
+#[test]
+fn a_video_in_a_group_or_a_box_that_moves_is_a_layer_there() {
+    let image = picture_of(3, Rect::new(10.0, 10.0, 130.0, 90.0));
+    let page = rect(0.0, 0.0, 160.0, 900.0, RED);
+    let top = rect(20.0, 60.0, 60.0, 10.0, BLUE);
+    let (size, scrolls) = ((160, 200), [0.0, 7.0, 40.0, 0.0]);
+    let around = |start: DisplayItem, end: DisplayItem| {
+        finished(&[page.clone(), start, image.clone(), top.clone(), end])
+    };
+    let fade = DisplayItem::opacity_group(0.5, MixBlendMode::Normal);
+    let list = around(fade, DisplayItem::PopOpacity);
+    assert_eq!(play(&list, size, &scrolls, 1), 3);
+    // The page, what stands in the box, the video, and what is above it.
+    for transform in [GroupTransform::Fixed, sticky(None)] {
+        let list = around(push(transform, false), DisplayItem::PopTransform);
+        assert_eq!(play(&list, size, &scrolls, 0), 3);
+    }
+}
+
+/// The edge of a rounded clip is drawn in each layer, so what is below a video shows through it
+/// a little: as in Chrome 159, where a canvas over a box in such a clip lets up to 66 levels of the
+/// color of the box through.
+#[test]
+fn a_video_in_a_rounded_clip_lets_little_through_at_the_corners() {
+    let corner = Rect::new(10.0, 10.0, 130.0, 90.0);
+    let path = rounded_path(corner, &[(30.0, 30.0); 4]).expect("a box");
+    let rule = FillRule::NonZero;
+    let clip = path_clip_item(path, rule, Matrix::IDENTITY, corner, false);
+    let list = finished(&[
+        rect(0.0, 0.0, 160.0, 200.0, RED),
+        clip,
+        rect(10.0, 10.0, 130.0, 90.0, GREEN),
+        picture_of(3, corner),
+        DisplayItem::PopSvgClip,
+    ]);
+    assert_eq!(play(&list, (160, 200), &[0.0, 5.0], 64), 2);
+}
+
+#[test]
+fn a_stack_of_canvases_takes_one_layer_more() {
+    let whole = Rect::new(0.0, 0.0, 160.0, 200.0);
+    let mut items = vec![rect(0.0, 0.0, 160.0, 200.0, RED)];
+    items.extend((0..8).map(|i| picture_of(i, whole)));
+    items.push(rect(0.0, 0.0, 50.0, 50.0, BLUE));
+    let list = finished(&items);
+    // The page, the lowest canvas, and the others with what is above them.
+    assert_eq!(play(&list, (160, 200), &[0.0, 0.0], 0), 3);
+}
+
+/// Textures of at most `room` px together.
+struct Small {
+    textures: Software,
+    room: u32,
+}
+
+impl Textures for Small {
+    fn create(&mut self, id: TextureId, width: u32, height: u32) -> bool {
+        let fits = width * height <= self.room;
+        self.room -= if fits { width * height } else { 0 };
+        fits && self.textures.create(id, width, height)
+    }
+
+    fn write(&mut self, id: TextureId, at: PixelRect, pixels: &[u8], stride: usize) {
+        self.textures.write(id, at, pixels, stride);
+    }
+
+    fn remove(&mut self, id: TextureId) {
+        self.room += self.textures.pixels(id);
+        self.textures.remove(id);
+    }
+}
+
+#[test]
+fn a_page_without_room_for_the_layer_of_a_video_keeps_the_others() {
+    let list = finished(&[
+        rect(0.0, 0.0, 160.0, 200.0, RED),
+        picture_of(3, Rect::new(0.0, 0.0, 160.0, 200.0)),
+    ]);
+    let (size, p) = ((160, 200), params(Point::default(), 1.0));
+    let mut h = Harness::new();
+    let mut textures = Small {
+        textures: Software::default(),
+        room: 300_000,
+    };
+    for frame in 1..4 {
+        let input = h.input(&list, p, size, DOWN);
+        let images = Player::at(frame);
+        let picture = h
+            .cache
+            .frame(input, &mut h.fonts, &images, &mut textures)
+            .expect("the page alone has room");
+        let picture = textures.textures.draw(&picture).expect("a size");
+        let mut expected = Pixmap::new(size.0, size.1).expect("a size");
+        rasterize(&list, &mut expected, p, &mut h.fonts, &images);
+        assert_eq!(difference(&picture, &expected, 0), (0, 0));
+        assert_eq!(h.cache.stats().layers, 1);
+    }
+}
+
+#[test]
+fn a_canvas_becomes_a_layer_when_it_gets_pixels() {
+    let list = finished(&[
+        rect(0.0, 0.0, 160.0, 200.0, RED),
+        picture_of(3, Rect::new(0.0, 0.0, 160.0, 90.0)),
+    ]);
+    let (size, p) = ((160, 200), params(Point::default(), 1.0));
+    let mut h = Harness::new();
+    // The same list each time: without a context, with one, and without one again.
+    for (live, layers) in [(false, 1), (true, 2), (false, 1)] {
+        let input = h.input(&list, p, size, DOWN);
+        let player = Player::at(1);
+        let images: &dyn ImageSource = if live { &player } else { &NoImages };
+        let picture = h
+            .cache
+            .frame(input, &mut h.fonts, images, &mut h.textures)
+            .and_then(|picture| h.textures.draw(&picture))
+            .expect("the list is divided");
+        let mut expected = Pixmap::new(size.0, size.1).expect("a size");
+        rasterize(&list, &mut expected, p, &mut h.fonts, images);
+        assert_eq!(difference(&picture, &expected, 0), (0, 0));
+        assert_eq!(h.cache.stats().layers, layers);
+    }
+}
+
+#[test]
+fn a_video_that_cannot_be_a_layer_stays_with_the_page() {
+    let image = picture_of(3, Rect::new(0.0, 0.0, 120.0, 100.0));
+    let below = rect(0.0, 0.0, 160.0, 100.0, RED);
+    let build = |items: &[DisplayItem]| {
+        let list = finished(items);
+        let live = live_items(&list.items, &Player::at(1));
+        let scene = Scene::build(&list, 1.0, Point::default(), DOWN, &live);
+        (live.len(), scene.expect("the list is divided").layers.len())
+    };
+    assert_eq!(build(&[below.clone(), image.clone()]), (1, 2));
+    // In a group that is drawn as one, and below something that blends with the page.
+    let blend = |blend| DisplayItem::PushOpacity {
+        opacity: 1.0,
+        bounds: Rect::new(0.0, 0.0, 120.0, 100.0),
+        blend,
+        fixed_bounds: None,
+        escapes_clips: false,
+    };
+    let multiply = blend(MixBlendMode::Multiply);
+    let inside = [
+        below.clone(),
+        multiply.clone(),
+        image.clone(),
+        DisplayItem::PopOpacity,
+    ];
+    assert_eq!(build(&inside), (1, 1));
+    let above = [
+        below.clone(),
+        image,
+        multiply,
+        below.clone(),
+        DisplayItem::PopOpacity,
+    ];
+    assert_eq!(build(&above), (1, 1));
+    // Something that blends beside it reads only the page.
+    let mut beside = above.to_vec();
+    beside[1] = picture_of(3, Rect::new(0.0, 110.0, 150.0, 90.0));
+    assert_eq!(build(&beside), (1, 2));
+    assert_eq!(play(&finished(&beside), (160, 220), &[0.0, 3.0], 0), 2);
+    // A small one is drawn with the page, and only the first ones get a layer.
+    let small = picture_of(3, Rect::new(0.0, 0.0, 90.0, 100.0));
+    assert_eq!(build(&[below.clone(), small]), (0, 1));
+    let mut many = vec![below];
+    many.extend((0..40).map(|i| picture_of(i, Rect::new(0.0, i as f32 * 100.0, 160.0, 90.0))));
+    assert_eq!(build(&many), (32, 33));
+}
+
 #[test]
 fn an_old_tile_that_does_not_show_waits_until_it_is_quiet() {
     let size = (160, 600);
@@ -431,7 +718,7 @@ fn a_large_layer_has_little_more_pixels_than_it_shows() {
                 rect(0.0, 0.0, side, side, RED),
                 DisplayItem::PopTransform,
             ]);
-            let scene = Scene::build(&list, 2.0, Point::default(), DOWN);
+            let scene = Scene::build(&list, 2.0, Point::default(), DOWN, &[]);
             let scene = scene.expect("the list is divided");
             scene.layers.last().expect("the box has a layer").scale
         };
@@ -457,7 +744,7 @@ fn a_layer_with_a_perspective_is_sharp_where_it_is_near() {
         rect(0.0, 0.0, 100.0, 100.0, RED),
         DisplayItem::PopTransform,
     ]);
-    let scene = Scene::build(&list, 2.0, Point::default(), DOWN).expect("the list is divided");
+    let scene = Scene::build(&list, 2.0, Point::default(), DOWN, &[]).expect("the list is divided");
     assert_eq!(
         scene.layers.last().expect("the box has a layer").scale,
         8.0,

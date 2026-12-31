@@ -25,7 +25,7 @@ use swb_style::Rgba;
 use swb_text::FontContext;
 use tiny_skia::Pixmap;
 
-use super::build::{Layer, LayerKey, SceneBackdrop, SceneStep};
+use super::build::{Layer, LayerKey, SceneBackdrop, SceneStep, live_items};
 use super::{
     Backdrop, MovingPicture, Picture, PictureClip, Quad, Scene, Scrolls, Step, TextureId, Textures,
     filter_steps,
@@ -62,6 +62,10 @@ const MAX_COVERED: (u64, u64) = (12, 128 << 20);
 /// After a page with too many pixels in its layers, this many frames do not try
 /// layers.
 const PAUSE: u32 = 30;
+
+/// After a page that has too many pixels in its layers only with those for videos and canvases,
+/// this many frames do not try these.
+const LIVE_PAUSE: u32 = 1800;
 
 /// The most parts of one raster.
 const MAX_PARTS: usize = 24;
@@ -257,6 +261,8 @@ struct Divided {
     version: u64,
     scale: f32,
     scrolls: Scrolls,
+    /// The videos and canvases with a layer of their own.
+    live: Vec<usize>,
     scene: Arc<Scene>,
 }
 
@@ -273,6 +279,8 @@ pub struct SceneCache {
     covered: (usize, u64),
     /// The next frames that do not try layers.
     pause: u32,
+    /// The next frames that do not try layers for videos and canvases.
+    live_pause: u32,
     /// See [`SceneCache::ahead_due`].
     ahead_due: Option<Instant>,
 }
@@ -329,6 +337,7 @@ impl SceneCache {
         self.scratch = None;
         self.stats = SceneStats::default();
         self.pause = 0;
+        self.live_pause = 0;
     }
 
     /// Draws what changed since the last frame into `textures`, and gives the
@@ -347,14 +356,8 @@ impl SceneCache {
             self.pause -= 1;
             return None;
         }
-        let steps = self.divide(&input).and_then(|scene| {
-            let steps = self.steps(&input, &scene, fonts, images, textures);
-            if steps.is_err() {
-                self.pause = PAUSE;
-            }
-            steps
-        });
-        match steps {
+        self.live_pause = self.live_pause.saturating_sub(1);
+        match self.layered(&input, fonts, images, textures) {
             Ok(steps) => {
                 self.evict(input.size, textures);
                 Some(Picture {
@@ -364,30 +367,65 @@ impl SceneCache {
             }
             Err(Unfit(why)) => {
                 log::debug!("scene: one picture ({why})");
-                let pause = self.pause;
+                let pauses = (self.pause, self.live_pause);
                 self.clear(textures);
-                self.pause = pause;
+                (self.pause, self.live_pause) = pauses;
                 None
             }
         }
     }
 
+    /// The steps of a frame. Sets `pause` if the list has layers, but too many or too large ones.
+    fn layered(
+        &mut self,
+        input: &SceneInput<'_>,
+        fonts: &mut FontContext,
+        images: &dyn ImageSource,
+        textures: &mut dyn Textures,
+    ) -> Result<Vec<Step>, Unfit> {
+        let scene = self.divide(input, images)?;
+        let steps = self.steps(input, &scene, fonts, images, textures);
+        if steps.is_err() && scene.live {
+            self.clear(textures);
+            self.live_pause = LIVE_PAUSE;
+            return self.layered(input, fonts, images, textures);
+        }
+        if steps.is_err() {
+            self.pause = PAUSE;
+        }
+        steps
+    }
+
     /// The layers of the list.
-    fn divide(&mut self, input: &SceneInput<'_>) -> Result<Arc<Scene>, Unfit> {
+    fn divide(
+        &mut self,
+        input: &SceneInput<'_>,
+        images: &dyn ImageSource,
+    ) -> Result<Arc<Scene>, Unfit> {
         let (scale, scrolls) = (input.params.scale, input.scrolls);
+        // A canvas can get its first pixels without a new list.
+        let live = if self.live_pause > 0 {
+            Vec::new()
+        } else {
+            live_items(&input.list.items, images)
+        };
         let same = self.divided.as_ref().filter(|d| {
-            Some(d.version) == input.version && d.scale == scale && d.scrolls == scrolls
+            Some(d.version) == input.version
+                && d.scale == scale
+                && d.scrolls == scrolls
+                && d.live == live
         });
         if let Some(divided) = same {
             return Ok(Arc::clone(&divided.scene));
         }
         let scroll = input.params.viewport_scroll;
-        let scene = Scene::build(input.list, scale, scroll, scrolls);
+        let scene = Scene::build(input.list, scale, scroll, scrolls, &live);
         let scene = Arc::new(scene.map_err(|why| Unfit(why.reason()))?);
         self.divided = input.version.map(|version| Divided {
             version,
             scale,
             scrolls,
+            live,
             scene: Arc::clone(&scene),
         });
         Ok(scene)

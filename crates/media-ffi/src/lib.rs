@@ -11,7 +11,9 @@
 //! and links libpipewire (found with `pkg-config`), and the module
 //! `pipewire` gives the output stream of ADR 0047 section 8. On macOS the
 //! same feature compiles `csrc/coreaudio.c` instead: the same functions over
-//! Core Audio.
+//! Core Audio. On macOS the feature `ffmpeg` also compiles
+//! `csrc/videotoolbox.c`: HEVC video through the decoders of the system (ADR
+//! 0209).
 //!
 //! Rules (ADR 0047 section 4): every `unsafe` block has a `SAFETY` comment
 //! and one unsafe operation; each C handle is owned by one Rust value whose
@@ -25,6 +27,8 @@ pub mod counting;
 pub mod ffmpeg;
 #[cfg(feature = "pipewire")]
 pub mod pipewire;
+#[cfg(all(feature = "ffmpeg", target_os = "macos"))]
+pub mod videotoolbox;
 
 #[cfg(test)]
 mod lint_tables;

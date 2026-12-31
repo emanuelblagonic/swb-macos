@@ -27,6 +27,10 @@ thiserror.workspace = true
 tiny-skia.workspace = true
 usvg.workspace = true
 
+# The hand-written NEON code of the AV1 decoder (ADR 0207).
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+re_rav1d = { workspace = true, features = ["asm", "asm_arm64_dotprod", "asm_arm64_i8mm"] }
+
 [dev-dependencies]
 serde_json.workspace = true
 swb-css.workspace = true

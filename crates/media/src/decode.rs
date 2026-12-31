@@ -17,6 +17,9 @@ use std::io;
 use swb_media_ffi::ffmpeg as ff;
 use tiny_skia::Pixmap;
 
+use crate::av1::{Av1Decoder, Av1Frame};
+#[cfg(target_os = "macos")]
+use crate::hevc::{HevcDecoder, HevcFrame};
 use crate::info::{
     AudioTrack, Codec, ColorTags, Conversion, Matrix, MatrixTag, MediaInfo, RangeTag, VideoTrack,
     conversion, natural_size,
@@ -235,8 +238,14 @@ impl Demux {
                 }
             })?;
         let streams = demuxer.streams();
-        let first =
-            |kind: ff::StreamKind| streams.iter().position(|s| s.kind == kind && s.has_decoder);
+        // FFmpeg reads the packets of AV1 and HEVC; the decoders are others
+        // (`av1.rs`, `hevc.rs`).
+        let plays = |s: &ff::StreamInfo| match Codec::from_name(&s.codec) {
+            Codec::Av1 => true,
+            Codec::Hevc => cfg!(target_os = "macos"),
+            _ => s.has_decoder,
+        };
+        let first = |kind: ff::StreamKind| streams.iter().position(|s| s.kind == kind && plays(s));
         let video = first(ff::StreamKind::Video);
         let audio = first(ff::StreamKind::Audio);
         let format = demuxer.format();
@@ -323,10 +332,16 @@ impl Demux {
         };
         let (w, h) = track.coded_size;
         let threads = decode_threads(w, h);
-        let decoder = self
-            .demuxer
-            .decoder(track.stream, threads, limits::MAX_PIXELS)
-            .map_err(|e| MediaError::Unsupported(format!("video decoder: {e}")))?;
+        let decoder = match track.codec {
+            Codec::Av1 => Frames::Av1(Av1Decoder::new(threads)?),
+            #[cfg(target_os = "macos")]
+            Codec::Hevc => Frames::Hevc(HevcDecoder::new(&self.demuxer.config(track.stream))?),
+            _ => self
+                .demuxer
+                .decoder(track.stream, threads, limits::MAX_PIXELS)
+                .map(Frames::Ffmpeg)
+                .map_err(|e| MediaError::Unsupported(format!("video decoder: {e}")))?,
+        };
         let mut decoder =
             VideoDecoder::new(decoder, track.stream, track.colors, false, false, None)?;
         decoder.orientation = track.orientation;
@@ -377,6 +392,17 @@ pub(crate) const MSE_VIDEO_STREAM: usize = 0;
 /// The stream index of the audio track of a media source.
 pub(crate) const MSE_AUDIO_STREAM: usize = 1;
 
+/// The tag of a matrix code (ISO/IEC 23091-2).
+pub(crate) fn matrix_of_code(code: u16) -> MatrixTag {
+    match code {
+        0 => MatrixTag::Rgb,
+        1 => MatrixTag::Bt709,
+        2 | 3 => MatrixTag::Unspecified,
+        5 | 6 => MatrixTag::Bt601,
+        _ => MatrixTag::Other,
+    }
+}
+
 /// The color tags of a `colr` box (ISO/IEC 23091-2 code points): the
 /// stream's tags of ADR 0047 section 9; without the box, the frames' tags.
 fn colour_tags(colour: Option<&mse::ColourBox>) -> ColorTags {
@@ -386,15 +412,8 @@ fn colour_tags(colour: Option<&mse::ColourBox>) -> ColorTags {
             range: RangeTag::Unspecified,
         };
     };
-    let matrix = match c.matrix {
-        0 => MatrixTag::Rgb,
-        1 => MatrixTag::Bt709,
-        2 | 3 => MatrixTag::Unspecified,
-        5 | 6 => MatrixTag::Bt601,
-        _ => MatrixTag::Other,
-    };
     ColorTags {
-        matrix,
+        matrix: matrix_of_code(c.matrix),
         range: if c.full_range {
             RangeTag::Full
         } else {
@@ -522,7 +541,7 @@ impl VideoDecoder {
         )
         .map_err(|e| MediaError::Unsupported(format!("video decoder: {e}")))?;
         VideoDecoder::new(
-            decoder,
+            Frames::Ffmpeg(decoder),
             MSE_VIDEO_STREAM,
             colour_tags(colour.as_ref()),
             true,
@@ -562,9 +581,27 @@ fn send(decoder: &mut ff::Decoder, packet: Option<&Packet>) -> Result<bool, Medi
     }
 }
 
+/// The decoder of a video track.
+enum Frames {
+    Ffmpeg(ff::Decoder),
+    /// FFmpeg's demuxers with the AV1 decoder of `av1.rs` (ADR 0207).
+    Av1(Av1Decoder),
+    /// FFmpeg's demuxers with the decoder of macOS (`hevc.rs`, ADR 0209).
+    #[cfg(target_os = "macos")]
+    Hevc(HevcDecoder),
+}
+
+/// The pixels of a decoded frame.
+enum Pixels {
+    Ffmpeg(ff::Frame),
+    Av1(Av1Frame),
+    #[cfg(target_os = "macos")]
+    Hevc(HevcFrame),
+}
+
 /// A decoded video frame before its conversion to RGBA.
 pub struct RawVideoFrame {
-    frame: ff::Frame,
+    pixels: Pixels,
     /// The size of the decoded frame, before the orientation.
     width: u32,
     height: u32,
@@ -600,7 +637,7 @@ impl RawVideoFrame {
 /// The decoder of a video track. It can move to the pipeline's video
 /// thread.
 pub struct VideoDecoder {
-    decoder: ff::Decoder,
+    decoder: Frames,
     scaler: ff::Scaler,
     stream: usize,
     colors: ColorTags,
@@ -629,7 +666,7 @@ impl VideoDecoder {
     /// A decoder over `decoder` with a new scaler; the callers (a demuxer's
     /// track, a media source's configuration) pass what differs.
     fn new(
-        decoder: ff::Decoder,
+        decoder: Frames,
         stream: usize,
         colors: ColorTags,
         untagged_bt709: bool,
@@ -666,52 +703,70 @@ impl VideoDecoder {
     /// Sends a packet of the track; `Ok(false)` when the decoder is full
     /// (receive frames, then send the packet again).
     pub fn send(&mut self, packet: &Packet) -> Result<bool, MediaError> {
-        send(&mut self.decoder, Some(packet))
+        match &mut self.decoder {
+            Frames::Ffmpeg(d) => send(d, Some(packet)),
+            Frames::Av1(d) => d.send(packet.0.data(), packet.0.info()),
+            #[cfg(target_os = "macos")]
+            Frames::Hevc(d) => d.send(packet.0.data(), packet.0.info()),
+        }
     }
 
     /// Starts the drain at the end of the stream: `receive` then returns the
     /// buffered frames and `Ended`.
     pub fn finish(&mut self) -> Result<(), MediaError> {
-        send(&mut self.decoder, None).map(|_| ())
+        match &mut self.decoder {
+            Frames::Ffmpeg(d) => send(d, None).map(|_| ()),
+            Frames::Av1(d) => {
+                d.finish();
+                Ok(())
+            }
+            #[cfg(target_os = "macos")]
+            Frames::Hevc(d) => {
+                d.finish();
+                Ok(())
+            }
+        }
     }
 
     /// Drops the decoder's state and buffered frames (after a seek).
     pub fn flush(&mut self) {
-        self.decoder.flush();
+        match &mut self.decoder {
+            Frames::Ffmpeg(d) => d.flush(),
+            Frames::Av1(d) => d.flush(),
+            #[cfg(target_os = "macos")]
+            Frames::Hevc(d) => d.flush(),
+        }
     }
 
     /// The next decoded frame. A frame over the size limits is a decode
     /// error (the stream's header can differ from its frames).
     pub fn receive(&mut self) -> Result<Receive<RawVideoFrame>, MediaError> {
-        let frame = match self.decoder.receive() {
-            Ok(ff::Received::Frame(f)) => f,
-            Ok(ff::Received::NeedsInput) => return Ok(Receive::NeedsInput),
-            Ok(ff::Received::Ended) => return Ok(Receive::Ended),
-            Err(e) => return Err(decode_error(&e)),
+        let mut raw = match &mut self.decoder {
+            Frames::Ffmpeg(d) => match d.receive() {
+                Ok(ff::Received::Frame(f)) => ffmpeg_frame(f)?,
+                Ok(ff::Received::NeedsInput) => return Ok(Receive::NeedsInput),
+                Ok(ff::Received::Ended) => return Ok(Receive::Ended),
+                Err(e) => return Err(decode_error(&e)),
+            },
+            Frames::Av1(d) => match d.receive()? {
+                Receive::Ready(f) => av1_frame(f),
+                Receive::NeedsInput => return Ok(Receive::NeedsInput),
+                Receive::Ended => return Ok(Receive::Ended),
+            },
+            #[cfg(target_os = "macos")]
+            Frames::Hevc(d) => match d.receive() {
+                Receive::Ready(f) => hevc_frame(f),
+                Receive::NeedsInput => return Ok(Receive::NeedsInput),
+                Receive::Ended => return Ok(Receive::Ended),
+            },
         };
-        let Some(info) = frame.video() else {
-            return Err(MediaError::Decode(
-                "the decoder gave no video frame".to_owned(),
-            ));
-        };
-        if !size_allowed(info.width, info.height) {
+        if !size_allowed(raw.width, raw.height) {
             return Err(MediaError::Decode(format!(
                 "a frame of {} x {} pixels is over the limit",
-                info.width, info.height
+                raw.width, raw.height
             )));
         }
-        let raw = RawVideoFrame {
-            width: info.width,
-            height: info.height,
-            orientation: self.orientation,
-            colors: ColorTags {
-                matrix: matrix_tag(info.matrix),
-                range: range_tag(info.range),
-            },
-            pts_us: info.pts_us,
-            duration_us: info.duration_us,
-            frame,
-        };
+        raw.orientation = self.orientation;
         Ok(Receive::Ready(raw))
     }
 
@@ -756,9 +811,22 @@ impl VideoDecoder {
             Matrix::Bt709 => ff::YuvMatrix::Bt709,
         };
         let stride = frame.width as usize * 4;
+        let copied;
+        let pixels = match &frame.pixels {
+            Pixels::Ffmpeg(f) => f,
+            Pixels::Av1(f) => {
+                copied = f.to_ffmpeg()?;
+                &copied
+            }
+            #[cfg(target_os = "macos")]
+            Pixels::Hevc(f) => {
+                copied = f.to_ffmpeg()?;
+                &copied
+            }
+        };
         self.scaler
             .rgba(
-                &frame.frame,
+                pixels,
                 matrix,
                 c.full_range,
                 (frame.width, frame.height),
@@ -766,6 +834,56 @@ impl VideoDecoder {
                 stride,
             )
             .map_err(|e| MediaError::Decode(e.to_string()))
+    }
+}
+
+/// A frame of FFmpeg's decoder.
+fn ffmpeg_frame(frame: ff::Frame) -> Result<RawVideoFrame, MediaError> {
+    let Some(info) = frame.video() else {
+        return Err(MediaError::Decode(
+            "the decoder gave no video frame".to_owned(),
+        ));
+    };
+    Ok(RawVideoFrame {
+        width: info.width,
+        height: info.height,
+        orientation: Orientation::default(),
+        colors: ColorTags {
+            matrix: matrix_tag(info.matrix),
+            range: range_tag(info.range),
+        },
+        pts_us: info.pts_us,
+        duration_us: info.duration_us,
+        pixels: Pixels::Ffmpeg(frame),
+    })
+}
+
+/// A frame of the AV1 decoder.
+fn av1_frame(frame: Av1Frame) -> RawVideoFrame {
+    let (width, height) = frame.size();
+    RawVideoFrame {
+        width,
+        height,
+        orientation: Orientation::default(),
+        colors: frame.colors,
+        pts_us: frame.pts_us,
+        duration_us: frame.duration_us,
+        pixels: Pixels::Av1(frame),
+    }
+}
+
+/// A frame of the HEVC decoder.
+#[cfg(target_os = "macos")]
+fn hevc_frame(frame: HevcFrame) -> RawVideoFrame {
+    let (width, height) = frame.size();
+    RawVideoFrame {
+        width,
+        height,
+        orientation: Orientation::default(),
+        colors: frame.colors,
+        pts_us: Some(frame.pts_us),
+        duration_us: frame.duration_us,
+        pixels: Pixels::Hevc(frame),
     }
 }
 

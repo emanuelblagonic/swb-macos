@@ -574,6 +574,9 @@ fn input_scrolls(scale: f32) -> String {
     );
     let mut page = open(&html, scale);
     let mut oracle = DamageOracle::default();
+    // The turning boxes are layers: the lines of 1 px around them and their text are sampled
+    // (up to 128 px).
+    oracle.sampled = 100;
     let label = format!("input (scale {scale})");
     oracle.step(&mut page, &format!("{label}: first"));
     for (i, (dx, dy)) in [
@@ -687,6 +690,9 @@ fn snap_scrolls(scale: f32) -> String {
     let mut page = open(&html, scale);
     page.set_smooth_user_scroll(true);
     let mut oracle = DamageOracle::default();
+    // The boxes have fractional heights: the sticky heading at half a device px can be one px
+    // away, which shows in the row under it (up to 207 px).
+    oracle.sampled = 200;
     let label = format!("snap (scale {scale})");
     oracle.step(&mut page, &format!("{label}: first"));
     let frames = |page: &mut Page, oracle: &mut DamageOracle, n: usize, what: &str| {

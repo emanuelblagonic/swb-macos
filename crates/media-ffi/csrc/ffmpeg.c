@@ -364,6 +364,17 @@ int swb_demuxer_stream_info(const SwbDemuxer *d, int stream, SwbStreamInfo *out)
     return SWB_OK;
 }
 
+const uint8_t *swb_demuxer_config(const SwbDemuxer *d, int stream, size_t *size) {
+    if (!size)
+        return NULL;
+    *size = 0;
+    const AVStream *st = stream_at(d, stream);
+    if (!st || !st->codecpar->extradata || st->codecpar->extradata_size <= 0)
+        return NULL;
+    *size = (size_t)st->codecpar->extradata_size;
+    return st->codecpar->extradata;
+}
+
 int swb_demuxer_select(SwbDemuxer *d, int video, int audio) {
     if (!d || !d->fmt)
         return AVERROR(EINVAL);
@@ -456,7 +467,18 @@ int swb_packet_info(const SwbPacket *p, SwbPacketInfo *out) {
     out->dts_us = to_us(p->pkt->dts, p->time_base);
     out->duration_us = p->pkt->duration > 0 ? to_us(p->pkt->duration, p->time_base) : SWB_NO_TS;
     out->size = p->pkt->size;
+    out->discard = (p->pkt->flags & AV_PKT_FLAG_DISCARD) != 0;
     return SWB_OK;
+}
+
+const uint8_t *swb_packet_data(const SwbPacket *p, size_t *size) {
+    if (!size)
+        return NULL;
+    *size = 0;
+    if (!p || !p->pkt || !p->pkt->data || p->pkt->size <= 0)
+        return NULL;
+    *size = (size_t)p->pkt->size;
+    return p->pkt->data;
 }
 
 void swb_packet_free(SwbPacket *p) {
@@ -690,6 +712,82 @@ int swb_frame_audio_info(const SwbFrame *f, SwbAudioFrameInfo *out) {
     out->sample_rate = fr->sample_rate;
     out->channels = fr->ch_layout.nb_channels;
     out->pts_us = to_us(fr->best_effort_timestamp, f->time_base);
+    return SWB_OK;
+}
+
+/* The pixel format of the planes, or AV_PIX_FMT_NONE. Gray is 4:2:0: swscale
+ * takes the gray formats as full range whatever it is told, and gray video is
+ * mostly in the limited range. */
+static enum AVPixelFormat planes_format(int chroma, int bits) {
+    static const enum AVPixelFormat formats[5][3] = {
+        {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV420P10, AV_PIX_FMT_YUV420P12},
+        {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV420P10, AV_PIX_FMT_YUV420P12},
+        {AV_PIX_FMT_YUV422P, AV_PIX_FMT_YUV422P10, AV_PIX_FMT_YUV422P12},
+        {AV_PIX_FMT_YUV444P, AV_PIX_FMT_YUV444P10, AV_PIX_FMT_YUV444P12},
+        {AV_PIX_FMT_GBRP, AV_PIX_FMT_GBRP10, AV_PIX_FMT_GBRP12},
+    };
+    if (chroma < SWB_CHROMA_NONE || chroma > SWB_CHROMA_RGB ||
+        (bits != 8 && bits != 10 && bits != 12))
+        return AV_PIX_FMT_NONE;
+    return formats[chroma][(bits - 8) / 2];
+}
+
+/* Gives the chroma planes of a 4:2:0 frame the value without color. */
+static void fill_without_color(AVFrame *frame, int bits) {
+    const uint16_t none = (uint16_t)(1 << (bits - 1));
+    const int samples = (frame->width + 1) / 2;
+    for (int i = 1; i < 3; i++)
+        for (int y = 0; y < (frame->height + 1) / 2; y++) {
+            uint8_t *row = frame->data[i] + (ptrdiff_t)y * frame->linesize[i];
+            for (int x = 0; bits > 8 && x < samples; x++)
+                memcpy(row + (size_t)x * 2, &none, 2);
+            if (bits == 8)
+                memset(row, none, (size_t)samples);
+        }
+}
+
+int swb_frame_from_planes(int width, int height, int chroma, int bits,
+                          const uint8_t *const *planes, const size_t *strides,
+                          const size_t *lens, SwbFrame **out) {
+    if (!out)
+        return AVERROR(EINVAL);
+    *out = NULL;
+    enum AVPixelFormat format = planes_format(chroma, bits);
+    if (format == AV_PIX_FMT_NONE || !planes || !strides || !lens || width <= 0 || height <= 0 ||
+        width > INT_MAX / 4 || height > INT_MAX - 2)
+        return AVERROR(EINVAL);
+    AVFrame *frame = av_frame_alloc();
+    if (!frame)
+        return AVERROR(ENOMEM);
+    frame->width = width;
+    frame->height = height;
+    frame->format = format;
+    int r = av_frame_get_buffer(frame, 0);
+    const int count = chroma == SWB_CHROMA_NONE ? 1 : 3;
+    const int half_width = chroma == SWB_CHROMA_HALF || chroma == SWB_CHROMA_HALF_WIDTH;
+    for (int i = 0; r >= 0 && i < count; i++) {
+        const int samples = i > 0 && half_width ? (width + 1) / 2 : width;
+        const int rows = i > 0 && chroma == SWB_CHROMA_HALF ? (height + 1) / 2 : height;
+        const size_t row = (size_t)samples * (bits > 8 ? 2 : 1);
+        if (!planes[i] || strides[i] < row || lens[i] < row ||
+            (size_t)(rows - 1) > (lens[i] - row) / strides[i]) {
+            r = AVERROR(EINVAL);
+            break;
+        }
+        for (int y = 0; y < rows; y++)
+            memcpy(frame->data[i] + (ptrdiff_t)y * frame->linesize[i],
+                   planes[i] + (size_t)y * strides[i], row);
+    }
+    if (r >= 0 && chroma == SWB_CHROMA_NONE)
+        fill_without_color(frame, bits);
+    SwbFrame *f = r >= 0 ? av_mallocz(sizeof *f) : NULL;
+    if (!f) {
+        av_frame_free(&frame);
+        return r < 0 ? r : AVERROR(ENOMEM);
+    }
+    f->frame = frame;
+    f->time_base = (AVRational){1, 1000000};
+    *out = f;
     return SWB_OK;
 }
 

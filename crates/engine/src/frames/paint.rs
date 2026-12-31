@@ -86,6 +86,10 @@ impl ImageSource for FrameSource<'_> {
         self.images.generation(image)
     }
 
+    fn is_live(&self, image: &ImageRef) -> bool {
+        self.images.is_live(image)
+    }
+
     fn rounds_size(&self, image: &ImageRef) -> bool {
         self.images.rounds_size(image)
     }

@@ -4993,6 +4993,19 @@ findings to the area where they belong.
   it trims the start; not measured; swb drops the frame), and the message
   of the element's code 4 after `endOfStream()` without an init segment
   (not measured; swb: "MEDIA_ELEMENT_ERROR: Format error"). (M15 step 3a)
+- MSE: AV1 (`av01` sample entries with `av1C`) and, on macOS, HEVC (`hvc1`
+  and `hev1` with `hvcC`). `isTypeSupported` is false on purpose (ADR 0207,
+  ADR 0209).
+- Video on macOS: H.264, VP9 and AV1 through the decoders of the system too
+  (`crates/media-ffi/src/videotoolbox.rs` has only HEVC): less work for the
+  processor and a decode outside of swb's process. (ADR 0209)
+- HEVC on macOS: 12 bits, gray, videos with an alpha channel (Chrome shows
+  it), parameter sets that change between access points. (ADR 0209)
+- AV1 (video and AVIF): a panic inside of `re_rav1d`'s decode ends the
+  process, because its interface is that of a C library; on a thread of the
+  decoder it leaves the video's thread waiting. No damaged file caused one so
+  far. Contain it with a patched crate (`extern "C-unwind"`) or a process for
+  the decoder. (ADR 0207 section 5)
 - MSE: the limit of 1,000,000 frames per track buffer has no test (it needs
   about 100 MB of frames); the code checks it at the append and in the
   quota. (M15 step 3a)
@@ -5955,7 +5968,9 @@ findings to the area where they belong.
 - The first frame of an animated image is decoded twice, once on the page thread (ADR 0188 section 3).
 - The first drawing of a large SVG background takes 160 to 186 ms at two device px per CSS px. It could be drawn in
   bands, or ahead of the scroll.
-- An `iframe`, a scroll container inside the page and a video are content of a layer, so a scroll inside them draws and
+- The frames of a video are copied and scaled by the processor before the graphics card gets them. Without the copy most of the core
+  that a video of 2561 x 1726 px takes would be free, but each format of planes needs its own shader (ADR 0212).
+- An `iframe` and a scroll container inside the page are content of a layer, so a scroll inside them draws and
   waits for the page's script. As layers of their own they would move, and the window could scroll them (ADR 0192).
 - A page with content that reads several layers (a blend mode or a `backdrop-filter` across them) is one picture: each frame
   draws, and the window cannot scroll it (ADR 0192). The page of a payment company is one for a part of its length. Such
@@ -7326,6 +7341,8 @@ findings to the area where they belong.
     `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
     (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead
     of 1.25 s; passes alone).
+  - `swb-media` `pipeline` `seeks_show_the_frame_at_the_target` (once, macOS, during
+    another build).
   - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
     (11 frames in one second of real time instead of at least 12, beside
     other tests on macOS; 3 of 3 alone, 2026-12-22).
@@ -7481,6 +7498,9 @@ findings to the area where they belong.
     `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does` (each 3 of 3 alone), `date_hostile.rs`
     `long_strings_to_parse` (2 of 3 alone, the first beside a build), `voxel_game.rs`
     `the_voxel_game_matches_chromium_on_llvmpipe` (155 of 161 frames; 2 of 2 alone).
+  - The same in the check of ADR 0212 (2026-12-31): `websocket_probe.rs` `handshakes` (`ws-cross-origin` without its `close`) and
+    `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` again (3 of 3 alone each), `probe_net`
+    `module_graph_probe_cases_match_chromium` again (1 of 3 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

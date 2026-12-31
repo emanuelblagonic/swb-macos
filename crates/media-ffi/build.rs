@@ -11,6 +11,10 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     #[cfg(feature = "ffmpeg")]
     ffmpeg::build();
+    #[cfg(feature = "ffmpeg")]
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        videotoolbox::build();
+    }
     #[cfg(feature = "pipewire")]
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
         coreaudio::build();
@@ -44,6 +48,22 @@ fn sanitize(c: &mut cc::Build) {
             .flag("-fno-omit-frame-pointer");
         println!("cargo:rustc-link-lib=dylib=asan");
         println!("cargo:rustc-link-lib=dylib=ubsan");
+    }
+}
+
+/// With the feature `ffmpeg` on macOS: compiles `csrc/videotoolbox.c` (ADR
+/// 0209) and links the frameworks of the system.
+#[cfg(feature = "ffmpeg")]
+mod videotoolbox {
+    pub(super) fn build() {
+        println!("cargo:rerun-if-changed=csrc/videotoolbox.c");
+        println!("cargo:rerun-if-changed=csrc/videotoolbox.h");
+        let mut c = super::c_build("csrc/videotoolbox.c");
+        super::sanitize(&mut c);
+        c.compile("swb_videotoolbox");
+        for name in ["CoreFoundation", "CoreMedia", "CoreVideo", "VideoToolbox"] {
+            println!("cargo:rustc-link-lib=framework={name}");
+        }
     }
 }
 

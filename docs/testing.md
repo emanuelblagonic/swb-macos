@@ -4259,7 +4259,15 @@ the layer's clear (`src/mac/deletes.rs`), and passes on the software renderer ei
 
 ### Media: test files, real files and probes (M14)
 
-**Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the
+**Test media** (`fixtures/media/`, committed, about 5.0 MB, 87 files; the
+five HEVC files of `crates/media/tests/hevc.rs` (ADR 0209) are such recordings
+too (`mp4-hevc.mp4`, `mp4-hevc-hev1.mp4`, `mkv-hevc.mkv`) or come from the encoder
+of macOS (`AVAssetWriter` with B pictures: `mp4-hevc-open-gop.mp4`,
+`mp4-hevc-10bit-322x242.mp4`); the
+three AV1 files, `mp4-av1.mp4`, `webm-av1.webm` and
+`mp4-av1-1920x1080.mp4`, are recordings of Chrome 159's `MediaRecorder` over
+a canvas with colored fields (ADR 0207), and `mp4-av1-edit-list.mp4` has the samples
+of the first in a flat file with an edit list from 700 ms on, `crates/media/tests/av1.rs`; the
 three live streams, `live-mp3.mp3` and `live-aac.aac` of M16 step 1b and
 `live-webm-vp8-vorbis.webm`, are in "Live streams in Chromium" below).
 `tools/media/generate.py` makes them with the static `ffmpeg` CLI of the

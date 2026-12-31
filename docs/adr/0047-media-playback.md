@@ -153,8 +153,9 @@ configure --prefix=PREFIX \
   threads (pthreads).
 - The PCM decoders are the formats of WAV files that Chromium plays
   (`audio/wav; codecs=1`) and float WAV.
-- New demuxers or decoders (AV1 through dav1d, later) need an update of
-  this ADR.
+- New demuxers or decoders need an update of this ADR. AV1 is decoded
+  outside FFmpeg, by `re_rav1d` (ADR 0207), and HEVC on macOS by the
+  decoders of the system (ADR 0209).
 
 **The recipe.** `just ffmpeg` runs `tools/ffmpeg/build.sh`: download the
 tarball into `out/ffmpeg/` if it is missing (once; `curl` from
@@ -1652,7 +1653,8 @@ implementation (`crates/engine/src/media/`, `document/media.rs`,
   values); swb has the later values at `loadedmetadata`. The MP4 rule rests
   on two rows now (one more would need a file with another start time).
 - **`canPlayType`** (`swb_media::can_play_type`): Chromium's 149 rows with
-  two departures (the 5 HLS types and the 3 `av01` types answer `""`),
+  one departure (the 5 HLS types answer `""`; the 3 `av01` types did until
+  ADR 0207),
   derived rules: the type is case-insensitive; `codecs` missing, empty or
   unterminated gives `maybe` (`probably` for a bare MP3, AAC or FLAC type);
   one unknown codec gives `""`; the codec strings are case-sensitive;

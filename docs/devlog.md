@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: HEVC video through the system
+
+- The large video on the first screen of github.com is HEVC. FFmpeg's decoder for it stays out: the system has one that runs in hardware and in a process of its own, and the
+  license fees are paid with it (ADR 0209).
+- swb orders the pictures itself and leaves out those that need pictures from before a seek. Five files show Chrome's frames at 8 paused times each.
+- The system takes changed parameter sets in a running session. The first version opened a new session for each change and lost the pictures that open groups share.
+- One damaged file in about a thousand makes the decoder of the system run for ever, and the call never returns. Each session has a queue and a time limit of 5 s now. The test that damages the files
+  found it; a decoder of somebody else needs such a test as much as our own code.
+- The page then used five cores while the video played: a large drawing lies below it in the same layer, and each frame of the video drew it again. A video and a canvas
+  have a layer of their own now (ADR 0212), and it is 1.1 cores.
+- The full check on the Mac: 8873 tests passed and 5 failed. Two of `scroll_oracle` failed each time: their page has a blend mode, and since ADR 0212 it is drawn in layers, so
+  the comparison of the layers with one picture ran on it for the first time. The differences are those that layers have (sampled lines of turned boxes, a heading at half a
+  device px); the limits of these two pages say so now. The other three pass alone (docs/roadmap.md, "Load-sensitive tests"). Linux: the lint passes, the tests did not run.
+
+## 2026-12-31: AV1 video
+
+- A video on github.com stayed empty: it is AV1, and FFmpeg has no decoder of its own for it. swb has had one since AVIF images: `re_rav1d`. It decodes the packets
+  of FFmpeg's demuxers now (ADR 0207).
+- With the hand-written NEON code of the decoder a textured 1080p video takes 1.9 ms a frame, without it 13 ms. The feature needs only the C compiler on macOS, so it is on
+  there.
+- Chrome recorded the test files itself (`MediaRecorder` over a canvas). The frames at 24 paused times have Chrome's times and, within 3 levels, its colors.
+- The decoder of dav1d works on several frames at once only if it is asked once for each packet. The first version asked until it said no, and each frame waited for the one before.
+- The review found that frames before the start of an edit list were shown, that a caller who sends everything first would lose the last frames, and that `catch_unwind` does not contain a
+  panic of the decode itself, as ADR 0055 had said for images too. The first two have tests now; the third is in the backlog. A test of all layouts of planes found a third error: gray
+  video had the range of a JPEG.
+- The checks are those of the entry above.
+
 ## 2026-12-31: gradients in color spaces, math functions, colors made of colors
 
 - The header of airbnb.com had no background: swb dropped every gradient that names a color space, and style sheets made with current tools name one in all of

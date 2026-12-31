@@ -220,6 +220,12 @@ pub trait ImageSource: Sync {
         0
     }
 
+    /// True if the pixels of `image` can change often without a new display list: a video or a
+    /// canvas. It gets a layer of its own (`crate::scene`). Default: no.
+    fn is_live(&self, _image: &ImageRef) -> bool {
+        false
+    }
+
     /// Whether the rectangle of `image` snaps to whole pixels by rounding its
     /// origin and its size each (a video frame: Chromium draws the frame of
     /// a 320 x 240 video that `object-fit: contain` puts at 66.67 to 333.33

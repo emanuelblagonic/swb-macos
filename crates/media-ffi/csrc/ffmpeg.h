@@ -115,6 +115,7 @@ typedef struct {
     int key;
     int64_t pts_us, dts_us, duration_us; /* SWB_NO_TS when unknown */
     int size;
+    int discard;              /* its frames are decoded and not shown (an edit list) */
 } SwbPacketInfo;
 
 typedef struct {
@@ -150,6 +151,9 @@ int swb_demuxer_info(const SwbDemuxer *d, SwbFormatInfo *out);
 int swb_demuxer_stream_info(const SwbDemuxer *d, int stream, SwbStreamInfo *out);
 /* Reads only the packets of `video` and `audio` (each a stream index or
  * -1); the demuxer discards the other streams. */
+/* The configuration of a stream's decoder that the container has (`avcC`, `hvcC`, ...), or NULL. It
+ * lives as long as the demuxer. */
+const uint8_t *swb_demuxer_config(const SwbDemuxer *d, int stream, size_t *size);
 int swb_demuxer_select(SwbDemuxer *d, int video, int audio);
 /* SWB_OK with *out set, SWB_EOF, or a negative error. */
 int swb_demuxer_read(SwbDemuxer *d, SwbPacket **out);
@@ -162,6 +166,9 @@ int swb_demuxer_try_io_open(const SwbDemuxer *d);
 void swb_demuxer_close(SwbDemuxer *d);
 
 int swb_packet_info(const SwbPacket *p, SwbPacketInfo *out);
+/* The compressed bytes of `p`, valid until it is freed; NULL (and `*size` 0)
+ * for an empty packet. */
+const uint8_t *swb_packet_data(const SwbPacket *p, size_t *size);
 void swb_packet_free(SwbPacket *p);
 
 /* A decoder for `stream`, with `threads` threads (frame and slice threads;
@@ -210,6 +217,22 @@ int swb_packet_new(const uint8_t *data, int size, int64_t pts, int64_t dts, int6
                    int key, int timescale, SwbPacket **out);
 
 int swb_frame_video_info(const SwbFrame *f, SwbVideoFrameInfo *out);
+
+/* The chroma planes of swb_frame_from_planes. */
+enum {
+    SWB_CHROMA_NONE = 0,       /* one plane: gray, a 4:2:0 frame without color */
+    SWB_CHROMA_HALF = 1,       /* 4:2:0 */
+    SWB_CHROMA_HALF_WIDTH = 2, /* 4:2:2 */
+    SWB_CHROMA_FULL = 3,       /* 4:4:4 */
+    SWB_CHROMA_RGB = 4         /* planes G, B, R */
+};
+/* A video frame with a copy of the planes of a picture that another decoder
+ * made (AV1, ADR 0207). `bits` is 8, 10 or 12; above 8 a sample is two bytes
+ * in the order of the machine. `planes`, `strides` and `lens` (bytes) have 1
+ * entry for SWB_CHROMA_NONE, else 3. The frame has no color tags or times. */
+int swb_frame_from_planes(int width, int height, int chroma, int bits,
+                          const uint8_t *const *planes, const size_t *strides,
+                          const size_t *lens, SwbFrame **out);
 int swb_frame_audio_info(const SwbFrame *f, SwbAudioFrameInfo *out);
 void swb_frame_free(SwbFrame *f);
 

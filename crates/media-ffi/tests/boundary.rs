@@ -7,8 +7,9 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 
 use swb_media_ffi::ffmpeg::{
-    CodecId, Decoder, Demuxer, DemuxerLimits, Frame, Input, MAX_CONFIG_BYTES, MAX_PACKET_BYTES,
-    Packet, PacketTiming, Received, Resampler, Scaler, Sent, StreamKind, YuvMatrix,
+    Chroma, CodecId, Decoder, Demuxer, DemuxerLimits, Frame, Input, MAX_CONFIG_BYTES,
+    MAX_PACKET_BYTES, Packet, PacketTiming, PlaneLayout, Received, Resampler, Scaler, Sent,
+    StreamKind, YuvMatrix,
 };
 
 struct FileInput(File, u64);
@@ -219,6 +220,120 @@ fn the_conversion_stays_in_its_buffer() {
             assert!(buf[size..].iter().all(|b| *b == 0xAB), "{name}");
             assert!(buf[..size].chunks(4).all(|p| p[3] == 255), "{name}");
         }
+    }
+}
+
+/// The planes of a picture of one color, with padded strides, whose padding has
+/// another value.
+fn planes_of(layout: &PlaneLayout, color: [u16; 3]) -> Vec<(Vec<u8>, usize)> {
+    let count = if layout.chroma == Chroma::None { 1 } else { 3 };
+    let half = |v: u32, is: bool| if is { v.div_ceil(2) } else { v } as usize;
+    (0..count)
+        .map(|i| {
+            let half_width = i > 0 && matches!(layout.chroma, Chroma::Half | Chroma::HalfWidth);
+            let width = half(layout.width, half_width);
+            let rows = half(layout.height, i > 0 && layout.chroma == Chroma::Half);
+            let bytes = if layout.bits > 8 { 2 } else { 1 };
+            let stride = width * bytes + 10;
+            let mut plane = vec![0x33; stride * rows - 10];
+            for row in plane.chunks_mut(stride) {
+                for sample in row[..width * bytes].chunks_mut(bytes) {
+                    sample.copy_from_slice(&color[i].to_ne_bytes()[..bytes]);
+                }
+            }
+            (plane, stride)
+        })
+        .collect()
+}
+
+fn from_planes(layout: &PlaneLayout, planes: &[(Vec<u8>, usize)]) -> Option<Frame> {
+    let planes: Vec<_> = planes.iter().map(|(p, s)| (p.as_slice(), *s)).collect();
+    Frame::from_planes(layout, &planes).ok()
+}
+
+/// Every layout and depth of a picture of the AV1 decoder has the color of its
+/// planes, also with odd sizes (ADR 0207).
+#[test]
+fn frames_from_planes_have_their_colors() {
+    // Limited range, BT.601: a red, and a gray of the same luma.
+    const RED: ([u16; 3], [u8; 3]) = ([81, 90, 240], [254, 0, 0]);
+    const GRAY: ([u16; 3], [u8; 3]) = ([81, 0, 0], [76, 76, 76]);
+    // The planes are green, blue and red, in full range.
+    const RGB: ([u16; 3], [u8; 3]) = ([10, 200, 90], [90, 10, 200]);
+    for (chroma, (color, want), full) in [
+        (Chroma::None, GRAY, false),
+        (Chroma::Half, RED, false),
+        (Chroma::HalfWidth, RED, false),
+        (Chroma::Full, RED, false),
+        (Chroma::Rgb, RGB, true),
+    ] {
+        for bits in [8u32, 10, 12] {
+            for (width, height) in [(64, 48), (33, 17), (1, 1)] {
+                let layout = PlaneLayout {
+                    width,
+                    height,
+                    chroma,
+                    bits,
+                };
+                let planes = planes_of(&layout, color.map(|c| c << (bits - 8)));
+                let frame = from_planes(&layout, &planes).expect("a frame");
+                let info = frame.video().expect("a video frame");
+                assert_eq!((info.width, info.height), (width, height));
+                let mut buf = vec![0; (width * height * 4) as usize];
+                Scaler::new()
+                    .expect("a scaler")
+                    .rgba(
+                        &frame,
+                        YuvMatrix::Bt601,
+                        full,
+                        (width, height),
+                        &mut buf,
+                        width as usize * 4,
+                    )
+                    .expect("converts");
+                for pixel in buf.chunks(4) {
+                    let far = pixel.iter().zip(want).map(|(a, b)| a.abs_diff(b)).max();
+                    assert!(
+                        far <= Some(2) && pixel[3] == 255,
+                        "{layout:?}: {pixel:?}, {want:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Planes that are too short for their layout are refused and never read.
+#[test]
+fn planes_shorter_than_their_layout_are_errors() {
+    let layout = PlaneLayout {
+        width: 33,
+        height: 17,
+        chroma: Chroma::Half,
+        bits: 10,
+    };
+    let good = planes_of(&layout, [0; 3]);
+    assert!(from_planes(&layout, &good).is_some());
+    for plane in 0..3 {
+        let mut short = good.clone();
+        short[plane].0.pop();
+        assert!(from_planes(&layout, &short).is_none(), "plane {plane}");
+        let mut narrow = good.clone();
+        narrow[plane].1 = 33;
+        assert!(from_planes(&layout, &narrow).is_none(), "stride {plane}");
+        let mut empty = good.clone();
+        empty[plane].0.clear();
+        assert!(from_planes(&layout, &empty).is_none(), "empty {plane}");
+    }
+    assert!(from_planes(&layout, &good[..2]).is_none());
+    for (width, height, bits) in [(0, 17, 10), (33, 0, 10), (33, 17, 9), (u32::MAX, 17, 10)] {
+        let bad = PlaneLayout {
+            width,
+            height,
+            bits,
+            ..layout
+        };
+        assert!(from_planes(&bad, &good).is_none(), "{bad:?}");
     }
 }
 

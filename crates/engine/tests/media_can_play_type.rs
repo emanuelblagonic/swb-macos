@@ -5,12 +5,11 @@
 //! 148's (`tests/data/media-can-play-type.json`: three equal runs of
 //! `swbtools probe --json tools/probes/media-can-play-type.json`).
 //!
-//! With the feature `media` swb answers as Chromium, except for two
-//! departures on purpose: the HLS types (`application/vnd.apple.mpegurl`
+//! With the feature `media` swb answers as Chromium, except for a
+//! departure on purpose: the HLS types (`application/vnd.apple.mpegurl`
 //! and the like) are `""` (ground rules: until swb has native HLS, sites
-//! must use hls.js), and every type with an AV1 codec (`av01...`) is `""`
-//! (the FFmpeg build of ADR 0047 section 1 has no AV1 decoder). Without
-//! the feature every answer is `""`. The `api-surface` rows that list
+//! must use hls.js). On macOS HEVC plays, as in Chrome there (ADR 0209); the
+//! table comes from Linux. Without the feature every answer is `""`. The `api-surface` rows that list
 //! members of other features (`play`, `Audio`, `MediaSource`, text tracks)
 //! are skipped; the rows of `HTMLAudioElement`, `MediaError`, `TimeRanges`
 //! and the constants are compared.
@@ -50,8 +49,11 @@ fn is_hls(mime: &str) -> bool {
 
 /// swb's answer for a type that Chromium answers `chromium` for.
 fn expected(mime: &str, chromium: &str) -> String {
-    if !cfg!(feature = "media") || is_hls(mime) || mime.contains("av01") {
+    if !cfg!(feature = "media") || is_hls(mime) {
         return String::new();
+    }
+    if cfg!(target_os = "macos") && (mime.contains("hvc1.") || mime.contains("hev1.")) {
+        return "probably".to_owned();
     }
     chromium.to_owned()
 }
@@ -126,9 +128,10 @@ fn can_play_type_answers_as_chromium_in_this_build() {
         }
         assert_eq!(rows, 149, "the rows of the probe file");
         if cfg!(feature = "media") {
-            // 5 HLS types and 3 AV1 types (8) answer `maybe` or `probably` in
-            // Chromium; the others are `""` there already.
-            assert_eq!(departures, 8, "the departures that the answers show");
+            // 5 HLS types answer `maybe` or `probably` in Chromium; the others
+            // are `""` there already. The table has two HEVC types.
+            let hevc = if cfg!(target_os = "macos") { 2 } else { 0 };
+            assert_eq!(departures, 5 + hevc, "the departures that the answers show");
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     });

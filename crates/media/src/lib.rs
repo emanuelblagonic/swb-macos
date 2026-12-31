@@ -40,11 +40,15 @@ mod source;
 mod net_source;
 
 #[cfg(feature = "ffmpeg")]
+mod av1;
+#[cfg(feature = "ffmpeg")]
 mod decode;
 #[cfg(feature = "ffmpeg")]
 mod feed;
 #[cfg(feature = "ffmpeg")]
 mod file;
+#[cfg(all(feature = "ffmpeg", target_os = "macos"))]
+mod hevc;
 #[cfg(feature = "ffmpeg")]
 pub mod pipeline;
 #[cfg(feature = "ffmpeg")]

@@ -3398,6 +3398,7 @@ name = "swb-media"
 version = "0.1.0"
 dependencies = [
  "log",
+ "re_rav1d",
  "serde_json",
  "swb-media-ffi",
  "swb-net",

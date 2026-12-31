@@ -41,7 +41,7 @@ on macOS 26.4 with Rust 1.99.
 | Number, date, time, color and file fields | arrows, entry by parts, the calendar, clock and color panel of macOS; the button of a file field, with `::file-selector-button` (ADR 0195) |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
-| Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
+| Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played; AV1 files too (ADR 0207), and HEVC files through the decoders of the system (ADR 0209) |
 | WebGL 1 and 2 | work in a build with `webgl` (the application has it): the system's OpenGL 4.1 through a GPU process (ADR 0179). More than the original has: uniform buffers, GLSL ES 1.00 and WebGL 1 (ADR 0180), all texture sources, pixel buffers, transform feedback, the storage of the drawing buffer (ADR 0181), extensions of both versions, `OffscreenCanvas` and dedicated workers (ADR 0183), shader expressions that Apple's compiler gets wrong (ADR 0185) |
 
 ## Build and run
@@ -175,7 +175,7 @@ GPU process; without it the accelerated renderer is first.
   `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
   (2026-12-22)").
 - **Window**: the page is divided into layers whose pixels are kept, and Metal
-  puts them together with the toolbar (ADR 0187). Without Metal, frames go to
+  puts them together with the toolbar (ADR 0187). A video or a canvas is a layer of its own (ADR 0212). Without Metal, frames go to
   the window server in shared memory (ADR 0162).
 - **Drawing**: what is new is drawn in bands on 8 cores (ADR 0186).
 - **Frames**: the page has the rate of the display, up to 60 Hz (ADR 0187).

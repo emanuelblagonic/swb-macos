@@ -21,6 +21,14 @@ pub struct Software {
     textures: HashMap<TextureId, Pixmap>,
 }
 
+impl Software {
+    /// The number of px of a texture.
+    #[cfg(test)]
+    pub(super) fn pixels(&self, id: TextureId) -> u32 {
+        self.textures.get(&id).map_or(0, |t| t.width() * t.height())
+    }
+}
+
 impl Textures for Software {
     fn create(&mut self, id: TextureId, width: u32, height: u32) -> bool {
         let pixmap = Pixmap::new(width, height);

@@ -30,7 +30,8 @@ the dav1d AV1 decoder (BSD-2-Clause, VideoLAN) that the Rerun project
 publishes with a safe Rust API (`re_rav1d::dav1d`: `Settings`, `Decoder`,
 `Picture`; the API is derived from the MIT-licensed `dav1d-rs`). The
 features are `bitdepth_8` and `bitdepth_16` (8, 10 and 12 bits); the
-default feature `asm` is off. It is a dependency of `swb-paint` only.
+default feature `asm` is off (on for macOS since ADR 0207). It is a
+dependency of `swb-paint`, and of `swb-media` for AV1 video (ADR 0207).
 
 The options that the research (2026-12-10) found:
 
@@ -135,8 +136,11 @@ the page's thread, as for the other formats.
 
 ### 5. Robustness
 
-The AV1 decode runs inside `catch_unwind`: a panic of the port is an
-error. The data is checked before it goes to the port: not empty, and
+The AV1 decode runs inside `catch_unwind`: a panic in the Rust side of the
+port's interface is an error. (Corrected with ADR 0207 section 5: the decode
+itself is behind functions with the interface of C, which a panic does not
+cross; one there would end the process. None of the damaged files below
+caused one.) The data is checked before it goes to the port: not empty, and
 its OBUs are scanned (`avif/obu.rs`, AV1 specification section 5.3). An
 item with more than one frame (`OBU_FRAME_HEADER` or `OBU_FRAME`), with a
 tile list OBU, or with OBUs that do not parse (a bad `leb128`, a size past
@@ -194,8 +198,9 @@ Measured with the probe tool (`tools/probes/avif-images.json`, 47 files;
   does not know it), animated AVIF, ICC profiles and HDR transfer
   functions.
 - A decode off the page's thread (`docs/performance.md`, "BBC with
-  hydration": all image decodes are on that thread), and `asm` (it needs
-  `nasm`; the owner can decide on it if the speed needs it).
+  hydration": all image decodes are on that thread), and `asm` on x86-64 (it
+  needs `nasm`; the owner can decide on it if the speed needs it; on for macOS
+  on Apple silicon since ADR 0207).
 - The `type()` of `image-set()` does not skip candidates of unsupported
   types (the style parser ignores it; Chromium skips them; the probe case
   `image-set-type-unsupported-first` shows it). `type('image/avif')`

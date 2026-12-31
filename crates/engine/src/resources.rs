@@ -1529,6 +1529,11 @@ impl ImageSource for Pictures<'_> {
         self.generations.get(image).copied().unwrap_or(0)
     }
 
+    fn is_live(&self, image: &ImageRef) -> bool {
+        matches!(image, ImageRef::Node(node)
+            if self.videos.contains_key(node) || self.canvases.contains_key(node))
+    }
+
     /// A frame of a video snaps by size (the poster is an image).
     fn rounds_size(&self, image: &ImageRef) -> bool {
         matches!(image, ImageRef::Node(node)

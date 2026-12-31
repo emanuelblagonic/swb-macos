@@ -9,9 +9,11 @@
 //! is `""`. The departures from Chromium, on purpose:
 //!
 //! - HLS types (`application/vnd.apple.mpegurl` and the like) are `""`
-//!   (ground rules: until swb has native HLS, sites must use hls.js);
-//! - AV1 (`av01.*`) is `""`: the build has no AV1 decoder (a container
-//!   with only AV1 is `""`, a list with an AV1 codec is `""`).
+//!   (ground rules: until swb has native HLS, sites must use hls.js).
+//!
+//! The AV1 strings follow Chrome 159 (54 strings in 7 containers, ADR 0207),
+//! and on macOS the HEVC strings (107 strings, ADR 0209). On other systems
+//! HEVC is `""`, as in Chromium without a decoder of the system.
 //!
 //! Parsing follows the measured rules: the type is case-insensitive and
 //! white space around it and the codecs is ignored; a `codecs` parameter
@@ -88,11 +90,20 @@ pub fn can_play_type(mime_type: &str) -> CanPlay {
             _ => CanPlay::Maybe,
         };
     };
+    let av1_plays = matches!(&*essence, "video/mp4" | "video/webm" | "video/x-matroska");
+    let hevc_plays =
+        cfg!(target_os = "macos") && matches!(&*essence, "video/mp4" | "video/x-matroska");
     let mut answer = CanPlay::Probably;
     let mut any = false;
     for codec in codecs.split(',').map(str::trim).filter(|c| !c.is_empty()) {
         any = true;
-        match check_codec(container, codec) {
+        let known = match codec.split_once('.') {
+            Some(("av01", rest)) if av1_plays && av1(rest) => Codec::Known,
+            Some(("hvc1" | "hev1", rest)) if hevc_plays && hevc(rest) => Codec::Known,
+            Some(("av01" | "hvc1" | "hev1", _)) => Codec::Unknown,
+            _ => check_codec(container, codec),
+        };
+        match known {
             Codec::Known => {}
             Codec::Unsure => answer = CanPlay::Maybe,
             Codec::Unknown => return CanPlay::No,
@@ -230,6 +241,62 @@ fn vp9(rest: &str) -> Codec {
     }
 }
 
+/// The part of `av01.P.LLT.DD[.M[.CCC[.cp[.tc[.mc[.F]]]]]]` after `av01.`
+/// (AV1 Codec ISO Media File Format Binding section 5): profile 0 to 2, level
+/// 00 to 31, tier `M` or `H`, bit depth 08, 10 or 12, then optional fields
+/// of a fixed number of digits.
+fn av1(rest: &str) -> bool {
+    let digits = |f: &str, n: usize| f.len() == n && f.bytes().all(|b| b.is_ascii_digit());
+    let mut fields = rest.split('.');
+    let profile = fields.next().is_some_and(|f| matches!(f, "0" | "1" | "2"));
+    let level = fields
+        .next()
+        .and_then(|f| f.strip_suffix(['M', 'H']))
+        .is_some_and(|f| digits(f, 2) && f <= "31");
+    let depth = fields
+        .next()
+        .is_some_and(|f| matches!(f, "08" | "10" | "12"));
+    let mut lengths = [1, 3, 2, 2, 2, 1].into_iter();
+    profile && level && depth && fields.all(|f| lengths.next().is_some_and(|n| digits(f, n)))
+}
+
+/// The part of `hvc1.PP.CC.TLL[.B[.B[.B[.B[.B[.B]]]]]]` after `hvc1.` or
+/// `hev1.` (ISO/IEC 14496-15 annex E.3): the profile with an optional profile
+/// space `A` to `C`, the compatibility flags in hexadecimal, tier `L` or `H`
+/// with the level, and up to six bytes of constraints. Chrome looks at the
+/// profile, not at the level: 1 to 4 (Main, Main 10, Main Still Picture and
+/// the range extensions), or a stream that says it is compatible with one of
+/// them.
+fn hevc(rest: &str) -> bool {
+    let hex = |f: &str, digits: usize| {
+        u32::from_str_radix(f, 16)
+            .ok()
+            .filter(|_| f.len() <= digits && !f.starts_with('+'))
+    };
+    let number = |f: &str| {
+        f.parse::<u8>()
+            .ok()
+            .filter(|_| f.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let mut fields = rest.split('.');
+    let profile = fields
+        .next()
+        .and_then(|f| number(f.strip_prefix(['A', 'B', 'C']).unwrap_or(f)))
+        .filter(|p| *p < 32);
+    let flags = fields.next().and_then(|f| hex(f, 8));
+    let level = fields
+        .next()
+        .and_then(|f| f.strip_prefix(['L', 'H']))
+        .and_then(number);
+    let (Some(profile), Some(flags), Some(_)) = (profile, flags, level) else {
+        return false;
+    };
+    let constraints: Vec<&str> = fields.collect();
+    constraints.len() <= 6
+        && constraints.iter().all(|f| hex(f, 2).is_some())
+        && ((1..=4).contains(&profile) || flags & 0b1_1110 != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,9 +316,32 @@ mod tests {
             ("video/mp4; codecs=\"avc1.42E01E, mp4a.40.2\"", "probably"),
             ("video/mp4; codecs=\"avc1.F4001F\"", "maybe"),
             ("video/mp4; codecs=\"avc1\"", "maybe"),
-            ("video/mp4; codecs=\"hev1.1.6.L93.B0\"", ""),
             ("video/mp4; codecs=\"vp9\"", ""),
-            ("video/mp4; codecs=\"av01.0.05M.08\"", ""),
+            ("video/mp4; codecs=\"av01.0.05M.08\"", "probably"),
+            ("video/webm; codecs=\"av01.0.31H.10, opus\"", "probably"),
+            ("video/webm; codecs=\"av01.0.08M.08, mp4a.40.2\"", ""),
+            ("video/x-matroska; codecs=\"av01.2.05M.12\"", "probably"),
+            (
+                "video/mp4; codecs=\"av01.0.05M.10.0.110.09.16.09.0\"",
+                "probably",
+            ),
+            (
+                "video/mp4; codecs=\"av01.0.05M.08.0.110.01.01\"",
+                "probably",
+            ),
+            ("video/mp4; codecs=\"av01.0.05M.08.0.110.1.1.1.0\"", ""),
+            ("video/mp4; codecs=\"av01.0.05M.08.0.110.01.01.01.0.0\"", ""),
+            ("video/mp4; codecs=\"av01\"", ""),
+            ("video/mp4; codecs=\"av1\"", ""),
+            ("video/mp4; codecs=\"av01.0.05M\"", ""),
+            ("video/mp4; codecs=\"av01.3.05M.08\"", ""),
+            ("video/mp4; codecs=\"av01.0.32M.08\"", ""),
+            ("video/mp4; codecs=\"av01.0.5M.08\"", ""),
+            ("video/mp4; codecs=\"av01.0.05m.08\"", ""),
+            ("video/mp4; codecs=\"av01.0.05M.09\"", ""),
+            ("audio/mp4; codecs=\"av01.0.05M.08\"", ""),
+            ("video/ogg; codecs=\"av01.0.05M.08\"", ""),
+            ("video/3gpp; codecs=\"av01.0.05M.08\"", ""),
             ("video/mp4; codecs=\"avc1.42E01E, vorbis\"", ""),
             ("audio/m4a", ""),
             ("audio/aac", "probably"),
@@ -289,6 +379,92 @@ mod tests {
         ];
         for (t, want) in rows {
             assert_eq!(answer(t), *want, "{t:?}");
+        }
+    }
+
+    /// Chrome 159 on macOS. It also takes a sign, spaces and `0x` before a
+    /// number, and more than 8 digits of flags; swb does not.
+    #[test]
+    fn hevc_plays_on_macos_as_in_chrome() {
+        let known = [
+            "hvc1.1.6.L93",
+            "hvc1.1.6.L93.B0",
+            "hev1.1.6.L93.B0",
+            "hvc1.1.0.L93.B0",
+            "hvc1.1.60000000.H93.B0",
+            "hvc1.1.6.L0.B0",
+            "hvc1.1.6.L255.B0",
+            "hvc1.2.4.L153.B0",
+            "hvc1.3.E.L93.B0",
+            "hvc1.4.10.L93.9E.08",
+            "hvc1.4.a.L93.b0",
+            "hvc1.0.6.L93.B0",
+            "hvc1.5.10.L93.B0",
+            "hvc1.31.8.L93.B0",
+            "hvc1.A1.6.L93.B0",
+            "hvc1.C1.6.L93.B0",
+            "hvc1.01.06.L093.B0",
+            "hvc1.1.6.L93.B0.1.2.3.4.5",
+            "hvc1.1.6.L93.B0, mp4a.40.2",
+            "hvc1.1.6.L93.B0, opus",
+        ];
+        let unknown = [
+            "hvc1",
+            "hev1",
+            "hvc1.",
+            "hvc1.1",
+            "hvc1.1.6",
+            "hvc1.0.0.L93.B0",
+            "hvc1.5.20.L93.B0",
+            "hvc1.9.200.L93.B0",
+            "hvc1.32.6.L93.B0",
+            "hvc1.D1.6.L93.B0",
+            "hvc1.a1.6.L93.B0",
+            "hvc1.A.6.L93",
+            "hvc1..6.L93.B0",
+            "hvc1.1..L93.B0",
+            "hvc1.1.G.L93.B0",
+            "hvc1.1.100000000.L93.B0",
+            "hvc1.1.6.L",
+            "hvc1.1.6.L256.B0",
+            "hvc1.1.6.L-1",
+            "hvc1.1.6.93.B0",
+            "hvc1.1.6.l93.b0",
+            "hvc1.1.6.L93.",
+            "hvc1.1.6.L93.100",
+            "hvc1.1.6.L93.G",
+            "hvc1.1.6.L93.B0..0",
+            "hvc1.1.6.L93.B0.0.0.0.0.0.0",
+            "HVC1.1.6.L93.B0",
+            "hvc2.1.6.L93.B0",
+            "dvh1.05.06",
+        ];
+        let plays = crate::ENABLED && cfg!(target_os = "macos");
+        for codecs in known {
+            let want = if plays { "probably" } else { "" };
+            assert_eq!(
+                answer(&format!("video/mp4; codecs=\"{codecs}\"")),
+                want,
+                "{codecs}"
+            );
+        }
+        for codecs in unknown {
+            assert_eq!(
+                answer(&format!("video/mp4; codecs=\"{codecs}\"")),
+                "",
+                "{codecs}"
+            );
+        }
+        for (container, want) in [
+            ("video/x-matroska", if plays { "probably" } else { "" }),
+            ("video/webm", ""),
+            ("video/ogg", ""),
+            ("video/3gpp", ""),
+            ("video/x-m4v", ""),
+            ("audio/mp4", ""),
+        ] {
+            let t = format!("{container}; codecs=\"hvc1.1.6.L93.B0\"");
+            assert_eq!(answer(&t), want, "{t}");
         }
     }
 

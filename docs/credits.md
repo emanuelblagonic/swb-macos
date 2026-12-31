@@ -911,8 +911,8 @@ Format: source, license (for code), what it influenced.
   files that it uses. The author is in [CONTRIBUTORS.md](../CONTRIBUTORS.md).
 - re_rav1d 0.1.3 (BSD-2-Clause, with a part derived from `dav1d-rs`, MIT;
   https://crates.io/crates/re_rav1d), a Rust port of dav1d (BSD-2-Clause,
-  VideoLAN) — a dependency of `swb-paint` (ADR 0055): the AV1 decoder of
-  AVIF images. Read: `Cargo.toml` (features, licenses, dependencies), the
+  VideoLAN) — a dependency of `swb-paint` (ADR 0055) and `swb-media` (ADR
+  0207): the AV1 decoder of AVIF images and video. Read: `Cargo.toml` (features, licenses, dependencies), the
   README and the safe API (`re_rav1d::dav1d`: `Settings`, `Decoder`,
   `Picture`); the size of the unsafe parts was counted. No code is copied
   into swb. The files in `crates/paint/tests/data/avif/` are the output of

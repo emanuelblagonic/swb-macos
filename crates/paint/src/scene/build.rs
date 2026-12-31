@@ -6,6 +6,10 @@
 //! content, are walked into, so that their parts can go to different layers
 //! (each layer's list opens them again).
 //!
+//! A video or a canvas is a layer of its own, so that a new frame of it draws nothing else
+//! ([`live_items`], ADR 0212). One that overlaps another one is content above it, so that a
+//! stack of canvases does not take a layer for each of them.
+//!
 //! A piece of content goes to the lowest layer of its space so that nothing
 //! that the walk placed above that layer overlaps it. Boxes that move against
 //! each other when the page scrolls down count as overlapping if their columns
@@ -24,7 +28,7 @@ use swb_style::{FilterFunction, MixBlendMode, Rgba};
 use super::{MAX_ROUNDED, Scrolls};
 use crate::damage::group_ends;
 use crate::display_list::{DisplayItem, DisplayList, Radii};
-use crate::raster::{group_layer_scale, own_opacity};
+use crate::raster::{ImageSource, group_layer_scale, own_opacity};
 
 /// The most steps of a scene: a list with more is drawn as one picture.
 const MAX_STEPS: usize = 400;
@@ -39,6 +43,12 @@ const MAX_COARSE: f32 = 2048.0 * 1024.0;
 /// The most boxes that a layer keeps for the overlap test, before they become
 /// their bounding box.
 const MAX_AREAS: usize = 48;
+
+/// The most videos and canvases that get a layer of their own.
+const MAX_LIVE: usize = 32;
+
+/// The smallest area of such a box (CSS px): a small one is cheap to draw with the page.
+const MIN_LIVE_AREA: f32 = 10_000.0;
 
 /// Coordinates that move against those of other spaces.
 #[derive(Clone, Debug)]
@@ -129,6 +139,8 @@ pub struct Scene {
     pub(super) clips: Vec<SceneClip>,
     pub(super) layers: Vec<Layer>,
     pub(super) steps: Vec<SceneStep>,
+    /// A video or a canvas has a layer of its own.
+    pub(super) live: bool,
 }
 
 /// Why a list is not divided.
@@ -160,16 +172,32 @@ impl Undivided {
 impl Scene {
     /// Divides `list`, drawn at `scale` with the viewport at `scroll`. In a
     /// direction in which the page does not scroll ([`Scrolls`]), fixed boxes stay
-    /// where they are against the page.
+    /// where they are against the page. The items `live` ([`live_items`]) get layers of their own
+    /// if the list can be divided so.
     pub(super) fn build(
         list: &DisplayList,
         scale: f32,
         scroll: Point,
         scrolls: Scrolls,
+        live: &[usize],
+    ) -> Result<Scene, Undivided> {
+        let divided = Scene::divide(list, scale, scroll, scrolls, live);
+        if divided.is_err() && !live.is_empty() {
+            return Scene::divide(list, scale, scroll, scrolls, &[]);
+        }
+        divided
+    }
+
+    fn divide(
+        list: &DisplayList,
+        scale: f32,
+        scroll: Point,
+        scrolls: Scrolls,
+        live: &[usize],
     ) -> Result<Scene, Undivided> {
         let items = &list.items;
         let ends = group_ends(items).ok_or(Undivided::Groups)?;
-        let movers = find_movers(items)?;
+        let movers = find_movers(items, live)?;
         let mut before = Vec::with_capacity(items.len() + 1);
         let mut count = 0u32;
         before.push(0);
@@ -201,6 +229,7 @@ impl Scene {
                 clips: Vec::new(),
                 layers: Vec::new(),
                 steps: Vec::new(),
+                live: false,
             },
             surfaces: vec![Vec::new()],
             open: Vec::new(),
@@ -275,11 +304,23 @@ impl Around {
     }
 }
 
-/// The items that start a mover.
-fn find_movers(items: &[DisplayItem]) -> Result<Vec<bool>, Undivided> {
+/// The videos and canvases of `items` that get a layer of their own, in order.
+pub(super) fn live_items(items: &[DisplayItem], images: &dyn ImageSource) -> Vec<usize> {
+    let live = items.iter().enumerate().filter(|(_, item)| match item {
+        DisplayItem::Image { image, rect, .. } => {
+            rect.width * rect.height >= MIN_LIVE_AREA && images.is_live(image)
+        }
+        _ => false,
+    });
+    live.map(|(i, _)| i).take(MAX_LIVE).collect()
+}
+
+/// The items that start a mover, and those of the items `live` that can be layers.
+fn find_movers(items: &[DisplayItem], live: &[usize]) -> Result<Vec<bool>, Undivided> {
     let mut movers = vec![false; items.len()];
     let mut stack = vec![Around::default()];
-    for (item, mover) in items.iter().zip(&mut movers) {
+    let mut live = live.iter().copied().peekable();
+    for (i, (item, mover)) in items.iter().zip(&mut movers).enumerate() {
         let around = stack.last().copied().unwrap_or_default();
         let mut inside = around;
         match item {
@@ -341,6 +382,12 @@ fn find_movers(items: &[DisplayItem]) -> Result<Vec<bool>, Undivided> {
                 }
             }
             DisplayItem::PushViewportClip => {}
+            DisplayItem::Image { .. } => {
+                if live.next_if_eq(&i).is_some() {
+                    *mover = around.solid == 0 && !around.resampled && !around.piece;
+                }
+                continue;
+            }
             DisplayItem::PopClip
             | DisplayItem::PopOpacity
             | DisplayItem::PopFilter
@@ -444,6 +491,8 @@ struct Placed {
     areas: Vec<Rect>,
     /// The anchor of its space.
     anchor: usize,
+    /// It is a video or a canvas in a layer of its own.
+    live: bool,
 }
 
 /// The list of a layer while the walk fills it.
@@ -520,6 +569,9 @@ impl Build<'_> {
                     self.group(*opacity, inside, state)?;
                 }
                 DisplayItem::BackdropFilter { .. } if mover => self.backdrop(item, state)?,
+                DisplayItem::Image { .. } if mover && self.can_live(i, state) => {
+                    self.live(i, state)?;
+                }
                 _ => self.content(i..end + 1, state)?,
             }
             i = end + 1;
@@ -728,12 +780,10 @@ impl Build<'_> {
                 break;
             }
         }
-        if reads_below(items) {
-            // It reads all that is below it: that must be in its layer.
-            let only = surface.len() == 1 && found == Some(0);
-            if !only {
-                return Err(Undivided::ReadsBelow);
-            }
+        // It reads all that is below it: that must be in its layer. No other layer overlaps it if the
+        // search came to the first one.
+        if reads_below(items) && found != Some(0) {
+            return Err(Undivided::ReadsBelow);
         }
         let at = match found {
             Some(k) => k,
@@ -749,6 +799,36 @@ impl Build<'_> {
         }
         placed.areas.push(area);
         if let Some(layer) = placed.layer {
+            self.append(layer, items, bounds, state);
+        }
+        Ok(())
+    }
+
+    /// True if the video or canvas `i` does not overlap another one that is a layer.
+    fn can_live(&self, i: usize, state: &State) -> bool {
+        let items = self.items.get(i..=i).unwrap_or_default();
+        let area = piece_bounds(items).map(|bounds| self.area(bounds, state));
+        let anchor = self.anchor(state.space);
+        let mut others = self.surfaces.iter().flatten().filter(|p| p.live);
+        area.is_some_and(|area| !others.any(|p| self.overlaps(p, &area, anchor)))
+    }
+
+    /// The video or canvas `i`, in a layer that nothing else goes to.
+    fn live(&mut self, i: usize, state: &State) -> Result<(), Undivided> {
+        let items = self.items.get(i..=i).unwrap_or_default();
+        let Some(bounds) = piece_bounds(items) else {
+            return Ok(());
+        };
+        let area = self.area(bounds, state);
+        let at = self.new_layer(state)?;
+        let surface = self.surfaces.last_mut();
+        let Some(placed) = surface.and_then(|s| s.get_mut(at)) else {
+            return Ok(());
+        };
+        placed.areas.push(area);
+        placed.live = true;
+        self.scene.live = true;
+        if let Some(layer) = placed.layer.take() {
             self.append(layer, items, bounds, state);
         }
         Ok(())
@@ -778,6 +858,7 @@ impl Build<'_> {
             layer: Some(layer),
             areas: Vec::new(),
             anchor,
+            live: false,
         });
         Ok(surface.len() - 1)
     }
@@ -933,6 +1014,7 @@ impl Build<'_> {
             layer: None,
             areas: vec![self.area(*rect, state)],
             anchor: self.anchor(state.space),
+            live: false,
         };
         if let Some(surface) = self.surfaces.last_mut() {
             surface.push(placed);

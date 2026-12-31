@@ -124,6 +124,8 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | `DataTransfer.items`, `DataTransferItemList`, `DataTransferItem`: a script fills `input.files` | All | dc514a27 | none | No `getAsFileSystemHandle`; `webkitGetAsEntry()` gives `null`; 10,000 files; no drag and drop |
 | Look of a file field: a button (`::file-selector-button`) and the names beside it | macOS (`swb_style::FIELD_PARTS`) | 9f6a8a67 | 0195 | English texts; the button stays on the left with `dir=rtl` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
+| AV1 video in MP4, WebM and Matroska files; `canPlayType` for `av01` | All, with the feature `media` | this commit | 0207 | Not in Media Source Extensions |
+| HEVC video in MP4 and Matroska files through the decoders of the system; `canPlayType` for `hvc1` and `hev1` | macOS, with the feature `media` | this commit | 0209 | Not in Media Source Extensions; no alpha channel |
 
 ### WebGL (needs the feature `webgl`)
 
@@ -173,7 +175,8 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   are the same; 2 to 4.5 times as fast on a Retina screen.
 - The window keeps the pixels of layers between frames, and the graphics card puts them together (Metal): the window of
   macOS only (`paint/src/scene.rs`, `macos/src/compositor.rs`), ADR 0187. A frame of an animation over the whole window takes
-  3 ms, 44 ms before. `SWB_COMPOSITOR=off` draws as before.
+  3 ms, 44 ms before. `SWB_COMPOSITOR=off` draws as before. A large video or canvas has a layer of its own (ADR 0212), so
+  that its frames do not draw the page around it: github.com takes 1.1 cores instead of 4.5 to 5.2 while its video plays.
 - The page's frames have the rate of the display, up to 60 Hz: the window of macOS only (`Page::set_frame_rate`), ADR 0187.
 - The images of a page in a window are decoded on up to 4 threads of their own, with the reduced copies that the first draw
   needs (`net/src/loader/prepare.rs`, `engine/src/image_decode.rs`), and one turn of the window spends about 8 ms on
@@ -266,6 +269,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   control is in a document.
 - Radio buttons of a form or a tree outside the document have groups; before, several of a group could be checked. In all groups the newest button wins, as in Chrome (inserted, moved or
   renamed while it is checked, or checked by its attribute); before, the last one in the tree won.
+- AV1 files play in a build with `media` (ADR 0207), and `canPlayType` says so. On Linux the decoder runs without its hand-written code, which needs `nasm`; its speed
+  there was not measured.
 - A form body is at most 512 MB, and the files that a script gives to an input are at most 256 MB together.
 - Gradients (ADR 0206): `in <color space>` acts; before, a gradient with it was dropped. Stops that are not legacy colors mix in Oklab, not in sRGB. A line toward a
   corner has the angle that belongs to the box, not 45°. `getComputedStyle` keeps the direction as written and gives the element's color for `currentcolor`; the

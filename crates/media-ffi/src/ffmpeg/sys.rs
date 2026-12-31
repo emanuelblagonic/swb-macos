@@ -134,6 +134,7 @@ pub(crate) struct PacketInfo {
     pub(crate) dts_us: i64,
     pub(crate) duration_us: i64,
     pub(crate) size: c_int,
+    pub(crate) discard: c_int,
 }
 
 impl Default for PacketInfo {
@@ -145,6 +146,7 @@ impl Default for PacketInfo {
             dts_us: SWB_NO_TS,
             duration_us: SWB_NO_TS,
             size: 0,
+            discard: 0,
         }
     }
 }
@@ -214,6 +216,11 @@ unsafe extern "C" {
         stream: c_int,
         out: *mut StreamInfo,
     ) -> c_int;
+    pub(crate) fn swb_demuxer_config(
+        d: *const Opaque,
+        stream: c_int,
+        size: *mut usize,
+    ) -> *const u8;
     pub(crate) fn swb_demuxer_select(d: *mut Opaque, video: c_int, audio: c_int) -> c_int;
     pub(crate) fn swb_demuxer_read(d: *mut Opaque, out: *mut *mut Opaque) -> c_int;
     pub(crate) fn swb_demuxer_seek(d: *mut Opaque, stream: c_int, target_us: i64) -> c_int;
@@ -221,6 +228,7 @@ unsafe extern "C" {
     pub(crate) fn swb_demuxer_close(d: *mut Opaque);
 
     pub(crate) fn swb_packet_info(p: *const Opaque, out: *mut PacketInfo) -> c_int;
+    pub(crate) fn swb_packet_data(p: *const Opaque, size: *mut usize) -> *const u8;
     pub(crate) fn swb_packet_free(p: *mut Opaque);
 
     pub(crate) fn swb_decoder_open(
@@ -261,6 +269,16 @@ unsafe extern "C" {
 
     pub(crate) fn swb_frame_video_info(f: *const Opaque, out: *mut VideoFrameInfo) -> c_int;
     pub(crate) fn swb_frame_audio_info(f: *const Opaque, out: *mut AudioFrameInfo) -> c_int;
+    pub(crate) fn swb_frame_from_planes(
+        width: c_int,
+        height: c_int,
+        chroma: c_int,
+        bits: c_int,
+        planes: *const *const u8,
+        strides: *const usize,
+        lens: *const usize,
+        out: *mut *mut Opaque,
+    ) -> c_int;
     pub(crate) fn swb_frame_free(f: *mut Opaque);
 
     pub(crate) fn swb_scaler_new() -> *mut Opaque;

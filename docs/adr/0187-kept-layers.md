@@ -130,7 +130,8 @@ run).
 
 ## Known limits
 
-- An `iframe`, a scroll container inside the page and a video are content of a layer: a scroll inside them draws.
+- An `iframe` and a scroll container inside the page are content of a layer: a scroll inside them draws. (A video was too;
+  it has a layer of its own since ADR 0212.)
 - An `iframe` whose content reads the pixels below it (a blend mode) sees only those of its own layer.
 - A display faster than 60 Hz gets 60.
 - Not checked: what the glass of the display shows (only the pixels of the card), the change of the window size by hand,

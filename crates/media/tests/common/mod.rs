@@ -4,6 +4,7 @@
 pub(crate) mod driver;
 pub(crate) mod feed;
 pub(crate) mod gate;
+pub(crate) mod recorded;
 
 use std::path::PathBuf;
 

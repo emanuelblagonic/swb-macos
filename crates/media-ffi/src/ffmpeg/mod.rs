@@ -472,6 +472,24 @@ impl Demuxer {
         &self.streams
     }
 
+    /// The configuration of a stream's decoder that the container has (the
+    /// payload of `avcC`, `hvcC`, ...); empty without one.
+    pub fn config(&self, stream: usize) -> Vec<u8> {
+        let mut size = 0;
+        let Ok(stream) = stream_index(stream) else {
+            return Vec::new();
+        };
+        // SAFETY: `raw` is a live demuxer, `size` a valid out pointer; the C
+        // side checks the index.
+        let data = unsafe { sys::swb_demuxer_config(self.raw.as_ptr(), stream, &raw mut size) };
+        if data.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: the stream owns `size` readable bytes at `data`, which
+        // nothing writes during the copy.
+        unsafe { std::slice::from_raw_parts(data, size) }.to_vec()
+    }
+
     /// Reads only the packets of these streams; the demuxer discards the
     /// others.
     pub fn select(&mut self, video: Option<usize>, audio: Option<usize>) -> Result<(), Error> {
@@ -599,6 +617,9 @@ pub struct PacketInfo {
     pub duration_us: Option<i64>,
     /// The size of the data in bytes.
     pub size: usize,
+    /// Whether its frames are needed for others but not shown: they lie
+    /// outside of an edit list. FFmpeg's decoders drop them.
+    pub discard: bool,
 }
 
 /// A packet of compressed data of one stream. It holds reference-counted
@@ -626,6 +647,7 @@ impl Packet {
             pts_us: time(i.pts_us),
             duration_us: time(i.duration_us),
             size: usize::try_from(i.size).unwrap_or(0),
+            discard: i.discard != 0,
         };
         Packet { raw, info }
     }
@@ -633,6 +655,19 @@ impl Packet {
     /// The packet's information.
     pub fn info(&self) -> &PacketInfo {
         &self.info
+    }
+
+    /// The compressed bytes.
+    pub fn data(&self) -> &[u8] {
+        let mut size = 0;
+        // SAFETY: `raw` is a live packet, `size` a valid out pointer.
+        let data = unsafe { sys::swb_packet_data(self.raw.as_ptr(), &raw mut size) };
+        if data.is_null() {
+            return &[];
+        }
+        // SAFETY: the packet owns `size` readable bytes at `data`, which
+        // nothing writes while the packet lives.
+        unsafe { std::slice::from_raw_parts(data, size) }
     }
 }
 
@@ -864,6 +899,36 @@ pub struct VideoFrameInfo {
     pub duration_us: Option<i64>,
 }
 
+/// The chroma planes of a picture ([`Frame::from_planes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Chroma {
+    /// One plane: gray.
+    None = 0,
+    /// 4:2:0.
+    Half = 1,
+    /// 4:2:2.
+    HalfWidth = 2,
+    /// 4:4:4.
+    Full = 3,
+    /// The three planes are green, blue and red.
+    Rgb = 4,
+}
+
+/// The layout of the planes of a picture ([`Frame::from_planes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaneLayout {
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+    /// The chroma planes.
+    pub chroma: Chroma,
+    /// The bits of a sample: 8, 10 or 12. Above 8 a sample is two bytes in
+    /// the order of the machine.
+    pub bits: u32,
+}
+
 /// The information of a decoded audio frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioFrameInfo {
@@ -921,6 +986,49 @@ impl Frame {
             })
             .flatten();
         Frame { raw, video, audio }
+    }
+
+    /// A video frame with a copy of the `planes` (the bytes and the stride
+    /// of each) of a picture that another decoder made. It has no color
+    /// tags and no times.
+    pub fn from_planes(layout: &PlaneLayout, planes: &[(&[u8], usize)]) -> Result<Frame, Error> {
+        ensure_init();
+        let count = if layout.chroma == Chroma::None { 1 } else { 3 };
+        if planes.len() != count {
+            return Err(Error::local(format!(
+                "{} planes, not {count}",
+                planes.len()
+            )));
+        }
+        let size = |v: u32| c_int::try_from(v).map_err(|_| Error::local("frame size"));
+        let mut data = [ptr::null(); 3];
+        let mut strides = [0; 3];
+        let mut lens = [0; 3];
+        for (i, (bytes, stride)) in planes.iter().enumerate() {
+            data[i] = bytes.as_ptr();
+            strides[i] = *stride;
+            lens[i] = bytes.len();
+        }
+        let mut out = ptr::null_mut();
+        // SAFETY: the arrays have an entry for each plane of the layout and
+        // the planes have `lens` readable bytes, which the C side checks
+        // against the size and the strides and copies before it returns.
+        let r = unsafe {
+            sys::swb_frame_from_planes(
+                size(layout.width)?,
+                size(layout.height)?,
+                layout.chroma as c_int,
+                size(layout.bits)?,
+                data.as_ptr(),
+                strides.as_ptr(),
+                lens.as_ptr(),
+                &raw mut out,
+            )
+        };
+        match NonNull::new(out) {
+            Some(raw) if r == sys::SWB_OK => Ok(Frame::new(raw)),
+            _ => Err(Error::new(r, "frame")),
+        }
     }
 
     /// The information of a video frame (`None` for audio or an invalid
