@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -130,3 +131,74 @@ def test_a_page_that_hangs_ends_chromium(chromium, tmp_path, monkeypatch, caplog
     processes = Processes(os.getpid(), skip)
     processes.update()
     assert not processes._in_sessions()
+
+
+FOUR_THREADS = """
+import threading
+from swbtools import leftovers
+barrier = threading.Barrier(4)
+def run():
+    barrier.wait()
+    leftovers.guard()
+threads = [threading.Thread(target=run) for _ in range(4)]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+print("ready", flush=True)
+input()
+"""
+
+
+def test_threads_start_one_watcher():
+    """`hostile` runs four cases at a time, and each calls `guard`."""
+    tool = subprocess.Popen(
+        [sys.executable, "-c", FOUR_THREADS],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd=TOOLS,
+    )  # fmt: skip
+    try:
+        assert tool.stdout is not None
+        assert tool.stdout.readline() == "ready\n"
+        assert len(list(leftovers._children(tool.pid))) == 1
+    finally:
+        tool.kill()
+        tool.communicate()
+
+
+HOSTILE_RUN = """
+import sys
+from pathlib import Path
+from swbtools import hostile
+hostile.run_limited(["sleep", "300"], Path(sys.argv[1]), 300, 1000)
+"""
+
+
+def sleeping_child(parent: int) -> int | None:
+    """The child of `parent` that runs `sleep`."""
+    for pid in leftovers._children(parent):
+        with suppress(OSError):
+            if Path(f"/proc/{pid}/comm").read_text().strip() == "sleep":
+                return pid
+    return None
+
+
+@pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])
+def test_a_killed_hostile_run_leaves_nothing(tmp_path, number):
+    """`just stop-job` signals only the group of the job, and swb has a session of its own."""
+    command = [sys.executable, "-c", HOSTILE_RUN, str(tmp_path / "log")]
+    tool = subprocess.Popen(command, cwd=TOOLS)
+    child = None
+    try:
+        wait_until(lambda: sleeping_child(tool.pid) is not None)
+        child = sleeping_child(tool.pid)
+        assert child is not None
+        started = read_stat(child)
+        time.sleep(2 * leftovers.POLL_S)
+        tool.send_signal(number)
+        tool.wait()
+        wait_until(lambda: not session_members(started.session))
+    finally:
+        tool.kill()
+        tool.wait()
+        for pid in session_members(child) if child is not None else []:
+            os.kill(pid, signal.SIGKILL)

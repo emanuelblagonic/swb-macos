@@ -1386,7 +1386,8 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `break-inside` (CSS Fragmentation 3 §3.2): no effect without fragmentation.
+    /// `break-inside` (CSS Fragmentation 3 §3.2): `avoid` and `avoid-column` keep a box in
+    /// one column.
     BreakInside {
         Auto = "auto",
         Avoid = "avoid",

@@ -5,6 +5,7 @@
 #![allow(dead_code)] // Each test binary uses a different subset.
 
 pub(crate) mod animation_pages;
+mod cpu_time;
 pub(crate) mod damage;
 pub(crate) mod exit_guards;
 pub(crate) mod frame_loop;
@@ -18,6 +19,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use cpu_time::SCRIPT_CPU_TIME;
+pub(crate) use cpu_time::cpu_time;
 
 use swb_engine::{
     AgentLimits, ElementBox, Evaluation, FontContext, JsonForm, Key, Modifiers, NodeId, Page,
@@ -241,10 +245,6 @@ pub(crate) fn on_page_threads<T: Send + 'static>(
         .collect()
 }
 
-/// The CPU time that one script of a test may use (the browser's limit is 5 s of real time, and
-/// the tests lift it). A script of the tests that needs more shows work that grew.
-const SCRIPT_CPU_TIME: Duration = Duration::from_secs(10);
-
 /// [`Page::evaluate`] (strict form); fails the test if this thread needs more than
 /// [`SCRIPT_CPU_TIME`] for it.
 fn evaluate(page: &mut Page, source: &str) -> Option<Evaluation> {
@@ -422,25 +422,6 @@ pub(crate) fn new_page_at_scale(
     // depends on the load of the machine. A test of the limits sets its own.
     page.set_agent_limits(AgentLimits::for_tests());
     page
-}
-
-/// The CPU time that this thread has used (accurate to a tick of the scheduler, 1 to 4 ms), for
-/// a bound of the work that a page does on its thread. Real time would also count the time in
-/// which other programs had the CPU.
-pub(crate) fn cpu_time() -> Duration {
-    let text = std::fs::read_to_string("/proc/thread-self/schedstat")
-        .expect("the tests run on Linux with scheduler statistics");
-    let numbers: Vec<u64> = text
-        .split_whitespace()
-        .map(|n| n.parse().expect("schedstat has numbers"))
-        .collect();
-    // The time on a CPU (0 in the first moments of a thread), the time in the queue, and how often
-    // the thread got a CPU.
-    let &[time, _, turns] = &numbers[..] else {
-        panic!("schedstat has three numbers: {text}");
-    };
-    assert!(turns > 0, "the kernel has no scheduler statistics");
-    Duration::from_nanos(time)
 }
 
 /// Renders the viewport of `page` into a new pixmap of its size.

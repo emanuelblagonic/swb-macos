@@ -19,12 +19,12 @@
 //! - the whole border image, and the outline, around each piece.
 
 use swb_layout::{BoxFragment, Edges, Point, Rect};
-use swb_style::{BackgroundBox, BorderStyle, BoxShadow, Visibility};
+use swb_style::{BorderStyle, BoxShadow, Visibility};
 
 use super::{Builder, resolve_radii, scale_radii, style_radii};
 use crate::background::{BackgroundAreas, Positioning};
+use crate::box_shadow;
 use crate::display_list::{DisplayItem, Radii};
-use crate::{box_shadow, corner_shape};
 
 /// Which edges of a box fragment are edges of its box, not column breaks:
 /// (top, bottom). The bottom piece is the one that reaches the height of the
@@ -75,10 +75,7 @@ pub(super) fn position_in_box(areas: &mut BackgroundAreas, b: &BoxFragment, bord
 /// The border widths of the border image of `b` (top, right, bottom, left):
 /// each piece has the whole image.
 pub(super) fn image_widths(b: &BoxFragment) -> [f32; 4] {
-    let e = b
-        .slice()
-        .map_or(b.border, |s| s.whole_edges(&b.border, &b.padding).0);
-    [e.top, e.right, e.bottom, e.left]
+    b.whole_edges().0.sides()
 }
 
 /// `rect` grown by `by` px at each column break of `b`.
@@ -128,13 +125,6 @@ impl Builder<'_> {
             left: -ink,
         })));
         // As `outer_shadows`, but each shadow has its own rectangle.
-        let opaque = s.background_color.resolve(s.color).a == 255
-            && s.background_clip
-                .last()
-                .copied()
-                .unwrap_or(BackgroundBox::BorderBox)
-                == BackgroundBox::BorderBox;
-        let shapes = corner_shape::shapes(s);
         let outer = s.box_shadow.iter().take(box_shadow::MAX_SHADOWS);
         for shadow in outer.rev().filter(|s| !s.inset) {
             let (top, bottom) = if shadow.spread < 0.0 {
@@ -150,9 +140,7 @@ impl Builder<'_> {
                 (ink, ink)
             };
             let area = past_breaks(b, rect, top, bottom);
-            let one = std::slice::from_ref(shadow);
-            let items = box_shadow::outer(one, s.color, area, radii, opaque, shapes);
-            self.list.extend(items);
+            self.push_outer_shadows(s, std::slice::from_ref(shadow), area, radii);
         }
         self.list.push(DisplayItem::PopClip);
     }

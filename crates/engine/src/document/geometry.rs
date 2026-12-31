@@ -1221,19 +1221,17 @@ fn sliced_scrolling_area(g: &BoxGeometry) -> Size {
 
 /// The geometry of the element whose first box fragment is `b` at `rect`.
 fn first_geometry(b: &BoxFragment, rect: Rect, at: FragmentAt) -> BoxGeometry {
-    let (mut border, mut padding) = (b.border, b.padding);
+    let (border, padding) = b.whole_edges();
     let mut size = Size::new(rect.width, rect.height);
     if let Some(slice) = b.slice() {
-        (border, padding) = slice.whole_edges(&b.border, &b.padding);
         size.height = slice.total();
     }
-    let sides = |e: swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
     BoxGeometry {
         first: rect,
         union: rect,
         size,
-        border: sides(border),
-        padding: sides(padding),
+        border: border.sides(),
+        padding: padding.sides(),
         pieces: Arc::default(),
         inline: b.is_inline,
         at,

@@ -153,7 +153,7 @@ pub struct RareInherited {
     pub font_optical_sizing: FontOpticalSizing,
     /// `orphans`: the least lines before a column break.
     pub orphans: i32,
-    /// `widows`: no effect without fragmentation.
+    /// `widows`: the least lines after a column break.
     pub widows: i32,
     /// `forced-color-adjust`: no effect, swb has no forced colors.
     pub forced_color_adjust: ForcedColorAdjust,
@@ -428,6 +428,22 @@ pub(crate) enum LegacyBreak {
     Longhand(&'static str, Vec<ComponentValue>),
 }
 
+/// The longhand of a legacy name, the values that the legacy name has, and the break that
+/// its `always` is. `None` for another name.
+fn legacy_name(name: &str) -> Option<(&'static str, &'static [&'static str], &'static str)> {
+    const PAGE: &[&str] = &["auto", "always", "avoid", "left", "right"];
+    const COLUMN: &[&str] = &["auto", "always", "avoid"];
+    const INSIDE: &[&str] = &["auto", "avoid"];
+    Some(match name {
+        "page-break-before" => ("break-before", PAGE, "page"),
+        "page-break-after" => ("break-after", PAGE, "page"),
+        "-webkit-column-break-before" => ("break-before", COLUMN, "column"),
+        "-webkit-column-break-after" => ("break-after", COLUMN, "column"),
+        "page-break-inside" | "-webkit-column-break-inside" => ("break-inside", INSIDE, ""),
+        _ => return None,
+    })
+}
+
 /// The legacy names `page-break-before`, `page-break-after` and `page-break-inside` (CSS
 /// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>) and the
 /// same names with `-webkit-column-break-`. They are other names of `break-before`,
@@ -435,16 +451,8 @@ pub(crate) enum LegacyBreak {
 /// fragments (`page` or `column`), and a value that the legacy name does not have is invalid
 /// (measured in Chromium 148).
 pub(crate) fn legacy_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
-    const PAGE: &[&str] = &["auto", "always", "avoid", "left", "right"];
-    const COLUMN: &[&str] = &["auto", "always", "avoid"];
-    const INSIDE: &[&str] = &["auto", "avoid"];
-    let (longhand, words, always): (&'static str, &[&str], &str) = match name {
-        "page-break-before" => ("break-before", PAGE, "page"),
-        "page-break-after" => ("break-after", PAGE, "page"),
-        "-webkit-column-break-before" => ("break-before", COLUMN, "column"),
-        "-webkit-column-break-after" => ("break-after", COLUMN, "column"),
-        "page-break-inside" | "-webkit-column-break-inside" => ("break-inside", INSIDE, ""),
-        _ => return LegacyBreak::No,
+    let Some((longhand, words, always)) = legacy_name(name) else {
+        return LegacyBreak::No;
     };
     if crate::properties::CssWideKeyword::from_value(value).is_some()
         || crate::properties::has_references(value)
@@ -469,15 +477,8 @@ pub(crate) fn legacy_break(name: &str, value: &[ComponentValue]) -> LegacyBreak 
 /// value for the column names (all measured in Chromium 148). `None` if `name` is not a legacy
 /// name.
 pub(crate) fn legacy_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
-    let columns = name.starts_with("-webkit-column-break-");
-    if !columns
-        && !matches!(
-            name,
-            "page-break-before" | "page-break-after" | "page-break-inside"
-        )
-    {
-        return None;
-    }
+    let (longhand, ..) = legacy_name(name)?;
+    let columns = name.starts_with("-webkit-");
     if crate::properties::CssWideKeyword::from_value(&swb_css::parse_component_values(text))
         .is_some()
     {
@@ -491,7 +492,7 @@ pub(crate) fn legacy_break_text(name: &str, text: &str, computed: bool) -> Optio
             "column" => Some("always"),
             _ => None,
         }
-    } else if name == "page-break-inside" {
+    } else if longhand == "break-inside" {
         match text {
             "auto" | "avoid" => Some(text),
             "avoid-page" if computed => Some("avoid"),

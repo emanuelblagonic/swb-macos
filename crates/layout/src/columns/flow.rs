@@ -172,6 +172,15 @@ impl BoxFragment {
         self.fragmentation.as_ref()?.slice.as_ref()
     }
 
+    /// The borders and paddings of the whole box: its own, or for a piece of a box in
+    /// several columns those of all pieces together.
+    pub fn whole_edges(&self) -> (Edges, Edges) {
+        match self.slice() {
+            Some(slice) => slice.whole_edges(&self.border, &self.padding),
+            None => (self.border, self.padding),
+        }
+    }
+
     /// The column rules of a multi-column container.
     pub fn column_rules(&self) -> &[Rect] {
         self.fragmentation.as_ref().map_or(&[], |f| &f.rules)
@@ -180,6 +189,21 @@ impl BoxFragment {
     /// The data for the slicer.
     pub(crate) fn flow(&self) -> Option<&FlowInfo> {
         self.fragmentation.as_ref()?.flow.as_ref()
+    }
+
+    /// The column strip of a multi-column container in the columns of another one.
+    pub(crate) fn strip(&self) -> Option<&Strip> {
+        self.flow()?.strip.as_deref()
+    }
+
+    /// The width of the border and padding above the content.
+    pub(crate) fn top_edge(&self) -> f32 {
+        self.border.top + self.padding.top
+    }
+
+    /// The width of the border and padding below the content.
+    pub(crate) fn bottom_edge(&self) -> f32 {
+        self.border.bottom + self.padding.bottom
     }
 
     /// Sets the data for the slicer from the layout of the children of the
@@ -192,14 +216,14 @@ impl BoxFragment {
         let slack = self.border_rect.height - edges - contents.natural;
         // A stretched item grows with its content.
         let fixed = fixed && !self.style.height.is_auto();
-        let height = if fixed || slack < -0.01 {
+        let height = if fixed || slack < -super::EPSILON {
             HeightRule::Exact
-        } else if slack > 0.01 || super::items::has_blank_end(self) {
+        } else if slack > super::EPSILON || super::items::has_blank_end(self) {
             HeightRule::AtLeast
         } else {
             HeightRule::Content
         };
-        let top = self.border.top + self.padding.top;
+        let top = self.top_edge();
         let mut lines = contents.lines;
         shift_lines(&mut lines, top);
         self.fragmentation = Some(Arc::new(Fragmentation {

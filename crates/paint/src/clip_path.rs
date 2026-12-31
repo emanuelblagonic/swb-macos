@@ -74,13 +74,12 @@ fn reference_box(
     which: GeometryBox,
 ) -> (Rect, Option<CornerRadii>) {
     let mut border = b.border_rect.translate(origin);
-    let mut edges = (b.border, b.padding);
+    let edges = b.whole_edges();
     if let Some(slice) = b.slice() {
         // Each piece of a box in several columns is clipped by the shape in
         // the size of the whole box, placed at the top of the piece
         // (Chromium 148).
         border.height = slice.total();
-        edges = slice.whole_edges(&b.border, &b.padding);
     }
     let outer = resolve_radii(&b.style, border);
     let (rect, radii) = match which {

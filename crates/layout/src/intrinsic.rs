@@ -508,7 +508,7 @@ fn columns_content_sizes(style: &ComputedStyle, content: ContentSizes, scale: f3
 /// such a box independent.
 fn is_spanner(child: &BlockLevelBox) -> bool {
     matches!(child, BlockLevelBox::Independent(ib)
-        if ib.base.style.rare().column_span == swb_style::ColumnSpan::All)
+        if crate::columns::spans_all(&ib.base.style))
 }
 
 /// The content sizes of the boxes that span all columns, which are among

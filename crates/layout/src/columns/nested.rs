@@ -9,7 +9,8 @@ use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::Point;
 
 use super::facts::FactMap;
-use super::slice::{Columns, Content, Piece, Pos, Slicer, Tail, attach};
+use super::pieces::attach;
+use super::slice::{Columns, Content, Piece, Pos, Slicer, Tail};
 use super::split::Part;
 use super::{ColumnFill, EPSILON, MAX_COLUMNS, Strip, Units, balance, has_content, margin_or_zero};
 
@@ -64,7 +65,7 @@ impl Slicer<'_> {
         let left = b.border.left + b.padding.left;
         let mut content = Content::default();
         let mut at = Pos {
-            y: start.y + b.border.top + b.padding.top,
+            y: start.y + b.top_edge(),
             ..start
         };
         let mut limit = strip.limit;
@@ -228,9 +229,7 @@ impl Slicer<'_> {
         facts: &FactMap,
         balance: Option<Units>,
     ) -> (usize, f32) {
-        let mut slicer = Slicer::measuring(&rows.columns, facts, self.steps);
-        let sliced = slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
-        let report = slicer.report;
+        let (sliced, report) = Slicer::measure(&rows.columns, facts, root, self.steps);
         self.report.violated |= report.violated;
         self.shorten(report.shortage);
         let (last, full) = rows.place(report.columns - 1);
@@ -248,9 +247,7 @@ impl Slicer<'_> {
         let low = used / rows.count as f32;
         let mut measure = |height: f32| {
             let columns = rows.with_last(last, height, self.steps);
-            let mut slicer = Slicer::measuring(&columns, facts, self.steps);
-            slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
-            slicer.report
+            Slicer::measure(&columns, facts, root, self.steps).1
         };
         let height = balance::search((low, height), units, &mut measure, &|r| {
             r.columns <= allowed && (report.violated || !r.violated)

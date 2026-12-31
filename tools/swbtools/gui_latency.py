@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from swbtools import automation, frame_log, paths, swb
+from swbtools import automation, frame_log, leftovers, paths, swb
 from swbtools.compare import parse_captured
 from swbtools.pages import read_meta
 from swbtools.procfs import process_cpu_s, status_kib
@@ -107,7 +107,9 @@ class Options:
 
 def start_xvfb() -> tuple[subprocess.Popen[bytes], str]:
     """Starts an Xvfb on a free display number. Returns the process and the
-    display name (`:N`). Raises XError."""
+    display name (`:N`). Raises XError. The X server and every program that the tool
+    starts later end with the tool (`leftovers.guard`)."""
+    leftovers.guard()
     read_end, write_end = os.pipe()
     try:
         process = subprocess.Popen(

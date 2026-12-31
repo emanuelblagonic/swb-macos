@@ -17,7 +17,7 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, Position, Rgba,
+    BackgroundBox, BorderStyle, BoxShadow, ComputedStyle, Display, FillRule, Position, Rgba,
     TextDecorationLine, Visibility, ZIndex,
 };
 
@@ -1066,6 +1066,17 @@ impl Builder<'_> {
         if s.box_shadow.is_empty() || native {
             return;
         }
+        self.push_outer_shadows(s, &s.box_shadow, rect, radii);
+    }
+
+    /// The outer shadows `shadows` of a box with the style `s` whose border box is `rect`.
+    fn push_outer_shadows(
+        &mut self,
+        s: &ComputedStyle,
+        shadows: &[BoxShadow],
+        rect: Rect,
+        radii: Radii,
+    ) {
         // An opaque background color that covers the border box hides the
         // part of the shadow below the box: no clip needed.
         // (With a `corner-shape` other than `round` the shortcut does not
@@ -1077,7 +1088,7 @@ impl Builder<'_> {
                 .unwrap_or(BackgroundBox::BorderBox)
                 == BackgroundBox::BorderBox;
         let shapes = corner_shape::shapes(s);
-        let items = box_shadow::outer(&s.box_shadow, s.color, rect, radii, opaque, shapes);
+        let items = box_shadow::outer(shadows, s.color, rect, radii, opaque, shapes);
         self.list.extend(items);
     }
 

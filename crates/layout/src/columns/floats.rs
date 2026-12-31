@@ -10,11 +10,13 @@ use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::scroll::is_scroll_container;
 
 use super::EPSILON;
+use super::children::OpenEnd;
 use super::facts::{float_margin, float_top_margin, is_solid, strip_top};
 use super::flow::HeightRule;
 use super::items::Child;
 use super::need::Need;
-use super::slice::{Content, OpenEnd, Pos, Slicer, Tail, push_pieces};
+use super::pieces::push_pieces;
+use super::slice::{Content, Pos, Slicer, Tail};
 
 /// The floats of a block formatting context that were cut.
 #[derive(Debug, Default)]
@@ -56,7 +58,7 @@ pub(super) fn is_context(child: &BoxFragment) -> bool {
         || is_scroll_container(style)
         || style.has_layout_containment()
         || style.has_paint_containment()
-        || child.flow().is_some_and(|f| f.strip.is_some())
+        || child.strip().is_some()
 }
 
 impl Slicer<'_> {
@@ -106,7 +108,7 @@ impl Slicer<'_> {
                 whole
             } else {
                 // Not a piece of one layout unit.
-                let need = self.need(child, Tail::default(), Need::Any, 0.0);
+                let need = self.need(child, Tail::default(), Need::AllowedBreak, 0.0);
                 above + need.max(self.columns.unit)
             };
             if need > self.room(at) + EPSILON && at.y > EPSILON {
@@ -168,8 +170,8 @@ impl Slicer<'_> {
         let style = &own.style;
         // Only these are beside floats, and margins that are `auto` or an
         // alignment place them in the free space.
-        let is_context = !matches!(style.display, Display::Block | Display::ListItem)
-            || own.flow().is_some_and(|f| f.strip.is_some());
+        let is_context =
+            !matches!(style.display, Display::Block | Display::ListItem) || own.strip().is_some();
         if bottom <= strip_y + child.top
             || !is_context
             || style.margin_left.is_auto()

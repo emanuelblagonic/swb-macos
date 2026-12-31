@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from swbtools import hostile_live, paths, swb, webgl
+from swbtools import hostile_live, leftovers, paths, swb, webgl
 from swbtools.hostile_cases import CASES, Case
 from swbtools.hostile_cases.event_streams import serve_event_stream
 from swbtools.hostile_cases.referrer import serve_refresh
@@ -241,6 +241,8 @@ def run_limited(
     env.update(extra_env or {})
     start = time.monotonic()
     killed = None
+    # A SIGTERM or SIGKILL of this tool skips the `except` below.
+    leftovers.guard()
     sampled_kib = 0
     with log_file.open("wb") as output:
         process = subprocess.Popen(

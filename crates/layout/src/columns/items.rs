@@ -56,7 +56,7 @@ impl<'r, 'b> Row<'r, 'b> {
             children,
             top: children.first().map_or(0.0, Child::high),
             items,
-            edge: b.border.top + b.padding.top,
+            edge: b.top_edge(),
         }
     }
 
@@ -185,7 +185,7 @@ impl Slicer<'_> {
         let room = self.room(own);
         let height = child.bottom - child.top;
         if row.is_lower(child) && height > room + EPSILON {
-            let need = self.need(child.fragment, Tail::default(), Need::Good, room);
+            let need = self.need(child.fragment, Tail::default(), Need::PreferredBreak, room);
             if need > room + EPSILON {
                 self.shorten(need - room);
                 return self.next_column(own);
@@ -238,74 +238,88 @@ impl Slicer<'_> {
             if child.low() + EPSILON < lowest || exact || is_solid(child.fragment) {
                 continue;
             }
-            let last = lasts.get(&child.index).copied();
-            let last = last.and_then(|(place, _)| content.pieces.get_mut(place));
-            let Some((_, last)) = last else {
-                continue;
-            };
-            let column = last.column;
-            let shift = relative_shift(b, child.fragment);
-            let Fragment::Box(fragment) = &mut last.fragment else {
-                continue;
-            };
-            // Its bottom margin is above the end of the row.
-            let mut end = Pos {
-                y: end.y - child.margins.1,
-                ..end
-            };
-            if child.margins.1 > 0.0 && end.y <= EPSILON && end.column > column {
-                end.column -= 1;
-                end.y += self.columns.height(end.column);
-            } else if child.margins.1 < 0.0 {
-                end.y = end.y.min(self.columns.height(end.column));
+            if let Some(&(place, _)) = lasts.get(&child.index) {
+                let shift = relative_shift(b, child.fragment);
+                self.lengthen(child, shift, end, place, content);
             }
-            let bottom = |c: usize| {
-                if c == end.column {
-                    end.y
-                } else {
-                    self.columns.height(c)
-                }
-            };
-            if column > end.column {
-                continue;
+        }
+    }
+
+    /// Makes `content.pieces[place]`, the last piece of `child`, reach the end `end` of
+    /// its row, with more pieces in the columns after it if the row ends there. `shift` is
+    /// the relative offset of the child.
+    fn lengthen(
+        &mut self,
+        child: &Child<'_>,
+        shift: f32,
+        end: Pos,
+        place: usize,
+        content: &mut Content,
+    ) {
+        let Some((_, last)) = content.pieces.get_mut(place) else {
+            return;
+        };
+        let column = last.column;
+        let Fragment::Box(fragment) = &mut last.fragment else {
+            return;
+        };
+        // Its bottom margin is above the end of the row.
+        let mut end = Pos {
+            y: end.y - child.margins.1,
+            ..end
+        };
+        if child.margins.1 > 0.0 && end.y <= EPSILON && end.column > column {
+            end.column -= 1;
+            end.y += self.columns.height(end.column);
+        } else if child.margins.1 < 0.0 {
+            end.y = end.y.min(self.columns.height(end.column));
+        }
+        let bottom = |c: usize| {
+            if c == end.column {
+                end.y
+            } else {
+                self.columns.height(c)
             }
-            let height = bottom(column) - (last.y - shift);
-            if height <= fragment.border_rect.height + EPSILON && column == end.column {
-                continue;
+        };
+        if column > end.column {
+            return;
+        }
+        let height = bottom(column) - (last.y - shift);
+        if height <= fragment.border_rect.height + EPSILON && column == end.column {
+            return;
+        }
+        fragment.border_rect.height = height.max(fragment.border_rect.height);
+        if column == end.column {
+            return;
+        }
+        let extra = end.column - column;
+        if extra >= self.budget {
+            self.budget = 0;
+            return;
+        }
+        self.budget -= extra;
+        // The bottom edge goes to the last column.
+        let model = fragment.clone();
+        fragment.border.bottom = 0.0;
+        fragment.padding.bottom = 0.0;
+        for c in column + 1..=end.column {
+            let mut fragment = model.clone();
+            fragment.children = Arc::default();
+            fragment.border_rect.height = bottom(c);
+            fragment.border.top = 0.0;
+            fragment.padding.top = 0.0;
+            if c != end.column {
+                fragment.border.bottom = 0.0;
+                fragment.padding.bottom = 0.0;
             }
-            fragment.border_rect.height = height.max(fragment.border_rect.height);
-            if column == end.column {
-                continue;
-            }
-            let extra = end.column - column;
-            if extra >= self.budget {
-                self.budget = 0;
-                continue;
-            }
-            self.budget -= extra;
-            // The bottom edge goes to the last column.
-            let model = fragment.clone();
-            fragment.border.bottom = 0.0;
-            fragment.padding.bottom = 0.0;
-            for c in column + 1..=end.column {
-                let mut fragment = model.clone();
-                fragment.children = Arc::default();
-                fragment.border_rect.height = bottom(c);
-                fragment.border.top = 0.0;
-                fragment.padding.top = 0.0;
-                if c != end.column {
-                    fragment.border.bottom = 0.0;
-                    fragment.padding.bottom = 0.0;
-                }
-                content.pieces.push((
-                    child.index,
-                    Piece {
-                        column: c,
-                        y: shift,
-                        fragment: Fragment::Box(fragment),
-                    },
-                ));
-            }
+            content.pieces.push((
+                child.index,
+                Piece {
+                    column: c,
+                    y: shift,
+                    fragment: Fragment::Box(fragment),
+                },
+            ));
         }
     }
 }

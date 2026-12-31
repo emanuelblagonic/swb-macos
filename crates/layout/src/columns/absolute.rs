@@ -37,6 +37,11 @@ impl<'s> CutBlock<'s> {
         let inset = rect.origin() + Point::new(0.0, slice.offset());
         Some(CutBlock { slice, inset })
     }
+
+    /// True if `index` is the piece of the coordinates of this block.
+    pub(crate) fn is_here(self, index: usize) -> bool {
+        self.slice.index == index
+    }
 }
 
 /// Lays out a box with `layout` and puts it in the pieces of its containing
@@ -253,11 +258,6 @@ impl Moved {
             before: slice.index < index,
             fragment,
         }
-    }
-
-    /// True if `index` is the piece of the coordinates of `cut`.
-    pub(crate) fn is_here(cut: CutBlock<'_>, index: usize) -> bool {
-        cut.slice.index == index
     }
 
     /// Puts the fragments `moved` in the pieces of their containing blocks in

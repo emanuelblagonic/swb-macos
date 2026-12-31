@@ -4,6 +4,9 @@
 
 #![allow(dead_code, reason = "each test crate uses a part")]
 
+#[path = "../../../engine/tests/common/cpu_time.rs"]
+mod cpu_time;
+
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -13,6 +16,9 @@ use swb_dom::{Document, HtmlParser, ParseStep, TextPosition, WrittenStep};
 use swb_js::{HeapConfig, RuntimeConfig};
 use swb_style::cssom::sheet::SheetRef;
 use swb_web::{ClockMode, EngineHost, Evaluation, JsonForm, PageClock, ScriptRuntime};
+
+use cpu_time::SCRIPT_CPU_TIME;
+pub(crate) use cpu_time::cpu_time;
 
 /// The URL of the test documents.
 pub(crate) const URL: &str = "file:///probe/page.html";
@@ -257,10 +263,6 @@ pub(crate) fn load_in(html: &str, stress: bool, mode: ClockMode) -> ScriptRuntim
 /// limit on a busy machine. A test of the limits sets its own after the load.
 const SCRIPT_TIME: std::time::Duration = std::time::Duration::from_secs(600);
 
-/// The CPU time that one script of a test, or the scripts of a page's load, may use without the GC
-/// stress mode ([`SCRIPT_TIME`] is no guard against work that grew).
-const SCRIPT_CPU_TIME: std::time::Duration = std::time::Duration::from_secs(10);
-
 thread_local! {
     /// The last runtime of this thread runs in the GC stress mode.
     static STRESS: Cell<bool> = const { Cell::new(false) };
@@ -303,25 +305,6 @@ pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> Scr
         rt.run_due_tasks(SCRIPT_TIME);
     });
     rt
-}
-
-/// The CPU time that this thread has used (accurate to a tick of the scheduler, 1 to 4 ms), for
-/// a bound of the work of a script. Real time would also count the time in which other programs
-/// had the CPU.
-pub(crate) fn cpu_time() -> std::time::Duration {
-    let text = std::fs::read_to_string("/proc/thread-self/schedstat")
-        .expect("the tests run on Linux with scheduler statistics");
-    let numbers: Vec<u64> = text
-        .split_whitespace()
-        .map(|n| n.parse().expect("schedstat has numbers"))
-        .collect();
-    // The time on a CPU (0 in the first moments of a thread), the time in the queue, and how often
-    // the thread got a CPU.
-    let &[time, _, turns] = &numbers[..] else {
-        panic!("schedstat has three numbers: {text}");
-    };
-    assert!(turns > 0, "the kernel has no scheduler statistics");
-    std::time::Duration::from_nanos(time)
 }
 
 /// The value of an evaluation as the probe prints it: parsed JSON, or

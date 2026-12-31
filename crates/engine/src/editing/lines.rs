@@ -38,6 +38,12 @@ struct Item<'a> {
     bottom: f32,
 }
 
+/// `x` moved from a column that is `from` right of the first one to a column that is `to`
+/// right of it ([`Lines::column_x`]).
+pub(crate) fn move_x(x: f32, from: f32, to: f32) -> f32 {
+    x - from + to
+}
+
 /// The lines of one paragraph.
 pub(crate) struct Lines<'a> {
     items: Vec<Item<'a>>,

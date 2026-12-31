@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from swbtools import leftovers
 from swbtools.live_stream import LiveServer, Plan, Recording
 from swbtools.procsample import AT_S, ProcessSampler, summarize
 
@@ -260,6 +261,7 @@ def run_headless(
         ]  # fmt: skip
         env = {"RUST_LOG": "warn,swb_media=debug,swb_net=debug", "PATH": "/usr/bin:/bin"}
         started = time.monotonic()
+        leftovers.guard()
         process = subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
         )

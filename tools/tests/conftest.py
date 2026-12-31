@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from playwright.async_api import async_playwright
 
+from swbtools import leftovers
+
 
 def write_wav(path: Path, samples: np.ndarray, rate: int = 48000, size: int | None = None) -> None:
     """A 32-bit float WAV file of `samples` (frames by channels, stereo: 8 bytes a frame).
@@ -36,6 +38,7 @@ def read_response(
 
 
 async def _launch_chromium() -> None:
+    leftovers.guard()
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         await browser.close()

@@ -15,7 +15,7 @@ use swb_web::SelectionStep;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::flow::{Break, Place, View};
-use super::lines::{Lines, caret_mark};
+use super::lines::{Lines, caret_mark, move_x};
 use crate::document::DocumentState;
 use crate::selection::Selection;
 
@@ -164,7 +164,7 @@ impl DocumentState {
                 line.checked_sub(1)
             };
             if let Some(next) = next {
-                let x = x - lines.column_x(line) + lines.column_x(next);
+                let x = move_x(x, lines.column_x(line), lines.column_x(next));
                 *kept = Some(x);
                 let at = lines
                     .offset_at(&place.paragraph, next, x)
@@ -191,7 +191,7 @@ impl DocumentState {
         // Also between the lines of one block that a `br` ends, the caret
         // keeps its place in the column.
         let x = if same_block {
-            x - from + lines.column_x(line)
+            move_x(x, from, lines.column_x(line))
         } else {
             x
         };

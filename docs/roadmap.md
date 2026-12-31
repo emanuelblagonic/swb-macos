@@ -857,7 +857,7 @@ CSS and rendering features from the fork. The owner accepted M28 on
 Details: devlog, 2026-12-29. Works list and step results:
 [milestone records](milestone-records.md#m28).
 
-## M29: multi-column layout (in progress)
+## M29: multi-column layout (done; the owner's review is open)
 
 Multi-column layout from the fork ([CSS Multicol
 1](https://www.w3.org/TR/css-multicol-1/), the breaks of [CSS
@@ -929,6 +929,25 @@ Steps 2 and 3 change separate crates (step 2: `paint`, `engine`, `web`; step
 
 M29 also measures the workflow of ADR 0078: after step 2 and at the end.
 
+### M29 exit: results (2026-12-31)
+
+- Measured at f2e53fd0 (`out/m29/exit/`): the 14 page fixtures equal the
+  base (the M28 exit); 15 of the 17 JavaScript fixtures too, the other two
+  (js-ars-technica, js-senko-rts) vary from run to run at the base as well.
+- Wikipedia at the widths of the target (`compare --scale Z --width-only`
+  for 50, 67, 75, 80, 90 and 125 %): geometry 0.9964 to 0.9978, 0.41 before.
+  At the page zoom itself 0.9978 at 125 %, but 0.70 to 0.77 below 100 %: all
+  48 references are in Chromium's column, and the page drifts by at most 4.7
+  px over 9,600 px, from margins and paddings that swb does not truncate to
+  1/64 device px (backlog, "Layout units for the other lengths"; rule B of
+  M24 step 4d).
+- The hostile sets: default build 1,037 cases, 993 ok, the known failure
+  `nest-div-100000`, 43 skipped; media build 42 of 42; WebGL build 10 of 10.
+- The exit test `crates/automation/tests/m29_exit.rs`: item 3 met, the others
+  met with listed departures. It pins the 4 probe files of M29 (1,243 cases),
+  the departure tables, the 15 hostile cases, the backlog lines and the
+  scores.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -964,7 +983,9 @@ findings to the area where they belong.
   lengths, margin and padding alike, toward zero for negative values
   (step 4f); on Wikipedia it is the whole scale effect at 0.5 to 1.1
   after step 4e. Not built: the owner saw no difference from Chromium in
-  the GUI (2026-12-26).
+  the GUI (2026-12-26). Since M29 (columns) it is the only cause that is left
+  of Wikipedia's low geometry score at a zoom below 100 % (0.70 to 0.77; boxes at
+  most 4.7 px off over 9,600 px).
   At scale 1 Chromium rounds line heights too (swb equals it in 41 of
   the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
   snapshot. (M24 step 4d)
@@ -1073,14 +1094,14 @@ findings to the area where they belong.
   steps 3 and 4 (a second column pass for items whose width depends on their
   height); `fit-content(<length>)` item sizes; inheritance of
   `justify-items: legacy`; `safe` and `unsafe` (parsed, ignored); absolutely
-  positioned items placed by grid lines; fragmentation; subgrid; masonry.
+  positioned items placed by grid lines; subgrid; masonry.
   The intrinsic pass resolves a percentage `height` against an indefinite
   size, so `repeat(auto-fill)` rows can get another count there. (M3)
 - Grid `subgrid`: `grid-template-rows: subgrid` (and columns) is invalid in
   swb. The sponsors section of videojs.org uses it; its boxes are not among
   the worst matches. The plan (more than 600 lines, track sizing) is in ADR
   0046. (M13 feature 2b)
-- Tables: `visibility: collapse`; fragmentation (repeated headers); the
+- Tables: `visibility: collapse`; repeated headers at a column or page break; the
   quirky margins of the first and last children of cells and of the body;
   the body and html fill-viewport quirks; collapsed-border joints
   (horizontal edges always cover the joint; Chromium decides per joint);
@@ -1136,7 +1157,7 @@ findings to the area where they belong.
 - Text: `white-space: break-spaces` does not wrap; with `text-align: right |
   center`, trailing `pre-wrap` spaces that fit are left out of the line
   width. (M3)
-- Floats: `shape-outside`; right-to-left; fragmentation. Collapsed spaces
+- Floats: `shape-outside`; right-to-left. Collapsed spaces
   lose their soft wrap opportunity before a float (only an empty span's 0×0
   box differs). A float inside an inline box paints its positioned
   descendants before that box (Chromium: after). An abspos box after a
@@ -1170,8 +1191,7 @@ findings to the area where they belong.
   font), swb at 9.6 px. The default summary is not focusable. Fragment
   navigation, find and `scrollIntoView` do not open a closed `details`. A
   fixed box in closed content is placed relative to the viewport (Chromium:
-  the content box). `columns` on `details` does not apply (the content box
-  is a separate block). Hover and active states in content that closes stay
+  the content box). Hover and active states in content that closes stay
   until the next mouse move. `in_closed_details_content` walks the ancestors
   for each node in focus traversal (O(n · depth)). Two sources decide
   whether content is hidden: the selection reads the `contents_hidden`
@@ -1197,7 +1217,6 @@ findings to the area where they belong.
 - Ellipsis details: the "…" in the box of a `<br>` (Chromium's rect of the
   `br` is 16 px wide); `text-overflow: <string>` and the two-value form;
   the end edges of inline boxes that the "…" cuts. (M20 step 5)
-- `columns` on a line-clamp box: Chromium 60 px high, swb 40. (M20 step 5)
 - `text-overflow` in vertical writing modes differs (probe case
   `te-vertical`); not examined. (M20 step 5)
 - A text fragment that the "…" cuts keeps only its glyphs before the cut
@@ -1251,6 +1270,11 @@ findings to the area where they belong.
 - Multi-column layout: `column-height` and `column-wrap` (also in `columns: 2 / 10px`, where swb
   drops the height; `columns: 2 / auto` keeps `/ auto` in the declared text). Chromium 148 has
   them. (M29 step 1)
+- Declared text of multi-column properties: `column-count: 99999999999` keeps the number
+  (`1e+11`; Chromium 148: `2147483647`), and a shorthand with one `initial` part is not put
+  together from its longhands (`column-rule-width: initial; column-rule-style: solid;
+  column-rule-color: red`: Chromium 148 gives `column-rule: solid red`; not only this
+  shorthand). `DEPARTURES` of `crates/engine/tests/multi_column.rs`. (M29 maintenance)
 - Multi-column layout: the pseudo-element `::column` (Chromium 148 has it). (M29 step 1)
 - Multi-column paint and readers, differences from Chromium 148 (`DEPARTURES` of
   `crates/engine/tests/multi_column_paint.rs`): a mask on a box in several columns (Chromium paints

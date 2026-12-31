@@ -25,8 +25,10 @@ use std::time::Duration;
 use serde_json::Value;
 use swb_engine::{Key, Modifiers, MouseButton, Page, Size, Url};
 
-use common::probe_rows::number;
-use common::{CASE_PAGE, OnePage, answer, differences, new_page, on_page_threads, repo_root};
+use common::probe_rows::{load_cases, number, viewport_of};
+use common::{
+    CASE_PAGE, CTRL, OnePage, SHIFT, answer, differences, new_page, on_page_threads, repo_root,
+};
 
 /// The largest difference of a channel that counts as equal. A rounded corner
 /// or a gradient can differ a little more than in the probe tool.
@@ -85,20 +87,6 @@ fn open(html: &str, size: Size) -> Page {
     assert!(page.wait_until_loaded(Duration::from_secs(20)));
     page
 }
-
-const CTRL: Modifiers = Modifiers {
-    shift: false,
-    ctrl: true,
-    alt: false,
-    meta: false,
-};
-
-const SHIFT: Modifiers = Modifiers {
-    shift: true,
-    ctrl: false,
-    alt: false,
-    meta: false,
-};
 
 /// The key that a `key` step of the probe tool names.
 fn key(name: &str) -> Key {
@@ -218,9 +206,7 @@ fn compare(query: &Value, got: &Value, want: &Value, shades: bool) -> Option<Str
 
 /// Loads a case and gives swb's answer for each of its rows.
 fn swb_answers(case: &Value, results: &Value) -> Vec<Value> {
-    let viewport = results["viewport"].as_array().unwrap();
-    let size = Size::new(number(&viewport[0]) as f32, number(&viewport[1]) as f32);
-    let mut page = open(case["html"].as_str().unwrap(), size);
+    let mut page = open(case["html"].as_str().unwrap(), viewport_of(results));
     if let Some(steps) = case["steps"].as_array() {
         run_steps(&mut page, steps);
     }
@@ -243,7 +229,6 @@ fn run_case(
     departed: Option<&'static Value>,
 ) -> Vec<String> {
     let name = case["name"].as_str().unwrap();
-    assert_eq!(results["name"], name, "the answers are of other cases");
     let got = swb_answers(case, results);
     let queries = case["measure"].as_array().unwrap();
     let rows = results["results"].as_array().unwrap();
@@ -286,17 +271,18 @@ fn load(path: &str) -> &'static Value {
 #[test]
 fn cases_as_in_chromium() {
     let probe = load("tools/probes/multi-column-paint.json");
-    let answers = load("crates/engine/tests/data/multi-column-paint.json");
+    let loaded = load_cases(
+        "tools/probes/multi-column-paint.json",
+        include_str!("data/multi-column-paint.json"),
+    );
     let departed = load("crates/engine/tests/data/multi-column-paint-swb.json");
     let cases = probe["cases"].as_array().unwrap();
-    let results = answers["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), results.len());
+    assert_eq!(cases.len(), loaded.len());
     assert_eq!(departed.as_object().unwrap().len(), DEPARTURES.len());
     let names = |name: &str| cases.iter().any(|c| c["name"] == name);
     assert!(DEPARTURES.iter().all(|d| names(d.0)));
-    let runs = cases
-        .iter()
-        .zip(results)
+    let runs = loaded
+        .into_iter()
         .map(|(case, result)| {
             let name = case["name"].as_str().unwrap();
             let listed = DEPARTURES.iter().any(|d| d.0 == name).then(|| {

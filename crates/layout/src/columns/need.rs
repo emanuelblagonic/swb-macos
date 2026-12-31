@@ -9,35 +9,39 @@ use swb_style::Display;
 use crate::fragment::BoxFragment;
 
 use super::EPSILON;
-use super::facts::{Items, avoids_breaks, has_items, is_solid};
+use super::facts::{Items, avoids_breaks, has_items, is_solid, line_limits};
 use super::flow::{HeightRule, LineBox};
 use super::items::{Child, Row, group_end, in_flow_children};
 use super::slice::{Slicer, Tail, is_parallel};
 
 /// Which breaks count for [`Slicer::need`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "each name says which breaks count"
+)]
 pub(super) enum Need {
     /// Every possible break: only what cannot be cut stays together, not
     /// `break-inside: avoid`, `orphans` and the boxes in the tail.
-    Hard,
+    EveryBreak,
     /// The breaks that no property avoids. The last line of a paragraph can
     /// go to the next column with the bottom edge of the box around it.
-    Any,
-    /// As `Any`, but that line does not leave the others if that breaks
+    AllowedBreak,
+    /// As `AllowedBreak`, but that line does not leave the others if that breaks
     /// `orphans` or `widows`: the box has a sibling before it, and the break
     /// between the two is better.
-    Good,
+    PreferredBreak,
 }
 
 impl Slicer<'_> {
     /// The height that the box `b` needs before the first break in it, or
     /// after it (with `tail`) if it fits in `room` and has no break inside.
     pub(super) fn need(&self, b: &BoxFragment, tail: Tail, mode: Need, room: f32) -> f32 {
-        let hard = mode == Need::Hard;
+        let every = mode == Need::EveryBreak;
         let height = b.border_rect.height;
         let tail = if height > room + EPSILON {
             Tail::default()
-        } else if hard {
+        } else if every {
             Tail {
                 px: tail.edge,
                 ..tail
@@ -51,20 +55,19 @@ impl Slicer<'_> {
         }
         // The items do not leave each other for the bottom edge of their
         // container.
-        let edge = b.border.bottom + b.padding.bottom;
-        if mode == Need::Good
+        let bottom_edge = b.bottom_edge();
+        if mode == Need::PreferredBreak
             && has_items(b)
             && height > room + EPSILON
-            && height - edge <= room + EPSILON
+            && height - bottom_edge <= room + EPSILON
         {
             return whole;
         }
-        if is_solid(b) || (!hard && avoids_breaks(b)) {
+        if is_solid(b) || (!every && avoids_breaks(b)) {
             return whole;
         }
-        let top_edge = b.border.top + b.padding.top;
-        let bottom_edge = b.border.bottom + b.padding.bottom;
-        if !hard && let Some(cell) = CellContent::of(b).filter(|cell| cell.is_apart(room)) {
+        let top_edge = b.top_edge();
+        if !every && let Some(cell) = CellContent::of(b).filter(|cell| cell.is_apart(room)) {
             return cell.end + bottom_edge;
         }
         // The content of a table cell starts at its top.
@@ -88,6 +91,24 @@ impl Slicer<'_> {
                 };
             }
         }
+        self.need_of_children(b, tail, mode, room, whole)
+    }
+
+    /// [`Slicer::need`] of a box without lines and strip: that of its first children.
+    /// `tail` is what follows the box, and `whole` the height of both.
+    fn need_of_children(
+        &self,
+        b: &BoxFragment,
+        tail: Tail,
+        mode: Need,
+        room: f32,
+        whole: f32,
+    ) -> f32 {
+        let every = mode == Need::EveryBreak;
+        let height = b.border_rect.height;
+        let (top_edge, bottom_edge) = (b.top_edge(), b.bottom_edge());
+        // The content of a table cell starts at its top.
+        let shift = b.flow().map_or(0.0, |f| f.shift);
         let parallel = is_parallel(b);
         super::charge(self.steps, b.children.len());
         let flow = in_flow_children(b, parallel);
@@ -120,8 +141,8 @@ impl Slicer<'_> {
         let tail = self.tail_after(b, &flow, end, reserve);
         // The break before the box does not compete with those in it for its
         // own bottom edge.
-        let mode = if bottom_edge > 0.0 && !hard {
-            Need::Any
+        let mode = if bottom_edge > 0.0 && !every {
+            Need::AllowedBreak
         } else {
             mode
         };
@@ -141,19 +162,17 @@ impl Slicer<'_> {
 /// The number of lines of `b` that must be together at its start, in `room`
 /// px with `tail` after them.
 fn lines_needed(b: &BoxFragment, lines: &[LineBox], tail: Tail, mode: Need, room: f32) -> usize {
-    let inherited = b.style.rare_inherited();
-    let orphans = usize::try_from(inherited.orphans).unwrap_or(1).max(1);
-    let widows = usize::try_from(inherited.widows).unwrap_or(1);
+    let (orphans, widows) = line_limits(&b.style);
     let count = lines.len();
-    let least = if mode == Need::Hard { 1 } else { orphans };
+    let least = if mode == Need::EveryBreak { 1 } else { orphans };
     let fit = lines.last().is_some_and(|l| l.bottom <= room + EPSILON);
     if count >= orphans + widows || !fit {
         return least.min(count);
     }
     // The lines fit, but what follows them does not: the last line leaves
     // the others only for a bottom edge.
-    let own = b.border.bottom + b.padding.bottom > 0.0;
-    if own || (tail.edge > 0.0 && mode != Need::Good) {
+    let own = b.bottom_edge() > 0.0;
+    if own || (tail.edge > 0.0 && mode != Need::PreferredBreak) {
         (count - 1).max(1)
     } else {
         count
@@ -182,7 +201,7 @@ impl CellContent {
             None => in_flow_children(b, false).last()?.bottom,
         };
         let end = bottom - flow.shift;
-        let edge = b.border.bottom + b.padding.bottom;
+        let edge = b.bottom_edge();
         Some(CellContent {
             end,
             blank: (b.border_rect.height - edge - end).max(0.0),

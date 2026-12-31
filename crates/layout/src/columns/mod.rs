@@ -4,13 +4,16 @@
 //! The content of a multi-column container is laid out once, in one column
 //! of unlimited height: the *strip* ([`Strip`]). `split.rs` splits it at the
 //! boxes that span the columns, `balance.rs` finds the height of the
-//! columns, and `slice.rs` cuts the strip into columns (`items.rs`: rows of
-//! flex and grid items and table cells; `floats.rs`; `need.rs`: what must
-//! stay together at a break; `nested.rs`; `table.rs`: collapsed borders;
-//! `absolute.rs`: absolutely positioned boxes). A box in several columns
-//! becomes several fragments with the same element, as an inline
-//! box on several lines does, so painting, hit testing and the geometry of
-//! scripts need no knowledge of columns.
+//! columns, and `slice.rs` cuts the strip into columns (with `lines.rs`,
+//! `children.rs` and `pieces.rs`; `items.rs`: rows of flex and grid items and
+//! table cells; `floats.rs`; `need.rs`: what must stay together at a break;
+//! `nested.rs`; `table.rs`: collapsed borders; `absolute.rs`: absolutely
+//! positioned boxes). `flow.rs` has what layout keeps about a box for the
+//! cuts and about its pieces; `facts.rs` has what the slicer must know about
+//! a box before it cuts the boxes around it. A box in several columns becomes
+//! several fragments with the same element, as an inline box on several lines
+//! does, so painting, hit testing and the geometry of scripts need no
+//! knowledge of columns.
 //!
 //! The pieces are children of the container: there is no box for a column.
 //! Positions are left to right; in a right-to-left container the first
@@ -18,12 +21,15 @@
 
 mod absolute;
 mod balance;
+mod children;
 mod facts;
 mod floats;
 mod flow;
 mod items;
+mod lines;
 mod need;
 mod nested;
+mod pieces;
 mod slice;
 mod split;
 mod table;
@@ -43,7 +49,8 @@ use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::{Point, Rect, Size};
 
 use facts::{ChildKind, FactMap};
-use slice::{Columns, Pos, Slicer, Tail, attach};
+use pieces::attach;
+use slice::{Columns, Pos, Slicer, Tail};
 use split::Part;
 
 pub(crate) use absolute::{CutBlock, Moved, place_absolute};
@@ -121,6 +128,11 @@ fn charge(steps: &Cell<usize>, cost: usize) -> bool {
 pub(crate) fn is_multicol(style: &ComputedStyle) -> bool {
     (style.column_width.is_some() || style.column_count.is_some())
         && matches!(style.legacy_box, LegacyBox::None | LegacyBox::LineClamp)
+}
+
+/// True for a style with `column-span: all`.
+pub(crate) fn spans_all(style: &ComputedStyle) -> bool {
+    style.rare().column_span == ColumnSpan::All
 }
 
 /// The layout units in which Chromium 148 places and balances columns: 1/64
@@ -354,15 +366,12 @@ pub(crate) fn layout(
         inflow: Size::new(right, placed.height),
         fragments: placed.fragments,
         content_height: placed.height,
-        start_margin: CollapsedMargin::default(),
-        end_margin: CollapsedMargin::default(),
-        collapsed_through: false,
         baselines: placed.baselines,
-        lines: Vec::new(),
         columns: Some(ColumnsResult {
             rules: placed.rules,
             strip: nested.then(|| Arc::new(strip)),
         }),
+        ..ChildrenLayout::default()
     }
 }
 
@@ -398,9 +407,7 @@ impl ColumnContext {
         style: &ComputedStyle,
         parent: &ComputedStyle,
     ) -> bool {
-        style.rare().column_span == ColumnSpan::All
-            && self.bfc_depth == bfc_depth
-            && !parent.has_transform()
+        spans_all(style) && self.bfc_depth == bfc_depth && !parent.has_transform()
     }
 }
 
@@ -524,12 +531,7 @@ impl Strip {
         last: bool,
         steps: &Cell<usize>,
     ) -> Columns {
-        let of = |rest: f32| Columns {
-            first: Vec::new(),
-            rest,
-            limit: MAX_COLUMNS,
-            unit: self.units.one(),
-        };
+        let of = |rest: f32| Columns::uniform(rest, self.units.one());
         let total = root.border_rect.height + facts.get(root).below();
         let balanced = self.style.rare().column_fill == ColumnFill::Balance || !last;
         if !balanced {
@@ -567,26 +569,12 @@ impl Strip {
         count: usize,
         steps: &Cell<usize>,
     ) -> f32 {
-        let mut measure = |height: f32| {
-            let columns = Columns {
-                first: Vec::new(),
-                rest: height,
-                limit: MAX_COLUMNS,
-                unit: self.units.one(),
-            };
-            let mut slicer = Slicer::measuring(&columns, facts, steps);
-            slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
-            slicer.report
-        };
+        let columns = |height: f32| Columns::uniform(height, self.units.one());
+        let mut measure = |height: f32| Slicer::measure(&columns(height), facts, root, steps).1;
         let mut runs = vec![total];
         let mut unavoidable = false;
         if facts.get(root).forced {
-            let columns = Columns {
-                first: Vec::new(),
-                rest: total,
-                limit: MAX_COLUMNS,
-                unit: self.units.one(),
-            };
+            let columns = columns(total);
             let mut slicer = Slicer::measuring(&columns, facts, steps);
             slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
             unavoidable = slicer.report.violated;

@@ -1445,34 +1445,10 @@ fn parse_columns(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResul
 /// <'column-rule-color'>` (CSS Multicol 1 §5.4,
 /// <https://www.w3.org/TR/css-multicol-1/#column-rule>).
 fn parse_column_rule(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
-    let (mut width, mut style, mut color) = (None, None, None);
-    while !p.is_exhausted() {
-        if width.is_none()
-            && let Ok(w) = parse_line_width(p, false)
-        {
-            width = Some(w);
-        } else if style.is_none()
-            && let Ok(s) = parse_border_style(p)
-        {
-            style = Some(s);
-        } else if color.is_none()
-            && let Ok(c) = parse_color(p)
-        {
-            color = Some(c);
-        } else {
-            return Err(ParseError::Unexpected);
-        }
-    }
-    if width.is_none() && style.is_none() && color.is_none() {
-        return Err(ParseError::EndOfInput);
-    }
-    out.push(LonghandValue::ColumnRuleWidth(
-        width.unwrap_or(Lp::Length(Length::px(3.0))),
-    ));
-    out.push(LonghandValue::ColumnRuleStyle(style.unwrap_or_default()));
-    out.push(LonghandValue::ColumnRuleColor(
-        color.unwrap_or(Color::CurrentColor),
-    ));
+    let (width, style, color) = parse_border_side(p)?;
+    out.push(LonghandValue::ColumnRuleWidth(width));
+    out.push(LonghandValue::ColumnRuleStyle(style));
+    out.push(LonghandValue::ColumnRuleColor(color));
     Ok(())
 }
 

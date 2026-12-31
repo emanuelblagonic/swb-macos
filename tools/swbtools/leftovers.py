@@ -22,6 +22,7 @@ import select
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import suppress
@@ -143,13 +144,21 @@ class Processes:
 
 
 _watcher: subprocess.Popen[bytes] | None = None
+_guard_lock = threading.Lock()
 
 
 def guard() -> None:
-    """Starts the watcher of this process, once. Every launch of Chromium calls it first."""
+    """Starts the watcher of this process, once. Every launch of Chromium or swb calls it
+    first."""
+    # Threads can call it at the same time. The pipe of a second watcher would close at once,
+    # and that watcher would end the programs of a tool that still runs.
+    with _guard_lock:
+        if _watcher is None and Path("/proc/self/stat").exists():
+            _start_watcher()
+
+
+def _start_watcher() -> None:
     global _watcher
-    if _watcher is not None or not Path("/proc/self/stat").exists():
-        return
     parent = os.getppid()
     with suppress(OSError):
         if Path(f"/proc/{parent}/comm").read_text(encoding="utf-8").strip() != "uv":

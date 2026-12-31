@@ -4,7 +4,7 @@
 - Date: 2026-12-30
 - Applies to: `tools/slice.sh`, `tools/low`, `.cargo/run-capped`, `tools/swbtools/jobs.py`,
   `tools/hooks/no_sleep.py`, `.claude/settings.json`, `tools/swbtools/test_run.py`,
-  `tools/record-runner`, `tools/load_sensitive.toml`, `tools/link-fixtures.sh`, `justfile`
+  `tools/swbtools/test_repeat.py`, `tools/swbtools/check_all.py`, `tools/record-runner`, `tools/load_sensitive.toml`, `tools/link-fixtures.sh`, `justfile`
 
 ## Context
 

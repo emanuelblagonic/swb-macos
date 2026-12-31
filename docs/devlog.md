@@ -4,6 +4,42 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: M29 maintenance, the exit test and the exit measurements; M29 done
+
+- Two read-only reviews gave 34 items. The cleanups change no rendering (`just snapshot` byte
+  equal, 418 files): `columns/slice.rs` in four files, the containing blocks of the positioned pass
+  in one type, shared helpers for edges and for the probe tests, stale backlog lines.
+- The tools end swb too when they are killed (`leftovers.guard()` in `hostile`, the automation, the
+  GUI, media and audio tools and the tests of the tools), not only Chromium. The private PipeWire
+  daemon of `just pw-private start` stays until `stop`, as it must. `guard()` has a lock: four
+  threads of `hostile` started four watchers, and one whose pipe closed would have ended swb
+  processes that still ran.
+- Measurements at f2e53fd0 (`out/m29/exit/`): 14 page fixtures equal the M28 exit; 15 of 17
+  JavaScript fixtures too, the other two vary from run to run at the base as well (js-senko-rts:
+  its low mode in 5 of 10 runs at the base, 6 of 10 now). All hostile sets pass (1,037, 42 and 10
+  cases; the known failure `nest-div-100000`).
+- Wikipedia with its references in two columns: geometry 0.9964 to 0.9978 at the widths of the
+  zoom levels (0.41 before). At a zoom below 100 % it is 0.70 to 0.77: every reference is in
+  Chromium's column, but margins are not truncated to 1/64 device px (known since M24). Each step of
+  the error is at most 0.06 px, the sum at most 4.7 px over 9,600 px.
+- Speed (`perf`, base 1c5b9728 against the final code, best of three runs of 20, six pages): equal
+  within 1 to 2 % in every stage, also for hover and scroll.
+- `m29_exit.rs`: the verdicts of the 7 works items (item 3 met, the others met with listed
+  departures) and six guards (1,243 probe cases, the departure tables, the backlog lines, 15 hostile
+  cases, the scores).
+- The workflow of ADR 0078 in M29: a full check takes 11 to 14 minutes (33 to 45 before), the
+  hostile set 9 minutes in the default build (31 before), the last check with media and WebGL 26
+  minutes. From the commit of the last feature to this one: 0.9 hours (3.2 in M28), as the cleanup
+  and the exit test started before that commit. A second review of a fix round found two
+  regressions: it was worth its 10 minutes.
+- Decisions for the owner's review (each taken as recommended):
+  1. Lines beside a float that a column break moves are not laid out again (3 of 130 pages as on
+     real sites): the design cuts one finished column. A second layout is in the backlog.
+  2. The rounding of margins at a zoom below 100 % stays in the backlog: no visible difference.
+  3. Find in page: swb has none, so columns needed nothing there. It is a feature of its own.
+  4. Known differences in paint: masks, `opacity`, cut sticky boxes, and the rectangles of rotated or
+     scaled boxes in columns (backlog).
+
 ## 2026-12-31: M29 step 3: the accuracy of columns
 
 - 260 new pages, 130 as on real sites and 130 that mix everything, against

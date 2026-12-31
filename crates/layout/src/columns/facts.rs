@@ -4,15 +4,28 @@
 //! <https://www.w3.org/TR/css-break-3/#break-propagation>), forced breaks
 //! inside, content that overflows its bottom edge, and spanners. One walk
 //! over the strip collects it. Only boxes where something is special have
-//! an entry.
+//! an entry ([`FactMap`]).
+//!
+//! The file also has the questions about a single fragment that the other
+//! files of `columns` ask: what kind of child it is ([`ChildKind`]), whether
+//! its box has rows of items ([`Items`]), whether it can be cut
+//! ([`is_solid`]), and where it is in the strip ([`strip_top`]).
 
 use std::collections::HashMap;
 
-use swb_style::{BreakBetween, BreakInside, Float};
+use swb_style::{BreakBetween, BreakInside, ComputedStyle, Float};
 
 use crate::block::{ContainingBlock, margin_or_zero, relative_offset};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::positioned::is_absolute_containing_block;
+
+/// The least lines before and after a break in a box with `style` (`orphans` and `widows`,
+/// CSS Fragmentation 3 §3.3).
+pub(super) fn line_limits(style: &ComputedStyle) -> (usize, usize) {
+    let inherited = style.rare_inherited();
+    let lines = |v: i32| usize::try_from(v).unwrap_or(1).max(1);
+    (lines(inherited.orphans), lines(inherited.widows))
+}
 
 /// The effect of a break value on column breaks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -166,17 +179,14 @@ impl FactMap {
             ..Facts::default()
         };
         // The columns in a nested container have their own facts.
-        let nested = b.flow().is_some_and(|f| f.strip.is_some());
+        let nested = b.strip().is_some();
         if !is_solid(b) && facts.spanners == 0 && !nested {
             self.visit_children(b, &mut facts);
         }
         // The columns to the side of a nested container go to the next
         // column of the outer one.
-        facts.forced |= b
-            .flow()
-            .and_then(|f| f.strip.as_deref())
-            .is_some_and(|strip| strip.wraps);
-        if let Some(strip) = b.flow().and_then(|f| f.strip.as_deref()) {
+        if let Some(strip) = b.strip() {
+            facts.forced |= strip.wraps;
             facts.slack = strip.slack();
         }
         if avoids_breaks(b) && facts.reach > facts.overflow {
@@ -255,7 +265,7 @@ impl FactMap {
             previous = Some(inner.after);
         }
         facts.after = facts.after.max(previous.unwrap_or_default());
-        let top_edge = b.border.top + b.padding.top;
+        let top_edge = b.top_edge();
         // A forced break before the first row acts twice, before the container
         // and below its top edge (measured in Chromium 148).
         if top_edge > 0.0

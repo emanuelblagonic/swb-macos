@@ -602,10 +602,7 @@ pub(crate) fn build_independent(
         Display::Table | Display::InlineTable => {
             IndependentContents::Table(crate::table::build_table(ctx, &base, state))
         }
-        _ => {
-            let contents = build_block_container(ctx, &base, state);
-            IndependentContents::Flow(contents)
-        }
+        _ => IndependentContents::Flow(build_block_container(ctx, &base, state)),
     };
     IndependentBox {
         base,
@@ -1342,12 +1339,11 @@ fn build_block_level(
     // A multi-column container establishes a new block formatting context
     // (CSS Multicol 1 §2), and so does a box with `column-span: all` (§6.1),
     // also outside columns (measured in Chromium 148).
-    let multicol = crate::columns::is_multicol(style)
-        || style.rare().column_span == swb_style::ColumnSpan::All;
+    let own_context = crate::columns::is_multicol(style) || crate::columns::spans_all(style);
     let establishes_bfc = !matches!(style.display, Display::Block | Display::ListItem)
         || style.overflow_x.is_scroll_container()
         || style.overflow_y.is_scroll_container()
-        || multicol
+        || own_context
         // Layout and paint containment (`contain`, `content-visibility`)
         // make an independent formatting context (measured in Chromium
         // 148, `ct-layout`, `ct-paint`, `ct-content`; ADR 0038, "7b").

@@ -385,6 +385,7 @@ fn block_width_and_margins(
 }
 
 /// The result of laying out the children of a block container.
+#[derive(Default)]
 pub(crate) struct ChildrenLayout {
     /// The child fragments, relative to the container's content box.
     pub(crate) fragments: Vec<Fragment>,
@@ -484,8 +485,6 @@ pub(crate) fn layout_block_container<'a>(
             ChildrenLayout {
                 fragments: lines.fragments,
                 content_height: lines.height,
-                start_margin: CollapsedMargin::default(),
-                end_margin: CollapsedMargin::default(),
                 collapsed_through: lines.line_count == 0,
                 baselines: Baselines {
                     first: lines.first_baseline,
@@ -493,7 +492,7 @@ pub(crate) fn layout_block_container<'a>(
                 },
                 inflow,
                 lines: lines.lines,
-                columns: None,
+                ..ChildrenLayout::default()
             }
         }
         BlockContainer::Blocks(children) => {
@@ -757,8 +756,7 @@ impl ChildCursor {
             collapsed_through: self.all_collapsed_through,
             baselines: self.baselines,
             inflow: inflow.finish(self.y + trailing),
-            lines: Vec::new(),
-            columns: None,
+            ..ChildrenLayout::default()
         }
     }
 }
@@ -1702,9 +1700,6 @@ pub(crate) fn layout_contents<'a>(
             ChildrenLayout {
                 fragments: layout.fragments,
                 content_height: layout.content_height,
-                start_margin: CollapsedMargin::default(),
-                end_margin: CollapsedMargin::default(),
-                collapsed_through: false,
                 // Flex layout computes only the first baseline. It is also
                 // the last baseline.
                 baselines: Baselines {
@@ -1712,8 +1707,7 @@ pub(crate) fn layout_contents<'a>(
                     last: layout.first_baseline,
                 },
                 inflow,
-                lines: Vec::new(),
-                columns: None,
+                ..ChildrenLayout::default()
             }
         }
         // Tables and grids size their own box (`layout_sized` calls their
@@ -1723,15 +1717,8 @@ pub(crate) fn layout_contents<'a>(
         | IndependentContents::Table(_)
         | IndependentContents::Grid(_)
         | IndependentContents::Control(_) => ChildrenLayout {
-            fragments: Vec::new(),
-            content_height: 0.0,
-            start_margin: CollapsedMargin::default(),
-            end_margin: CollapsedMargin::default(),
             collapsed_through: true,
-            baselines: Baselines::default(),
-            inflow: crate::geom::Size::default(),
-            lines: Vec::new(),
-            columns: None,
+            ..ChildrenLayout::default()
         },
     }
 }

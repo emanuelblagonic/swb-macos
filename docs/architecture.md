@@ -1261,10 +1261,16 @@ runtime (ADR 0028 section 15).
   the width from a definite height as the content size.
 - Multi-column layout (`columns/`, ADR 0079): the content of a container is
   laid out once in one column without an end (the strip); then `slice.rs`
-  cuts the finished fragments into columns, with `items.rs` (rows of flex
-  and grid items and cells), `floats.rs` and `need.rs` (what stays together
-  at a break). `absolute.rs` places the absolutely positioned boxes after
-  the cuts; `positioned::measure_in_columns` measures them before, for the
+  cuts the finished fragments into columns, with `lines.rs`, `children.rs`
+  and `pieces.rs` (its parts), `items.rs` (rows of flex and grid items and
+  cells), `floats.rs`, `need.rs` (what stays together at a break),
+  `nested.rs` (columns in columns) and `table.rs` (collapsed borders).
+  `split.rs` splits the strip at the boxes that span the columns,
+  `balance.rs` finds the height of the columns, `facts.rs` collects what the
+  slicer must know about a box in advance, and `flow.rs` keeps what layout
+  records for the cuts and about the pieces. `absolute.rs` places the
+  absolutely positioned boxes after the cuts;
+  `positioned::measure_in_columns` measures them before, for the
   balanced height. A box in several columns is
   several `BoxFragment`s with the same node, each a child of its parent's
   piece in that column; there is no box for a column. `BoxFragment::slice`

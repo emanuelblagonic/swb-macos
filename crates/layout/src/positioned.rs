@@ -412,36 +412,103 @@ impl InlineContainingBlocks {
     }
 }
 
+/// The containing block of a kind of positioned descendants, in the coordinates of the
+/// border box of the fragment being visited.
+#[derive(Clone, Copy)]
+struct Containing<'m> {
+    /// The padding box of the containing block.
+    rect: Rect,
+    /// Its pieces, if it is in several columns: `rect` is then the padding box of the whole
+    /// box, as if the pieces were below each other.
+    cut: Option<CutBlock<'m>>,
+    /// True if the containing block is in the tree that the pass visits.
+    inside: bool,
+}
+
+impl Containing<'_> {
+    /// A containing block outside the visited tree and columns.
+    fn outside(rect: Rect) -> Self {
+        Containing {
+            rect,
+            cut: None,
+            inside: false,
+        }
+    }
+
+    /// The same block, `by` further.
+    fn translate(self, by: Point) -> Self {
+        Containing {
+            rect: self.rect.translate(by),
+            ..self
+        }
+    }
+}
+
 /// The containing blocks for the descendants of the fragment being
 /// visited, in the coordinates of its border box.
 #[derive(Clone, Copy)]
 struct Scope<'m> {
     /// For absolutely positioned descendants.
-    absolute: Rect,
+    absolute: Containing<'m>,
     /// For fixed descendants.
-    fixed: Rect,
+    fixed: Containing<'m>,
     /// The containing blocks of the positioned inline boxes of the
     /// enclosing block container, and that container's border-box origin
     /// in the coordinates of the fragment being visited.
     inline: Option<(&'m InlineContainingBlocks, Point)>,
-    /// The pieces of the containing blocks, if they are in several columns:
-    /// `absolute` and `fixed` are then the padding boxes of the whole boxes,
-    /// as if the pieces were below each other.
-    slices: (Option<CutBlock<'m>>, Option<CutBlock<'m>>),
-    /// True if the containing block is in the tree that the pass visits.
-    inside: (bool, bool),
 }
 
-impl Scope<'_> {
+impl<'m> Scope<'m> {
+    /// The containing block of a box with `position`.
+    fn containing(&self, position: Position) -> Containing<'m> {
+        if position == Position::Fixed {
+            self.fixed
+        } else {
+            self.absolute
+        }
+    }
+
+    /// Makes `f`, a fragment in this scope, the containing block of its positioned
+    /// descendants where it is one. `slice` is the place of `f` in its columns.
+    fn enter(&mut self, f: &BoxFragment, slice: Option<&'m Slice>) {
+        if f.is_inline {
+            if f.style.position != Position::Static
+                && let Some((cbs, origin)) = self.inline
+                && let Some(rect) = cbs.get(f)
+            {
+                self.absolute = Containing {
+                    rect: rect.translate(origin),
+                    cut: CutBlock::of(rect, cbs.slice.as_ref()),
+                    inside: true,
+                };
+            }
+            return;
+        }
+        if is_absolute_containing_block(f) {
+            let rect = whole_padding_box(f);
+            self.absolute = Containing {
+                rect,
+                cut: CutBlock::of(rect, slice),
+                inside: true,
+            };
+        }
+        if is_fixed_containing_block(f) {
+            let rect = whole_padding_box(f);
+            self.fixed = Containing {
+                rect,
+                cut: CutBlock::of(rect, slice),
+                inside: true,
+            };
+        }
+    }
+
     /// The scope in the coordinates of a child at `at`.
     fn translated(self, at: Point) -> Self {
         let back = Point::new(-at.x, -at.y);
         Scope {
             absolute: self.absolute.translate(back),
             fixed: self.fixed.translate(back),
-            inline: self.inline.map(|(m, o)| (m, o + back)),
-            slices: self.slices,
-            inside: self.inside,
+            inline: self.inline.map(|(m, origin)| (m, origin + back)),
         }
     }
 }
@@ -475,11 +542,9 @@ pub(crate) fn place_out_of_flow(
         viewport.height,
     );
     let scope = Scope {
-        absolute: icb,
-        fixed: icb,
+        absolute: Containing::outside(icb),
+        fixed: Containing::outside(icb),
         inline: None,
-        slices: (None, None),
-        inside: (false, false),
     };
     // No scroll container is above the root, so "placed" is not needed.
     let _ = pass.visit(ctx, root, scope);
@@ -505,11 +570,9 @@ pub(crate) fn measure_in_columns(
         measuring: true,
     };
     let scope = Scope {
-        absolute: Rect::default(),
-        fixed: Rect::default(),
+        absolute: Containing::outside(Rect::default()),
+        fixed: Containing::outside(Rect::default()),
         inline: None,
-        slices: (None, None),
-        inside: (false, false),
     };
     let _ = pass.visit(ctx, root, scope);
 }
@@ -519,15 +582,11 @@ pub(crate) fn measure_in_columns(
 fn has_placeholder(b: &BoxFragment) -> bool {
     b.children.iter().any(|child| match child {
         Fragment::Box(b) => {
-            matches!(b.content, BoxContent::Placeholder(_)) || !has_strip(b) && has_placeholder(b)
+            matches!(b.content, BoxContent::Placeholder(_))
+                || b.strip().is_none() && has_placeholder(b)
         }
         Fragment::Text(_) => false,
     })
-}
-
-/// True for a multi-column container in the columns of another one.
-fn has_strip(b: &BoxFragment) -> bool {
-    b.flow().is_some_and(|flow| flow.strip.is_some())
 }
 
 /// A part of a box tree to walk.
@@ -621,27 +680,7 @@ impl OutOfFlow<'_> {
     fn visit(&self, ctx: &mut LayoutContext<'_>, f: &mut BoxFragment, outer: Scope<'_>) -> bool {
         let mut scope = outer;
         let slice = f.slice().cloned();
-        if f.is_inline {
-            if f.style.position != Position::Static
-                && let Some((cbs, origin)) = outer.inline
-                && let Some(rect) = cbs.get(f)
-            {
-                scope.absolute = rect.translate(origin);
-                scope.slices.0 = CutBlock::of(rect, cbs.slice.as_ref());
-                scope.inside.0 = true;
-            }
-        } else {
-            if is_absolute_containing_block(f) {
-                scope.absolute = whole_padding_box(f);
-                scope.slices.0 = CutBlock::of(scope.absolute, slice.as_ref());
-                scope.inside.0 = true;
-            }
-            if is_fixed_containing_block(f) {
-                scope.fixed = whole_padding_box(f);
-                scope.slices.1 = CutBlock::of(scope.fixed, slice.as_ref());
-                scope.inside.1 = true;
-            }
-        }
+        scope.enter(f, slice.as_ref());
         // An anonymous block is part of the inline content of its parent.
         let container = !f.is_inline && f.node.is_some();
         let inline_cbs = if container {
@@ -701,11 +740,13 @@ impl OutOfFlow<'_> {
                 && !b.is_inline
                 && let Some((rect, cut)) = around
             {
-                inner.absolute = rect;
-                inner.slices.0 = cut;
-                inner.inside.0 = true;
+                inner.absolute = Containing {
+                    rect,
+                    cut,
+                    inside: true,
+                };
             }
-            if self.measuring && has_strip(b) {
+            if self.measuring && b.strip().is_some() {
                 continue;
             }
             placed |= self.visit(ctx, b, inner.translated(at));
@@ -759,11 +800,7 @@ impl OutOfFlow<'_> {
         scope: Scope<'_>,
     ) -> Option<BoxFragment> {
         let ib = self.box_of(p)?;
-        let (cb, slice) = if ib.base.style.position == Position::Fixed {
-            (scope.fixed, scope.slices.1)
-        } else {
-            (scope.absolute, scope.slices.0)
-        };
+        let Containing { rect: cb, cut, .. } = scope.containing(ib.base.style.position);
         let position = static_position(p, ib, at, parent);
         let place = |ctx: &mut LayoutContext<'_>| layout_absolute(ctx, ib, cb, position);
         let visited = |ctx: &mut LayoutContext<'_>, mut fragment: BoxFragment| {
@@ -772,14 +809,14 @@ impl OutOfFlow<'_> {
             let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
             fragment
         };
-        let Some(slice) = slice else {
+        let Some(slice) = cut else {
             let fragment = place(ctx);
             return Some(visited(ctx, fragment));
         };
         let mut here = None;
         for (index, piece) in place_absolute(ctx, slice, cb, place) {
             let piece = visited(ctx, piece);
-            if Moved::is_here(slice, index) && here.is_none() {
+            if slice.is_here(index) && here.is_none() {
                 here = Some(piece);
             } else {
                 let moved = Moved::new(slice, cb, index, piece);
@@ -814,11 +851,9 @@ impl OutOfFlow<'_> {
         let Some(ib) = self.box_of(p) else {
             return (0.0, 0.0);
         };
-        let (cb, inside) = if ib.base.style.position == Position::Fixed {
-            (scope.fixed, scope.inside.1)
-        } else {
-            (scope.absolute, scope.inside.0)
-        };
+        let Containing {
+            rect: cb, inside, ..
+        } = scope.containing(ib.base.style.position);
         if !inside {
             return (0.0, 0.0);
         }
@@ -1136,11 +1171,9 @@ pub(crate) fn lay_out_top_layer(
     let icb = Rect::new(0.0, 0.0, viewport.width, viewport.height);
     let position = StaticPosition::aligned(Rect::default(), Alignment::Start, Alignment::Start);
     let scope = Scope {
-        absolute: icb,
-        fixed: icb,
+        absolute: Containing::outside(icb),
+        fixed: Containing::outside(icb),
         inline: None,
-        slices: (None, None),
-        inside: (false, false),
     };
     boxes
         .iter()
