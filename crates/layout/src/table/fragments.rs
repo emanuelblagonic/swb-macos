@@ -13,7 +13,7 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{CaptionSide, ComputedStyle, EmptyCells};
 
-use super::cells::{align_cell, has_content, has_definite_height, layout_cell};
+use super::cells::{align_cell, has_content, has_definite_height, layout_cell, row_baseline};
 use super::columns::ColumnLocation;
 use super::layout::{Geometry, Measured, Prepared};
 use super::{ColumnBox, TableBox};
@@ -448,52 +448,59 @@ fn row_fragment(
         parts.geometry.section_width,
         data.height,
     );
-    let cells = row
+    let cells: Vec<LaidOutCell> = row
         .cells
         .clone()
-        .map(|cell| Fragment::Box(cell_fragment(ctx, parts, section_rect, row_rect, cell)))
+        .map(|cell| lay_out_cell(ctx, parts, row_rect, cell))
         .collect();
-    let baseline = Some(data.used_baseline());
+    let baseline = row_baseline(cells.iter().map(|cell| &cell.fragment), data.height);
+    let cells = cells
+        .into_iter()
+        .map(|cell| Fragment::Box(place_cell(parts, section_rect, row_rect, cell, baseline)))
+        .collect();
     let mut fragment = finish_fragment(
         &row.row.base,
         Rect::new(0.0, 0.0, parts.geometry.section_width, data.height),
         &BoxEdges::default(),
         cells,
         Baselines {
-            first: baseline,
-            last: baseline,
+            first: Some(baseline),
+            last: Some(baseline),
         },
     );
     fragment.content = BoxContent::TablePart;
     fragment
 }
 
-/// Builds the fragment of cell `cell_index` in its row at `row_rect`
-/// (table coordinates): as tall as the rows it spans, its content aligned.
-fn cell_fragment(
+/// A cell that has its content, and not yet its place.
+struct LaidOutCell {
+    index: usize,
+    fragment: BoxFragment,
+    /// The height of the rows that it spans.
+    height: f32,
+}
+
+/// Lays out the content of cell `index` in its row at `row_rect` (table coordinates).
+fn lay_out_cell(
     ctx: &mut LayoutContext<'_>,
     parts: &Parts<'_, '_>,
-    section_rect: Rect,
     row_rect: Rect,
-    cell_index: usize,
-) -> BoxFragment {
+    index: usize,
+) -> LaidOutCell {
     let Parts {
         prepared,
         geometry,
         measured,
         layout,
-        columns,
+        ..
     } = *parts;
-    let grid = &prepared.grid;
-    let cell = &grid.cells[cell_index];
-    let row = &grid.rows[cell.row];
-    let (x, width) = geometry.cell_span(cell.column, cell.colspan);
+    let cell = &prepared.grid.cells[index];
     let last = cell.row + cell.rowspan - 1;
     let height = layout.row_tops[last] + layout.row_heights[last] - row_rect.y;
-    let (measured_cell, edges) = &measured.cells[cell_index];
+    let (measured_cell, edges) = &measured.cells[index];
     let grew = height > measured_cell.border_rect.height;
     let style = &cell.cell.inner.base.style;
-    let mut fragment = if has_definite_height(style, prepared.height_specified, grew) {
+    let fragment = if has_definite_height(style, prepared.height_specified, grew) {
         // Lay out again, so that percentage heights inside resolve.
         let content_height = (height - edges.sum().vertical()).max(0.0);
         let width = measured_cell.border_rect.width;
@@ -508,11 +515,38 @@ fn cell_fragment(
     } else {
         measured_cell.clone()
     };
-    align_cell(
-        &mut fragment,
+    LaidOutCell {
+        index,
+        fragment,
         height,
-        measured.rows[cell.row].used_baseline(),
-    );
+    }
+}
+
+/// The fragment of a cell in its row at `row_rect` with the baseline `row_baseline`: as tall as
+/// the rows it spans, its content aligned.
+fn place_cell(
+    parts: &Parts<'_, '_>,
+    section_rect: Rect,
+    row_rect: Rect,
+    laid_out: LaidOutCell,
+    row_baseline: f32,
+) -> BoxFragment {
+    let Parts {
+        prepared,
+        geometry,
+        columns,
+        ..
+    } = *parts;
+    let LaidOutCell {
+        index,
+        mut fragment,
+        height,
+    } = laid_out;
+    let grid = &prepared.grid;
+    let cell = &grid.cells[index];
+    let row = &grid.rows[cell.row];
+    let (x, width) = geometry.cell_span(cell.column, cell.colspan);
+    align_cell(&mut fragment, height, row_baseline);
     fragment.border_rect.x = x;
     fragment.border_rect.width = width;
     let area = Rect::new(row_rect.x + x, row_rect.y, width, height);

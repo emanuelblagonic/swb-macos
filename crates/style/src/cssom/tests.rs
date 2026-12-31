@@ -22,7 +22,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "lab(50% 20 30)",
         "lab() keeps its units as written",
     ),
-    ("width", "fit-content(10px)", "swb's parser accepts it"),
     ("display", "math", "swb's parser does not take `math`"),
     ("position", "-webkit-sticky", "swb's parser accepts it"),
     ("text-align", "match-parent", "swb's parser accepts it"),

@@ -18,7 +18,7 @@ on macOS 26.4 with Rust 1.99.
 | Scrolling | the window moves the kept layers itself, also while a script of the page runs (ADR 0192) |
 | Memory of a page | elements that a page removed and that nothing reaches give theirs back (ADR 0196) |
 | Styles | a change restyles only what its rules can reach, also in shadow trees (ADR 0197); a sheet that arrives and a query container that changes too (ADR 0198) |
-| Rows, columns and grids | flex and grid containers align and size their boxes as Chrome does (ADR 0200) |
+| Rows, columns and grids | flex and grid containers align and size their boxes as Chrome does (ADR 0200), also with size keywords, aspect ratios and percentage heights (ADR 0202) |
 | `@scope` | works, with its interface for scripts (ADR 0201) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
@@ -35,7 +35,7 @@ on macOS 26.4 with Rust 1.99.
 | Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0175, ADR 0177) |
 | Gradients, patterns and masks of inline SVG, also masks and clip paths on boxes of HTML | work (ADR 0194) |
 | `<select>` | its list opens as a menu of macOS |
-| Number, date, time and color fields | arrows, entry by parts, the calendar, clock and color panel of macOS (ADR 0195) |
+| Number, date, time, color and file fields | arrows, entry by parts, the calendar, clock and color panel of macOS; the button of a file field, with `::file-selector-button` (ADR 0195) |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |

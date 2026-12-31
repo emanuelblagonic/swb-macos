@@ -52,11 +52,13 @@ pub enum PseudoKind {
     SwatchWrapper,
     /// `::-webkit-color-swatch`: the color of a color field.
     Swatch,
+    /// `::file-selector-button`: the button of a file field.
+    FileButton,
 }
 
 impl PseudoKind {
     /// All kinds.
-    pub const ALL: [PseudoKind; 11] = [
+    pub const ALL: [PseudoKind; 12] = [
         PseudoKind::Before,
         PseudoKind::After,
         PseudoKind::Marker,
@@ -68,6 +70,7 @@ impl PseudoKind {
         PseudoKind::PickerIndicator,
         PseudoKind::SwatchWrapper,
         PseudoKind::Swatch,
+        PseudoKind::FileButton,
     ];
 }
 

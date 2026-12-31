@@ -429,6 +429,7 @@ impl RuleTarget {
             RuleTarget::Pseudo(PseudoKind::PickerIndicator) => Some(7),
             RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => Some(8),
             RuleTarget::Pseudo(PseudoKind::Swatch) => Some(9),
+            RuleTarget::Pseudo(PseudoKind::FileButton) => Some(10),
             RuleTarget::Pseudo(PseudoKind::DetailsSummary | PseudoKind::DetailsContent) => None,
         }
     }
@@ -448,6 +449,7 @@ impl RuleTarget {
             Some(PseudoElement::PickerIndicator) => RuleTarget::Pseudo(PseudoKind::PickerIndicator),
             Some(PseudoElement::SwatchWrapper) => RuleTarget::Pseudo(PseudoKind::SwatchWrapper),
             Some(PseudoElement::Swatch) => RuleTarget::Pseudo(PseudoKind::Swatch),
+            Some(PseudoElement::FileSelectorButton) => RuleTarget::Pseudo(PseudoKind::FileButton),
             Some(PseudoElement::Backdrop) => RuleTarget::Pseudo(PseudoKind::Backdrop),
             Some(_) => return None,
         })
@@ -455,10 +457,10 @@ impl RuleTarget {
 }
 
 /// The number of the pseudo-elements that are boxes in fields.
-const FIELD_PART_KINDS: usize = 4;
+const FIELD_PART_KINDS: usize = 5;
 
 /// The number of [`RuleTarget`]s that have rules.
-const TARGETS: usize = 10;
+const TARGETS: usize = 11;
 
 /// The tree of rules that are matched, and the element that is in their scopes or not.
 #[derive(Clone, Copy)]
@@ -804,6 +806,7 @@ impl Stylist {
             PseudoKind::PickerIndicator,
             PseudoKind::SwatchWrapper,
             PseudoKind::Swatch,
+            PseudoKind::FileButton,
         ] {
             let target = RuleTarget::Pseudo(target);
             if scope.has_rules(target)
@@ -1798,6 +1801,7 @@ impl Stylist {
                 RuleTarget::Pseudo(PseudoKind::PickerIndicator) => &mut self.field_part_rules[1],
                 RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => &mut self.field_part_rules[2],
                 RuleTarget::Pseudo(PseudoKind::Swatch) => &mut self.field_part_rules[3],
+                RuleTarget::Pseudo(PseudoKind::FileButton) => &mut self.field_part_rules[4],
                 RuleTarget::Pseudo(_) => &mut self.placeholder_rules,
             };
         }
@@ -1960,6 +1964,7 @@ impl Stylist {
             RuleTarget::Pseudo(PseudoKind::PickerIndicator) => &self.field_part_rules[1],
             RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => &self.field_part_rules[2],
             RuleTarget::Pseudo(PseudoKind::Swatch) => &self.field_part_rules[3],
+            RuleTarget::Pseudo(PseudoKind::FileButton) => &self.field_part_rules[4],
             RuleTarget::Pseudo(PseudoKind::DetailsSummary | PseudoKind::DetailsContent) => {
                 &self.no_rules
             }

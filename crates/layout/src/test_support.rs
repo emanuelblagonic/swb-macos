@@ -8,7 +8,7 @@ use swb_text::FontContext;
 
 use crate::{
     BoxFragment, Control, ControlKind, FormControls, FragmentRef, FragmentTree, LayoutContext,
-    LayoutInput, NoReplacedSizes, Point, Rect, Size, layout_with,
+    LayoutInput, NaturalSize, Point, Rect, ReplacedSizes, Size, layout_with,
 };
 
 /// The result of a test layout.
@@ -134,7 +134,7 @@ pub(crate) fn layout_document_with(
         styles: &styles,
         viewport: Size::new(800.0, 600.0),
         scale,
-        replaced: &NoReplacedSizes,
+        replaced: &TestImages(&doc),
         controls: &TestControls(&doc),
         smil: None,
     };
@@ -144,6 +144,28 @@ pub(crate) fn layout_document_with(
         float_budget_spent: ctx.float_budget_spent,
         doc,
         tree,
+    }
+}
+
+/// The images of `<img>` elements whose `src` is `40x30` (the natural width and height in px)
+/// or `4:3` (only a ratio), for tests.
+pub(crate) struct TestImages<'a>(pub(crate) &'a Document);
+
+impl ReplacedSizes for TestImages<'_> {
+    fn natural_size(&self, node: NodeId) -> Option<NaturalSize> {
+        let src = self.0.element(node)?.attr("src")?;
+        let pair = |separator: char| {
+            let (a, b) = src.split_once(separator)?;
+            Some((a.parse::<f32>().ok()?, b.parse::<f32>().ok()?))
+        };
+        pair('x')
+            .map(|(width, height)| NaturalSize::fixed(width, height))
+            .or_else(|| {
+                pair(':').map(|(width, height)| NaturalSize {
+                    ratio: Some(width / height),
+                    ..NaturalSize::default()
+                })
+            })
     }
 }
 
@@ -177,6 +199,7 @@ impl FormControls for TestControls<'_> {
                 "submit" => (ControlKind::Button, value("Submit")),
                 "reset" => (ControlKind::Button, value("Reset")),
                 "button" => (ControlKind::Button, value("")),
+                "file" => (ControlKind::File, value("No file chosen")),
                 _ => (
                     ControlKind::TextField {
                         size: number("size", 20),
@@ -229,7 +252,7 @@ impl FormControls for TestControls<'_> {
                 "range" | "color" | "date" | "time" | "month" | "week" | "datetime-local" => None,
                 _ => Some(0.0),
             },
-            ControlKind::TextArea { .. } | ControlKind::Select => Some(0.0),
+            ControlKind::TextArea { .. } | ControlKind::Select | ControlKind::File => Some(0.0),
             _ => None,
         };
         Some(Control {
@@ -246,6 +269,7 @@ impl FormControls for TestControls<'_> {
             disabled: e.has_attr("disabled"),
             spin: false,
             date: None,
+            button: "Choose file".to_owned(),
         })
     }
 }

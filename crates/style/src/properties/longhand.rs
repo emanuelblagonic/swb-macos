@@ -35,10 +35,11 @@ use crate::values::{
     FontVariantNumeric, GenericFamily, Hyphens, ImageRendering, InterpolateSize, Isolation, Length,
     LineBreak, ListStylePosition, ListStyleType, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
     OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position, QuoteKind,
-    Resize, ScrollbarWidth, ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp,
-    StrokeLinecap, StrokeLinejoin, TableLayout, TextAlign, TextAnchor, TextDecorationLine,
-    TextDecorationStyle, TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi,
-    UserSelect, VectorEffect, VerticalAlignKeyword, Visibility, WordBreak, ZIndex,
+    Resize, ScrollbarWidth, ShapeRendering, SizeKeyword, SpaceCollapse,
+    SpecifiedLengthPercentage as Lp, StrokeLinecap, StrokeLinejoin, TableLayout, TextAlign,
+    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextSizeAdjust,
+    TextTransform, TextWrapStyle, UnicodeBidi, UserSelect, VectorEffect, VerticalAlignKeyword,
+    Visibility, WordBreak, ZIndex,
 };
 
 /// True for the properties where the quirks mode unitless length quirk
@@ -957,38 +958,35 @@ fn parse_corner_radius(p: &mut Parser<'_>) -> ParseResult<(Lp, Lp)> {
     Ok((h, v))
 }
 
-/// `width`, `height`, `min-*` and `max-*`.
-/// <https://www.w3.org/TR/css-sizing-3/#sizing-properties>
-///
-/// `stretch`, `-webkit-fill-available` and `-moz-available` compute to
-/// `auto` (`none` for the maximums): swb has no stretch sizing.
+/// `width`, `height`, `min-*` and `max-*`, with the older names of the keywords (measured in
+/// Chrome 159; it has no `fit-content()` and no names with `-moz-`).
+/// <https://drafts.csswg.org/css-sizing-4/#sizing-properties>
 fn parse_size(p: &mut Parser<'_>, quirky: bool, max: bool) -> ParseResult<SpecifiedSize> {
     if let Ok(lp) = parse_length_percentage(p, LengthOptions::NON_NEGATIVE.with_quirks(quirky)) {
         return Ok(SpecifiedSize::LengthPercentage(lp));
     }
-    if let Ok(mut args) = p.expect_function_matching("fit-content") {
-        let lp =
-            args.parse_entirely(|a| parse_length_percentage(a, LengthOptions::NON_NEGATIVE))?;
-        return Ok(SpecifiedSize::FitContent(Some(lp)));
-    }
-    let auto = if max {
-        SpecifiedSize::None
-    } else {
-        SpecifiedSize::Auto
-    };
     p.try_parse(|p| {
         let ident = p.expect_ident()?.to_ascii_lowercase();
         Ok(match ident.as_str() {
             "auto" if !max => SpecifiedSize::Auto,
             "none" if max => SpecifiedSize::None,
-            "min-content" | "-webkit-min-content" | "-moz-min-content" => SpecifiedSize::MinContent,
-            "max-content" | "-webkit-max-content" | "-moz-max-content" => SpecifiedSize::MaxContent,
-            "fit-content" | "-webkit-fit-content" | "-moz-fit-content" => {
-                SpecifiedSize::FitContent(None)
-            }
-            "stretch" | "-webkit-fill-available" | "-moz-available" => auto.clone(),
-            _ => return Err(ParseError::Unexpected),
+            "-webkit-min-content" => SpecifiedSize::Keyword(SizeKeyword::MinContent),
+            "-webkit-max-content" => SpecifiedSize::Keyword(SizeKeyword::MaxContent),
+            "-webkit-fit-content" => SpecifiedSize::Keyword(SizeKeyword::FitContent),
+            "-webkit-fill-available" => SpecifiedSize::Keyword(SizeKeyword::Stretch),
+            name => SpecifiedSize::Keyword(size_keyword(name)?),
         })
+    })
+}
+
+/// A keyword of a size, without its older names.
+fn size_keyword(name: &str) -> ParseResult<SizeKeyword> {
+    Ok(match name {
+        "min-content" => SizeKeyword::MinContent,
+        "max-content" => SizeKeyword::MaxContent,
+        "fit-content" => SizeKeyword::FitContent,
+        "stretch" => SizeKeyword::Stretch,
+        _ => return Err(ParseError::Unexpected),
     })
 }
 
@@ -1449,7 +1447,17 @@ pub(crate) fn parse_flex_basis(p: &mut Parser<'_>) -> ParseResult<SpecifiedFlexB
     if p.expect_ident_matching("content").is_ok() {
         return Ok(SpecifiedFlexBasis::Content);
     }
-    parse_size(p, false, false).map(SpecifiedFlexBasis::Size)
+    // The older names of the keywords are not valid here (Chrome 159).
+    let keyword = p.try_parse(|p| size_keyword(&p.expect_ident()?.to_ascii_lowercase()));
+    let size = match keyword {
+        Ok(keyword) => SpecifiedSize::Keyword(keyword),
+        Err(_) if p.expect_ident_matching("auto").is_ok() => SpecifiedSize::Auto,
+        Err(_) => {
+            let lp = parse_length_percentage(p, LengthOptions::NON_NEGATIVE)?;
+            SpecifiedSize::LengthPercentage(lp)
+        }
+    };
+    Ok(SpecifiedFlexBasis::Size(size))
 }
 
 /// The box alignment property being parsed.

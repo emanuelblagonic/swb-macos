@@ -725,3 +725,35 @@ fn the_fields_work_without_scripts() {
         assert_eq!(page.control_value(field).as_deref(), Some("2026-01-30"));
     });
 }
+
+#[test]
+fn the_button_of_a_file_field_has_a_style() {
+    const PAGE: &str = "<!DOCTYPE html><style>#c::file-selector-button{color:red;padding:4px 9px}\
+.big::file-selector-button{font-size:2em}</style><input type=file id=a><input type=file id=b disabled>\
+<input type=file id=c><input type=file id=d class=big style='font-size:20px'><input id=e>";
+    // The color of the border is that of all buttons of swb (`ua.css`), not Chrome's.
+    const STYLE: &str = "[...'abcde'].map(id=>{const s=getComputedStyle(document.getElementById(id),\
+'::file-selector-button');return ['display','color','backgroundColor','paddingLeft','paddingTop',\
+'marginRight','fontSize','whiteSpace','textAlign'].map(k=>s[k]).join('|')}).join(' / ')";
+    on_page_thread(|| {
+        let mut page = new_page(Arc::new(OnePage::new(PAGE)), 1, Size::new(800.0, 600.0));
+        page.set_javascript(true);
+        page.navigate(common::CASE_PAGE.parse().expect("a URL"));
+        assert!(page.wait_until_loaded(Duration::from_secs(20)));
+        let styles = text(&mut page, STYLE);
+        let button =
+            "inline-block|rgb(0, 0, 0)|rgb(239, 239, 239)|6px|1px|4px|13.3333px|nowrap|center";
+        let want = [
+            button.to_owned(),
+            button
+                .replace("(0, 0, 0)", "a(16, 16, 16, 0.3)")
+                .replace("(239, 239, 239)", "a(239, 239, 239, 0.3)"),
+            button
+                .replace("(0, 0, 0)", "(255, 0, 0)")
+                .replace("6px|1px", "9px|4px"),
+            button.replace("13.3333px", "40px"),
+            "inline|rgb(0, 0, 0)|rgba(0, 0, 0, 0)|0px|0px|0px|13.3333px|normal|start".to_owned(),
+        ];
+        assert_eq!(styles.split(" / ").collect::<Vec<_>>(), want);
+    });
+}

@@ -694,14 +694,21 @@ mod tests {
             Size::LengthPercentage(LengthPercentage::Percent(0.5))
         );
         assert_eq!(s.height, Size::LengthPercentage(px(32.0)));
-        assert_eq!(s.min_width, Size::MinContent);
+        assert_eq!(s.min_width, Size::Keyword(SizeKeyword::MinContent));
         assert_eq!(s.max_width, MaxSize::None);
-        let s = style(
-            "width: fit-content(100px); max-height: max-content; height: -webkit-fill-available",
-        );
-        assert_eq!(s.width, Size::FitContent(Some(px(100.0))));
-        assert_eq!(s.max_height, MaxSize::MaxContent);
-        assert_eq!(s.height, Size::Auto);
+        let s = style("width: Stretch; max-height: max-content; height: -webkit-fill-available");
+        assert_eq!(s.width, Size::Keyword(SizeKeyword::Stretch));
+        assert_eq!(s.max_height, MaxSize::Keyword(SizeKeyword::MaxContent));
+        assert_eq!(s.height, Size::Keyword(SizeKeyword::Stretch));
+        let s = style("min-width: -webkit-fit-content; flex-basis: fit-content");
+        let fit = Size::Keyword(SizeKeyword::FitContent);
+        assert_eq!(s.min_width, fit);
+        assert_eq!(s.flex_basis, FlexBasis::Size(fit));
+        // Measured in Chrome 159.
+        assert!(!valid("width", "fit-content(100px)"));
+        assert!(!valid("width", "-moz-available"));
+        assert!(!valid("max-width", "-moz-fit-content"));
+        assert!(!valid("flex-basis", "-webkit-fit-content"));
         assert!(!valid("width", "-10px"));
         assert!(!valid("max-width", "auto"));
         assert!(!valid("min-width", "none"));

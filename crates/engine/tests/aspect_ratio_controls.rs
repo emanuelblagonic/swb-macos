@@ -57,34 +57,6 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
     ),
     (
-        "ctl-file-auto",
-        0,
-        "0,0 303x151.5",
-        "0,0 85.38x42.69",
-        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
-    ),
-    (
-        "ctl-file-min-max",
-        1,
-        "100,0 100x10",
-        "100,30 100x10",
-        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
-    ),
-    (
-        "ctl-file-min-max",
-        2,
-        "200,0 40x50",
-        "200,15 40x50",
-        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
-    ),
-    (
-        "ctl-file-flex-stretch",
-        0,
-        "0,0 303x80",
-        "0,0 160x80",
-        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
-    ),
-    (
         "ctl-file-inline",
         0,
         "13.34,0 303x40",
@@ -296,9 +268,38 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
     ),
 ];
 
-/// The date and color fields where they are text fields (`swb_style::FIELD_PARTS` is off).
+/// The date and color fields where they are text fields, and the file field where it is one
+/// button (`swb_style::FIELD_PARTS` is off).
 #[cfg(not(target_os = "macos"))]
 const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
+    (
+        "ctl-file-auto",
+        0,
+        "0,0 303x151.5",
+        "0,0 85.38x42.69",
+        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
+    ),
+    (
+        "ctl-file-min-max",
+        1,
+        "100,0 100x10",
+        "100,30 100x10",
+        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
+    ),
+    (
+        "ctl-file-min-max",
+        2,
+        "200,0 40x50",
+        "200,15 40x50",
+        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
+    ),
+    (
+        "ctl-file-flex-stretch",
+        0,
+        "0,0 303x80",
+        "0,0 160x80",
+        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
+    ),
     (
         "ctl-color-width",
         0,

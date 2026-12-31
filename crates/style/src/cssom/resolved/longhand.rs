@@ -1045,10 +1045,7 @@ fn size(v: &Size) -> String {
     match v {
         Size::Auto => "auto".to_owned(),
         Size::LengthPercentage(v) => lp(v),
-        Size::MinContent => "min-content".to_owned(),
-        Size::MaxContent => "max-content".to_owned(),
-        Size::FitContent(None) => "fit-content".to_owned(),
-        Size::FitContent(Some(v)) => format!("fit-content({})", lp(v)),
+        Size::Keyword(keyword) => keyword.as_str().to_owned(),
     }
 }
 
@@ -1056,10 +1053,7 @@ fn max_size(v: &MaxSize) -> String {
     match v {
         MaxSize::None => "none".to_owned(),
         MaxSize::LengthPercentage(v) => lp(v),
-        MaxSize::MinContent => "min-content".to_owned(),
-        MaxSize::MaxContent => "max-content".to_owned(),
-        MaxSize::FitContent(None) => "fit-content".to_owned(),
-        MaxSize::FitContent(Some(v)) => format!("fit-content({})", lp(v)),
+        MaxSize::Keyword(keyword) => keyword.as_str().to_owned(),
     }
 }
 

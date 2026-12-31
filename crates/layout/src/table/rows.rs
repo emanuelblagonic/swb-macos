@@ -17,29 +17,12 @@ use std::ops::Range;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct RowData {
     pub(crate) height: f32,
-    /// The baseline of the row, from its top, or from its bottom without a
-    /// cell that is aligned by its baseline ([`RowData::used_baseline`]).
-    pub(crate) baseline: f32,
-    /// True if `baseline` counts from the bottom.
-    pub(crate) baseline_from_bottom: bool,
     /// A percentage height (100% is 100.0).
     pub(crate) percent: Option<f32>,
     /// True if the row or one of its cells has a specified height.
     pub(crate) constrained: bool,
     /// True if a cell with a `rowspan` greater than 1 starts in the row.
     pub(crate) has_rowspan_start: bool,
-}
-
-impl RowData {
-    /// The baseline from the top of the row, which can be taller now than its
-    /// cells need.
-    pub(crate) fn used_baseline(&self) -> f32 {
-        if self.baseline_from_bottom {
-            (self.height - self.baseline).max(0.0)
-        } else {
-            self.baseline
-        }
-    }
 }
 
 /// The height constraints of a row group.

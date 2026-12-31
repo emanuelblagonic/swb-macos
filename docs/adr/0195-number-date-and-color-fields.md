@@ -1,6 +1,6 @@
 # ADR 0195: Number, date and color fields
 
-Status: accepted (2026-12-30)
+Status: accepted (2026-12-30), section 9 added 2026-12-31
 
 ## Context
 
@@ -60,6 +60,14 @@ can give to the parts (`::-webkit-inner-spin-button` and others).
    tell the format from the width of a field, as in Chrome.
 8. **A panel needs a click or a key of the user** (HTML "show the picker, if
    applicable"), and uses it up: a page cannot open panels again and again.
+9. **A file field** is a button and a text beside it, on macOS. Before, the whole field was one
+   button. The button is a box of the pseudo-element `::file-selector-button`, which many pages
+   give their own look; it can also float, be a block or be hidden. The field is as wide as 34
+   digits, or as its content with `field-sizing: content`. The text is "No file chosen", the
+   name of the file or the number of files. A name that does not fit is cut in the middle, so
+   that its end stays visible. All of it was measured in Chrome 159.
+   Departure: in a field with `dir=rtl` the button stays on the left, because swb has no lines
+   from right to left.
 
 ## Consequences
 

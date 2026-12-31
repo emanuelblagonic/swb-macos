@@ -104,7 +104,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
-| `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | this commit | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
+| `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | e8942e7f | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
 | Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
@@ -121,6 +121,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
 | Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | cbc7ce85 | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
+| Look of a file field: a button (`::file-selector-button`) and the names beside it | macOS (`swb_style::FIELD_PARTS`) | this commit | 0195 | English texts; the button stays on the left with `dir=rtl` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
 
 ### WebGL (needs the feature `webgl`)
@@ -250,6 +251,11 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Flex and grid containers (ADR 0200): `baseline`, `last baseline`, `safe` and `wrap-reverse` act; before, the items stood at the
   start. A percentage height counts inside flex items with a definite height, and in an image or an inline block that stands
   beside blocks. A form field with a percentage width shrinks in a row. `getComputedStyle` gives `safe` and `last baseline`.
+- `min-content`, `max-content`, `fit-content` and `stretch` act in all size properties and in all containers (ADR 0202); before, only in the
+  `width` of blocks. An image or a box with a ratio in a row or an area with a definite height takes its width from that height.
+- A percentage height is one of the container's height after its `min-height` and `max-height`; a button with a definite height is a base for the boxes in it;
+  boxes that fit their contents count pictures with a percentage height or width as Chrome does; a row of a table takes its baseline from the final layout of
+  its cells (ADR 0202).
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and
   `@container` outside of style rules, a rule does not end at `;`: `@media all { a {}; b {} }` has no `b`, as in Chrome.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their

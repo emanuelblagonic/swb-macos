@@ -21,7 +21,9 @@
 
 use std::sync::Arc;
 
-use swb_style::{BoxSizing, Clear, ComputedStyle, Display, LengthPercentageOrAuto, MaxSize, Size};
+use swb_style::{
+    BoxSizing, Clear, ComputedStyle, Display, LengthPercentageOrAuto, MaxSize, Size, SizeKeyword,
+};
 
 use crate::aspect::GivenHeight;
 use crate::box_tree::{
@@ -33,7 +35,8 @@ use crate::floats::{
 use crate::fragment::{BoxContent, BoxFragment, Fragment, hold_placeholders};
 use crate::geom::{Edges, Point, Rect, clamp_length};
 use crate::inline::text_align_offset;
-use crate::intrinsic::keyword_width;
+use crate::intrinsic::ContentSizes;
+use crate::keywords::{Keywords, definite_height, limits_to_content};
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
 use crate::memory::LayoutKind;
 use crate::positioned::{StaticParent, placeholder};
@@ -224,22 +227,24 @@ pub(crate) fn outer_size(box_sizing: BoxSizing, v: f32, border_padding: f32) -> 
 }
 
 /// Clamps a content-box width between `min-width` and `max-width`.
-pub(crate) fn clamp_width(style: &ComputedStyle, width: f32, cb_width: f32, edges: f32) -> f32 {
-    let max = resolve_max_size(&style.max_width, Some(cb_width), style.box_sizing, edges);
-    let min =
-        resolve_size(&style.min_width, Some(cb_width), style.box_sizing, edges).unwrap_or(0.0);
-    let w = max.map_or(width, |m| width.min(m));
-    w.max(min)
+pub(crate) fn clamp_width(
+    style: &ComputedStyle,
+    width: f32,
+    cb_width: f32,
+    edges: f32,
+    keywords: Keywords,
+) -> f32 {
+    SizeLimits::of_width(style, Some(cb_width), edges, keywords).clamp(width)
 }
 
 /// Clamps a content-box height between `min-height` and `max-height`.
 pub(crate) fn clamp_height(
     style: &ComputedStyle,
     height: f32,
-    cb_height: Option<f32>,
+    cb: ContainingBlock,
     edges: f32,
 ) -> f32 {
-    SizeLimits::of_height(style, cb_height, edges).clamp(height)
+    SizeLimits::of_height(style, cb, edges).clamp(height)
 }
 
 /// The used minimum and maximum size of a box on one axis (`min-height`
@@ -288,13 +293,39 @@ impl SizeLimits {
         }
     }
 
-    /// The height limits of a box with `style` in a containing block of
-    /// height `cb_height` (percentages of an indefinite height are
-    /// ignored). `edges` is the vertical padding and border.
-    pub(crate) fn of_height(style: &ComputedStyle, cb_height: Option<f32>, edges: f32) -> Self {
+    /// The height limits of a box with `style` in the containing block `cb`
+    /// (percentages of an indefinite height are ignored, and so are the keywords
+    /// of the content). `edges` is the vertical padding and border.
+    pub(crate) fn of_height(style: &ComputedStyle, cb: ContainingBlock, edges: f32) -> Self {
+        let keywords = Keywords::of_height(style, cb, edges);
+        SizeLimits::of_height_with(style, cb.height, edges, keywords)
+    }
+
+    /// [`SizeLimits::of_height`] for a box whose content is `content` high.
+    pub(crate) fn of_content_height(
+        style: &ComputedStyle,
+        cb: ContainingBlock,
+        edges: f32,
+        content: f32,
+    ) -> Self {
+        let keywords = Keywords::of_height(style, cb, edges).with_content_height(content);
+        SizeLimits::of_height_with(style, cb.height, edges, keywords)
+    }
+
+    /// [`SizeLimits::of_height`] with the sizes `keywords`.
+    pub(crate) fn of_height_with(
+        style: &ComputedStyle,
+        cb_height: Option<f32>,
+        edges: f32,
+        keywords: Keywords,
+    ) -> Self {
+        let (min, max) = (&style.min_height, &style.max_height);
         SizeLimits::new(
-            resolve_size(&style.min_height, cb_height, style.box_sizing, edges).unwrap_or(0.0),
-            resolve_max_size(&style.max_height, cb_height, style.box_sizing, edges)
+            keywords
+                .size(min, cb_height, style.box_sizing, edges)
+                .unwrap_or(0.0),
+            keywords
+                .max_size(max, cb_height, style.box_sizing, edges)
                 .unwrap_or(f32::INFINITY),
         )
     }
@@ -302,10 +333,19 @@ impl SizeLimits {
     /// The same limits for `min-width` and `max-width` against the
     /// containing block width `cb_width`. `edges` is the horizontal
     /// padding and border.
-    pub(crate) fn of_width(style: &ComputedStyle, cb_width: Option<f32>, edges: f32) -> Self {
+    pub(crate) fn of_width(
+        style: &ComputedStyle,
+        cb_width: Option<f32>,
+        edges: f32,
+        keywords: Keywords,
+    ) -> Self {
+        let (min, max) = (&style.min_width, &style.max_width);
         SizeLimits::new(
-            resolve_size(&style.min_width, cb_width, style.box_sizing, edges).unwrap_or(0.0),
-            resolve_max_size(&style.max_width, cb_width, style.box_sizing, edges)
+            keywords
+                .size(min, cb_width, style.box_sizing, edges)
+                .unwrap_or(0.0),
+            keywords
+                .max_size(max, cb_width, style.box_sizing, edges)
                 .unwrap_or(f32::INFINITY),
         )
     }
@@ -354,18 +394,19 @@ pub(crate) fn fill_width(
 /// containing block's width, or a layout opportunity next to floats with
 /// the box's margins). Percentages resolve against the containing block.
 /// `width` is the content width if already known (for example from
-/// shrink-to-fit); otherwise it comes from the style. Returns (content
-/// width, margin-left, margin-right).
+/// shrink-to-fit); otherwise it comes from the style, with `keywords`.
+/// Returns (content width, margin-left, margin-right).
 fn block_width_and_margins(
     style: &ComputedStyle,
     cb: ContainingBlock,
     available: f32,
     edges: &BoxEdges,
     width: Option<f32>,
+    keywords: Keywords,
 ) -> (f32, f32, f32) {
     let edge_sum = edges.sum().horizontal();
     let specified =
-        width.or_else(|| resolve_size(&style.width, Some(cb.width), style.box_sizing, edge_sum));
+        width.or_else(|| keywords.size(&style.width, Some(cb.width), style.box_sizing, edge_sum));
     let margin_left = style.margin_left.resolve(cb.width);
     let margin_right = style.margin_right.resolve(cb.width);
 
@@ -392,7 +433,7 @@ fn block_width_and_margins(
     };
 
     let (w, ml, mr) = solve(specified);
-    let clamped = clamp_width(style, w, cb.width, edge_sum);
+    let clamped = clamp_width(style, w, cb.width, edge_sum, keywords);
     if (clamped - w).abs() > f32::EPSILON {
         solve(Some(clamped))
     } else {
@@ -443,13 +484,18 @@ impl Baselines {
 
     /// The baselines a child contributes to its parent. A scroll
     /// container's last baseline is its block-end margin edge (its content
-    /// can be scrolled out of view), as in Chromium and CSS Align 3 §9.1.
+    /// can be scrolled out of view), as in Chromium and CSS Align 3 §9.1;
+    /// a replaced element is none, whatever its `overflow`.
     /// A flex or grid container contributes its first baseline as the last
     /// one too (Chromium's `UseLastBaselineForInlineBaseline`).
     fn of(fragment: &BoxFragment, margin_bottom: f32) -> Baselines {
         let style = &fragment.style;
-        let scroll_container =
-            style.overflow_x.is_scroll_container() || style.overflow_y.is_scroll_container();
+        let replaced = matches!(
+            fragment.content,
+            BoxContent::Image(_) | BoxContent::Media(_) | BoxContent::Svg(_) | BoxContent::Frame(_)
+        );
+        let scroll_container = !replaced
+            && (style.overflow_x.is_scroll_container() || style.overflow_y.is_scroll_container());
         let flex_or_grid = matches!(
             style.display,
             Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
@@ -1285,31 +1331,24 @@ fn compute_block_box<'a>(
     ctx.layout_units += 1;
     let style = &base.style;
     let edges = BoxEdges::resolve(style, cb.width);
-    let ratio_width = crate::aspect::auto_width(style, &edges, (cb.width, cb.height), || {
+    let ratio_width = crate::aspect::auto_width(style, &edges, cb, || {
         fill_width(style, cb.width, cb.width, &edges)
     });
-    // A `fit-content` limit that does not resolve is what `auto` fills.
-    let keyword = keyword_width(
-        style,
-        cb.width,
-        edges.sum().horizontal(),
-        fill_width(style, cb.width, cb.width, &edges),
-        || crate::intrinsic::container_content_sizes(ctx, contents, style),
-    );
+    let fill = fill_width(style, cb.width, cb.width, &edges);
+    let keywords = Keywords::of_width(style, Some(fill), || {
+        crate::intrinsic::with_height_base(ctx, cb.height, |ctx| {
+            crate::intrinsic::block_content_sizes(ctx, base, contents, marker)
+        })
+    });
     let (width, margin_left, _) =
-        block_width_and_margins(style, cb, cb.width, &edges, keyword.or(ratio_width));
+        block_width_and_margins(style, cb, cb.width, &edges, ratio_width, keywords);
     let border_width = width + edges.sum().horizontal();
     let margin_left =
         margin_left + webkit_align_offset_in(parent_style, style, border_width, cb, cb.width);
-    let specified_height = resolve_size(
-        &style.height,
-        cb.height,
-        style.box_sizing,
-        edges.sum().vertical(),
-    );
+    let specified_height = definite_height(style, cb, edges.sum().vertical());
     // A height from the aspect ratio is definite (percentage heights of the
     // children resolve against it), but the box can still grow.
-    let ratio_height = crate::aspect::auto_height(style, &edges, width, cb.height);
+    let ratio_height = crate::aspect::auto_height(style, &edges, width, cb);
     let grows = crate::aspect::grows(style, ratio_height);
     let specified_height = specified_height.or(ratio_height);
     let options = collapse_options(style, &edges, cb, specified_height);
@@ -1332,7 +1371,7 @@ fn compute_block_box<'a>(
     let children_height = if base.node.is_none() {
         cb.height
     } else {
-        specified_height
+        specified_height.map(|h| clamp_height(style, h, cb, edges.sum().vertical()))
     };
     let content_offset = margin_left + edges.sum().left;
     shift_markers(markers, content_offset);
@@ -1372,17 +1411,13 @@ fn collapse_options(
     cb: ContainingBlock,
     specified_height: Option<f32>,
 ) -> ChildOptions {
-    let min_height = resolve_size(
-        &style.min_height,
-        cb.height,
-        style.box_sizing,
-        edges.sum().vertical(),
-    );
+    let vertical = edges.sum().vertical();
+    let min_height = SizeLimits::of_height(style, cb, vertical).min();
     ChildOptions {
         collapse_with_parent_start: edges.border.top == 0.0 && edges.padding.top == 0.0,
         collapse_with_parent_end: has_no_bottom_edge(edges)
             && specified_height.is_none()
-            && min_height.unwrap_or(0.0) <= 0.0,
+            && min_height <= 0.0,
     }
 }
 
@@ -1447,17 +1482,24 @@ fn end_block_box(
 ) -> BlockResult {
     let style = &base.style;
     let vertical_edges = edges.sum().vertical();
+    // Size containment on a block that is not a formatting context root
+    // (`contain: size` alone): the auto height is that of an empty box
+    // (`contain-size-bfc`, ADR 0038). The children's margins still
+    // collapse as usual.
+    let natural_height = if style.has_size_containment() {
+        style.contain_intrinsic_height.size()
+    } else {
+        children.content_height
+    };
     let content_height = match end.specified_height {
         Some(h) if end.grows => h.max(children.content_height),
         Some(h) => h,
-        // Size containment on a block that is not a formatting context root
-        // (`contain: size` alone): the auto height is that of an empty box
-        // (`contain-size-bfc`, ADR 0038). The children's margins still
-        // collapse as usual.
-        None if style.has_size_containment() => style.contain_intrinsic_height.size(),
-        None => children.content_height,
+        None => natural_height,
     };
-    let height = clamp_height(style, content_height, cb.height, vertical_edges);
+    let width = end.border_width - edges.sum().horizontal();
+    let natural_height = crate::aspect::content_height(style, edges, width, natural_height);
+    let height = SizeLimits::of_content_height(style, cb, vertical_edges, natural_height)
+        .clamp(content_height);
     let mut start = CollapsedMargin::new(end.margin_top);
     if end.options.collapse_with_parent_start {
         start = start.adjoin(children.start_margin);
@@ -1637,9 +1679,10 @@ pub(crate) fn relative_offset(style: &ComputedStyle, cb: ContainingBlock) -> (f3
 /// `contain-intrinsic-block-size` within `min-height` and `max-height`
 /// (ADR 0038). `None` for other grids.
 fn contained_grid_height(style: &ComputedStyle, cb: ContainingBlock, edges: f32) -> Option<f32> {
-    let auto = resolve_size(&style.height, cb.height, style.box_sizing, edges).is_none();
+    let auto = definite_height(style, cb, edges).is_none();
     (style.has_size_containment() && auto).then(|| {
-        SizeLimits::of_height(style, cb.height, edges).clamp(style.contain_intrinsic_height.size())
+        let content = style.contain_intrinsic_height.size();
+        SizeLimits::of_content_height(style, cb, edges, content).clamp(content)
     })
 }
 
@@ -1688,7 +1731,7 @@ pub(crate) fn layout_item_of_height(
 
 /// The content height that a container gives a box.
 #[derive(Clone, Copy)]
-enum ContentHeight {
+pub(crate) enum ContentHeight {
     /// None: the box takes its own.
     Own,
     /// A definite one.
@@ -1708,8 +1751,9 @@ pub(crate) fn natural_height(
     cb: ContainingBlock,
 ) -> f32 {
     let style = &ib.base.style;
-    let is_natural =
-        style.height.is_auto() && SizeLimits::of_height(style, cb.height, 0.0).is_none();
+    let is_natural = style.height.is_auto()
+        && !limits_to_content(style)
+        && SizeLimits::of_height(style, cb, 0.0).is_none();
     let fragment = if is_natural || matches!(ib.contents, IndependentContents::Replaced(_)) {
         layout_flex_item(ctx, ib, content_width, None, cb)
     } else {
@@ -1724,7 +1768,7 @@ pub(crate) fn natural_height(
             // count (`control::intrinsic_height`).
             let is_control = matches!(ib.contents, IndependentContents::Control(_));
             natural.height = if is_control && !style.height.is_auto() {
-                Size::FitContent(None)
+                Size::Keyword(SizeKeyword::FitContent)
             } else {
                 Size::Auto
             };
@@ -1758,7 +1802,7 @@ fn compute_sized(
         ContentHeight::Fixed(h) => (Some(h), Some(h)),
     };
     if let IndependentContents::Control(control) = &ib.contents {
-        return crate::control::layout(ctx, base, control, content_width, content_height, cb);
+        return crate::control::layout(ctx, base, control, content_width, given, cb);
     }
     let style = &base.style;
     let edges = BoxEdges::resolve(style, cb.width);
@@ -1771,7 +1815,7 @@ fn compute_sized(
     // The height from the aspect ratio of a block, flex or grid container.
     let ratio_height = match content_height {
         None if crate::aspect::applies_to(ib) => {
-            crate::aspect::auto_height(style, &edges, content_width, cb.height)
+            crate::aspect::auto_height(style, &edges, content_width, cb)
         }
         _ => None,
     };
@@ -1786,25 +1830,20 @@ fn compute_sized(
         return crate::grid::layout(ctx, base, children, content_width, given, cb);
     }
     let specified_height = content_height
-        .or_else(|| {
-            resolve_size(
-                &style.height,
-                cb.height,
-                style.box_sizing,
-                edge_sum.vertical(),
-            )
-        })
+        .or_else(|| definite_height(style, cb, edge_sum.vertical()))
         .or(ratio_height);
-    let child_cb = ContainingBlock {
-        width: content_width,
-        height: specified_height.filter(|_| fixed.is_none()),
-    };
     // A given content height is final; otherwise min-height and max-height
     // apply (flex layout uses them too).
     let limits = match (content_height, fixed) {
         (_, Some(h)) => SizeLimits::new(h, h),
         (Some(_), None) => SizeLimits::NONE,
-        (None, None) => SizeLimits::of_height(style, cb.height, edge_sum.vertical()).growing(grows),
+        (None, None) => height_limits(ctx, ib, base, content_width, cb).growing(grows),
+    };
+    let child_cb = ContainingBlock {
+        width: content_width,
+        height: specified_height
+            .filter(|_| fixed.is_none())
+            .map(|h| limits.clamp(h)),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib
@@ -1859,6 +1898,41 @@ fn compute_sized(
     fragment
 }
 
+/// The height limits of `ib` with `base` in place of its own ([`compute_sized`]), at a
+/// content width of `content_width`.
+pub(crate) fn height_limits(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    base: &BoxBase,
+    content_width: f32,
+    cb: ContainingBlock,
+) -> SizeLimits {
+    let style = &base.style;
+    let edges = BoxEdges::resolve(style, cb.width).sum().vertical();
+    if limits_to_content(style) {
+        let content = limit_content_height(ctx, ib, content_width, cb);
+        SizeLimits::of_content_height(style, cb, edges, content)
+    } else {
+        SizeLimits::of_height(style, cb, edges)
+    }
+}
+
+/// The height that `min-content` and `max-content` stand for in the limits of the height of
+/// `ib` at a content width of `content_width`.
+pub(crate) fn limit_content_height(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    content_width: f32,
+    cb: ContainingBlock,
+) -> f32 {
+    let content = natural_height(ctx, ib, content_width, cb);
+    if !crate::aspect::applies_to(ib) {
+        return content;
+    }
+    let edges = BoxEdges::resolve(&ib.base.style, cb.width);
+    crate::aspect::content_height(&ib.base.style, &edges, content_width, content)
+}
+
 /// What a replaced element of the content size `size` shows.
 fn replaced_content(
     ctx: &mut LayoutContext<'_>,
@@ -1881,8 +1955,8 @@ fn replaced_content(
 
 /// Lays out the contents of an independent box in its content box `cb`,
 /// with the formatting context that the box establishes. `limits` are the
-/// box's min-height and max-height; only flex layout uses them (`cb.height`
-/// is the box's height before they apply).
+/// box's min-height and max-height; only flex layout uses them (they apply to `cb.height`
+/// already).
 pub(crate) fn layout_contents<'a>(
     ctx: &mut LayoutContext<'_>,
     ib: &'a IndependentBox,
@@ -1901,12 +1975,6 @@ pub(crate) fn layout_contents<'a>(
             layout_flow_root(ctx, container, style, cb, markers)
         }
         IndependentContents::Flex(items) => {
-            // §9.2 step 2: a definite height is clamped by the container's
-            // min-height and max-height.
-            let cb = ContainingBlock {
-                width: cb.width,
-                height: cb.height.map(|h| limits.clamp(h)),
-            };
             let layout = crate::flex::layout_flex(ctx, style, items, cb, limits);
             let mut inflow = crate::scroll::margin_box_extent(&layout.fragments, cb);
             inflow.height = inflow.height.max(layout.content_height);
@@ -1967,35 +2035,35 @@ fn layout_independent_in(
     }
     let style = &ib.base.style;
     let edges = BoxEdges::resolve(style, cb.width);
-    let (width, margin_left, content_height) =
-        if let IndependentContents::Replaced(r) = &ib.contents {
-            let (w, h) = crate::replaced::used_size(style, r, cb, &edges);
-            let (_, ml, _) = block_width_and_margins(style, cb, available, &edges, Some(w));
-            (w, ml, Some(h))
-        } else if let IndependentContents::Control(_) = &ib.contents {
-            // Controls do not fill their containing block.
-            let w = shrink_to_fit_width(ctx, ib, cb, available, &edges);
-            let (_, ml, _) = block_width_and_margins(style, cb, available, &edges, Some(w));
-            (w, ml, None)
-        } else {
-            let ratio_width = crate::aspect::applies_to(ib)
-                .then(|| {
-                    crate::aspect::auto_width(style, &edges, (cb.width, cb.height), || {
-                        fill_width(style, cb.width, available, &edges)
-                    })
+    let (width, margin_left, content_height) = if let IndependentContents::Replaced(r) =
+        &ib.contents
+    {
+        let (w, h) = crate::replaced::used_size(style, r, cb, &edges);
+        let keywords = Keywords::new(ContentSizes { min: w, max: w }, Some(w));
+        let (_, ml, _) = block_width_and_margins(style, cb, available, &edges, Some(w), keywords);
+        (w, ml, Some(h))
+    } else if let IndependentContents::Control(_) = &ib.contents {
+        // Controls do not fill their containing block.
+        let w = shrink_to_fit_width(ctx, ib, cb, available, &edges);
+        let keywords = Keywords::new(ContentSizes { min: w, max: w }, Some(w));
+        let (_, ml, _) = block_width_and_margins(style, cb, available, &edges, Some(w), keywords);
+        (w, ml, None)
+    } else {
+        let ratio_width = crate::aspect::applies_to(ib)
+            .then(|| {
+                crate::aspect::auto_width(style, &edges, cb, || {
+                    fill_width(style, cb.width, available, &edges)
                 })
-                .flatten();
-            let keyword = keyword_width(
-                style,
-                cb.width,
-                edges.sum().horizontal(),
-                fill_width(style, cb.width, available, &edges),
-                || crate::intrinsic::independent_content_sizes(ctx, ib),
-            );
-            let (w, ml, _) =
-                block_width_and_margins(style, cb, available, &edges, keyword.or(ratio_width));
-            (w, ml, None)
-        };
+            })
+            .flatten();
+        let fill = fill_width(style, cb.width, available, &edges);
+        let keywords = Keywords::of_width(style, Some(fill), || {
+            crate::intrinsic::content_sizes_in(ctx, ib, cb.height, None)
+        });
+        let (w, ml, _) =
+            block_width_and_margins(style, cb, available, &edges, ratio_width, keywords);
+        (w, ml, None)
+    };
     let mut fragment = layout_sized(ctx, ib, width, content_height, cb);
     fragment.border_rect.x = margin_left;
     LaidOutBlock {
@@ -2290,22 +2358,23 @@ fn shrink_to_fit_width(
 ) -> f32 {
     let style = &ib.base.style;
     let edge_sum = edges.sum().horizontal();
+    let fill = fill_width(style, cb.width, available, edges);
+    let sizes =
+        |ctx: &mut LayoutContext<'_>| crate::intrinsic::content_sizes_in(ctx, ib, cb.height, None);
+    let keywords = Keywords::of_width(style, Some(fill), || sizes(ctx));
     let fit = |ctx: &mut LayoutContext<'_>| {
-        let sizes = crate::intrinsic::independent_content_sizes(ctx, ib);
-        let margin_left = margin_or_zero(&style.margin_left, cb.width);
-        let margin_right = margin_or_zero(&style.margin_right, cb.width);
-        let available = (available - margin_left - margin_right - edge_sum).max(0.0);
-        sizes.max.min(available).max(sizes.min)
+        let sizes = sizes(ctx);
+        sizes.max.min(fill).max(sizes.min)
     };
     if crate::aspect::applies_to(ib)
-        && let Some(width) =
-            crate::aspect::auto_width(style, edges, (cb.width, cb.height), || fit(ctx))
+        && let Some(width) = crate::aspect::auto_width(style, edges, cb, || fit(ctx))
     {
-        return clamp_width(style, width, cb.width, edge_sum);
+        return clamp_width(style, width, cb.width, edge_sum, keywords);
     }
-    let width = resolve_size(&style.width, Some(cb.width), style.box_sizing, edge_sum)
+    let width = keywords
+        .size(&style.width, Some(cb.width), style.box_sizing, edge_sum)
         .unwrap_or_else(|| fit(ctx));
-    clamp_width(style, width, cb.width, edge_sum)
+    clamp_width(style, width, cb.width, edge_sum, keywords)
 }
 
 /// Lays out a flex or grid item with a fixed content-box width and,

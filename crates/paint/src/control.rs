@@ -91,7 +91,8 @@ pub(crate) fn native_look(
             }
             ControlKind::Checkbox => checkbox(&mut items, control, accent(style), rect),
             ControlKind::Radio => radio(&mut items, control, accent(style), rect),
-            ControlKind::Range { .. }
+            ControlKind::File
+            | ControlKind::Range { .. }
             | ControlKind::Progress { .. }
             | ControlKind::Meter { .. } => {}
         }

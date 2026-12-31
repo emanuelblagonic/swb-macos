@@ -30,10 +30,12 @@
 
 use swb_style::ComputedStyle;
 
-use crate::block::{BoxEdges, SizeLimits, resolve_size};
+use crate::block::{BoxEdges, ContainingBlock, SizeLimits};
 use crate::box_tree::{IndependentBox, IndependentContents};
 use crate::control::ControlKind;
 use crate::geom::clamp_length;
+use crate::intrinsic::ContentSizes;
+use crate::keywords::{Keywords, definite_height};
 use crate::replaced::constrain_both;
 
 /// The preferred aspect ratio of a box with `style` and the box edges that
@@ -73,6 +75,21 @@ impl Ratio {
     /// The content width for the content height `height`.
     pub(crate) fn width(self, height: f32) -> f32 {
         clamp_length(((height + self.inside.1) * self.ratio - self.inside.0).max(0.0))
+    }
+
+    /// The content width `width` of a box whose height is `auto`, within the limits
+    /// `widths`, and `heights` through the ratio (the table of CSS 2.2 §10.4).
+    fn transfer(self, width: f32, widths: SizeLimits, heights: SizeLimits) -> f32 {
+        let height = self.height(width);
+        let (ow, oh) = self.inside;
+        let (width, _) = constrain_both(
+            width + ow,
+            height + oh,
+            self.ratio,
+            (widths.min() + ow, widths.max() + ow),
+            (heights.min() + oh, heights.max() + oh),
+        );
+        clamp_length((width - ow).max(0.0))
     }
 }
 
@@ -116,12 +133,11 @@ pub(crate) fn has_height_ratio(ib: &IndependentBox) -> bool {
 /// definite height through the ratio, or else from `tentative` (the width
 /// without the ratio: the available width or the shrink-to-fit width) with
 /// the minimum and maximum sizes transferred. `None` if the box has no
-/// ratio or its width is not `auto`. `cb_width` and `cb_height` are the
-/// containing block's.
+/// ratio or its width is not `auto`.
 pub(crate) fn auto_width(
     style: &ComputedStyle,
     edges: &BoxEdges,
-    (cb_width, cb_height): (f32, Option<f32>),
+    cb: ContainingBlock,
     tentative: impl FnOnce() -> f32,
 ) -> Option<f32> {
     if !style.width.is_auto() {
@@ -129,43 +145,151 @@ pub(crate) fn auto_width(
     }
     let ratio = Ratio::of(style, edges)?;
     let sum = edges.sum();
-    let heights = SizeLimits::of_height(style, cb_height, sum.vertical());
-    let widths = SizeLimits::of_width(style, Some(cb_width), sum.horizontal());
-    if let Some(h) = resolve_size(&style.height, cb_height, style.box_sizing, sum.vertical()) {
+    let heights = SizeLimits::of_height(style, cb, sum.vertical());
+    // The caller applies the keywords, which take the content sizes.
+    let none = Keywords::default();
+    let widths = SizeLimits::of_width(style, Some(cb.width), sum.horizontal(), none);
+    if let Some(h) = definite_height(style, cb, sum.vertical()) {
         return Some(widths.clamp(ratio.width(heights.clamp(h))));
     }
-    let w = tentative();
-    let h = ratio.height(w);
-    let (ow, oh) = ratio.inside;
-    let (w, _) = constrain_both(
-        w + ow,
-        h + oh,
-        ratio.ratio,
-        (widths.min() + ow, widths.max() + ow),
-        (heights.min() + oh, heights.max() + oh),
-    );
-    Some(clamp_length((w - ow).max(0.0)))
+    Some(ratio.transfer(tentative(), widths, heights))
+}
+
+/// How a box fills the area of a grid item or of an absolutely positioned box in one axis
+/// if its size there is `auto`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fill {
+    /// It does not: it has an `auto` margin or inset, or an alignment that does not stretch.
+    No,
+    /// With the alignment `normal`.
+    Normal,
+    /// With the alignment `stretch`.
+    Stretch,
+}
+
+/// The area of a box for [`auto_width_in_area`]. All sizes are of the content box.
+pub(crate) struct RatioArea {
+    /// The width that percentages refer to.
+    pub(crate) basis: f32,
+    /// The size with which the margin box fills the area; no height if it is not known yet.
+    pub(crate) available: (f32, Option<f32>),
+    /// The definite height that `height` gives the box.
+    pub(crate) specified_height: Option<f32>,
+    /// `min-height` and `max-height`.
+    pub(crate) heights: SizeLimits,
+    /// How the box fills the width and the height.
+    pub(crate) fill: (Fill, Fill),
+    /// True if the limits of the height also count for the width of a box that fills it with
+    /// `justify-self: stretch`: absolutely positioned boxes, not grid items.
+    pub(crate) limits_stretch: bool,
+}
+
+impl RatioArea {
+    /// The height of the box if it is definite before the width: specified, or stretched.
+    /// The alignment `normal` stretches the height of a box with a ratio only if the box
+    /// does not fill the width.
+    fn height(&self) -> Option<f32> {
+        let stretches = match self.fill.1 {
+            Fill::No => false,
+            Fill::Normal => self.fill.0 == Fill::No,
+            Fill::Stretch => true,
+        };
+        let stretched = self.available.1.filter(|_| stretches);
+        let height = self.specified_height.or(stretched)?;
+        Some(self.heights.clamp(height))
+    }
+
+    /// What `min-content` and `max-content` are for the width of a box in the area whose
+    /// height is definite, or can stretch: the width from the ratio. `None` for other boxes.
+    pub(crate) fn content_sizes(
+        &self,
+        style: &ComputedStyle,
+        edges: &BoxEdges,
+    ) -> Option<ContentSizes> {
+        let stretched = self.available.1.filter(|_| self.fill.1 != Fill::No);
+        let height = self.heights.clamp(self.specified_height.or(stretched)?);
+        let ratio = Ratio::of(style, edges)?;
+        Some(ContentSizes::both(ratio.width(height)))
+    }
+}
+
+/// What `min-content` and `max-content` are for the height of a box with the content width
+/// `width` and `content` as the height of its content: with a ratio, the height from it.
+pub(crate) fn content_height(
+    style: &ComputedStyle,
+    edges: &BoxEdges,
+    width: f32,
+    content: f32,
+) -> f32 {
+    Ratio::of(style, edges).map_or(content, |ratio| ratio.height(width))
+}
+
+/// The content width of a box with a ratio, without a definite height, whose content is
+/// `width` wide: within the limits of its width and those of its height through the ratio.
+pub(crate) fn limited_width(
+    style: &ComputedStyle,
+    edges: &BoxEdges,
+    cb: ContainingBlock,
+    width: f32,
+) -> Option<f32> {
+    let ratio = Ratio::of(style, edges)?;
+    let sum = edges.sum();
+    let none = Keywords::default();
+    let widths = SizeLimits::of_width(style, Some(cb.width), sum.horizontal(), none);
+    let heights = SizeLimits::of_height(style, cb, sum.vertical());
+    Some(ratio.transfer(width, widths, heights))
+}
+
+/// The content width of a box with a ratio and an `auto` width in an area, for the caller to
+/// clamp: the area's with `justify-self: stretch`, else from a definite height through the
+/// ratio, else the area's (`normal`) or `fit`, with the limits of the height transferred
+/// (§5.1; measured in Chromium 159, `size_cases.txt`). `None` if the
+/// width is not `auto` or there is no ratio.
+pub(crate) fn auto_width_in_area(
+    style: &ComputedStyle,
+    edges: &BoxEdges,
+    area: &RatioArea,
+    fit: impl FnOnce() -> f32,
+) -> Option<f32> {
+    if !style.width.is_auto() {
+        return None;
+    }
+    let ratio = Ratio::of(style, edges)?;
+    let stretch = area.fill.0 == Fill::Stretch;
+    if stretch && (area.specified_height.is_some() || !area.limits_stretch) {
+        return Some(area.available.0);
+    }
+    if let Some(height) = area.height().filter(|_| !stretch) {
+        return Some(ratio.width(height));
+    }
+    let width = match area.fill.0 {
+        Fill::No => fit(),
+        Fill::Normal | Fill::Stretch => area.available.0,
+    };
+    let none = Keywords::default();
+    let widths = SizeLimits::of_width(style, Some(area.basis), edges.sum().horizontal(), none);
+    Some(ratio.transfer(width, widths, area.heights))
 }
 
 /// The content height of a box with an `auto` height, a ratio and the
 /// content width `width`, within `min-height` and `max-height`; `None` if
 /// the height is not `auto` or there is no ratio. Percentage heights that
-/// do not resolve (`cb_height` is `None`) count as `auto`. The result is
+/// do not resolve (`cb` has no height) count as `auto`. The result is
 /// definite: percentage heights of the children resolve against it.
 pub(crate) fn auto_height(
     style: &ComputedStyle,
     edges: &BoxEdges,
     width: f32,
-    cb_height: Option<f32>,
+    cb: ContainingBlock,
 ) -> Option<f32> {
     let v = edges.sum().vertical();
     // The intrinsic size keywords (`fit-content`, `min-content`,
     // `max-content`) count as `auto` here: Chromium applies the ratio.
-    if resolve_size(&style.height, cb_height, style.box_sizing, v).is_some() {
+    if definite_height(style, cb, v).is_some() {
         return None;
     }
     let ratio = Ratio::of(style, edges)?;
-    Some(SizeLimits::of_height(style, cb_height, v).clamp(ratio.height(width)))
+    Some(SizeLimits::of_height(style, cb, v).clamp(ratio.height(width)))
 }
 
 /// True if a box whose height came from its ratio grows to the height of
@@ -214,19 +338,27 @@ impl GivenHeight {
     }
 }
 
-/// The content width of a box with a ratio and a definite `height`
-/// (`px`, no percentage) for its min-content and max-content sizes.
-/// `None` if the width is not `auto`, there is no ratio or the height is
-/// not definite.
-pub(crate) fn width_of_definite_height(style: &ComputedStyle) -> Option<f32> {
-    if !style.width.is_auto() {
+/// The content width of a box with a ratio and a definite height for its min-content and
+/// max-content sizes: its `height` (percentages of `base`), or `stretched`, the content
+/// height that it stretches to. `None` if the width is a length or a percentage, there is
+/// no ratio or the height is not definite.
+pub(crate) fn width_of_definite_height(
+    style: &ComputedStyle,
+    base: Option<f32>,
+    stretched: Option<f32>,
+) -> Option<f32> {
+    if style.width.as_length_percentage().is_some() {
         return None;
     }
     let edges = BoxEdges::resolve(style, 0.0);
     let ratio = Ratio::of(style, &edges)?;
     let v = edges.sum().vertical();
-    let h = resolve_size(&style.height, None, style.box_sizing, v)?;
-    Some(ratio.width(SizeLimits::of_height(style, None, v).clamp(h)))
+    let cb = ContainingBlock {
+        width: 0.0,
+        height: base,
+    };
+    let h = definite_height(style, cb, v).or(stretched)?;
+    Some(ratio.width(SizeLimits::of_height(style, cb, v).clamp(h)))
 }
 
 /// The content width of a box with a ratio and an `auto` width whose
@@ -253,7 +385,8 @@ pub(crate) fn transferred_width(
     edges: &BoxEdges,
 ) -> Option<f32> {
     let ratio = Ratio::of(style, edges)?;
-    let limits = SizeLimits::of_width(style, cb_width, edges.sum().horizontal());
+    let none = Keywords::default();
+    let limits = SizeLimits::of_width(style, cb_width, edges.sum().horizontal(), none);
     Some(limits.clamp(ratio.width(height)))
 }
 
@@ -507,6 +640,40 @@ mod tests {
         // The last item is 400 px wide (its transferred minimum width), not
         // the 380 px that are left.
         assert_eq!(s, [(100.0, 200.0), (120.0, 60.0), (400.0, 200.0)]);
+    }
+
+    /// The content of a flex item is its automatic minimum width, also if the ratio gives
+    /// less, and so the container is as wide (Chromium 159).
+    #[test]
+    fn the_content_is_the_minimum_width_of_a_flex_item_with_a_ratio() {
+        let item = |id: &str, item: &str| {
+            format!(
+                "<div id=r{id} style='display: flex; float: left; height: 80px'>\
+                 <div id={id} style='aspect-ratio: 2 / 1; {item}'>\
+                 <div style='width: 300px'></div></div></div>"
+            )
+        };
+        let html = [
+            item("a", ""),
+            item("b", "height: 40px"),
+            item("c", "min-width: 0"),
+            item("d", "overflow: hidden"),
+            item("e", "max-width: 200px"),
+            item("f", "flex: 0 1 30px"),
+        ];
+        let s = sizes(
+            &html.concat(),
+            &[
+                "a", "ra", "b", "rb", "c", "rc", "d", "rd", "e", "re", "f", "rf",
+            ],
+        );
+        let widths: Vec<f32> = s.iter().map(|size| size.0).collect();
+        assert_eq!(
+            widths,
+            [
+                300.0, 300.0, 300.0, 300.0, 160.0, 160.0, 160.0, 160.0, 200.0, 200.0, 300.0, 300.0
+            ]
+        );
     }
 
     #[test]

@@ -175,6 +175,10 @@ struct Mode {
 struct SizesKey {
     /// [`LayoutContext::intrinsic_height_base`], by its bits.
     height_base: Option<u32>,
+    /// [`LayoutContext::intrinsic_stretch`], by its bits.
+    stretch: Option<u32>,
+    /// [`LayoutContext::intrinsic_content_only`].
+    content_only: bool,
     mode: Mode,
 }
 
@@ -229,8 +233,12 @@ impl LayoutContext<'_> {
         // A container can measure the box while it computes content sizes:
         // the height of that container does not count in the box.
         let base = self.intrinsic_height_base.take();
+        let stretch = self.intrinsic_stretch.take();
+        let content_only = std::mem::take(&mut self.intrinsic_content_only);
         let fragment = compute(self);
         self.intrinsic_height_base = base;
+        self.intrinsic_stretch = stretch;
+        self.intrinsic_content_only = content_only;
         self.memory.layouts.insert(id, key, fragment.clone(), now);
         fragment
     }
@@ -249,21 +257,29 @@ impl LayoutContext<'_> {
     }
 
     /// The content sizes of box `id`: the kept ones, or those that `compute`
-    /// gives, which are kept.
+    /// gives, which are kept. `compute` gets the height that the box stretches to
+    /// ([`Self::intrinsic_stretch`]) and whether its ratio does not count
+    /// ([`Self::intrinsic_content_only`]): neither is so for the boxes in it.
     pub(crate) fn content_sizes_of(
         &mut self,
         id: usize,
-        compute: impl FnOnce(&mut Self) -> ContentSizes,
+        compute: impl FnOnce(&mut Self, Option<f32>, bool) -> ContentSizes,
     ) -> ContentSizes {
         let key = SizesKey {
             height_base: self.intrinsic_height_base.map(f32::to_bits),
+            stretch: self.intrinsic_stretch.map(f32::to_bits),
+            content_only: self.intrinsic_content_only,
             mode: self.mode(),
         };
         let now = self.memory.now;
         if let Some((sizes, _)) = self.memory.sizes.get(id, &key, now) {
             return *sizes;
         }
-        let sizes = compute(self);
+        let stretched = self.intrinsic_stretch.take();
+        let content_only = std::mem::take(&mut self.intrinsic_content_only);
+        let sizes = compute(self, stretched, content_only);
+        self.intrinsic_stretch = stretched;
+        self.intrinsic_content_only = content_only;
         self.memory.sizes.insert(id, key, sizes, now);
         sizes
     }

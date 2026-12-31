@@ -635,6 +635,15 @@ pub(crate) fn build_independent(
             marker: None,
         };
     }
+    if base.pseudo == Some(PseudoKind::FileButton)
+        && let Some(contents) = crate::control::build_file_button(ctx, &base, state)
+    {
+        return IndependentBox {
+            contents,
+            base,
+            marker: None,
+        };
+    }
     let marker = element.and_then(|n| build_marker(ctx, n, &base.style, state));
     let contents = match base.style.display {
         Display::Flex | Display::InlineFlex => {

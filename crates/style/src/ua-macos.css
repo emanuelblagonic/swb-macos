@@ -21,6 +21,44 @@ input:is([type=date i], [type=month i], [type=week i], [type=time i],
   font-family: monospace;
   cursor: default;
 }
+
+/* A file field: its button and the names of the files. The button has the font size of the
+   field, and nothing else of its text. */
+input[type=file i] {
+  white-space: pre;
+  text-align: start !important;
+  text-overflow: ellipsis !important;
+}
+input[type=file i]::file-selector-button {
+  display: inline-block;
+  box-sizing: border-box;
+  margin-inline-end: 4px;
+  padding: 1px 6px;
+  border: 2px outset ButtonBorder;
+  background-color: ButtonFace;
+  color: ButtonText;
+  font-family: Arial;
+  font-style: normal;
+  font-weight: normal;
+  font-stretch: normal;
+  line-height: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-shadow: none;
+  text-align: center;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  appearance: auto;
+}
+input[type=file i]:disabled::file-selector-button {
+  background-color: rgba(239, 239, 239, 0.3);
+  border-color: rgba(118, 118, 118, 0.3);
+  color: rgba(16, 16, 16, 0.3);
+}
+
 input::-webkit-calendar-picker-indicator {
   width: 1em;
   height: 1em;

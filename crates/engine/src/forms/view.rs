@@ -66,6 +66,7 @@ impl Forms {
             content_fit: None,
             spin: false,
             date: None,
+            button: String::new(),
         };
         match state.ty {
             ControlType::Input(InputType::Hidden) => return None,
@@ -83,6 +84,18 @@ impl Forms {
             ControlType::Input(InputType::Color) if FIELD_PARTS => {
                 let value = sanitize_value(e, state.ty, state.edit.text());
                 control.kind = ControlKind::Color(color(&value));
+            }
+            ControlType::Input(InputType::File) if FIELD_PARTS => {
+                let many = e.has_attr("multiple");
+                control.kind = ControlKind::File;
+                control.content_fit = Some(0.0);
+                let button = if many { "Choose files" } else { "Choose file" };
+                button.clone_into(&mut control.button);
+                control.text = match &*state.files {
+                    [] => "No file chosen".to_owned(),
+                    [file] => file.name.clone(),
+                    files => format!("{} files", files.len()),
+                };
             }
             ControlType::Input(t) if !t.is_text() => control.text = button_label(e, state, t),
             ControlType::Input(t) => {
@@ -293,6 +306,40 @@ mod tests {
         assert_eq!(value_offset("aččb", 9, true), 5);
         assert_eq!(value_offset("ab", 99, true), 2);
         assert_eq!(value_offset("ač", 2, false), 1);
+    }
+
+    #[test]
+    fn file_fields_name_their_files() {
+        let doc = parse_html("<input id=one type=file><input id=many type=file multiple>");
+        let mut forms = Forms::new(&doc);
+        let file = |name: &str| crate::ChosenFile {
+            name: name.to_owned(),
+            content_type: String::new(),
+            last_modified: 0,
+            data: std::sync::Arc::default(),
+        };
+        for (id, names, button, text) in [
+            ("one", &[][..], "Choose file", "No file chosen"),
+            ("one", &["a b.txt"], "Choose file", "a b.txt"),
+            ("many", &[], "Choose files", "No file chosen"),
+            ("many", &["a.txt"], "Choose files", "a.txt"),
+            ("many", &["a.txt", "b.txt"], "Choose files", "2 files"),
+        ] {
+            let node = doc.element_by_id(id).expect("the field");
+            let files = names.iter().map(|name| file(name)).collect();
+            assert!(forms.set_files(&doc, node, files));
+            let control = forms.layout_control(&doc, node, None).expect("a control");
+            if FIELD_PARTS {
+                assert_eq!(control.kind, ControlKind::File);
+                assert_eq!(
+                    (&*control.button, &*control.text),
+                    (button, text),
+                    "{names:?}"
+                );
+            } else {
+                assert_eq!(control.kind, ControlKind::Button);
+            }
+        }
     }
 
     #[test]

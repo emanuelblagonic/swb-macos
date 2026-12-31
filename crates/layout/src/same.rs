@@ -304,7 +304,9 @@ impl ControlContents {
             ControlContents::None => {}
             ControlContents::Text { ifc, .. } => ids.push(ifc.id),
             ControlContents::Date { cells, .. } => ids.extend(cells.iter().map(|c| c.ifc.id)),
-            ControlContents::Flow(container) => container_ids(container, ids),
+            ControlContents::Flow(container) | ControlContents::File { container, .. } => {
+                container_ids(container, ids);
+            }
             ControlContents::Flex(items) | ControlContents::Grid(items) => {
                 for item in items {
                     item.ids(ids);
@@ -584,6 +586,17 @@ fn control(new: &mut ControlBox, old: &ControlBox, m: &mut Matcher) -> bool {
             same
         }
         (ControlContents::Flow(new), ControlContents::Flow(old)) => m.container(new, old),
+        (
+            ControlContents::File { container, style },
+            ControlContents::File {
+                container: old,
+                style: old_style,
+            },
+        ) => {
+            // Also with another style, the numbers of the content are compared.
+            let same = m.container(container, old);
+            same && same_made_style(style, old_style)
+        }
         (ControlContents::Flex(new), ControlContents::Flex(old))
         | (ControlContents::Grid(new), ControlContents::Grid(old)) => m.list(new, old),
         (_, old) => {

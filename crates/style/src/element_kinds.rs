@@ -133,7 +133,7 @@ pub(crate) fn generates_content_pseudos(element: &ElementData) -> bool {
             ))
 }
 
-/// True if number, date, time and color fields have the boxes and the pseudo-elements
+/// True if number, date, time, color and file fields have the boxes and the pseudo-elements
 /// of Chromium: on macOS only (ADR 0195). Elsewhere they are plain text fields.
 pub const FIELD_PARTS: bool = cfg!(target_os = "macos");
 
@@ -149,6 +149,8 @@ pub(crate) fn field_parts(element: &ElementData) -> &'static [PseudoKind] {
     };
     if is(&"number") {
         &[PseudoKind::SpinButton]
+    } else if is(&"file") {
+        &[PseudoKind::FileButton]
     } else if is(&"color") {
         &[PseudoKind::SwatchWrapper, PseudoKind::Swatch]
     } else if ["date", "month", "week", "time", "datetime-local"]

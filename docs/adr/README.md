@@ -126,3 +126,4 @@ number that the original repository gives to one of its own.
 | 0199 | [Conditions that jump](0199-conditions-that-jump.md) | 2026-12-31 | accepted (amends ADR 0026 section 4) |
 | 0200 | [Alignment and definite heights in flex and grid containers](0200-alignment-and-definite-heights.md) | 2026-12-31 | accepted (continues ADR 0017) |
 | 0201 | [`@scope`](0201-scoped-rules.md) | 2026-12-31 | accepted (continues ADR 0074) |
+| 0202 | [Size keywords, aspect ratios and percentage heights](0202-size-keywords-and-ratios.md) | 2026-12-31 | accepted (continues ADR 0077 and ADR 0200) |

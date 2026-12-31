@@ -1,6 +1,6 @@
-//! The parts of number, date, time and color fields that have boxes of their
-//! own (ADR 0195): the parts of a date, the picker icon, the arrows of a number
-//! and the swatch of a color. The engine asks for them on macOS only.
+//! The parts of number, date, time, color and file fields that have boxes of their
+//! own (ADR 0195): the parts of a date, the picker icon, the arrows of a number,
+//! the swatch of a color and the button of a file field. The engine asks for them on macOS only.
 //!
 //! The icon, the arrows and the swatch are boxes of pseudo-elements, with their
 //! styles: `::-webkit-calendar-picker-indicator`, `::-webkit-inner-spin-button`,
@@ -18,19 +18,27 @@
 //!   the padding box of the field.
 //! - The arrows are as high as the content, at most 27.5 px, and take 12 px from
 //!   the width of the number.
+//! - A file field is as wide as 34 zeros. Its button is a box in the lines of the field, also a
+//!   float or a block if a page asks for it, and the text follows. A text that is longer than
+//!   the space beside the button loses its middle.
 
 use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
     Appearance, ClipPath, ComputedStyle, Direction, Display, OutlineStyle, Overflow, Position,
-    PseudoKind, Rgba, TextAlign, TextDecorationLine,
+    PseudoKind, Rgba, TextAlign, TextDecorationLine, TextOverflow, WhiteSpace,
 };
 
 use super::{Control, ControlBox, ControlContents, ControlKind, Inner, options_width, strut};
 use crate::LayoutContext;
-use crate::block::{Baselines, BoxEdges, finish_fragment, resolve_size};
-use crate::box_tree::{BoxBase, BuildContext, BuildState, InlineFormattingContext, control_text};
+use crate::block::{
+    Baselines, BoxEdges, ContainingBlock, finish_fragment, layout_flow_root, resolve_size,
+};
+use crate::box_tree::{
+    BlockContainer, BoxBase, BuildContext, BuildState, ContainerBuilder, InlineFormattingContext,
+    control_text,
+};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Rect, clamp_length};
 use crate::inline;
@@ -82,6 +90,9 @@ const ACTIVE_BACKGROUND: Rgba = Rgba::rgb(179, 215, 254);
 
 /// The padding of a part of a date.
 const PART_PADDING: f32 = 1.0;
+
+/// The width of a file field, in zeros.
+const FILE_CHARS: usize = 34;
 
 /// The most height of the arrows of a number field.
 const MAX_SPIN_HEIGHT: f32 = 27.5;
@@ -246,7 +257,7 @@ pub(super) fn build_date(
     state: &mut BuildState,
 ) -> ControlContents {
     let mut text = ComputedStyle::anonymous_from(style);
-    text.white_space = swb_style::WhiteSpace::Pre;
+    text.white_space = WhiteSpace::Pre;
     // `layout_date` aligns the text as a whole. The order of the parts does not
     // depend on the direction.
     text.text_align = TextAlign::Start;
@@ -268,6 +279,88 @@ pub(super) fn build_date(
         cells: cells.collect(),
         area: area_style(style),
     }
+}
+
+/// Builds the button and the text of the file field `node` with `style`.
+pub(super) fn build_file(
+    ctx: &BuildContext<'_>,
+    node: NodeId,
+    style: &Arc<ComputedStyle>,
+    control: &Control,
+    state: &mut BuildState,
+) -> ControlContents {
+    // `layout_file` cuts the text itself.
+    let mut lines = (**style).clone();
+    lines.white_space = WhiteSpace::Pre;
+    lines.text_overflow = TextOverflow::Clip;
+    let lines = Arc::new(lines);
+    let mut builder = ContainerBuilder::new(Arc::clone(&lines));
+    let button = ctx.styles.pseudo(node, PseudoKind::FileButton);
+    if let Some(style) = button.and_then(button_style) {
+        let base = state.numbered(BoxBase {
+            node: Some(node),
+            pseudo: Some(PseudoKind::FileButton),
+            style,
+            id: 0,
+        });
+        builder.push_box(ctx, base, state);
+    }
+    let text = Arc::new(ComputedStyle::anonymous_from(&lines));
+    builder.push_generated(node, &text, &control.text);
+    ControlContents::File {
+        container: builder.finish(state),
+        style: lines,
+    }
+}
+
+/// The style of the button of a file field, a box of its own whatever its `display` is; `None`
+/// without a box.
+fn button_style(style: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
+    let display = match style.display {
+        Display::None => return None,
+        Display::Block | Display::ListItem => Display::FlowRoot,
+        Display::Flex | Display::Grid | Display::FlowRoot | Display::InlineBlock => {
+            return Some(Arc::clone(style));
+        }
+        _ => Display::InlineBlock,
+    };
+    let mut style = (**style).clone();
+    style.display = display;
+    Some(Arc::new(style))
+}
+
+/// The content width of a file field with `style`: 34 zeros, in whole device px.
+pub(super) fn file_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> f32 {
+    let zeros = [str::repeat("0", FILE_CHARS)];
+    let width = options_width(ctx, style, &zeros, false) + FILE_CHARS as f32 * style.letter_spacing;
+    super::ceil_px(width * ctx.scale) / ctx.scale
+}
+
+/// Lays out the button and the text of a file field in `cb`.
+pub(super) fn layout_file(
+    ctx: &mut LayoutContext<'_>,
+    container: &BlockContainer,
+    style: &Arc<ComputedStyle>,
+    cb: ContainingBlock,
+) -> Inner {
+    let width = cb.width;
+    let mut lines = layout_flow_root(ctx, container, style, cb, &mut Vec::new());
+    let button = button_width(&lines.fragments, width);
+    inline::cut_middle(ctx, &mut lines.fragments, width - button);
+    let baseline = lines.baselines.first;
+    Inner::boxes(lines.fragments, width, lines.content_height, baseline)
+}
+
+/// The width that the button of a file field takes, with its margins.
+fn button_width(fragments: &[Fragment], width: f32) -> f32 {
+    let button = fragments.iter().find_map(|fragment| match fragment {
+        Fragment::Box(b) if b.pseudo == Some(PseudoKind::FileButton) => Some(b),
+        _ => None,
+    });
+    button.map_or(0.0, |b| {
+        let margin = PartBox::resolve(&b.style, width, None).margin;
+        b.border_rect.width + margin.horizontal()
+    })
 }
 
 /// The style of a box that clips the text of a control with `style`.

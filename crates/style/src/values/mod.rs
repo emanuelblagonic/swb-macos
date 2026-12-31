@@ -40,7 +40,7 @@ pub(crate) use grid::{SpecifiedTrackList, SpecifiedTrackSize};
 pub use keywords::*;
 pub use length::{
     CalcNode, ComputedCalc, ContainerBasis, Length, LengthContext, LengthPercentage,
-    LengthPercentageOrAuto, LengthUnit, MaxSize, Size, SpecifiedLengthPercentage,
+    LengthPercentageOrAuto, LengthUnit, MaxSize, Size, SizeKeyword, SpecifiedLengthPercentage,
     take_container_units_read,
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};

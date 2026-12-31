@@ -7,20 +7,24 @@
 //! says which case an item is, so that the containers lay out an item again only if the
 //! result can differ.
 
-use swb_style::{ComputedStyle, FlexBasis, Gap, LengthPercentage, Position};
+use swb_style::{ComputedStyle, FlexBasis, Gap, LengthPercentage, Position, SizeKeyword};
 
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, InlineItem,
 };
 use crate::control::ControlContents;
 
-/// True if a box has a percentage `height`, `min-height` or `max-height`,
-/// or (if relatively positioned) a percentage `top` or `bottom`.
+/// True if a box has a percentage or `stretch` as `height`, `min-height` or
+/// `max-height`, or (if relatively positioned) a percentage `top` or `bottom`.
 pub(crate) fn has_percentage_height(style: &ComputedStyle) -> bool {
     let percent = |lp: Option<&LengthPercentage>| lp.is_some_and(LengthPercentage::has_percentage);
+    let stretch = Some(SizeKeyword::Stretch);
     percent(style.height.as_length_percentage())
         || percent(style.min_height.as_length_percentage())
         || percent(style.max_height.as_length_percentage())
+        || style.height.keyword() == stretch
+        || style.min_height.keyword() == stretch
+        || style.max_height.keyword() == stretch
         || (style.position == Position::Relative
             && (percent(style.top.non_auto()) || percent(style.bottom.non_auto())))
 }
@@ -38,7 +42,9 @@ pub(crate) fn depends_on_definite_height(ib: &IndependentBox) -> bool {
         IndependentContents::Flex(items) => flex_depends(style, items),
         IndependentContents::Grid(_) => grid_depends(style),
         IndependentContents::Control(control) => match &control.contents {
-            ControlContents::Flow(container) => container_depends(container),
+            ControlContents::Flow(container) | ControlContents::File { container, .. } => {
+                container_depends(container)
+            }
             ControlContents::Flex(items) => flex_depends(style, items),
             ControlContents::Grid(_) => grid_depends(style),
             ControlContents::None | ControlContents::Date { .. } | ControlContents::Text { .. } => {
@@ -69,9 +75,11 @@ fn flex_depends(style: &ComputedStyle, items: &[IndependentBox]) -> bool {
 
 fn has_percentage_basis(style: &ComputedStyle) -> bool {
     match &style.flex_basis {
-        FlexBasis::Size(size) => size
-            .as_length_percentage()
-            .is_some_and(LengthPercentage::has_percentage),
+        FlexBasis::Size(size) => {
+            let lp = size.as_length_percentage();
+            lp.is_some_and(LengthPercentage::has_percentage)
+                || size.keyword() == Some(SizeKeyword::Stretch)
+        }
         FlexBasis::Content => false,
     }
 }

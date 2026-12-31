@@ -26,9 +26,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use swb_style::{
-    BorderCollapse, BoxSizing, ComputedStyle, LengthPercentage, MaxSize, Size, TableLayout,
-};
+use swb_style::{BorderCollapse, ComputedStyle, LengthPercentage, MaxSize, Size, TableLayout};
 
 use super::TableBox;
 use super::cells::{cell_edges, cell_widths, fixed_or_percent, layout_cell, row_data};
@@ -47,12 +45,12 @@ use super::rows::{
 use crate::LayoutContext;
 use crate::block::{
     BoxEdges, ContainingBlock, LaidOutBlock, margin_or_zero, outer_size, own_margins,
-    resolve_max_size, resolve_size,
 };
 use crate::box_tree::{BoxBase, IndependentBox, IndependentContents};
 use crate::fragment::BoxFragment;
 use crate::geom::{Edges, clamp_length};
 use crate::intrinsic::{ContentSizes, fixed_margins, independent_outer_sizes};
+use crate::keywords::Keywords;
 use crate::memory::LayoutKind;
 
 /// Table data that is kept for one layout pass.
@@ -388,16 +386,21 @@ fn used_width(
     let border_padding = edges.sum().horizontal();
     let outer = |v: f32| outer_size(style.box_sizing, v, border_padding);
     let fit_content = grid.max.min(available.max(grid.min));
-    let width = match &style.width {
-        Size::LengthPercentage(lp) => outer(lp.resolve(cb.width)),
-        Size::MinContent => grid.min,
-        Size::MaxContent => grid.max,
-        Size::Auto | Size::FitContent(_) => fit_content,
+    // The keywords stand for border-box sizes here.
+    let keywords = Keywords::new(grid, Some(available));
+    let border_box = |size: &Size| match size {
+        Size::LengthPercentage(lp) => Some(outer(lp.resolve(cb.width).max(0.0))),
+        Size::Keyword(keyword) => keywords.resolve(*keyword),
+        Size::Auto => None,
     };
-    let max = resolve_max_size(&style.max_width, Some(cb.width), BoxSizing::ContentBox, 0.0);
-    let min = resolve_size(&style.min_width, Some(cb.width), BoxSizing::ContentBox, 0.0);
-    let width = max.map_or(width, |m| width.min(outer(m)));
-    let width = min.map_or(width, |m| width.max(outer(m)));
+    let width = border_box(&style.width).unwrap_or(fit_content);
+    let max = match &style.max_width {
+        MaxSize::LengthPercentage(lp) => Some(outer(lp.resolve(cb.width).max(0.0))),
+        MaxSize::Keyword(keyword) => keywords.resolve(*keyword),
+        MaxSize::None => None,
+    };
+    let width = max.map_or(width, |max| width.min(max));
+    let width = border_box(&style.min_width).map_or(width, |min| width.max(min));
     width.max(grid.min)
 }
 
@@ -684,18 +687,26 @@ fn table_height(
     }
     let border_padding = prepared.edges.sum().vertical();
     let outer = |v: f32| outer_size(style.box_sizing, v, border_padding);
-    let min = resolve_size(&style.min_height, cb.height, BoxSizing::ContentBox, 0.0).map(outer);
-    let height = style
-        .height
-        .as_length_percentage()
-        .and_then(|lp| lp.resolve_opt(cb.height))
-        .map(outer);
+    // `stretch` is a border-box height; the keywords of the content are `auto`.
+    let keywords = Keywords::of_height(style, cb, 0.0);
+    let length = |lp: &LengthPercentage| lp.resolve_opt(cb.height).map(|v| outer(v.max(0.0)));
+    let border_box = |size: &Size| match size {
+        Size::LengthPercentage(lp) => length(lp),
+        Size::Keyword(keyword) => keywords.resolve(*keyword),
+        Size::Auto => None,
+    };
+    let min = border_box(&style.min_height);
+    let height = border_box(&style.height);
     let Some(height) = height else {
         // An automatic height: the `min-height` is the grid's height, if
         // it is definite (Chromium's `ComputeRows`).
         return min;
     };
-    let max = resolve_max_size(&style.max_height, cb.height, BoxSizing::ContentBox, 0.0);
-    let height = max.map_or(height, |m| height.min(outer(m)));
+    let max = match &style.max_height {
+        MaxSize::LengthPercentage(lp) => length(lp),
+        MaxSize::Keyword(keyword) => keywords.resolve(*keyword),
+        MaxSize::None => None,
+    };
+    let height = max.map_or(height, |max| height.min(max));
     Some(min.map_or(height, |m| height.max(m)))
 }

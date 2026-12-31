@@ -62,6 +62,7 @@ use crate::intrinsic::ContentSizes;
 use crate::list_marker::{PendingMarker, shape_marker};
 use crate::positioned::{StaticParent, placeholder};
 
+pub(crate) use ellipsis::cut_middle;
 pub(crate) use lines::text_align_offset;
 use overflow::{Cut, GroupText, Purpose};
 use shaping::{Piece, Run, snapped_width};

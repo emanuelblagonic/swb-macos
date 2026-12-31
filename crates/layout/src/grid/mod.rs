@@ -47,22 +47,24 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use swb_style::{
-    Alignment, BoxSizing, ComputedStyle, Gap, MaxSize, RepeatCount, Size, TrackBreadth, TrackList,
-    TrackListValue, TrackSize,
+    Alignment, BoxSizing, ComputedStyle, Gap, MaxSize, RepeatCount, Size, SizeKeyword,
+    TrackBreadth, TrackList, TrackListValue, TrackSize,
 };
 
 use crate::LayoutContext;
 use crate::align::{Edge, alignment_baseline, resolve_self_alignment};
-use crate::aspect::GivenHeight;
+use crate::aspect::{Fill, GivenHeight, RatioArea};
 use crate::block::{
-    Baselines, BoxEdges, ContainingBlock, apply_relative_position, clamp_height, clamp_width,
-    finish_fragment, layout_flex_item, margin_or_zero, outer_size, resolve_max_size, resolve_size,
+    Baselines, BoxEdges, ContainingBlock, SizeLimits, apply_relative_position, clamp_height,
+    clamp_width, finish_fragment, layout_flex_item, limit_content_height, margin_or_zero,
+    outer_size,
 };
 use crate::box_tree::{BoxBase, IndependentBox, IndependentContents};
 use crate::definite::has_percentage_height;
 use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::Rect;
 use crate::intrinsic::{self, ContentSizes};
+use crate::keywords::{Keywords, definite_height, limits_to_content};
 use crate::positioned::{StaticParent, add_placeholders};
 use placement::{Area, AxisLines, Placement};
 use sizing::{Constraint, Contribution, SizingInput, SizingItem};
@@ -350,10 +352,10 @@ fn minimum_contribution(p: &AxisProperties<'_>, content: ContentSizes, rule: Min
         margins,
     } = *p;
     let auto_like = match size {
-        Size::Auto | Size::FitContent(_) => true,
+        Size::Auto | Size::Keyword(SizeKeyword::FitContent | SizeKeyword::Stretch) => true,
         Size::LengthPercentage(lp) => lp.has_percentage(),
-        Size::MinContent => return content.min,
-        Size::MaxContent => return content.max,
+        Size::Keyword(SizeKeyword::MinContent) => return content.min,
+        Size::Keyword(SizeKeyword::MaxContent) => return content.max,
     };
     if !auto_like {
         return content.min;
@@ -365,9 +367,10 @@ fn minimum_contribution(p: &AxisProperties<'_>, content: ContentSizes, rule: Min
                 let v = lp.resolve_opt(None).unwrap_or(0.0).max(0.0);
                 outer_size(box_sizing, v, edges)
             }
-            Size::MinContent => return content.min,
-            Size::MaxContent => return content.max,
-            Size::Auto | Size::FitContent(_) => edges,
+            // `fit-content` is at least the min-content size; the space is not known yet.
+            Size::Keyword(SizeKeyword::MinContent | SizeKeyword::FitContent) => return content.min,
+            Size::Keyword(SizeKeyword::MaxContent) => return content.max,
+            Size::Auto | Size::Keyword(SizeKeyword::Stretch) => edges,
         };
         return border_box + margins;
     }
@@ -386,17 +389,10 @@ fn inline_contribution(
     container: &ComputedStyle,
 ) -> f32 {
     if item.outer.is_none() {
-        let mut s = match stretched_replaced_width(item, container) {
+        let s = match stretched_replaced_width(item, container) {
             Some(w) => ContentSizes { min: w, max: w },
             None => intrinsic::independent_outer_sizes(ctx, item.box_),
         };
-        // `min-content` and `max-content` widths contribute that size
-        // in both cases.
-        match item.style.width {
-            Size::MinContent => s.max = s.min,
-            Size::MaxContent => s.min = s.max,
-            _ => {}
-        }
         item.outer = Some(s);
     }
     let sizes = item.outer.unwrap_or_default();
@@ -428,7 +424,7 @@ fn stretched_replaced_width(item: &Item<'_>, container: &ComputedStyle) -> Optio
         return None;
     }
     let area_height = item.row_fixed_max?;
-    let height = stretched_height(item, (0.0, area_height), container)?;
+    let height = stretched_height(item, (0.0, area_height), container, None)?;
     let edges = BoxEdges::resolve(item.style, 0.0);
     let width = crate::replaced::width_from_height(item.box_, height, None, &edges)?;
     Some(width + edges.sum().horizontal() + intrinsic::fixed_margins(item.style))
@@ -436,8 +432,7 @@ fn stretched_replaced_width(item: &Item<'_>, container: &ComputedStyle) -> Optio
 
 /// The content-box width of an item in an area of `area_width` (and
 /// `area_height`, if known): its `width`, or the area minus its margins
-/// when it stretches (only an `auto` width), or else fit-content (or the
-/// min-content or max-content width for those keywords); then clamped
+/// when it stretches (only an `auto` width), or else fit-content; then clamped
 /// (§11.3, Chromium's auto size behaviors). An image that stretches only
 /// in the block axis takes its width from the stretched height through its
 /// aspect ratio; other images keep their used width.
@@ -455,9 +450,19 @@ fn inline_size(
     let available =
         (area_width - margin_left.unwrap_or(0.0) - margin_right.unwrap_or(0.0) - h_edges).max(0.0);
     let stretch = stretches_inline(item, container, area_width);
+    let area = crate::aspect::applies_to(item.box_)
+        .then(|| ratio_area(item, (area_width, area_height), available, container));
+    let ratio_sizes = area.as_ref().and_then(|a| a.content_sizes(style, &edges));
+    let stretched =
+        area_height.and_then(|h| stretched_height(item, (area_width, h), container, None));
+    let mut sizes = || {
+        ratio_sizes
+            .unwrap_or_else(|| intrinsic::content_sizes_in(ctx, item.box_, area_height, stretched))
+    };
+    let keywords = Keywords::of_width(style, Some(available), &mut sizes);
     if let IndependentContents::Replaced(r) = &item.box_.contents {
         if stretch {
-            return clamp_width(style, available, area_width, h_edges);
+            return clamp_width(style, available, area_width, h_edges, keywords);
         }
         let cb = ContainingBlock {
             width: area_width,
@@ -466,44 +471,65 @@ fn inline_size(
         // An image that stretches in the block axis takes its width from
         // that height through its aspect ratio.
         if let Some(height) =
-            area_height.and_then(|h| stretched_height(item, (area_width, h), container))
+            area_height.and_then(|h| stretched_height(item, (area_width, h), container, None))
             && let Some(width) = crate::replaced::column_flex_width(item.box_, height, cb, &edges)
         {
             return width;
         }
         return crate::replaced::used_size(style, r, cb, &edges).0;
     }
-    if let Some(w) = resolve_size(&style.width, Some(area_width), style.box_sizing, h_edges) {
-        return clamp_width(style, w, area_width, h_edges);
+    if let Some(w) = keywords.size(&style.width, Some(area_width), style.box_sizing, h_edges) {
+        return clamp_width(style, w, area_width, h_edges, keywords);
     }
-    // A container with an aspect ratio that stretches only in the block
-    // axis takes its width from the stretched height (Chromium).
-    if !stretch
-        && let Some(height) =
-            area_height.and_then(|h| stretched_height(item, (area_width, h), container))
-        && let Some(width) = crate::replaced::column_flex_width(
-            item.box_,
-            height,
-            ContainingBlock {
-                width: area_width,
-                height: area_height,
-            },
-            &edges,
-        )
-    {
-        return width;
-    }
-    let width = if stretch {
-        available
-    } else {
-        let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
-        match style.width {
-            Size::MinContent => sizes.min,
-            Size::MaxContent => sizes.max,
-            _ => sizes.max.min(available.max(sizes.min)),
-        }
+    let mut fit = || {
+        let sizes = sizes();
+        sizes.max.min(available.max(sizes.min))
     };
-    clamp_width(style, width, area_width, h_edges)
+    let width = area
+        .as_ref()
+        .and_then(|area| crate::aspect::auto_width_in_area(style, &edges, area, &mut fit));
+    let width = width.unwrap_or_else(|| if stretch { available } else { fit() });
+    clamp_width(style, width, area_width, h_edges, keywords)
+}
+
+/// The area `area_width` wide (and `area_height` high, if known) of an item for its width
+/// from an aspect ratio. `available` is the content width that fills it.
+fn ratio_area(
+    item: &Item<'_>,
+    (area_width, area_height): (f32, Option<f32>),
+    available: f32,
+    container: &ComputedStyle,
+) -> RatioArea {
+    let style = item.style;
+    let v_edges = BoxEdges::resolve(style, area_width).sum().vertical();
+    let cb = ContainingBlock {
+        width: area_width,
+        height: area_height,
+    };
+    let fill = |auto: bool, alignment: Alignment| match alignment {
+        Alignment::Normal if auto => Fill::Normal,
+        Alignment::Stretch if auto => Fill::Stretch,
+        _ => Fill::No,
+    };
+    let fixed = |margin: &swb_style::LengthPercentageOrAuto| margin.resolve(area_width).is_some();
+    let fills_width = fixed(&style.margin_left) && fixed(&style.margin_right);
+    let fills_height =
+        style.height.is_auto() && fixed(&style.margin_top) && fixed(&style.margin_bottom);
+    let margins = vertical_margins(style, area_width);
+    RatioArea {
+        basis: area_width,
+        available: (
+            available,
+            area_height.map(|h| (h - margins - v_edges).max(0.0)),
+        ),
+        specified_height: definite_height(style, cb, v_edges),
+        heights: SizeLimits::of_height(style, cb, v_edges),
+        fill: (
+            fill(fills_width, item.justify(container)),
+            fill(fills_height, item.align(container)),
+        ),
+        limits_stretch: false,
+    }
 }
 
 /// True if an item stretches in the inline axis: an `auto` width, no
@@ -531,11 +557,13 @@ fn stretches(alignment: Alignment, replaced: bool) -> bool {
 /// The content-box height of an item that stretches in the block axis of
 /// an area of `(area_width, area_height)`: the area minus the margins,
 /// clamped; `None` if it does not stretch (a non-`auto` height or `auto`
-/// margins, or an alignment other than stretching).
+/// margins, or an alignment other than stretching). `content`: the height of its content,
+/// if `min-height` or `max-height` is that.
 fn stretched_height(
     item: &Item<'_>,
     (area_width, area_height): (f32, f32),
     container: &ComputedStyle,
+    content: Option<f32>,
 ) -> Option<f32> {
     let style = item.style;
     let margin_top = style.margin_top.resolve(area_width)?;
@@ -545,7 +573,15 @@ fn stretched_height(
     }
     let v_edges = BoxEdges::resolve(style, area_width).sum().vertical();
     let h = (area_height - margin_top - margin_bottom - v_edges).max(0.0);
-    Some(clamp_height(style, h, Some(area_height), v_edges))
+    let cb = ContainingBlock {
+        width: area_width,
+        height: Some(area_height),
+    };
+    let limits = match content {
+        Some(content) => SizeLimits::of_content_height(style, cb, v_edges, content),
+        None => SizeLimits::of_height(style, cb, v_edges),
+    };
+    Some(limits.clamp(h))
 }
 
 /// The block-axis contribution of an item (margin box): its height when
@@ -754,6 +790,7 @@ fn compute_content_sizes(
         None,
         style.box_sizing,
         edges.horizontal(),
+        Keywords::default(),
     );
     let column_gap = gap(&style.column_gap, None);
     let column_repeat = auto_repetitions(
@@ -764,13 +801,18 @@ fn compute_content_sizes(
         max_width,
     );
     // The available block size, as in `size_grid`.
-    let height = resolve_size(&style.height, None, style.box_sizing, edges.vertical())
-        .map(|h| clamp_height(style, h, None, edges.vertical()));
+    let indefinite = ContainingBlock {
+        width: 0.0,
+        height: None,
+    };
+    let height = definite_height(style, indefinite, edges.vertical())
+        .map(|h| clamp_height(style, h, indefinite, edges.vertical()));
     let (min_height, max_height) = axis_limits(
         (&style.min_height, &style.max_height),
         None,
         style.box_sizing,
         edges.vertical(),
+        Keywords::default(),
     );
     let row_gap = gap(&style.row_gap, height);
     let row_repeat = auto_repetitions(
@@ -1004,16 +1046,18 @@ fn layout_columns(
 }
 
 /// The content-box `min-*` (0 if unresolved) and `max-*` (`None` if
-/// unresolved) of one axis, against `basis` with padding and border `edges`.
+/// unresolved) of one axis, against `basis` with padding and border `edges`. The size of
+/// the content is not known yet.
 fn axis_limits(
     (min, max): (&Size, &MaxSize),
     basis: Option<f32>,
     box_sizing: BoxSizing,
     edges: f32,
+    keywords: Keywords,
 ) -> (f32, Option<f32>) {
     (
-        resolve_size(min, basis, box_sizing, edges).unwrap_or(0.0),
-        resolve_max_size(max, basis, box_sizing, edges),
+        keywords.size(min, basis, box_sizing, edges).unwrap_or(0.0),
+        keywords.max_size(max, basis, box_sizing, edges),
     )
 }
 
@@ -1042,8 +1086,7 @@ fn size_grid<'a>(
         None
     } else {
         given_height.or_else(|| {
-            resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
-                .map(|h| clamp_height(style, h, cb.height, v_edges))
+            definite_height(style, cb, v_edges).map(|h| clamp_height(style, h, cb, v_edges))
         })
     };
     let (min_height, max_height) = match given_height {
@@ -1053,6 +1096,7 @@ fn size_grid<'a>(
             cb.height,
             style.box_sizing,
             v_edges,
+            Keywords::of_height(style, cb, v_edges),
         ),
     };
     let column_gap = gap(&style.column_gap, Some(width));
@@ -1102,16 +1146,18 @@ fn size_grid<'a>(
     };
     let input = row_input(height);
     size_rows(ctx, &mut rows, &mut items, &area_widths, &input, style);
+    let content_height =
+        |rows: f32| SizeLimits::of_content_height(style, cb, v_edges, rows).clamp(rows);
     let content_height = if let Some(h) = height {
         if grows {
-            h.max(clamp_height(style, rows.total_size(), cb.height, v_edges))
+            h.max(content_height(rows.total_size()))
         } else {
             h
         }
     } else {
         let h = match given_height {
             Some(h) => h,
-            None => clamp_height(style, rows.total_size(), cb.height, v_edges),
+            None => content_height(rows.total_size()),
         };
         let percent_gap =
             matches!(&style.row_gap, Gap::LengthPercentage(lp) if lp.has_percentage());
@@ -1199,14 +1245,24 @@ fn layout_item(
     let margin_bottom = style.margin_bottom.resolve(area_width);
     let margin_left = style.margin_left.resolve(area_width);
     let margin_right = style.margin_right.resolve(area_width);
-    // A container or control with an aspect ratio and a width that is definite or
-    // stretched takes its height from its width, not from the area.
+    // A container or control with an aspect ratio takes its height from its width, not from
+    // the area, except with `align-self: stretch`. (A control whose ratio does not give its
+    // width: only if the width is definite or stretched.)
     let height = if crate::aspect::has_height_ratio(item.box_)
-        && (!item.style.width.is_auto() || stretches_inline(item, container, area_width))
+        && item.align(container) != Alignment::Stretch
+        && (!item.style.width.is_auto()
+            || stretches_inline(item, container, area_width)
+            || crate::aspect::applies_to(item.box_))
     {
         None
     } else {
-        stretched_height(item, (area_width, area_height), container)
+        let cb = ContainingBlock {
+            width: area_width,
+            height: Some(area_height),
+        };
+        let content =
+            limits_to_content(style).then(|| limit_content_height(ctx, item.box_, width, cb));
+        stretched_height(item, (area_width, area_height), container, content)
     };
     let mut fragment = final_layout(ctx, item, width, height, (area_width, area_height));
     let x_edge = item_edge(
@@ -1288,7 +1344,7 @@ fn definite_height_is_neutral(item: &Item<'_>) -> bool {
     let min_neutral = match &item.style.min_height {
         Size::Auto => true,
         Size::LengthPercentage(lp) => lp.is_zero(),
-        _ => false,
+        Size::Keyword(_) => false,
     };
     min_neutral && matches!(item.style.max_height, MaxSize::None)
 }

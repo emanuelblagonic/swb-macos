@@ -213,14 +213,25 @@ impl RowBaseline {
         }
     }
 
-    /// The baseline of the row: from its top (false) or its bottom (true).
-    fn baseline(&self) -> (f32, bool) {
+    /// The baseline from the top of the row, which can be taller now than its cells need.
+    fn used(&self, row_height: f32) -> f32 {
         match (self.ascent, self.fallback_descent) {
-            (Some(a), _) => (a, false),
-            (None, Some(d)) => (d, true),
-            (None, None) => (0.0, false),
+            (Some(a), _) => a,
+            (None, Some(d)) => (row_height - d).max(0.0),
+            (None, None) => 0.0,
         }
     }
+}
+
+/// The baseline of a row `height` tall from its top. `cells` are its cells as they were laid
+/// out last: percentage heights inside can have moved their baselines since the height of
+/// the row was computed (measured in Chrome 159).
+pub(crate) fn row_baseline<'a>(cells: impl Iterator<Item = &'a BoxFragment>, height: f32) -> f32 {
+    let mut baseline = RowBaseline::default();
+    for cell in cells {
+        baseline.add(cell, false);
+    }
+    baseline.used(height)
 }
 
 /// True if a cell's height is definite for its content (Chromium's
@@ -315,11 +326,10 @@ pub(crate) fn row_data(
         (None, None) => {}
     }
     data.height = clamp_length(baseline.row_height(tallest));
-    (data.baseline, data.baseline_from_bottom) = baseline.baseline();
     data
 }
 
-/// Makes a measured cell fragment `height` tall and moves its content for
+/// Makes a laid-out cell fragment `height` tall and moves its content for
 /// its vertical alignment. `row_baseline` is the baseline of its row.
 pub(crate) fn align_cell(fragment: &mut BoxFragment, height: f32, row_baseline: f32) {
     let measured = fragment.border_rect.height;

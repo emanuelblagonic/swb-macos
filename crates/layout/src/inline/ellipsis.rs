@@ -12,7 +12,8 @@
 
 use std::sync::Arc;
 
-use super::{BoxFragment, Fragment, LineBuilder, LineState, TextFragment};
+use super::{BoxFragment, Fragment, LineBuilder, LineState, PositionedGlyph, TextFragment};
+use crate::LayoutContext;
 use crate::fonts;
 use crate::geom::Rect;
 
@@ -26,7 +27,7 @@ impl LineBuilder<'_, '_> {
         let Some(host) = last_text(&state.top_level) else {
             return;
         };
-        let Some(ellipsis) = self.shape_ellipsis(&host) else {
+        let Some(ellipsis) = shape_ellipsis(self.ctx, &host) else {
             return;
         };
         let content_end = state.x - state.trailing_space;
@@ -53,52 +54,124 @@ impl LineBuilder<'_, '_> {
         state.x = end;
         state.trailing_space = 0.0;
     }
+}
 
-    /// The ellipsis in the style and font of `host`, at x = 0 and with
-    /// the vertical position of `host`'s text.
-    fn shape_ellipsis(&mut self, host: &TextFragment) -> Option<TextFragment> {
-        let style = &host.style;
-        let families = fonts::family_names(&style.font_family);
-        let query = fonts::query(style, &families);
-        let run = self
-            .ctx
-            .fonts
-            .itemize(ELLIPSIS, &query)
-            .into_iter()
-            .next()?;
-        let glyph_run = fonts::shape(
-            self.ctx.fonts,
-            run.font,
-            style.font_size,
-            self.ctx.scale,
-            ELLIPSIS,
-            &swb_text::ShapeOptions::default(),
-        );
-        let metrics =
-            fonts::line_metrics(self.ctx.fonts, run.font, style.font_size, self.ctx.scale);
-        let baseline_y = host.rect.y + host.baseline;
-        let top = baseline_y - metrics.ascent;
-        Some(TextFragment {
-            node: host.node,
-            style: Arc::clone(style),
-            rect: Rect::new(
-                0.0,
-                top,
-                glyph_run.advance,
-                metrics.ascent + metrics.descent,
-            ),
-            baseline: metrics.ascent,
-            font: run.font,
-            font_size: style.font_size,
-            glyphs: fonts::positioned_glyphs(&glyph_run).into(),
-            text: Arc::from(ELLIPSIS),
-            carets: Arc::from([]),
-            line_top: host.line_top + host.rect.y - top,
-            line_height: host.line_height,
-            symbol: None,
-            ellipsized: false,
+/// The ellipsis in the style and font of `host`, at x = 0 and with
+/// the vertical position of `host`'s text.
+fn shape_ellipsis(ctx: &mut LayoutContext<'_>, host: &TextFragment) -> Option<TextFragment> {
+    let style = &host.style;
+    let families = fonts::family_names(&style.font_family);
+    let query = fonts::query(style, &families);
+    let run = ctx.fonts.itemize(ELLIPSIS, &query).into_iter().next()?;
+    let glyph_run = fonts::shape(
+        ctx.fonts,
+        run.font,
+        style.font_size,
+        ctx.scale,
+        ELLIPSIS,
+        &swb_text::ShapeOptions::default(),
+    );
+    let metrics = fonts::line_metrics(ctx.fonts, run.font, style.font_size, ctx.scale);
+    let baseline_y = host.rect.y + host.baseline;
+    let top = baseline_y - metrics.ascent;
+    Some(TextFragment {
+        node: host.node,
+        style: Arc::clone(style),
+        rect: Rect::new(
+            0.0,
+            top,
+            glyph_run.advance,
+            metrics.ascent + metrics.descent,
+        ),
+        baseline: metrics.ascent,
+        font: run.font,
+        font_size: style.font_size,
+        glyphs: fonts::positioned_glyphs(&glyph_run).into(),
+        text: Arc::from(ELLIPSIS),
+        carets: Arc::from([]),
+        line_top: host.line_top + host.rect.y - top,
+        line_height: host.line_height,
+        symbol: None,
+        ellipsized: false,
+    })
+}
+
+/// Takes the middle out of the text of a file field (the only line in `fragments`, after its
+/// button), if it is wider than `room`, and puts `…` there. The start gets half of the
+/// space, and the end what is then left. A text that has not even room for `…` stays whole.
+/// Measured in Chrome 159. A name with a line break has several lines, as there, and stays
+/// whole too.
+pub(crate) fn cut_middle(ctx: &mut LayoutContext<'_>, fragments: &mut Vec<Fragment>, room: f32) {
+    let texts: Vec<TextFragment> = fragments
+        .iter()
+        .filter_map(|fragment| match fragment {
+            Fragment::Text(text) => Some(text.clone()),
+            Fragment::Box(_) => None,
         })
+        .collect();
+    let (Some(first), Some(last)) = (texts.first(), texts.last()) else {
+        // The line is in an anonymous box if the button is a block.
+        for fragment in fragments {
+            if let Fragment::Box(b) = fragment
+                && b.node.is_none()
+            {
+                cut_middle(ctx, Arc::make_mut(&mut b.children), room);
+            }
+        }
+        return;
+    };
+    if last.rect.y >= first.rect.bottom() {
+        return;
     }
+    let (start, end) = (first.rect.x, last.rect.right());
+    if end - start <= room + super::FIT_TOLERANCE {
+        return;
+    }
+    let Some(mut ellipsis) = shape_ellipsis(ctx, first) else {
+        return;
+    };
+    let space = room - ellipsis.rect.width;
+    if space < 0.0 {
+        return;
+    }
+    let mut head = Vec::new();
+    let mut head_end = start;
+    let limit = start + space / 2.0;
+    for text in &texts {
+        let whole = text.rect.right() <= limit;
+        let kept = if whole {
+            Some(text.clone())
+        } else {
+            cut_text(text, limit - text.rect.x)
+        };
+        head_end = kept.as_ref().map_or(head_end, |t| t.rect.right());
+        head.extend(kept);
+        if !whole {
+            break;
+        }
+    }
+    let mut tail = Vec::new();
+    let limit = end - (space - (head_end - start));
+    for text in texts.iter().rev() {
+        let whole = text.rect.x >= limit;
+        tail.extend(if whole {
+            Some(text.clone())
+        } else {
+            cut_text_start(text, text.rect.right() - limit)
+        });
+        if !whole {
+            break;
+        }
+    }
+    ellipsis.rect.x = head_end;
+    let tail_start = tail.last().map_or(end, |t| t.rect.x);
+    let dx = ellipsis.rect.right() - tail_start;
+    for text in &mut tail {
+        text.rect.x += dx;
+    }
+    fragments.retain(|fragment| matches!(fragment, Fragment::Box(_)));
+    let line = head.into_iter().chain([ellipsis]);
+    fragments.extend(line.chain(tail.into_iter().rev()).map(Fragment::Text));
 }
 
 /// The last text fragment in the fragments of a line (depth first).
@@ -215,6 +288,35 @@ fn cut_text(t: &TextFragment, room: f32) -> Option<TextFragment> {
         .nth(chars)
         .map_or(t.text.len(), |(i, _)| i);
     cut.text = Arc::from(t.text.get(..end).unwrap_or(""));
+    Some(cut)
+}
+
+/// The last glyphs of `t`, a generated text, that need at most `room` px; `None` if there are
+/// none. Only the glyphs are painted; the text of the result is that of one character for each
+/// glyph, which is not exact for ligatures and combined characters.
+fn cut_text_start(t: &TextFragment, room: f32) -> Option<TextFragment> {
+    let glyphs = &t.glyphs;
+    // A cluster starts where the pen moved on.
+    let first = (1..glyphs.len()).find(|&k| {
+        let (Some(glyph), Some(before)) = (glyphs.get(k), glyphs.get(k - 1)) else {
+            return false;
+        };
+        glyph.x > before.x && t.rect.width - glyph.x <= room
+    })?;
+    let from = glyphs.get(first)?.x;
+    let mut cut = t.clone();
+    let kept = glyphs.iter().skip(first);
+    cut.glyphs = kept
+        .map(|g| PositionedGlyph {
+            x: g.x - from,
+            ..*g
+        })
+        .collect();
+    cut.rect.x += from;
+    cut.rect.width -= from;
+    cut.carets = Arc::from([]);
+    let text: String = t.text.chars().skip(first).collect();
+    cut.text = Arc::from(text);
     Some(cut)
 }
 

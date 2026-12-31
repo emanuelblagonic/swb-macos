@@ -525,6 +525,33 @@ impl LengthPercentageOrAuto {
     }
 }
 
+/// A size that the content of a box or the space around it gives.
+/// <https://drafts.csswg.org/css-sizing-4/#sizing-values>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SizeKeyword {
+    /// `min-content`.
+    MinContent,
+    /// `max-content`.
+    MaxContent,
+    /// `fit-content`: the space, but at least the smallest and at most the largest size of
+    /// the content.
+    FitContent,
+    /// `stretch` (also `-webkit-fill-available`): the margin box fills the containing block.
+    Stretch,
+}
+
+impl SizeKeyword {
+    /// The name in CSS.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SizeKeyword::MinContent => "min-content",
+            SizeKeyword::MaxContent => "max-content",
+            SizeKeyword::FitContent => "fit-content",
+            SizeKeyword::Stretch => "stretch",
+        }
+    }
+}
+
 /// A computed `width`/`height` value.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Size {
@@ -533,12 +560,8 @@ pub enum Size {
     Auto,
     /// A length or percentage.
     LengthPercentage(LengthPercentage),
-    /// `min-content`.
-    MinContent,
-    /// `max-content`.
-    MaxContent,
-    /// `fit-content`, `fit-content(<length-percentage>)`.
-    FitContent(Option<LengthPercentage>),
+    /// `min-content`, `max-content`, `fit-content` or `stretch`.
+    Keyword(SizeKeyword),
 }
 
 impl Size {
@@ -554,6 +577,14 @@ impl Size {
     pub fn is_auto(&self) -> bool {
         matches!(self, Size::Auto)
     }
+
+    /// The keyword, if this is one other than `auto`.
+    pub fn keyword(&self) -> Option<SizeKeyword> {
+        match self {
+            Size::Keyword(keyword) => Some(*keyword),
+            _ => None,
+        }
+    }
 }
 
 /// A computed `max-width`/`max-height` value.
@@ -564,12 +595,8 @@ pub enum MaxSize {
     None,
     /// A length or percentage.
     LengthPercentage(LengthPercentage),
-    /// `min-content`.
-    MinContent,
-    /// `max-content`.
-    MaxContent,
-    /// `fit-content`.
-    FitContent(Option<LengthPercentage>),
+    /// `min-content`, `max-content`, `fit-content` or `stretch`.
+    Keyword(SizeKeyword),
 }
 
 impl MaxSize {
@@ -577,6 +604,14 @@ impl MaxSize {
     pub fn as_length_percentage(&self) -> Option<&LengthPercentage> {
         match self {
             MaxSize::LengthPercentage(lp) => Some(lp),
+            _ => None,
+        }
+    }
+
+    /// The keyword, if this is one other than `none`.
+    pub fn keyword(&self) -> Option<SizeKeyword> {
+        match self {
+            MaxSize::Keyword(keyword) => Some(*keyword),
             _ => None,
         }
     }

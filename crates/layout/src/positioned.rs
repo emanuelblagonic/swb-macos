@@ -57,14 +57,15 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{
     Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Matrix4, Position, PseudoKind,
-    Size as StyleSize, TransformFunction,
+    TransformFunction,
 };
 
 use crate::LayoutContext;
 use crate::align::{Edge, resolve_self_alignment};
+use crate::aspect::{Fill, RatioArea};
 use crate::block::{
-    BoxEdges, ContainingBlock, clamp_height, clamp_width, finish_fragment, layout_sized,
-    margin_or_zero, resolve_size,
+    BoxEdges, ContainingBlock, SizeLimits, clamp_width, finish_fragment, layout_sized,
+    limit_content_height, margin_or_zero,
 };
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, InlineItem,
@@ -72,6 +73,8 @@ use crate::box_tree::{
 use crate::columns::{Moved, Slice, place_absolute};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Matrix, Point, Rect, Size, clamp_length};
+use crate::intrinsic::content_sizes_in;
+use crate::keywords::{Keywords, limits_to_content};
 
 /// Where the static position of an absolutely positioned box comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -481,7 +484,8 @@ fn out_of_flow_boxes(root: &IndependentBox) -> HashMap<usize, &IndependentBox> {
                         table.for_each_box(|b| stack.push(Item::Box(b)));
                     }
                     IndependentContents::Control(control) => match &control.contents {
-                        crate::control::ControlContents::Flow(c) => {
+                        crate::control::ControlContents::Flow(c)
+                        | crate::control::ControlContents::File { container: c, .. } => {
                             stack.push(Item::Container(c));
                         }
                         crate::control::ControlContents::Flex(items)
@@ -783,15 +787,6 @@ fn edge_of(alignment: Alignment, horizontal: bool) -> Edge {
     }
 }
 
-/// True if a self-alignment value lets an `auto` size fill the
-/// inset-modified containing block (`normal` and `stretch`).
-fn stretches(alignment: Alignment) -> bool {
-    matches!(
-        alignment,
-        Alignment::Auto | Alignment::Normal | Alignment::Stretch
-    )
-}
-
 /// The static position of an absolutely positioned child (style
 /// `child`) of a flex container with content box `content`: as if it were
 /// the only flex item (CSS Flexbox 1 §4.1,
@@ -911,6 +906,18 @@ impl Axis {
             (Some(s), Some(e)) => self.cb - s - e,
         };
         (space - margins - self.edges).max(0.0)
+    }
+
+    /// How an `auto` size fills the inset-modified containing block.
+    fn fill(&self) -> Fill {
+        if self.start.is_none() || self.end.is_none() {
+            return Fill::No;
+        }
+        match self.align {
+            Alignment::Auto | Alignment::Normal => Fill::Normal,
+            Alignment::Stretch => Fill::Stretch,
+            _ => Fill::No,
+        }
     }
 
     /// How far the self-alignment moves a margin box from the start of the inset-modified
@@ -1088,31 +1095,49 @@ fn layout_absolute(
     let has_ratio = crate::aspect::has_height_ratio(ib);
     let v_edges = edges.vertical();
     let table = matches!(ib.contents, IndependentContents::Table(_));
-    let keyword = matches!(
-        style.height,
-        StyleSize::MinContent | StyleSize::MaxContent | StyleSize::FitContent(_)
-    );
-    let specified_h = resolve_size(&style.height, Some(cb.height), style.box_sizing, v_edges);
-    let stretched_h = (!table
-        && !keyword
-        && specified_h.is_none()
-        && vertical.start.is_some()
-        && vertical.end.is_some()
-        && stretches(vertical.align))
-    .then(|| vertical.available());
-    let stretch_w =
-        horizontal.start.is_some() && horizontal.end.is_some() && stretches(horizontal.align);
-    let ratio_width = (has_ratio && !stretch_w)
-        .then(|| specified_h.or(stretched_h))
-        .flatten()
-        .and_then(|h| {
-            let h = clamp_height(style, h, Some(cb.height), v_edges);
-            crate::aspect::width_from_height(style, h, Some(cb.width), &box_edges)
-        })
-        .map(|w| clamp_width(style, w, cb.width, edges.horizontal()));
-    let x = match (replaced, ratio_width) {
-        (Some((w, _)), _) | (None, Some(w)) => horizontal.solve(w, false),
-        (None, None) => solve_width(ctx, ib, &horizontal, cb.width, edges),
+    let heights = Keywords::fill_only(Some(vertical.available()));
+    let limit_h =
+        |keywords: Keywords| SizeLimits::of_height_with(style, Some(cb.height), v_edges, keywords);
+    let specified_h = heights.size(&style.height, Some(cb.height), style.box_sizing, v_edges);
+    let fill_h = if table || !style.height.is_auto() {
+        Fill::No
+    } else {
+        vertical.fill()
+    };
+    let stretched_h = (fill_h == Fill::Stretch || (fill_h == Fill::Normal && !has_ratio))
+        .then(|| vertical.available());
+    let area = RatioArea {
+        basis: cb.width,
+        available: (horizontal.available(), Some(vertical.available())),
+        specified_height: specified_h,
+        heights: limit_h(heights),
+        fill: (horizontal.fill(), fill_h),
+        limits_stretch: true,
+    };
+    let ratio_sizes = has_ratio
+        .then(|| area.content_sizes(style, &box_edges))
+        .flatten();
+    let mut sizes =
+        || ratio_sizes.unwrap_or_else(|| content_sizes_in(ctx, ib, Some(cb.height), stretched_h));
+    let keywords = Keywords::of_width(style, Some(horizontal.available()), &mut sizes);
+    let x = if let Some((width, _)) = replaced {
+        horizontal.solve(width, false)
+    } else {
+        let mut fit = || {
+            let sizes = sizes();
+            sizes.max.min(horizontal.available()).max(sizes.min)
+        };
+        let ratio_width = has_ratio
+            .then(|| crate::aspect::auto_width_in_area(style, &box_edges, &area, &mut fit))
+            .flatten();
+        if let Some(width) = ratio_width {
+            let edges = edges.horizontal();
+            horizontal.solve(clamp_width(style, width, cb.width, edges, keywords), false)
+        } else {
+            // Tables size as fit-content (see `layout_absolute`).
+            let stretches = !table && horizontal.fill() != Fill::No;
+            solve_width(style, &horizontal, cb.width, stretches, keywords, fit)
+        }
     };
     // Tables size as fit-content in both axes (Chromium): they do not
     // stretch between the insets, and their `auto` margins can center
@@ -1127,20 +1152,21 @@ fn layout_absolute(
     // from the width.
     let height = if let Some((_, h)) = replaced {
         Some((h, false))
-    } else if has_ratio && ratio_width.is_none() && specified_h.is_none() {
-        None
     } else {
         specified_h.or(stretched_h).map(|h| {
-            let clamped = clamp_height(style, h, Some(cb.height), v_edges);
+            let heights = if limits_to_content(style) {
+                let content = limit_content_height(ctx, ib, x.size, containing);
+                heights.with_content_height(content)
+            } else {
+                heights
+            };
+            let clamped = limit_h(heights).clamp(h);
             (clamped, specified_h.is_none() && clamped == h)
         })
     };
     let fragment = layout_sized(ctx, ib, x.size, height.map(|(h, _)| h), containing);
     // Without a height that is known before layout, the height comes from
     // the content (`layout_sized` applies `min-height` and `max-height`).
-    // In the block axis, `fit-content(<length>)` is the content height too
-    // (CSS Sizing 3: clamped between the min-content and the max-content
-    // height, which are both the content height).
     let (h, size_auto) = height.unwrap_or_else(|| {
         let content = (fragment.border_rect.height - v_edges).max(0.0);
         (content, false)
@@ -1180,35 +1206,18 @@ fn axis(
 /// are set), then `max-width` and `min-width` (CSS 2.2 §10.3.7 and
 /// §10.4: a clamped width is solved again as if it were specified).
 fn solve_width(
-    ctx: &mut LayoutContext<'_>,
-    ib: &IndependentBox,
+    style: &ComputedStyle,
     axis: &Axis,
     cb_width: f32,
-    edges: Edges,
+    stretches: bool,
+    keywords: Keywords,
+    fit: impl FnOnce() -> f32,
 ) -> Solved {
-    let style = &ib.base.style;
-    let edge_sum = edges.horizontal();
-    let available = axis.available();
-    let mut sizes = || crate::intrinsic::independent_content_sizes(ctx, ib);
-    // The intrinsic size keywords (CSS Sizing 3 §3.2) are not `auto`.
-    let specified =
-        crate::intrinsic::keyword_width(style, cb_width, edge_sum, available, &mut sizes)
-            .or_else(|| resolve_size(&style.width, Some(cb_width), style.box_sizing, edge_sum));
-    // Tables size as fit-content (see `layout_absolute`).
-    let table = matches!(ib.contents, IndependentContents::Table(_));
-    // `auto` fills the inset-modified containing block only with
-    // `justify-self: normal` or `stretch`.
-    let stretch = axis.start.is_some() && axis.end.is_some() && !table && stretches(axis.align);
-    let tentative = specified.unwrap_or_else(|| {
-        if stretch {
-            available
-        } else {
-            let s = sizes();
-            s.max.min(available).max(s.min)
-        }
-    });
-    let clamped = clamp_width(style, tentative, cb_width, edge_sum);
-    let size_auto = specified.is_none() && stretch && clamped == tentative;
+    // The size keywords (CSS Sizing 3 §3.2) are not `auto`.
+    let specified = keywords.size(&style.width, Some(cb_width), style.box_sizing, axis.edges);
+    let tentative = specified.unwrap_or_else(|| if stretches { axis.available() } else { fit() });
+    let clamped = clamp_width(style, tentative, cb_width, axis.edges, keywords);
+    let size_auto = specified.is_none() && stretches && clamped == tentative;
     axis.solve(clamped, size_auto)
 }
 

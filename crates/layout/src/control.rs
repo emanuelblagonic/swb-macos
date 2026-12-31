@@ -67,8 +67,8 @@ use swb_style::{
 use crate::LayoutContext;
 use crate::aspect::GivenHeight;
 use crate::block::{
-    Baselines, BoxEdges, ContainingBlock, SizeLimits, clamp_height, finish_fragment,
-    layout_flow_root, resolve_size,
+    Baselines, BoxEdges, ContainingBlock, ContentHeight, SizeLimits, clamp_height, finish_fragment,
+    layout_flow_root,
 };
 use crate::box_tree::{
     BlockContainer, BoxBase, BuildContext, BuildState, IndependentBox, IndependentContents,
@@ -79,6 +79,7 @@ use crate::fragment::{BoxContent, BoxFragment, ControlContent, Fragment};
 use crate::geom::{Edges, Point, Rect, clamp_length};
 use crate::inline;
 use crate::intrinsic::{self, ContentSizes};
+use crate::keywords::definite_height;
 
 mod parts;
 
@@ -139,6 +140,9 @@ pub enum ControlKind {
     Date,
     /// A color field: its color.
     Color(Rgba),
+    /// A file field: a button ([`Control::button`]) and the text, for example the name of
+    /// the file.
+    File,
     /// A slider (`<input type=range>`).
     Range {
         /// Where the thumb is, from 0 (the start) to 1.
@@ -227,6 +231,8 @@ pub struct Control {
     pub spin: bool,
     /// What a [`ControlKind::Date`] shows.
     pub date: Option<DateField>,
+    /// The label of the button in a [`ControlKind::File`].
+    pub button: String,
 }
 
 /// The box of a form control.
@@ -252,6 +258,11 @@ pub(crate) enum ControlContents {
     Date {
         cells: Vec<DateCell>,
         area: Arc<ComputedStyle>,
+    },
+    /// The button of a file field and the text after it, and the style of the lines.
+    File {
+        container: BlockContainer,
+        style: Arc<ComputedStyle>,
     },
     /// The DOM content of a `<button>`.
     Flow(BlockContainer),
@@ -395,6 +406,7 @@ pub(crate) fn build(
             Some(field) => parts::build_date(node, &base.style, field, state),
             None => ControlContents::None,
         },
+        ControlKind::File => parts::build_file(ctx, node, &base.style, &control, state),
         _ => {
             let style = text_style(ctx, node, &base.style, &control);
             let selectable = !control.placeholder
@@ -411,6 +423,28 @@ pub(crate) fn build(
         control,
         contents,
         parts,
+    })))
+}
+
+/// Builds the contents of the button in a file field, `base`.
+pub(crate) fn build_file_button(
+    ctx: &BuildContext<'_>,
+    base: &BoxBase,
+    state: &mut BuildState,
+) -> Option<IndependentContents> {
+    let node = base.node?;
+    let mut field = ctx.controls.control(node)?;
+    let control = Control {
+        kind: ControlKind::Button,
+        text: std::mem::take(&mut field.button),
+        ..field
+    };
+    let style = text_style(ctx, node, &base.style, &control);
+    let ifc = control_text(node, &style, &control.text, false, state);
+    Some(IndependentContents::Control(Box::new(ControlBox {
+        control,
+        contents: ControlContents::Text { ifc, style },
+        parts: PartStyles::default(),
     })))
 }
 
@@ -481,6 +515,7 @@ pub(crate) fn content_sizes(
         (ControlKind::TextArea { cols, .. }, _) => text_area_width(ctx, style, *cols),
         (ControlKind::Checkbox | ControlKind::Radio, _) => checkbox_content_size(style, true),
         (ControlKind::Range { .. }, _) => RANGE_SIZE.0,
+        (ControlKind::File, _) => parts::file_width(ctx, style),
         (ControlKind::Select, _) => {
             options_width(ctx, style, &control.control.options, true) + pad.left + pad.right
         }
@@ -523,6 +558,7 @@ pub(crate) fn is_compressible(control: &ControlBox) -> bool {
             | ControlKind::TextArea { .. }
             | ControlKind::Select
             | ControlKind::Range { .. }
+            | ControlKind::File
     )
 }
 
@@ -536,11 +572,14 @@ fn fits_content(style: &ComputedStyle, control: &ControlBox) -> bool {
 /// (CSS Sizing 4 section 6.1; measured in Chromium 148, `fs-*`): the width
 /// of the text it shows (the value, else the placeholder) and at least
 /// 1 px, plus the inner buttons of a number or search field that shows a
-/// value or nothing; for a select, the selected option. `size`, `cols` and
-/// `rows` do not count.
+/// value or nothing; for a select, the selected option; for a file field, the button and
+/// the text. `size`, `cols` and `rows` do not count.
 fn fitted_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, control: &ControlBox) -> f32 {
     let text = match &control.contents {
         ControlContents::Text { ifc, style } => inline::content_sizes(ctx, ifc, style).max,
+        ControlContents::File { container, style } => {
+            return intrinsic::container_content_sizes(ctx, container, style).max;
+        }
         _ => 0.0,
     };
     let buttons = if control.control.placeholder {
@@ -612,50 +651,45 @@ pub(crate) fn layout(
     base: &BoxBase,
     control: &ControlBox,
     content_width: f32,
-    content_height: Option<f32>,
+    given: ContentHeight,
     cb: ContainingBlock,
 ) -> BoxFragment {
     let style = &base.style;
     let edges = BoxEdges::resolve(style, cb.width);
     let edge_sum = edges.sum();
     let kind = control.control.kind;
+    let (content_height, is_base) = match given {
+        ContentHeight::Own => (None, true),
+        ContentHeight::Definite(h) => (Some(h), true),
+        ContentHeight::Fixed(h) => (Some(h), false),
+    };
     let pad = select_padding(ctx, style);
     let text_width = match kind {
         ControlKind::Select => (content_width - pad.left - pad.right).max(0.0),
         _ => (content_width - control.parts.room(content_width)).max(0.0),
     };
     let ratio_height = match content_height {
-        None => crate::aspect::auto_height(style, &edges, content_width, cb.height),
+        None => crate::aspect::auto_height(style, &edges, content_width, cb),
         Some(_) => None,
     };
     let heights = ContainerHeights {
         given: content_height,
         from_ratio: ratio_height,
+        is_base,
     };
     let container = layout_container(ctx, base, control, content_width, heights, cb);
     let is_container = container.is_some();
     let gap = select_line_gap(ctx, style, kind);
     let (inner, height) = container.unwrap_or_else(|| {
-        let mut inner = layout_inner(ctx, base, control, text_width);
+        let area = ContainingBlock {
+            width: text_width,
+            height: heights.base(style, cb),
+        };
+        let mut inner = layout_inner(ctx, base, control, area);
         inner.height = (inner.height - gap).max(0.0);
         let least = control.parts.height().max(inner.height);
-        let height = content_height.unwrap_or_else(|| {
-            let fit = fits_content(style, control).then(|| {
-                (
-                    control.control.text.is_empty(),
-                    control.control.text.matches('\n').count() + 1,
-                )
-            });
-            let intrinsic = intrinsic_height(ctx, style, kind, least, fit);
-            let vertical = edge_sum.vertical();
-            let specified = resolve_size(&style.height, cb.height, style.box_sizing, vertical);
-            let height = match ratio_height {
-                Some(h) if crate::aspect::grows_to_content(style) => h.max(intrinsic),
-                Some(h) => h,
-                None => specified.unwrap_or(intrinsic),
-            };
-            clamp_height(style, height, cb.height, vertical)
-        });
+        let height = content_height
+            .unwrap_or_else(|| own_height(ctx, style, control, (least, ratio_height), cb));
         (inner, height)
     });
     // Flex and grid containers fill their box: nothing to center.
@@ -709,6 +743,31 @@ pub(crate) fn layout(
         scroll,
     });
     fragment
+}
+
+/// The content height of a control that is given none. `least` is that of its content.
+fn own_height(
+    ctx: &mut LayoutContext<'_>,
+    style: &ComputedStyle,
+    control: &ControlBox,
+    (least, ratio_height): (f32, Option<f32>),
+    cb: ContainingBlock,
+) -> f32 {
+    let fit = fits_content(style, control).then(|| {
+        (
+            control.control.text.is_empty(),
+            control.control.text.matches('\n').count() + 1,
+        )
+    });
+    let intrinsic = intrinsic_height(ctx, style, control.control.kind, least, fit);
+    let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
+    let specified = definite_height(style, cb, vertical);
+    let height = match ratio_height {
+        Some(h) if crate::aspect::grows_to_content(style) => h.max(intrinsic),
+        Some(h) => h,
+        None => specified.unwrap_or(intrinsic),
+    };
+    SizeLimits::of_content_height(style, cb, vertical, intrinsic).clamp(height)
 }
 
 /// The baselines of a control from its top border edge. `text` are those of its
@@ -862,7 +921,7 @@ fn content_position(
     inner_height: f32,
 ) -> (f32, f32) {
     match kind {
-        ControlKind::TextArea { .. } => (0.0, 0.0),
+        ControlKind::TextArea { .. } | ControlKind::File => (0.0, 0.0),
         ControlKind::Select => (
             pad.left,
             pad.top + (height - pad.top - pad.bottom - inner_height) / 2.0,
@@ -876,34 +935,35 @@ fn content_position(
     }
 }
 
-/// Lays out the content of a control in an area `width` px wide, with the box of the
-/// placeholder.
+/// Lays out the content of a control in `area`, with the box of the placeholder.
 fn layout_inner(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     control: &ControlBox,
-    width: f32,
+    area: ContainingBlock,
 ) -> Inner {
+    let width = area.width;
     let around = parts::placeholder_edges(&control.parts, width).unwrap_or_default();
     let line_width = (width - around.sum().horizontal()).max(0.0);
-    let mut inner = layout_content(ctx, base.node, control, &base.style, line_width);
+    let area = ContainingBlock {
+        width: line_width,
+        ..area
+    };
+    let mut inner = layout_content(ctx, base.node, control, &base.style, area);
     parts::placeholder_box(base, &control.parts, &mut inner, width, &around);
     place_on_line(ctx, &base.style, control, width, &mut inner);
     inner
 }
 
-/// Lays out the text or the boxes of a control in an area `width` px wide.
+/// Lays out the text or the boxes of a control in `cb`.
 fn layout_content(
     ctx: &mut LayoutContext<'_>,
     node: Option<NodeId>,
     control: &ControlBox,
     style: &Arc<ComputedStyle>,
-    width: f32,
+    cb: ContainingBlock,
 ) -> Inner {
-    let cb = ContainingBlock {
-        width,
-        height: None,
-    };
+    let width = cb.width;
     match &control.contents {
         // Containers are laid out by `layout_container`; this is never
         // reached for them.
@@ -934,6 +994,7 @@ fn layout_content(
             inner.last_baseline = children.baselines.last;
             inner
         }
+        ControlContents::File { container, style } => parts::layout_file(ctx, container, style, cb),
         ControlContents::Date { cells, area } => match &control.control.date {
             Some(field) => parts::layout_date(ctx, (cells, area), (field, style), width),
             None => Inner::boxes(Vec::new(), 0.0, 0.0, None),
@@ -951,6 +1012,20 @@ struct ContainerHeights {
     given: Option<f32>,
     /// The height from the `aspect-ratio`, if the control has one and no height is given.
     from_ratio: Option<f32>,
+    /// False if percentages do not resolve against the given height ([`ContentHeight::Fixed`]).
+    is_base: bool,
+}
+
+impl ContainerHeights {
+    /// The height that a percentage in a box of the control is one of, if it is definite.
+    fn base(&self, style: &ComputedStyle, cb: ContainingBlock) -> Option<f32> {
+        let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
+        let own = self
+            .from_ratio
+            .or_else(|| definite_height(style, cb, vertical))
+            .map(|h| clamp_height(style, h, cb, vertical));
+        self.given.or(own).filter(|_| self.is_base)
+    }
 }
 
 /// Lays out the content of a `<button>` with `display: flex` or `display:
@@ -970,23 +1045,28 @@ fn layout_container(
     let ContainerHeights {
         given: given_height,
         from_ratio: ratio_height,
+        is_base,
     } = heights;
     let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
     let grows = crate::aspect::grows(style, ratio_height);
     let limits = match given_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, vertical).growing(grows),
+        None => SizeLimits::of_height(style, cb, vertical).growing(grows),
     };
     match &control.contents {
         ControlContents::Flex(items) => {
             let specified = given_height
                 .or(ratio_height)
-                .or_else(|| resolve_size(&style.height, cb.height, style.box_sizing, vertical));
+                .or_else(|| definite_height(style, cb, vertical));
             let item_cb = ContainingBlock {
                 width,
-                height: specified.map(|h| limits.clamp(h)),
+                height: specified.filter(|_| is_base).map(|h| limits.clamp(h)),
             };
             let flex = crate::flex::layout_flex(ctx, style, items, item_cb, limits);
+            let limits = match given_height {
+                Some(_) => limits,
+                None => SizeLimits::of_content_height(style, cb, vertical, flex.content_height),
+            };
             let height = match specified {
                 Some(h) if !grows => limits.clamp(h),
                 _ => limits.clamp(flex.content_height),
@@ -996,7 +1076,10 @@ fn layout_container(
         }
         ControlContents::Grid(items) => {
             let grid = {
-                let height = GivenHeight::new(given_height.or(ratio_height), grows);
+                let height = match given_height {
+                    Some(h) if !is_base => GivenHeight::fixed(h),
+                    _ => GivenHeight::new(given_height.or(ratio_height), grows),
+                };
                 crate::grid::layout_contents(ctx, base, items, width, height, cb)
             };
             let height = grid.content_height;
@@ -1331,13 +1414,13 @@ fn options_width(
 /// values: border styles and widths, background color and image, radius.
 pub(crate) fn has_native_look(kind: ControlKind, style: &ComputedStyle) -> bool {
     // `appearance: none` takes the native look away from every control.
-    if style.appearance == Appearance::None {
+    if style.appearance == Appearance::None || kind == ControlKind::File {
         return false;
     }
     let (border_style, border_width, backgrounds): (BorderStyle, f32, &[Rgba]) = match kind {
         // Also with an author's border or background (measured for sliders).
         ControlKind::Checkbox | ControlKind::Radio | ControlKind::Range { .. } => return true,
-        ControlKind::Progress { .. } | ControlKind::Meter { .. } => {
+        ControlKind::Progress { .. } | ControlKind::Meter { .. } | ControlKind::File => {
             (BorderStyle::None, 0.0, &[Rgba::TRANSPARENT])
         }
         ControlKind::TextField { .. } | ControlKind::Date => {

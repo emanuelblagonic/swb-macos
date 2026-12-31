@@ -1577,11 +1577,8 @@ runtime (ADR 0028 section 15).
 - `replaced.rs` sizes replaced elements (CSS 2.2 §10.3.2, §10.6.2, with
   the min/max rules of §10.4); `intrinsic.rs` computes min-content and
   max-content widths for shrink-to-fit boxes, flex base sizes, grid
-  tracks and tables. A block-level box in normal flow with `width:
-  min-content`, `max-content` or `fit-content` takes its width from those
-  sizes (`block.rs`, `keyword_width`; M16 step 3c: the 1.fm headings;
-  positioned boxes do it in `positioned.rs`, flex items and grid items in
-  their own algorithms). Margin collapsing (CSS 2.2 §8.3.1) uses the
+  tracks and tables. `keywords.rs` says what `min-content`, `max-content`, `fit-content` and `stretch` stand for in the
+  size properties of a box; all layout modes use it (ADR 0202). Margin collapsing (CSS 2.2 §8.3.1) uses the
   `CollapsedMargin` type in `collapsed_margin.rs` (derived from Servo,
   MPL-2.0, ADR 0021).
 - `aspect.rs`: the `aspect-ratio` of blocks, flex containers and grid

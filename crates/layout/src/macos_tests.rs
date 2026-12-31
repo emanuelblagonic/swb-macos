@@ -2,6 +2,7 @@
 //! CSS px. The numbers are those of Chrome 159.
 
 use swb_dom::parse_html;
+use swb_style::PseudoKind;
 use swb_text::FontContext;
 
 use crate::test_support::{TestLayout, layout_document_with};
@@ -109,4 +110,107 @@ fn text_align_moves_static_positions() {
         assert!((l.rect(id).x - x).abs() < 0.02, "{id}: {}", l.rect(id).x);
     }
     assert_eq!(l.rect("n").width, 0.0);
+}
+
+/// The button of the only file field in `l` and the texts beside it, as in [`FILE_FIELDS`].
+fn file_parts(l: &TestLayout) -> (Vec<f32>, Vec<(f32, f32, String)>) {
+    let (mut button, mut texts) = (Vec::new(), Vec::new());
+    l.tree.walk(|f, origin| match f {
+        FragmentRef::Box(b) if b.pseudo == Some(PseudoKind::FileButton) => {
+            let r = b.border_rect.translate(origin);
+            button = vec![r.x, r.y, r.width, r.height];
+        }
+        FragmentRef::Text(t) if &*t.text != "Choose file" => {
+            let r = t.rect.translate(origin);
+            texts.push((r.x, r.width, t.text.to_string()));
+        }
+        _ => {}
+    });
+    (button, texts)
+}
+
+/// File fields in Chrome 159. A line without a space at its start has the attributes. The two
+/// lines after it have, at one and at two device px per CSS px: the size of the field; the
+/// place and the size of its button; the left edge and the width of each text.
+const FILE_FIELDS: &str = "\
+'
+  253 21 / 0 0 82.7 21 / 86.7 84.48 No file chosen
+  252.5 21.5 / 0 0 82.7 21.5 / 86.7 84.48 No file chosen
+style=width:130px
+  130 21 / 0 0 82.7 21 / 86.7 9.64 N / 96.34 13.34 … / 109.69 14.83 en
+  130 21.5 / 0 0 82.7 21.5 / 86.7 9.63 N / 96.33 13.34 … / 109.66 14.83 en
+style=width:88px
+  88 21 / 0 0 82.7 21 / 86.7 84.48 No file chosen
+  88 21.5 / 0 0 82.7 21.5 / 86.7 84.48 No file chosen
+class=block
+  253 36 / 0 0 82.7 21 / 0 84.48 No file chosen
+  252.5 37 / 0 0 82.7 21.5 / 0 84.48 No file chosen
+class=none
+  253 15 / / 0 84.48 No file chosen
+  252.5 15.5 / / 0 84.48 No file chosen
+class=float
+  253 21 / 166.3 0 82.7 21 / 0 84.48 No file chosen
+  252.5 21.5 / 165.8 0 82.7 21.5 / 0 84.48 No file chosen
+class=wide
+  300 29 / 1 1 90.7 27 / 103.7 84.48 No file chosen
+  300 29.5 / 1 1 90.7 27.5 / 103.7 84.48 No file chosen
+style=field-sizing:content
+  171.19 21 / 0 0 82.7 21 / 86.7 84.48 No file chosen
+  171.17 21.5 / 0 0 82.7 21.5 / 86.7 84.48 No file chosen
+style=letter-spacing:1px
+  287 21 / 0 0 82.7 21 / 86.7 98.48 No file chosen
+  286.5 21.5 / 0 0 82.7 21.5 / 86.7 98.48 No file chosen
+style='font:20px Courier'
+  409 29 / 0 0 116.06 29 / 120.06 168.03 No file chosen
+  408.5 28.5 / 0 0 116.06 28.5 / 120.06 168.03 No file chosen
+value='a very long name of a holiday photo from the summer 2025 (final).jpeg'
+  253 21 / 0 0 82.7 21 / 86.7 76.33 a very long n / 163.03 13.34 … / 176.38 73.36 5 (final).jpeg
+  252.5 21.5 / 0 0 82.7 21.5 / 86.7 68.91 a very long / 155.61 13.34 … / 168.95 80.77 25 (final).jpeg
+value='a very long name of a holiday photo&#10;b.txt'
+  253 36 / 0 0 82.7 21 / 86.7 211.17 a very long name of a holiday photo / 0 25.19 b.txt
+  252.5 37 / 0 0 82.7 21.5 / 86.7 211.17 a very long name of a holiday photo / 0 25.19 b.txt";
+
+#[test]
+fn file_fields_have_a_button_and_a_text() {
+    let page = "<!DOCTYPE html><style>body{margin:0} input{display:block;margin:0} \
+        .block::file-selector-button{display:block} .none::file-selector-button{display:none} \
+        .float::file-selector-button{float:right} .wide{padding:6px 12px;width:300px;\
+        box-sizing:border-box;border:1px solid} .wide::file-selector-button{padding:6px 12px;\
+        margin:-6px -12px;margin-inline-end:12px;border:0}</style>";
+    let numbers = |text: &str| -> Vec<f32> {
+        let words = text.split_whitespace();
+        words.map(|n| n.parse().expect("a number")).collect()
+    };
+    let same = |a: &[f32], b: &[f32]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.06)
+    };
+    let lines: Vec<&str> = FILE_FIELDS.trim_start_matches('\'').lines().collect();
+    for case in lines.chunks(3) {
+        let attrs = case[0];
+        for (scale, want) in [(1.0, case[1]), (2.0, case[2])] {
+            let l = lay_out(&format!("{page}<input type=file id=f {attrs}>"), scale);
+            let what = format!("<input {attrs}> at scale {scale}");
+            let mut want = want.split(" /").map(str::trim);
+            let field = l.rect("f");
+            let size = numbers(want.next().expect("a size"));
+            assert!(
+                same(&[field.width, field.height], &size),
+                "{what}: {field:?}"
+            );
+            let (button, texts) = file_parts(&l);
+            let place = numbers(want.next().expect("a button"));
+            assert!(same(&button, &place), "{what}: {button:?}");
+            assert_eq!(texts.len(), want.clone().count(), "{what}: {texts:?}");
+            for ((x, width, text), want) in texts.iter().zip(want) {
+                let mut words = want.splitn(3, ' ');
+                let place = [words.next(), words.next()].map(|n| numbers(n.expect("a number"))[0]);
+                assert!(same(&[*x, *width], &place), "{what}: {texts:?}");
+                assert_eq!(Some(text.trim_end()), words.next(), "{what}");
+            }
+        }
+    }
+    // A percentage as the width does not keep the container wide.
+    let field = "<div id=d style=width:min-content><input type=file id=f style=width:100%></div>";
+    let l = lay_out(&format!("{page}{field}"), 1.0);
+    assert_eq!(l.rect("d").width, 0.0);
 }

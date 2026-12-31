@@ -4,12 +4,17 @@
 //! shrink-to-fit widths (floats, inline-blocks, absolutely positioned
 //! boxes), for flex base sizes and for grid track sizes.
 
-use swb_style::{Clear, ComputedStyle, FlexBasis, FlexWrap, Size};
+use swb_style::{BoxSizing, Clear, ComputedStyle, FlexBasis, FlexWrap, MaxSize, Size, SizeKeyword};
 
 use crate::LayoutContext;
-use crate::block::{BoxEdges, content_size, resolve_max_size, resolve_size};
-use crate::box_tree::{BlockContainer, BlockLevelBox, IndependentBox, IndependentContents};
+use crate::block::{
+    BoxEdges, ContainingBlock, clamp_height, content_size, resolve_max_size, resolve_size,
+};
+use crate::box_tree::{
+    BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents,
+};
 use crate::inline;
+use crate::keywords::{Keywords, definite_height, widths_limit_to_content};
 
 /// Min-content and max-content widths.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -18,46 +23,15 @@ pub(crate) struct ContentSizes {
     pub(crate) max: f32,
 }
 
-/// The content width for a `width` that is an intrinsic size keyword
-/// (`min-content`, `max-content`, `fit-content` and
-/// `fit-content(<length-percentage>)`), from the content sizes of the box
-/// (`sizes`, called only for a keyword): the keyword's size, and for
-/// `fit-content` the content's maximum, limited by the argument and not
-/// below its minimum. `fallback` is the limit when the argument is missing
-/// or does not resolve; `edge_sum` is the horizontal padding and border.
-/// `None` for any other `width`, which the caller resolves.
-///
-/// <https://www.w3.org/TR/css-sizing-3/#width-height-keywords>
-pub(crate) fn keyword_width(
-    style: &ComputedStyle,
-    cb_width: f32,
-    edge_sum: f32,
-    fallback: f32,
-    sizes: impl FnOnce() -> ContentSizes,
-) -> Option<f32> {
-    match &style.width {
-        Size::MinContent => Some(sizes().min),
-        Size::MaxContent => Some(sizes().max),
-        Size::FitContent(limit) => {
-            let sizes = sizes();
-            let limit = limit
-                .as_ref()
-                .and_then(|lp| {
-                    resolve_size(
-                        &Size::LengthPercentage(lp.clone()),
-                        Some(cb_width),
-                        style.box_sizing,
-                        edge_sum,
-                    )
-                })
-                .unwrap_or(fallback);
-            Some(sizes.max.min(limit).max(sizes.min))
-        }
-        _ => None,
-    }
-}
-
 impl ContentSizes {
+    /// Both sizes are `size`.
+    pub(crate) fn both(size: f32) -> ContentSizes {
+        ContentSizes {
+            min: size,
+            max: size,
+        }
+    }
+
     fn max_with(self, other: ContentSizes) -> ContentSizes {
         ContentSizes {
             min: self.min.max(other.min),
@@ -100,16 +74,20 @@ fn contained_sizes(style: &ComputedStyle) -> Option<ContentSizes> {
 /// `tools/probes/css-videojs-2a.json`: an inline SVG with `height: 100%`
 /// in a flex container of height 40px is as wide as its ratio makes it).
 /// A percentage `height` of the box resolves against the previous base
-/// (`pct-height-in-pct-height`). Returns the previous base, which the caller
-/// restores.
-fn enter_container(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> Option<f32> {
+/// (`pct-height-in-pct-height`). `stretched` is the content height that the box stretches
+/// to, if it does: it is definite too. Returns the previous base, which the caller restores.
+fn enter_container(
+    ctx: &mut LayoutContext<'_>,
+    style: &ComputedStyle,
+    stretched: Option<f32>,
+) -> Option<f32> {
     let v_edges = BoxEdges::resolve(style, 0.0).sum().vertical();
-    let base = resolve_size(
-        &style.height,
-        ctx.intrinsic_height_base,
-        style.box_sizing,
-        v_edges,
-    );
+    let cb = ContainingBlock {
+        width: 0.0,
+        height: ctx.intrinsic_height_base,
+    };
+    let base = definite_height(style, cb, v_edges).or(stretched);
+    let base = base.map(|height| clamp_height(style, height, cb, v_edges));
     std::mem::replace(&mut ctx.intrinsic_height_base, base)
 }
 
@@ -118,10 +96,67 @@ pub(crate) fn independent_content_sizes(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
 ) -> ContentSizes {
-    ctx.content_sizes_of(ib.base.id, |ctx| compute_independent_sizes(ctx, ib))
+    ctx.content_sizes_of(ib.base.id, |ctx, stretched, content_only| {
+        compute_independent_sizes(ctx, ib, stretched, content_only)
+    })
 }
 
-fn compute_independent_sizes(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -> ContentSizes {
+/// The min-content width of the content of a box with a ratio: the automatic minimum width
+/// of a flex item, also if the ratio gives a smaller width (CSS Flexbox 1 §4.5; Chromium).
+/// `None` for a box without a ratio.
+pub(crate) fn least_ratio_width(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -> Option<f32> {
+    if !crate::aspect::has_ratio(ib) {
+        return None;
+    }
+    let saved = std::mem::replace(&mut ctx.intrinsic_content_only, true);
+    let sizes = independent_content_sizes(ctx, ib);
+    ctx.intrinsic_content_only = saved;
+    Some(sizes.min)
+}
+
+/// [`independent_content_sizes`] of a box in a containing block with the definite height
+/// `cb_height`, if it has one. The box stretches to the content height `stretched`, if it does.
+pub(crate) fn content_sizes_in(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    cb_height: Option<f32>,
+    stretched: Option<f32>,
+) -> ContentSizes {
+    with_height_base(ctx, cb_height, |ctx| {
+        with_stretch(ctx, stretched, |ctx| independent_content_sizes(ctx, ib))
+    })
+}
+
+/// `compute` with the definite height `height` as the base of percentage heights, if it is one.
+pub(crate) fn with_height_base<R>(
+    ctx: &mut LayoutContext<'_>,
+    height: Option<f32>,
+    compute: impl FnOnce(&mut LayoutContext<'_>) -> R,
+) -> R {
+    let saved = std::mem::replace(&mut ctx.intrinsic_height_base, height);
+    let result = compute(ctx);
+    ctx.intrinsic_height_base = saved;
+    result
+}
+
+/// `compute` for a box that stretches to the content height `stretched`, if it does.
+pub(crate) fn with_stretch<R>(
+    ctx: &mut LayoutContext<'_>,
+    stretched: Option<f32>,
+    compute: impl FnOnce(&mut LayoutContext<'_>) -> R,
+) -> R {
+    let saved = std::mem::replace(&mut ctx.intrinsic_stretch, stretched);
+    let result = compute(ctx);
+    ctx.intrinsic_stretch = saved;
+    result
+}
+
+fn compute_independent_sizes(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    stretched: Option<f32>,
+    content_only: bool,
+) -> ContentSizes {
     // Size and inline-size containment (`contain`, `container-type`; ADR
     // 0038): the inline sizes of an empty box, or
     // `contain-intrinsic-inline-size` (measured in Chromium 148,
@@ -134,26 +169,28 @@ fn compute_independent_sizes(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -
     }
     // A block, flex or grid container with an aspect ratio and a definite
     // height is as wide as the ratio makes it (CSS Sizing 4 §5.1; Chromium).
-    if crate::aspect::applies_to(ib)
-        && let Some(w) = crate::aspect::width_of_definite_height(&ib.base.style)
+    if !content_only
+        && crate::aspect::applies_to(ib)
+        && let base = ctx.intrinsic_height_base
+        && let Some(w) = crate::aspect::width_of_definite_height(&ib.base.style, base, stretched)
     {
         return ContentSizes { min: w, max: w };
     }
     match &ib.contents {
         IndependentContents::Flow(container) => {
-            let saved = enter_container(ctx, &ib.base.style);
+            let saved = enter_container(ctx, &ib.base.style, stretched);
             let sizes = container_content_sizes(ctx, container, &ib.base.style);
             ctx.intrinsic_height_base = saved;
             with_inside_marker(ctx, sizes, container, ib.marker.as_ref())
         }
         IndependentContents::Flex(items) => {
-            let saved = enter_container(ctx, &ib.base.style);
+            let saved = enter_container(ctx, &ib.base.style, stretched);
             let sizes = flex_content_sizes(ctx, &ib.base.style, items);
             ctx.intrinsic_height_base = saved;
             sizes
         }
         IndependentContents::Grid(items) => {
-            let saved = enter_container(ctx, &ib.base.style);
+            let saved = enter_container(ctx, &ib.base.style, stretched);
             let sizes = crate::grid::content_sizes(ctx, &ib.base, items);
             ctx.intrinsic_height_base = saved;
             sizes
@@ -161,7 +198,8 @@ fn compute_independent_sizes(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -
         IndependentContents::Replaced(r) => {
             let edges = BoxEdges::resolve(&ib.base.style, 0.0);
             let base = ctx.intrinsic_height_base;
-            let w = crate::replaced::natural_content_width(&ib.base.style, r, base, &edges);
+            let heights = (base, stretched);
+            let w = crate::replaced::natural_content_width(&ib.base.style, r, heights, &edges);
             ContentSizes { min: w, max: w }
         }
         IndependentContents::Table(table) => {
@@ -175,7 +213,10 @@ fn compute_independent_sizes(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -
             }
         }
         IndependentContents::Control(control) => {
-            crate::control::content_sizes(ctx, &ib.base, control)
+            let saved = enter_container(ctx, &ib.base.style, stretched);
+            let sizes = crate::control::content_sizes(ctx, &ib.base, control);
+            ctx.intrinsic_height_base = saved;
+            sizes
         }
     }
 }
@@ -208,8 +249,13 @@ pub(crate) fn flex_content_sizes(
     let mut count = 0_usize;
     for item in in_flow {
         count += 1;
-        let c =
-            crate::table::TableCache::percent_free(ctx, |ctx| flex_item_contribution(ctx, item));
+        let stretched = ctx
+            .intrinsic_height_base
+            .filter(|_| row && single_line)
+            .and_then(|height| crate::flex::intrinsic_stretch(item, style, height));
+        let c = with_stretch(ctx, stretched, |ctx| {
+            crate::table::TableCache::percent_free(ctx, |ctx| flex_item_contribution(ctx, item))
+        });
         if !row {
             sizes = sizes.max_with(c.plain);
         } else if single_line {
@@ -282,6 +328,10 @@ fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) ->
         }),
     };
     let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
+    let plain = match least_ratio_contribution(ctx, item, edge_sum) {
+        Some(least) => plain.max_with(ContentSizes::both(least)),
+        None => plain,
+    };
     // A `flex-basis` that does not depend on the container (not `auto`,
     // `content`, a keyword or a percentage).
     let FlexBasis::Size(basis) = &style.flex_basis else {
@@ -291,7 +341,11 @@ fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) ->
         return FlexContribution::unclamped(plain);
     };
     let outer = edge_sum + fixed_margins(style);
-    let max_width = resolve_max_size(&style.max_width, None, style.box_sizing, edge_sum)
+    let keywords = Keywords::of_width(style, None, || {
+        *content.get_or_insert_with(|| independent_content_sizes(ctx, item))
+    });
+    let max_width = keywords
+        .max_size(&style.max_width, None, style.box_sizing, edge_sum)
         .unwrap_or(f32::INFINITY);
     let limit = |c: f32| limit_by_basis(style, c, basis + outer, max_width + outer);
     let mut clamped = ContentSizes {
@@ -314,6 +368,24 @@ fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) ->
         clamped.max = raise(clamped.max, plain.max);
     }
     FlexContribution { plain, clamped }
+}
+
+/// The least contribution (margin box) of a flex item with a ratio and a width that is not
+/// a length to its row container: its automatic minimum width.
+fn least_ratio_contribution(
+    ctx: &mut LayoutContext<'_>,
+    item: &IndependentBox,
+    edge_sum: f32,
+) -> Option<f32> {
+    let style = &item.base.style;
+    if style.width.as_length_percentage().is_some() || !style.min_width.is_auto() {
+        return None;
+    }
+    let least = least_ratio_width(ctx, item)?;
+    let max = resolve_max_size(&style.max_width, None, style.box_sizing, edge_sum);
+    let max = max.unwrap_or(f32::INFINITY);
+    let least = crate::flex::automatic_min_main(style, true, || least, max, None);
+    Some(least + edge_sum + fixed_margins(style))
 }
 
 /// The basis limits of §9.9.3 for a contribution `c` (margin box) of an
@@ -348,13 +420,18 @@ fn flex_min_width(
         Size::Auto => {
             let width = resolve_size(&style.width, None, style.box_sizing, edge_sum);
             let min_content = || {
-                content
-                    .unwrap_or_else(|| independent_content_sizes(ctx, item))
-                    .min
+                let content = content.unwrap_or_else(|| independent_content_sizes(ctx, item));
+                let least = least_ratio_width(ctx, item).unwrap_or(0.0);
+                content.min.max(least)
             };
             crate::flex::automatic_min_main(style, true, min_content, max_width, width)
         }
-        other => resolve_size(other, None, style.box_sizing, edge_sum).unwrap_or(0.0),
+        other => {
+            let sizes = || content.unwrap_or_else(|| independent_content_sizes(ctx, item));
+            Keywords::of_width(style, None, sizes)
+                .size(other, None, style.box_sizing, edge_sum)
+                .unwrap_or(0.0)
+        }
     }
 }
 
@@ -365,7 +442,10 @@ pub(crate) fn independent_outer_sizes(
 ) -> ContentSizes {
     let style = &ib.base.style;
     if let IndependentContents::Table(table) = &ib.contents {
-        return crate::table::table_outer_sizes(ctx, ib, table);
+        // The height that the table stretches to is not that of its cells.
+        return with_stretch(ctx, None, |ctx| {
+            crate::table::table_outer_sizes(ctx, ib, table)
+        });
     }
     if let IndependentContents::Replaced(r) = &ib.contents {
         // Percentages count as `auto`; with a percentage `width` or
@@ -373,8 +453,8 @@ pub(crate) fn independent_outer_sizes(
         // (Chromium: compressible replaced elements, CSS Sizing 3 §5.2.2).
         let edges = BoxEdges::resolve(style, 0.0);
         let extra = edges.sum().horizontal() + fixed_margins(style);
-        let max =
-            crate::replaced::intrinsic_width(style, r, ctx.intrinsic_height_base, &edges) + extra;
+        let heights = (ctx.intrinsic_height_base, ctx.intrinsic_stretch);
+        let max = crate::replaced::intrinsic_width(style, r, heights, &edges) + extra;
         let percentage = |lp: Option<&swb_style::LengthPercentage>| {
             lp.is_some_and(swb_style::LengthPercentage::has_percentage)
         };
@@ -430,18 +510,7 @@ fn block_level_outer_sizes(ctx: &mut LayoutContext<'_>, b: &BlockLevelBox) -> Co
             contents,
             marker,
         } => outer_sizes(&base.style, || {
-            if let Some(sizes) = contained_sizes(&base.style) {
-                return sizes;
-            }
-            if let Some(w) = crate::aspect::width_of_definite_height(&base.style) {
-                return ContentSizes { min: w, max: w };
-            }
-            ctx.content_sizes_of(base.id, |ctx| {
-                let saved = enter_container(ctx, &base.style);
-                let sizes = container_content_sizes(ctx, contents, &base.style);
-                ctx.intrinsic_height_base = saved;
-                with_inside_marker(ctx, sizes, contents, marker.as_ref())
-            })
+            block_content_sizes(ctx, base, contents, marker.as_ref())
         }),
         BlockLevelBox::Independent(ib) | BlockLevelBox::Float(ib) => {
             independent_outer_sizes(ctx, ib)
@@ -449,6 +518,32 @@ fn block_level_outer_sizes(ctx: &mut LayoutContext<'_>, b: &BlockLevelBox) -> Co
         BlockLevelBox::AbsolutelyPositioned(_) => ContentSizes::default(),
         BlockLevelBox::InInline(b) => block_level_outer_sizes(ctx, &b.block),
     }
+}
+
+/// Content-box sizes of the block box `base` that is no formatting context root (kept).
+pub(crate) fn block_content_sizes(
+    ctx: &mut LayoutContext<'_>,
+    base: &BoxBase,
+    contents: &BlockContainer,
+    marker: Option<&crate::box_tree::Marker>,
+) -> ContentSizes {
+    if let Some(sizes) = contained_sizes(&base.style) {
+        return sizes;
+    }
+    let height_base = ctx.intrinsic_height_base;
+    if let Some(w) = crate::aspect::width_of_definite_height(&base.style, height_base, None) {
+        return ContentSizes { min: w, max: w };
+    }
+    ctx.content_sizes_of(base.id, |ctx, _, _| {
+        // An anonymous block is not between a percentage height and its base.
+        let saved = match base.node {
+            Some(_) => enter_container(ctx, &base.style, None),
+            None => ctx.intrinsic_height_base,
+        };
+        let sizes = container_content_sizes(ctx, contents, &base.style);
+        ctx.intrinsic_height_base = saved;
+        with_inside_marker(ctx, sizes, contents, marker)
+    })
 }
 
 /// `sizes`, the content sizes of the list item contents `container`, with
@@ -621,35 +716,42 @@ fn child_style(b: &BlockLevelBox) -> Option<&ComputedStyle> {
 }
 
 /// Adds padding, border and fixed margins to content sizes; a fixed
-/// `width` replaces the content sizes.
+/// `width` replaces the content sizes, and a keyword gives both the same size of the
+/// content (`fit-content` each its own, and `stretch` is `auto`: the space is not known).
 fn outer_sizes(style: &ComputedStyle, content: impl FnOnce() -> ContentSizes) -> ContentSizes {
-    let edges = BoxEdges::resolve(style, 0.0);
-    let edge_sum = edges.sum().horizontal();
-    // A fixed size property as a content-box width.
-    let content_box = |w: f32| content_size(w, style.box_sizing, edge_sum);
-    let inner = match &style.width {
-        Size::LengthPercentage(lp) if !lp.has_percentage() => {
-            let w = content_box(lp.resolve(0.0));
-            ContentSizes { min: w, max: w }
-        }
-        _ => content(),
+    let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
+    let mut content = Some(content);
+    let mut sizes = ContentSizes::default();
+    let fixed = definite_size(&style.width, style.box_sizing, edge_sum);
+    if fixed.is_none() || widths_limit_to_content(style) {
+        sizes = content.take().map_or(sizes, |content| content());
+    }
+    let of_property = |size: &Size| match size.keyword() {
+        Some(SizeKeyword::MinContent) => Some(ContentSizes::both(sizes.min)),
+        Some(SizeKeyword::MaxContent) => Some(ContentSizes::both(sizes.max)),
+        Some(SizeKeyword::FitContent) => Some(sizes),
+        Some(SizeKeyword::Stretch) => None,
+        None => definite_size(size, style.box_sizing, edge_sum).map(ContentSizes::both),
     };
-    let min_width = match &style.min_width {
-        Size::LengthPercentage(lp) if !lp.has_percentage() => content_box(lp.resolve(0.0)),
-        _ => 0.0,
+    let inner = of_property(&style.width).unwrap_or(sizes);
+    let min = of_property(&style.min_width).unwrap_or_default();
+    let max = match &style.max_width {
+        MaxSize::None => None,
+        MaxSize::Keyword(keyword) => of_property(&Size::Keyword(*keyword)),
+        MaxSize::LengthPercentage(lp) => of_property(&Size::LengthPercentage(lp.clone())),
     };
-    let max_width = match &style.max_width {
-        swb_style::MaxSize::LengthPercentage(lp) if !lp.has_percentage() => {
-            content_box(lp.resolve(0.0))
-        }
-        _ => f32::INFINITY,
-    };
-    let clamp = |v: f32| v.min(max_width).max(min_width);
+    let max = max.unwrap_or(ContentSizes::both(f32::INFINITY));
     ContentSizes {
-        min: clamp(inner.min),
-        max: clamp(inner.max),
+        min: inner.min.min(max.min).max(min.min),
+        max: inner.max.min(max.max).max(min.max),
     }
     .add(edge_sum + fixed_margins(style))
+}
+
+/// A size property that does not depend on the containing block, as a content-box size.
+fn definite_size(size: &Size, box_sizing: BoxSizing, edges: f32) -> Option<f32> {
+    let lp = size.as_length_percentage()?;
+    (!lp.has_percentage()).then(|| content_size(lp.resolve(0.0), box_sizing, edges))
 }
 
 /// The sum of the left and right margins that do not depend on the

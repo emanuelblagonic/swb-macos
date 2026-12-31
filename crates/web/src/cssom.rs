@@ -259,6 +259,7 @@ fn pseudo_target(text: &str) -> Target {
         "marker" => styled(PseudoKind::Marker),
         "placeholder" => styled(PseudoKind::Placeholder),
         "backdrop" => styled(PseudoKind::Backdrop),
+        "file-selector-button" if swb_style::FIELD_PARTS => styled(PseudoKind::FileButton),
         "first-line"
         | "first-letter"
         | "selection"

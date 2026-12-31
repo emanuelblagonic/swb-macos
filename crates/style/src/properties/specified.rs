@@ -12,7 +12,7 @@ use crate::parse::image::SpecifiedImage;
 use crate::values::{
     BackgroundSize, ContainIntrinsic, Content, ContentItem, FlexBasis, FontSizeKeyword,
     FontSizeOrigin, LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight,
-    ListStyleType, MaxSize, PositionComponent, QuoteKind, QuoteLang, Size,
+    ListStyleType, MaxSize, PositionComponent, QuoteKind, QuoteLang, Size, SizeKeyword,
     SpecifiedLengthPercentage as Lp, TextAlign, VerticalAlign, VerticalAlignKeyword,
 };
 
@@ -205,18 +205,14 @@ impl SpecifiedTextAlign {
 /// A specified `width`, `height`, `min-*` or `max-*` value.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SpecifiedSize {
-    /// `auto` (also `stretch` and `-webkit-fill-available`).
+    /// `auto`.
     Auto,
     /// `none` (only for `max-width` and `max-height`).
     None,
     /// A length or percentage.
     LengthPercentage(Lp),
-    /// `min-content`.
-    MinContent,
-    /// `max-content`.
-    MaxContent,
-    /// `fit-content` or `fit-content(<length-percentage>)`.
-    FitContent(Option<Lp>),
+    /// `min-content`, `max-content`, `fit-content` or `stretch`.
+    Keyword(SizeKeyword),
 }
 
 impl SpecifiedSize {
@@ -225,11 +221,7 @@ impl SpecifiedSize {
         match self {
             SpecifiedSize::Auto | SpecifiedSize::None => Size::Auto,
             SpecifiedSize::LengthPercentage(lp) => Size::LengthPercentage(cx.non_negative(lp)),
-            SpecifiedSize::MinContent => Size::MinContent,
-            SpecifiedSize::MaxContent => Size::MaxContent,
-            SpecifiedSize::FitContent(lp) => {
-                Size::FitContent(lp.as_ref().map(|lp| cx.non_negative(lp)))
-            }
+            SpecifiedSize::Keyword(keyword) => Size::Keyword(*keyword),
         }
     }
 
@@ -238,11 +230,7 @@ impl SpecifiedSize {
         match self {
             SpecifiedSize::Auto | SpecifiedSize::None => MaxSize::None,
             SpecifiedSize::LengthPercentage(lp) => MaxSize::LengthPercentage(cx.non_negative(lp)),
-            SpecifiedSize::MinContent => MaxSize::MinContent,
-            SpecifiedSize::MaxContent => MaxSize::MaxContent,
-            SpecifiedSize::FitContent(lp) => {
-                MaxSize::FitContent(lp.as_ref().map(|lp| cx.non_negative(lp)))
-            }
+            SpecifiedSize::Keyword(keyword) => MaxSize::Keyword(*keyword),
         }
     }
 }

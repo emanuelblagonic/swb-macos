@@ -49,6 +49,7 @@ mod geom;
 mod grid;
 mod inline;
 mod intrinsic;
+mod keywords;
 mod line_clamp;
 #[cfg(test)]
 mod line_clamp_tests;
@@ -210,6 +211,12 @@ pub(crate) struct LayoutContext<'a> {
     /// are being computed (see `intrinsic.rs`): a replaced child with a
     /// percentage `height` resolves it against this height.
     pub(crate) intrinsic_height_base: Option<f32>,
+    /// The content height that the box whose content sizes are computed next stretches to
+    /// in a flex container with a definite height. It counts as the `height` of the box.
+    pub(crate) intrinsic_stretch: Option<f32>,
+    /// True if the content sizes of the box that is computed next are those of its content,
+    /// not from its ratio (see [`intrinsic::least_ratio_width`]).
+    pub(crate) intrinsic_content_only: bool,
     /// The multi-column container whose content is being laid out: then
     /// the boxes keep what the slicer needs ([`columns::FlowInfo`]).
     pub(crate) columns: Option<columns::ColumnContext>,
@@ -241,6 +248,8 @@ impl<'a> LayoutContext<'a> {
             float_budget: floats::WORK_BUDGET,
             float_budget_spent: false,
             intrinsic_height_base: None,
+            intrinsic_stretch: None,
+            intrinsic_content_only: false,
             columns: None,
             skip_spanners: false,
             column_budget: columns::ColumnBudget::default(),

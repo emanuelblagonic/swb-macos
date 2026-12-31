@@ -19,12 +19,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_dom::NodeId;
-use swb_style::{AspectRatio, ComputedStyle};
+use swb_style::{AspectRatio, ComputedStyle, LengthPercentage};
 
 use crate::ReplacedSizes;
-use crate::block::{BoxEdges, ContainingBlock, SizeLimits, fill_width, resolve_size};
+use crate::block::{BoxEdges, ContainingBlock, SizeLimits, fill_width};
 use crate::box_tree::{IndependentBox, IndependentContents, Replaced};
 use crate::geom::clamp_length;
+use crate::intrinsic::ContentSizes;
+use crate::keywords::{Keywords, definite_height};
 
 /// The default object size in CSS px
 /// (<https://www.w3.org/TR/css-images-3/#default-object-size>).
@@ -141,12 +143,6 @@ impl Natural {
         aspect_ratio(style.aspect_ratio, &self.size)
     }
 
-    /// True for an image with an aspect ratio but no natural width or height.
-    fn has_only_ratio(&self, style: &ComputedStyle) -> bool {
-        self.note(LENGTHS);
-        !has_lengths(&self.size) && self.ratio(style).is_some()
-    }
-
     /// [`auto_size`] with the preferred aspect ratio `ratio`.
     fn auto_size(&self, ratio: Option<f32>, stretch: f32) -> (f32, f32) {
         self.note(WIDTH | HEIGHT);
@@ -256,14 +252,19 @@ pub(crate) fn used_size(
 /// percentages of the containing block's width count as `auto` (Chromium's
 /// `ComputeMinAndMaxContentContributionForReplaced`), and an image with
 /// only an aspect ratio contributes 0 unless its height is definite (as in
-/// Chromium).
+/// Chromium). `stretched` is the content height that the element stretches to, if it does.
 pub(crate) fn intrinsic_width(
     style: &ComputedStyle,
     replaced: &Replaced,
-    cb_height: Option<f32>,
+    (cb_height, stretched): (Option<f32>, Option<f32>),
     edges: &BoxEdges,
 ) -> f32 {
-    sized(style, replaced, None, cb_height, edges).0
+    let cb = ContainingBlock {
+        width: 0.0,
+        height: cb_height,
+    };
+    let height = definite_height(style, cb, edges.sum().vertical()).or(stretched);
+    sized_with_height(style, replaced, height, (None, cb_height), edges).0
 }
 
 /// The content width of a replaced element as its natural width (CSS
@@ -277,18 +278,30 @@ pub(crate) fn intrinsic_width(
 pub(crate) fn natural_content_width(
     style: &ComputedStyle,
     replaced: &Replaced,
-    cb_height: Option<f32>,
+    (cb_height, stretched): (Option<f32>, Option<f32>),
     edges: &BoxEdges,
 ) -> f32 {
     let ratio = replaced.natural.ratio(style);
     let v_edges = edges.sum().vertical();
-    if let (Some(r), Some(height)) = (
-        ratio,
-        resolve_size(&style.height, cb_height, style.box_sizing, v_edges),
-    ) {
-        return clamp_length(SizeLimits::of_height(style, cb_height, v_edges).clamp(height) * r);
+    let cb = ContainingBlock {
+        width: 0.0,
+        height: cb_height,
+    };
+    let height = definite_height(style, cb, v_edges).or(stretched);
+    if let (Some(r), Some(height)) = (ratio, height) {
+        return clamp_length(SizeLimits::of_height(style, cb, v_edges).clamp(height) * r);
     }
     clamp_length(replaced.natural.auto_size(ratio, 0.0).0)
+}
+
+/// The available width of an image that has only an aspect ratio, for intrinsic sizes.
+fn width_without_container(style: &ComputedStyle) -> f32 {
+    let width = style.width.as_length_percentage();
+    if width.is_some_and(LengthPercentage::has_percentage) {
+        DEFAULT_OBJECT_SIZE.0
+    } else {
+        0.0
+    }
 }
 
 fn sized(
@@ -299,7 +312,11 @@ fn sized(
     edges: &BoxEdges,
 ) -> (f32, f32) {
     let v_edges = edges.sum().vertical();
-    let height = resolve_size(&style.height, cb_height, style.box_sizing, v_edges);
+    let cb = ContainingBlock {
+        width: cb_width.unwrap_or(0.0),
+        height: cb_height,
+    };
+    let height = definite_height(style, cb, v_edges);
     sized_with_height(style, replaced, height, (cb_width, cb_height), edges)
 }
 
@@ -314,7 +331,13 @@ fn sized_with_height(
 ) -> (f32, f32) {
     let h_edges = edges.sum().horizontal();
     let v_edges = edges.sum().vertical();
-    let width = resolve_size(&style.width, cb_width, style.box_sizing, h_edges);
+    // The keywords of the content all mean the natural width.
+    let fill = cb_width.map(|cb| fill_width(style, cb, cb, edges));
+    let keywords = Keywords::of_width(style, fill, || {
+        let heights = (cb_height, height);
+        ContentSizes::both(natural_content_width(style, replaced, heights, edges))
+    });
+    let width = keywords.size(&style.width, cb_width, style.box_sizing, h_edges);
     let natural = &replaced.natural;
     // With both sizes given, nothing of the image counts (and none of it is
     // read, see [`Natural`]).
@@ -340,17 +363,25 @@ fn sized_with_height(
         ),
         (None, None) => {
             // An image with only an aspect ratio fills the available width;
-            // without a containing block (intrinsic sizing) it is 0 wide.
-            let available = cb_width.map_or(0.0, |cb| fill_width(style, cb, cb, edges));
-            natural.auto_size(ratio, available)
+            // without a containing block (intrinsic sizing) it is 0 wide, or
+            // as wide as an object without a size if its width is a percentage
+            // (measured in Chrome 159).
+            natural.auto_size(
+                ratio,
+                fill.unwrap_or_else(|| width_without_container(style)),
+            )
         }
     };
 
     // Min/max constraints (CSS 2.2 §10.4); a maximum below the minimum
     // counts as the minimum.
-    let w_limits = SizeLimits::of_width(style, cb_width, h_edges);
+    let w_limits = SizeLimits::of_width(style, cb_width, h_edges, keywords);
     let (min_w, max_w) = (w_limits.min(), w_limits.max());
-    let h_limits = SizeLimits::of_height(style, cb_height, v_edges);
+    let cb = ContainingBlock {
+        width: cb_width.unwrap_or(0.0),
+        height: cb_height,
+    };
+    let h_limits = SizeLimits::of_height(style, cb, v_edges);
     let (min_h, max_h) = (h_limits.min(), h_limits.max());
     let limit = |v: f32, min: f32, max: f32| v.min(max).max(min);
 
@@ -428,13 +459,13 @@ pub(crate) fn flex_item_height(
 ) -> f32 {
     let (_, used) = used_size(style, replaced, cb, edges);
     let v_edges = edges.sum().vertical();
-    if resolve_size(&style.height, cb.height, style.box_sizing, v_edges).is_some() {
+    if definite_height(style, cb, v_edges).is_some() {
         return used;
     }
     let Some(ratio) = replaced.natural.ratio(style) else {
         return used;
     };
-    clamp_length(SizeLimits::of_height(style, cb.height, v_edges).clamp(width / ratio))
+    clamp_length(SizeLimits::of_height(style, cb, v_edges).clamp(width / ratio))
 }
 
 /// The content height of an item of a column flex container that is an
@@ -499,26 +530,39 @@ pub(crate) fn width_from_height(
     }
     let ratio = replaced.natural.ratio(style)?;
     let h_edges = edges.sum().horizontal();
-    let limits = SizeLimits::of_width(style, cb_width, h_edges);
-    Some(clamp_length(limits.clamp(height * ratio)))
+    let own = height * ratio;
+    let keywords = Keywords::of_width(style, None, || ContentSizes::both(own));
+    let limits = SizeLimits::of_width(style, cb_width, h_edges, keywords);
+    Some(clamp_length(limits.clamp(own)))
 }
 
-/// The max-content width of a row flex item that is an image with only an
-/// aspect ratio, in the flex container's content box `cb`: its used width,
-/// so it fills the line unless its size is definite (as in Chromium).
-/// `None` for other boxes.
-pub(crate) fn flex_width(
+/// The content width that an image gives as an item of a row flex container with the
+/// content box `cb`, for its flex base size and its automatic minimum width (measured in
+/// Chrome 159). With an automatic width it is the used width of the image, where
+/// `stretched`, the height that it stretches to, counts as its `height`: an image with
+/// only an aspect ratio fills the line. With another `width`, only a height counts,
+/// through the ratio. `None` for other boxes, and where the natural width counts.
+pub(crate) fn row_flex_width(
     ib: &IndependentBox,
+    stretched: Option<f32>,
     cb: ContainingBlock,
     edges: &BoxEdges,
 ) -> Option<f32> {
     let IndependentContents::Replaced(replaced) = &ib.contents else {
         return None;
     };
-    replaced
-        .natural
-        .has_only_ratio(&ib.base.style)
-        .then(|| used_size(&ib.base.style, replaced, cb, edges).0)
+    let style = &ib.base.style;
+    let ratio = replaced.natural.ratio(style)?;
+    let v_edges = edges.sum().vertical();
+    let height = definite_height(style, cb, v_edges).or(stretched);
+    if style.width.is_auto() {
+        let cb = (Some(cb.width), cb.height);
+        return Some(sized_with_height(style, replaced, height, cb, edges).0);
+    }
+    let height = SizeLimits::of_height(style, cb, v_edges).clamp(height?);
+    let none = Keywords::default();
+    let widths = SizeLimits::of_width(style, Some(cb.width), edges.sum().horizontal(), none);
+    Some(clamp_length(widths.clamp(height * ratio)))
 }
 
 /// The preferred aspect ratio: the `aspect-ratio` property or the natural
@@ -533,7 +577,8 @@ fn aspect_ratio(property: AspectRatio, natural: &NaturalSize) -> Option<f32> {
 }
 
 /// The size when `width` and `height` are both `auto` (CSS 2.2 §10.3.2 and
-/// §10.6.2). `stretch` is the available content width. The result is
+/// §10.6.2). `stretch` is the available content width. A natural height does not
+/// count if `aspect-ratio` gives another `ratio` than the natural one. The result is
 /// clamped to the layout length limit.
 fn auto_size(natural: &NaturalSize, ratio: Option<f32>, stretch: f32) -> (f32, f32) {
     let (width, height) = auto_size_unclamped(natural, ratio, stretch);
@@ -547,9 +592,11 @@ fn auto_size_unclamped(natural: &NaturalSize, ratio: Option<f32>, stretch: f32) 
         (None, None, Some(_)) => stretch,
         _ => DEFAULT_OBJECT_SIZE.0,
     };
+    let of_ratio = natural.width.is_some() && ratio.is_some() && ratio != natural.ratio;
     let height = match (natural.height, ratio) {
-        (Some(h), _) => h,
-        (None, Some(r)) => width / r,
+        (Some(h), _) if !of_ratio => h,
+        (_, Some(r)) => width / r,
+        (Some(h), None) => h,
         (None, None) => DEFAULT_OBJECT_SIZE.1,
     };
     (width, height)

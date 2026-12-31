@@ -33,12 +33,6 @@ pub(crate) struct Case {
 /// value, why).
 const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
-        "values-longhand-lengths",
-        0,
-        r#"["10px => 10px","10PX => 10px","0 => 0px","0.5em => 10px",".5em => 10px","10.0px => 10px","1e2px => 100px","50% => 200px","auto => 400px","calc(10px + 5px) => 15px","calc(100% - 10px) => 390px","calc(10px*2) => 20px","calc( 50% + 2em ) => 240px","calc(100%/3) => 133.328px","-10px => 400px","10vw => 80px","3rem => 48px","1in => 96px","1cm => 37.7812px","12pt => 16px","1mm => 3.76562px","1q => 0.9375px","1pc => 16px","2ex => 18.3594px","2ch => 20px","min-content => 0px","fit-content => 0px","max-content => 0px","10 => 400px","1.23456789px => 1.23438px","0.0001px => 0px","1e-7px => 0px","123456789px => 3.35544e+07px","1234567.5px => 1.23457e+06px","0.1px => 0.09375px","33.333333px => 33.3281px","+5px => 5px","-0px => 0px","0.000001px => 0px","1e21px => 3.35544e+07px","fit-content(10px) => 0px","10px 20px => 400px","stretch => 400px","-webkit-fill-available => 400px","min(10px, 5%) => 10px","max(1px,2px) => 2px","clamp(1px, 5%, 10px) => 10px"]"#,
-        "swb accepts `width: fit-content(<length>)` (Chromium 148 drops it: `auto`, 400px)",
-    ),
-    (
         "values-longhand-keywords",
         0,
         r#"["block => block","BLOCK => block","inline-block => inline-block","flex => flex","grid => grid","none => none","contents => contents","table-cell => table-cell","list-item => list-item","inline flex => inline-flex","block flow => block","inline-flex => inline-flex","flow-root => flow-root","inline-grid => inline-grid","table => table","-webkit-box => -webkit-box","ruby => inline","math => block"]"#,

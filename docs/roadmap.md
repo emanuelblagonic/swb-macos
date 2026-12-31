@@ -907,49 +907,23 @@ findings to the area where they belong.
   score (0.56 with JavaScript) and the Craigslist posting with JavaScript
   0.19 of its pixel score and 0.89 of its geometry score; not diagnosed.
   (M24 step 1c)
-- Intrinsic size keywords: `width: fit-content`, `min-content` and
-  `max-content` work on blocks in normal flow (`block.rs` `keyword_width`).
-  Not yet: the keywords as `min-width` and `max-width` on blocks (13 cases
-  of `tools/probes/flex-intrinsic.json` differ); `fit-content(<length>)` as
-  `width` (swb accepts it, Chromium 148 drops it as invalid); `contain:
-  inline-size` and `aspect-ratio` with the keywords on a block that is not a
-  formatting context root (the path skips the rules that
-  `independent_content_sizes` applies). (M16 step 3c) Also open (older
+- Size keywords (ADR 0202 made them act in all size properties and containers). What is left: a box with an
+  `aspect-ratio` in a grid with a definite height and an `auto` row (Chrome 81 px, swb 70: Chrome lays the grid out more than once), and one in a
+  column whose width a `max-width` limits (Chrome gives it the height of the ratio, swb that of the content); `max-height: min-content` of tables and inline grids that stretch;
+  a form field with a percentage width and `min-width: min-content` in a row.
+  `justify-self` and `justify-items` on blocks in block layout, which Chrome 159 follows (`justify-self: start` fits the content, `center` moves the
+  box); the content sizes of a grid with a definite height, whose items have images with a percentage height (an `auto` row: Chrome gives the width
+  for the height of the grid, swb the natural one; a row of 40 px: swb counts with the height of the grid); a row of a table whose cell has a height and a scroll container with
+  `height: 100%` in it (Chrome 60 px, swb the 70 px of the contents); size keywords in `min-height` and `max-height` around a percentage height; an
+  absolutely positioned item of a grid that `grid-column` places. Also open (older
   items): in quirks mode the body is not stretched to the viewport height
   (Chromium: 584 px in an 800x600 viewport with 8 px margins; swb: the
-  content height); an empty flex item with `margin: auto` in a row container
-  40 px high is not centered in the cross axis (Chromium: margins 20 px and
-  20 px; swb places it at the top); the width keywords do not work on
-  inline-blocks of tables. The older claim that block layout ignores the
-  width keywords outside flex and grid items is out of date since M16 step
-  3c. (M8 feature 7a2; M4; M3)
-- Intrinsic sizes in flex and block layout: `flex-basis: min-content` and
-  `max-content` are not resolved in flex layout (the width matches, the
-  item's height does not; 2 cases of `tools/probes/flex-intrinsic.json`); an
-  item with `contain: size` must contribute no content size (Chromium 0; 2
-  cases); an `img` with `width: 50%` and a definite height in a
-  shrink-to-fit box (Chromium 40 for two, swb 0); the max-content width of a
+  content height). (M8 feature 7a2; M4; M3)
+- Intrinsic sizes in flex and block layout: the max-content width of a
   column-wrap container with a definite height is the sum of its columns
   (Chromium 100, swb 50); a table item's hypothetical main size in a
   wrapping row is not at least its min-content width, so two tables stay on
-  one line where Chromium breaks it (5 `review-table-wrap-*` cases); the
-  intrinsic sizes do not use the transferred size suggestion of a stretched
-  `aspect-ratio` item (`stretched_ratio_width` in `flex.rs`; not measured).
-  Width keywords on blocks work since M16 step 3c; `min-width`/`max-width`
-  keywords are in the M16 item. (M10 feature 2)
-- Block layout: percentage heights resolve against the unclamped specified
-  height (`height: 300px; max-height: 100px`: a `50%` child is 150 px,
-  Chromium 50 px). (M3)
-- Percentage heights in content sizes, grid: grid containers do not give
-  their definite height to their items as the base of percentage heights in
-  content sizes (flex containers do). (M13 feature 2a)
-- Percentage heights in content sizes, flex: a stretched flex item with
-  `height: auto` is not a definite base for the percentage height of its
-  child. A flex container with `height: 100px`, a `div` item, and in it an
-  SVG with `height: 100%` and a 225 x 40 viewBox: Chromium gives the item a
-  width of 562.5 px, swb 0. The same with padding, `max-height`, a
-  percentage height of the container, and float and `inline-flex` parents.
-  An SVG that is the item itself is correct. (M13 feature 2a review)
+  one line where Chromium breaks it (5 `review-table-wrap-*` cases). (M10 feature 2)
 - Layout, `aspect-ratio` on boxes that are not replaced: `display: table`
   ignores the ratio; grid items that stretch in the block axis do not pass
   the stretched height as a transferred width contribution to the column
@@ -961,7 +935,10 @@ findings to the area where they belong.
   `min-width: auto` of a box with a ratio and a definite height lets Chromium
   grow the width to the min-content width (`minw-*`: blocks, flex and grid
   containers, buttons, selects, check boxes; not with `overflow` other than
-  `visible`, not for text areas); swb keeps the width from the ratio. A ratio
+  `visible`, not for text areas); swb keeps the width from the ratio, except in flex
+  items (ADR 0202). There, 12 of 520 cases differ from Chrome: wrapping containers that
+  shrink to fit, `max-height` in wrapping rows, `contain: inline-size`, and a percentage
+  height in an item that is itself a flex container. A ratio
   of 1e-9 (a height beyond the length limit): Chromium gives a height of 0 or
   the content height, swb 33,554,432 px; a width from a ratio of 1e-9 and a
   height keeps the content width in Chromium (8 px for a button). `<input
@@ -3827,9 +3804,7 @@ findings to the area where they belong.
   at their end tag. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- DOM members (ADR 0173), still missing. Forms: the look of the file input
-  (a button and the name beside it, `::file-selector-button`; now the name is
-  on the button). Window and navigator: `visualViewport`,
+- DOM members (ADR 0173), still missing. Forms: `DataTransfer.items.add()` of a file (upload widgets set `input.files` with it). Window and navigator: `visualViewport`,
   `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
   `resizeTo`, `stop`, `webkitRequestAnimationFrame`, `scheduler`,
   `navigator.permissions`, `locks`, `storage.persist`, `userAgentData`,
@@ -4152,9 +4127,7 @@ findings to the area where they belong.
   idle work comes earlier than in Chromium). (M8 feature 8a2 and review)
 - `layout`: a `<select>` and a stretched text field do not take their width
   from their height through an `aspect-ratio` (Chrome: 100x50 for a height of
-  50 px and 2/1); `<input type=color>` keeps its height of 27 px in Chrome;
-  percentage heights of the children of a `<button>` in block layout do not
-  resolve against its definite height. (macOS, 2026-12-23, review)
+  50 px and 2/1); `<input type=color>` keeps its height of 27 px in Chrome. (macOS, 2026-12-23, review)
 - `web`/`style`: `DOMQuad` and Chromium's `SVGMatrix`, `SVGPoint`,
   `SVGTransform` interfaces are missing. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
   `calc(3s)`), timing functions do not accept `linear()`, and matrix strings
@@ -7169,7 +7142,8 @@ findings to the area where they belong.
     `mse_lifecycle_matches_chromium` again (`end-of-stream` #2) and `webgl.rs`
     `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone each), `probe_net`
     `module_graph_probe_cases_match_chromium` again (`import-call-base-inserted`, `import-call-base-cors-absolute`). And 2026-12-31, the
-    check of ADR 0200: `import-call-base-cors-absolute`, `import-call-base-handler-callbacks` (2 of 3 alone).
+    check of ADR 0200: `import-call-base-cors-absolute`, `import-call-base-handler-callbacks` (2 of 3 alone). The
+    check of ADR 0202, the same day: `import-call-base-inserted` (1 of 3 alone).
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

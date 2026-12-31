@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: size keywords, aspect ratios, percentage heights and the file field
+
+- The button bar of a large site ran out of its page, because `min-width: fit-content` did nothing. The keywords of the content acted in one property of one kind
+  of box. They act in all size properties and containers now (ADR 0202).
+- Logos in headers with a fixed height were narrower than in Chrome: an image that stretches takes its width from its height, also when the header computes the
+  sizes of its content.
+- Icons with `height: 100%` in buttons, and icons with `width: 100%` in links that fit their contents, had no size and were invisible. In a table with a
+  height, a box with `height: 100%` stood above its cell.
+- Pages that go through all combinations were quicker to make than to choose cases by hand, and each of them found rules that the hand-made ones did not. Of
+  44,494 cases 32,607 agreed with Chrome before, 43,046 now.
+- A file field on macOS has a real button and the name of the file beside it (ADR 0195, section 9).
+- The generated pages had no flex item with a ratio whose content is wider than the ratio makes it. A test of Chromium's answers from M28 had: there the
+  new code gave 160 px in place of 300. 520 more cases agree now in all but 12, which are in the backlog. Keep the old tests next to the generated ones.
+- The full check on the Mac: 8,830 tests passed, 3 failed. One was the error in flex items, one an outdated expectation, both corrected; the third
+  is `probe_net`, which depends on the order of two answers (1 of 3 alone, as before). After the correction the six crates that it reaches
+  again: 4,484 passed, 2 failed (`probe_net`, and a count of departures that is corrected). Linux: linted, not run.
+
 ## 2026-12-31: `@scope`
 
 - A large shop puts the variables of its design in an `@scope` rule, and swb dropped it: the shop had no colors and spaces. The rule works now, with its

@@ -42,6 +42,7 @@ pub(crate) fn control(doc: &Document, node: NodeId) -> Option<Control> {
         content_fit: None,
         spin: false,
         date: None,
+        button: String::new(),
     })
 }
 

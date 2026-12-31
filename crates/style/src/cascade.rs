@@ -1389,6 +1389,7 @@ impl<'a> Styler<'a> {
                 | PseudoKind::PickerIndicator
                 | PseudoKind::SwatchWrapper
                 | PseudoKind::Swatch
+                | PseudoKind::FileButton
         );
         let boxed = field_part || matches!(kind, PseudoKind::Marker | PseudoKind::Placeholder);
         // `::before` and `::after` have a box only with a `content` other

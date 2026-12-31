@@ -1,12 +1,11 @@
-//! Alignment, percentage heights and baselines in flex and grid containers compared with
-//! Chrome 159: the cases of `alignment_cases.txt`, measured with `getBoundingClientRect()`.
+//! Alignment, percentage heights and baselines in flex and grid containers, size keywords
+//! and aspect ratios compared with Chrome 159: the cases of `alignment_cases.txt` and
+//! `size_cases.txt`, measured with `getBoundingClientRect()`.
 
 use swb_dom::{Document, NodeId, local_name};
 
 use crate::geom::Rect;
 use crate::test_support::layout_html;
-
-const CASES: &str = include_str!("alignment_cases.txt");
 
 /// The elements below `node`, without `br`, in document order.
 fn elements_below(doc: &Document, node: NodeId, out: &mut Vec<NodeId>) {
@@ -38,11 +37,21 @@ fn rects(css: &str, markup: &str) -> Vec<Rect> {
 }
 
 #[test]
-fn boxes_are_where_chrome_puts_them() {
+fn aligned_boxes_are_where_chrome_puts_them() {
+    compare(include_str!("alignment_cases.txt"), 700);
+}
+
+#[test]
+fn boxes_with_keywords_and_ratios_are_as_large_as_in_chrome() {
+    compare(include_str!("size_cases.txt"), 1600);
+}
+
+/// Compares the cases of a file, at least `least`, with the layout.
+fn compare(cases: &str, least: usize) {
     let mut css = "";
     let mut count = 0;
     let mut wrong = Vec::new();
-    for line in CASES.lines().filter(|line| !line.starts_with('#')) {
+    for line in cases.lines().filter(|line| !line.starts_with('#')) {
         if let Some(sheet) = line.strip_prefix('@') {
             css = sheet;
             continue;
@@ -66,7 +75,7 @@ fn boxes_are_where_chrome_puts_them() {
             wrong.push(format!("{markup}\n  Chrome {values}\n  swb {actual:?}"));
         }
     }
-    assert!(count > 700, "{count} cases");
+    assert!(count >= least, "{count} cases");
     assert!(
         wrong.is_empty(),
         "{} of {count} cases differ:\n{}",

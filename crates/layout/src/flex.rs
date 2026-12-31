@@ -14,19 +14,21 @@
 //! Absolutely positioned children get a placeholder (see
 //! `positioned.rs`).
 
-use swb_style::{Alignment, ComputedStyle, FlexBasis, FlexWrap, Gap, LengthPercentageOrAuto};
+use swb_style::{
+    Alignment, ComputedStyle, FlexBasis, FlexWrap, Gap, LengthPercentageOrAuto, SizeKeyword,
+};
 
 use crate::LayoutContext;
 use crate::align::{alignment_baseline, resolve_self_alignment};
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, SizeLimits, apply_relative_position, clamp_height,
-    clamp_width, layout_flex_item, layout_item_of_height, natural_height, resolve_max_size,
-    resolve_size,
+    clamp_width, layout_flex_item, layout_item_of_height, natural_height,
 };
 use crate::box_tree::{IndependentBox, IndependentContents};
 use crate::definite::depends_on_definite_height;
 use crate::fragment::{BoxFragment, Fragment};
-use crate::intrinsic;
+use crate::intrinsic::{self, ContentSizes};
+use crate::keywords::{Keywords, definite_height, limits_to_content, width_is_definite};
 use crate::positioned::{StaticParent, add_placeholders};
 
 /// The result of laying out a flex container's contents.
@@ -138,8 +140,20 @@ impl Item<'_> {
         if !self.stretches(container, true) {
             return self.outer_cross();
         }
-        let minimum = clamp_height(self.style, 0.0, None, self.cross_edges);
+        let cb = ContainingBlock {
+            width: 0.0,
+            height: None,
+        };
+        let minimum = self.cross_limits(cb).clamp(0.0);
         minimum.min(self.cross_size) + self.cross_edges + self.cross_margins()
+    }
+
+    /// The height limits of an item of a row that was laid out at its main size.
+    fn cross_limits(&self, cb: ContainingBlock) -> SizeLimits {
+        // If a limit is the height of the content, the height that was measured is within
+        // the limits: `max-height: min-content` makes it that of the content, and with
+        // `min-height: min-content` it is at least that.
+        SizeLimits::of_content_height(self.style, cb, self.cross_edges, self.cross_size)
     }
 
     fn align_self(&self, container: &ComputedStyle) -> Alignment {
@@ -382,13 +396,25 @@ fn new_item<'a>(
     } else {
         (&style.height, &style.min_height, &style.max_height)
     };
-    let definite_main = resolve_size(main_size, axes.main_available, style.box_sizing, main_edges);
+    let keywords = main_keywords(ctx, &mut item, container, axes, cb);
+    // In a column, the content gives a height that is not definite, as `auto` does: it is
+    // the base size below.
+    let of_content = |size: &swb_style::Size| {
+        !axes.row && size.keyword().is_some_and(|k| k != SizeKeyword::Stretch)
+    };
+    let size_of = |size: &swb_style::Size| {
+        keywords
+            .size(size, axes.main_available, style.box_sizing, main_edges)
+            .filter(|_| !of_content(size))
+    };
+    let definite_main = size_of(main_size);
     let basis = match &style.flex_basis {
         FlexBasis::Size(swb_style::Size::Auto) => definite_main,
-        FlexBasis::Size(s) => resolve_size(s, axes.main_available, style.box_sizing, main_edges),
+        FlexBasis::Size(s) => size_of(s),
         FlexBasis::Content => None,
     };
-    item.max_main = resolve_max_size(max_prop, axes.main_available, style.box_sizing, main_edges)
+    item.max_main = keywords
+        .max_size(max_prop, axes.main_available, style.box_sizing, main_edges)
         .unwrap_or(f32::INFINITY);
     let automatic_min = min_prop.is_auto() && !no_automatic_min(style, axes.row);
     // A table is never narrower or lower than its content needs.
@@ -397,7 +423,7 @@ fn new_item<'a>(
     let (min_content, max_content) = if basis.is_some() && !automatic_min {
         (0.0, 0.0)
     } else if axes.row {
-        row_content_sizes(ctx, &item, container, axes, cb)
+        row_automatic_sizes(ctx, &item, container, axes, cb)
     } else {
         let height = column_content_height(ctx, &mut item, container, axes, cb);
         (height, height)
@@ -412,9 +438,9 @@ fn new_item<'a>(
             item.max_main,
             definite_main,
         ),
-        other => {
-            resolve_size(other, axes.main_available, style.box_sizing, main_edges).unwrap_or(0.0)
-        }
+        other => keywords
+            .size(other, axes.main_available, style.box_sizing, main_edges)
+            .unwrap_or(0.0),
     };
     if is_table {
         item.min_main = item.min_main.max(min_content);
@@ -422,6 +448,31 @@ fn new_item<'a>(
     item.hypothetical = item.base_size.min(item.max_main).max(item.min_main);
     item.target = item.hypothetical;
     item
+}
+
+/// What the size keywords stand for in the main axis of an item. In a column, the content
+/// height is known only if `min-height` or `max-height` needs it.
+fn main_keywords(
+    ctx: &mut LayoutContext<'_>,
+    item: &mut Item<'_>,
+    container: &ComputedStyle,
+    axes: &Axes,
+    cb: ContainingBlock,
+) -> Keywords {
+    let fill = axes
+        .main_available
+        .map(|main| (main - item.main_edges - item.main_margins()).max(0.0));
+    if axes.row {
+        Keywords::of_width(item.style, fill, || {
+            let (min, max) = row_content_sizes(ctx, item, container, axes, cb);
+            ContentSizes { min, max }
+        })
+    } else if limits_to_content(item.style) {
+        let height = column_content_height(ctx, item, container, axes, cb);
+        Keywords::new(ContentSizes::both(height), fill)
+    } else {
+        Keywords::fill_only(fill)
+    }
 }
 
 /// The content sizes of an item of a row: the smallest width and the flex base size
@@ -433,19 +484,54 @@ fn row_content_sizes(
     axes: &Axes,
     cb: ContainingBlock,
 ) -> (f32, f32) {
-    let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
-    let ratio = stretched_ratio_width(item, container, axes, cb);
+    let stretched = stretched_height(item, container, axes);
+    let sizes = intrinsic::with_stretch(ctx, stretched, |ctx| {
+        intrinsic::independent_content_sizes(ctx, item.box_)
+    });
     let edges = BoxEdges::resolve(item.style, cb.width);
+    let ratio = ratio_width(item, container, axes, cb).or_else(|| {
+        // Without a definite height, the limits of the height count.
+        let has_ratio = crate::aspect::has_ratio(item.box_);
+        let limited =
+            has_ratio.then(|| crate::aspect::limited_width(item.style, &edges, cb, sizes.max));
+        limited.flatten().filter(|&width| width != sizes.max)
+    });
     // The flex base size of an item with a ratio and a stretched height is from the ratio
     // (§9.2 step 3 B; Chromium 148, `stretch-row-*`).
-    let max = crate::replaced::flex_width(item.box_, cb, &edges)
-        .or(ratio)
-        .unwrap_or(sizes.max);
+    let image = crate::replaced::row_flex_width(item.box_, stretched, cb, &edges);
+    let ratio = ratio.or(image);
+    let max = ratio.unwrap_or(sizes.max);
     let min = match crate::table::least_width(ctx, item.box_) {
         Some(width) => (width - item.main_edges).max(0.0),
         None => intrinsic::compressed_width(item.box_).unwrap_or(sizes.min),
     };
-    (min.max(ratio.unwrap_or(0.0)), max)
+    (image.unwrap_or_else(|| min.max(ratio.unwrap_or(0.0))), max)
+}
+
+/// [`row_content_sizes`] for the automatic minimum width and the flex base size: if the
+/// content of an item with a ratio needs more than the ratio gives, that is the minimum.
+fn row_automatic_sizes(
+    ctx: &mut LayoutContext<'_>,
+    item: &Item<'_>,
+    container: &ComputedStyle,
+    axes: &Axes,
+    cb: ContainingBlock,
+) -> (f32, f32) {
+    let (min, max) = row_content_sizes(ctx, item, container, axes, cb);
+    let stretched = stretched_height(item, container, axes);
+    let least = intrinsic::with_stretch(ctx, stretched, |ctx| {
+        intrinsic::least_ratio_width(ctx, item.box_)
+    });
+    (min.max(least.unwrap_or(0.0)), max)
+}
+
+/// The content height that an item of a row stretches to if the container has a definite
+/// height and one line.
+fn stretched_height(item: &Item<'_>, container: &ComputedStyle, axes: &Axes) -> Option<f32> {
+    let cross = axes
+        .cross_available
+        .filter(|_| is_single_line(container) && item.stretches(container, true))?;
+    Some((cross - item.cross_edges - item.cross_margins()).max(0.0))
 }
 
 /// The content height of an item of a column at its cross size.
@@ -457,7 +543,7 @@ fn column_content_height(
     cb: ContainingBlock,
 ) -> f32 {
     let width = column_cross_size(ctx, item, container, axes, cb);
-    let cross = column_cross_is_definite(item, container, axes, cb).then_some(width);
+    let cross = column_cross_is_definite(item, container, axes).then_some(width);
     let edges = BoxEdges::resolve(item.style, cb.width);
     if let Some(height) = crate::replaced::column_flex_height(item.box_, cross, cb, &edges) {
         return height;
@@ -508,27 +594,38 @@ fn no_automatic_min(style: &ComputedStyle, row: bool) -> bool {
     overflow.is_scroll_container() || contained
 }
 
-/// The transferred size suggestion of a row item with an `aspect-ratio`
-/// that stretches in a container with a definite height (§4.5): the
-/// stretched height through the ratio. It is the item's automatic minimum
-/// width, as in Chromium, even if the content is narrower. `None` for other
-/// items.
-fn stretched_ratio_width(
+/// [`stretched_height`] for the content sizes of a container with one line and the content
+/// height `height`: percentages in margins and padding count as 0.
+pub(crate) fn intrinsic_stretch(
+    item: &IndependentBox,
+    container: &ComputedStyle,
+    height: f32,
+) -> Option<f32> {
+    let style = &item.base.style;
+    let align = resolve_self_alignment(style.align_self, container.align_items);
+    let margin = |m: &LengthPercentageOrAuto| m.non_auto().map(|m| m.resolve(0.0));
+    let margins = margin(&style.margin_top)? + margin(&style.margin_bottom)?;
+    let stretches = matches!(align, Alignment::Stretch | Alignment::Normal);
+    let edges = BoxEdges::resolve(style, 0.0).sum().vertical();
+    (stretches && style.height.is_auto()).then(|| (height - margins - edges).max(0.0))
+}
+
+/// The transferred size suggestion of a row item with an `aspect-ratio` and a definite
+/// height, or one that stretches in a container with a definite height (§4.5): that
+/// height through the ratio. It is the item's automatic minimum width, as in Chromium,
+/// even if the content is narrower. `None` for other items.
+fn ratio_width(
     item: &Item<'_>,
     container: &ComputedStyle,
     axes: &Axes,
     cb: ContainingBlock,
 ) -> Option<f32> {
-    let cross = axes.cross_available?;
-    if !crate::aspect::applies_to(item.box_) || !item.stretches(container, true) {
+    if !crate::aspect::applies_to(item.box_) {
         return None;
     }
-    let height = clamp_height(
-        item.style,
-        (cross - item.cross_edges - item.cross_margins()).max(0.0),
-        cb.height,
-        item.cross_edges,
-    );
+    let height = definite_height(item.style, cb, item.cross_edges)
+        .or_else(|| stretched_height(item, container, axes))?;
+    let height = clamp_height(item.style, height, cb, item.cross_edges);
     let edges = BoxEdges::resolve(item.style, cb.width);
     crate::aspect::transferred_width(item.style, height, Some(cb.width), &edges)
 }
@@ -555,39 +652,32 @@ fn column_cross_size(
     let available = axes
         .cross_available
         .map(|c| (c - item.cross_edges - item.cross_margins()).max(0.0));
-    let width = resolve_size(
-        &style.width,
-        Some(cb.width),
-        style.box_sizing,
-        item.cross_edges,
-    )
-    .unwrap_or_else(|| match available {
-        Some(available) if fills_column(item, container) => available,
-        available => {
-            let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
-            available.map_or(sizes.max, |a| sizes.max.min(a.max(sizes.min)))
-        }
+    let keywords = Keywords::of_width(style, available, || {
+        intrinsic::independent_content_sizes(ctx, item.box_)
     });
-    clamp_width(style, width, cb.width, item.cross_edges)
+    let width = keywords
+        .size(
+            &style.width,
+            Some(cb.width),
+            style.box_sizing,
+            item.cross_edges,
+        )
+        .unwrap_or_else(|| match available {
+            Some(available) if fills_column(item, container) => available,
+            available => {
+                let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
+                available.map_or(sizes.max, |a| sizes.max.min(a.max(sizes.min)))
+            }
+        });
+    clamp_width(style, width, cb.width, item.cross_edges, keywords)
 }
 
 /// True if the width of an item of a column container is definite or
 /// stretched, not fit-content.
-fn column_cross_is_definite(
-    item: &Item<'_>,
-    container: &ComputedStyle,
-    axes: &Axes,
-    cb: ContainingBlock,
-) -> bool {
+fn column_cross_is_definite(item: &Item<'_>, container: &ComputedStyle, axes: &Axes) -> bool {
     let style = item.style;
-    resolve_size(
-        &style.width,
-        Some(cb.width),
-        style.box_sizing,
-        item.cross_edges,
-    )
-    .is_some()
-        || (axes.cross_available.is_some() && fills_column(item, container))
+    let available = axes.cross_available.is_some();
+    width_is_definite(style, available) || (available && fills_column(item, container))
 }
 
 /// The tolerance of the line-fit test for `f32` rounding noise in the line
@@ -694,7 +784,7 @@ fn measure_cross_sizes(
             // An image with a fit-content width takes its width from its
             // flexed height.
             let edges = BoxEdges::resolve(item.style, cb.width);
-            let ratio_width = (!column_cross_is_definite(item, container, axes, cb))
+            let ratio_width = (!column_cross_is_definite(item, container, axes))
                 .then(|| crate::replaced::column_flex_width(item.box_, item.target, cb, &edges))
                 .flatten();
             let cross =
@@ -817,9 +907,18 @@ fn stretch_items(
             }
             let target_cross = (line_cross[li] - item.cross_edges - item.cross_margins()).max(0.0);
             let target_cross = if axes.row {
-                clamp_height(item.style, target_cross, cb.height, item.cross_edges)
+                item.cross_limits(cb).clamp(target_cross)
             } else {
-                clamp_width(item.style, target_cross, cb.width, item.cross_edges)
+                let keywords = Keywords::of_width(item.style, Some(target_cross), || {
+                    intrinsic::independent_content_sizes(ctx, item.box_)
+                });
+                clamp_width(
+                    item.style,
+                    target_cross,
+                    cb.width,
+                    item.cross_edges,
+                    keywords,
+                )
             };
             // The height of a stretched item is definite, also if it does not change.
             let changes = (target_cross - item.cross_size).abs() > 0.01;
@@ -865,7 +964,10 @@ fn takes_natural_height(item: &IndependentBox, cb: ContainingBlock) -> bool {
         item.contents,
         IndependentContents::Flow(_) | IndependentContents::Flex(_) | IndependentContents::Grid(_)
     );
-    is_container && style.height.is_auto() && SizeLimits::of_height(style, cb.height, 0.0).is_none()
+    is_container
+        && style.height.is_auto()
+        && !limits_to_content(style)
+        && SizeLimits::of_height(style, cb, 0.0).is_none()
 }
 
 /// The number of gaps between `count` items or lines.
