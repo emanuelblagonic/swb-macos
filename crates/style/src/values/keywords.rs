@@ -1284,8 +1284,9 @@ impl PaintOrder {
 
 keyword_enum! {
     /// `break-before` and `break-after` (CSS Fragmentation 3 §3.1,
-    /// <https://drafts.csswg.org/css-break-3/#break-between>). swb does not fragment: no
-    /// effect. `page-break-before: always` is `page`.
+    /// <https://drafts.csswg.org/css-break-3/#break-between>). Only the breaks between
+    /// columns act (swb does not print). `page-break-before: always` is `page`,
+    /// `-webkit-column-break-before: always` is `column`.
     BreakBetween {
         Auto = "auto",
         Avoid = "avoid",
@@ -1299,6 +1300,26 @@ keyword_enum! {
         Column = "column",
     }
     default Auto
+}
+
+keyword_enum! {
+    /// `column-fill` (CSS Multicol 1 §7.1,
+    /// <https://www.w3.org/TR/css-multicol-1/#cf>).
+    ColumnFill {
+        Balance = "balance",
+        Auto = "auto",
+    }
+    default Balance
+}
+
+keyword_enum! {
+    /// `column-span` (CSS Multicol 1 §6.1,
+    /// <https://www.w3.org/TR/css-multicol-1/#column-span>).
+    ColumnSpan {
+        None = "none",
+        All = "all",
+    }
+    default None
 }
 
 impl BreakBetween {

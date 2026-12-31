@@ -1259,6 +1259,17 @@ runtime (ADR 0028 section 15).
   Block, shrink-to-fit, flex, grid and absolutely positioned layout each
   call into it where they resolve a width or a height; `intrinsic.rs` uses
   the width from a definite height as the content size.
+- Multi-column layout (`columns/`, ADR 0079): the content of a container is
+  laid out once in one column without an end (the strip); then `slice.rs`
+  cuts the finished fragments into columns. A box in several columns is
+  several `BoxFragment`s with the same node, each a child of its parent's
+  piece in that column; there is no box for a column. `BoxFragment::slice`
+  gives the place of a piece in the whole box: code that reads one
+  fragment of a node as its box must ask it. `BoxFragment::column_rules`
+  are the lines between the columns. The cuts read what blocks record
+  while `LayoutContext::columns` is set (line boxes, the rule for the
+  height); no other formatting context knows about columns.
+  `LayoutContext::column_budget` bounds the work of a layout pass.
 - Inline layout shapes the text of an inline formatting context once
   (cached per layout pass), splits it into pieces at soft wrap
   opportunities, groups pieces into unbreakable groups, fills lines

@@ -145,7 +145,7 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     match canonical(&name) {
         Some(Canonical::Longhand(canonical)) => {
             let text = longhand::value(canonical, resolver);
-            crate::properties::rare::legacy_page_break_text(&name, &text, true).unwrap_or(text)
+            crate::properties::rare::legacy_break_text(&name, &text, true).unwrap_or(text)
         }
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
         None if initial::knows(&name) => {
@@ -308,7 +308,7 @@ fn number(value: f32) -> String {
 }
 
 /// A computed length.
-fn px(value: f32) -> String {
+pub(crate) fn px(value: f32) -> String {
     format!("{}px", number(value))
 }
 

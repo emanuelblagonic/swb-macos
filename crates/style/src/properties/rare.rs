@@ -24,19 +24,19 @@ use std::sync::{Arc, LazyLock};
 use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::border_image;
-use super::compute::ComputeContext;
+use super::compute::{ComputeContext, snap_border_width};
 use super::ids::{LonghandId, LonghandValue, RareValue};
-use super::longhand::{keyword, list};
+use super::longhand::{keyword, list, parse_border_style, parse_line_width};
 use crate::ComputedStyle;
-use crate::cssom::resolved::image_text;
+use crate::cssom::resolved::{image_text, px};
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
-    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BreakBetween,
-    BreakInside, Color, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MixBlendMode,
-    PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign,
-    SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering,
-    TransformStyle,
+    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
+    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontOpticalSizing, ForcedColorAdjust,
+    Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior,
+    ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp,
+    TextAlignLast, TextRendering, TransformStyle,
 };
 
 /// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
@@ -71,11 +71,11 @@ pub struct RareStyle {
     pub background_blend_mode: Arc<[MixBlendMode]>,
     /// `scrollbar-gutter`: no effect, the scroll indicators are overlays.
     pub scrollbar_gutter: ScrollbarGutter,
-    /// `break-before`: no effect without fragmentation.
+    /// `break-before`: only the column breaks have an effect (ADR 0079).
     pub break_before: BreakBetween,
-    /// `break-after`: no effect without fragmentation.
+    /// `break-after`: as `break-before`.
     pub break_after: BreakBetween,
-    /// `break-inside`: no effect without fragmentation.
+    /// `break-inside`: `avoid-page` has no effect.
     pub break_inside: BreakInside,
     /// `backface-visibility`.
     pub backface_visibility: BackfaceVisibility,
@@ -90,6 +90,17 @@ pub struct RareStyle {
     pub scroll_snap_align: [SnapAlign; 2],
     /// `scroll-snap-stop`.
     pub scroll_snap_stop: SnapStop,
+    /// `column-fill`.
+    pub column_fill: ColumnFill,
+    /// `column-span`.
+    pub column_span: ColumnSpan,
+    /// `column-rule-width` in px, also when the style is `none` (Chromium
+    /// 148 gives the width then, as for `outline-width`).
+    pub column_rule_width: f32,
+    /// `column-rule-style`.
+    pub column_rule_style: BorderStyle,
+    /// `column-rule-color`.
+    pub column_rule_color: Color,
 }
 
 impl Default for RareStyle {
@@ -112,6 +123,11 @@ impl Default for RareStyle {
             scroll_snap_type: None,
             scroll_snap_align: [SnapAlign::default(); 2],
             scroll_snap_stop: SnapStop::default(),
+            column_fill: ColumnFill::default(),
+            column_span: ColumnSpan::default(),
+            column_rule_width: 3.0,
+            column_rule_style: BorderStyle::None,
+            column_rule_color: Color::CurrentColor,
         }
     }
 }
@@ -135,7 +151,7 @@ pub struct RareInherited {
     pub text_rendering: TextRendering,
     /// `font-optical-sizing`: no effect.
     pub font_optical_sizing: FontOpticalSizing,
-    /// `orphans`: no effect without fragmentation.
+    /// `orphans`: the least lines before a column break.
     pub orphans: i32,
     /// `widows`: no effect without fragmentation.
     pub widows: i32,
@@ -232,6 +248,11 @@ pub(crate) fn parse_longhand(
             V::ScrollSnapAlign([block, inline])
         }
         L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
+        L::ColumnFill => V::ColumnFill(keyword(p, ColumnFill::from_ident)?),
+        L::ColumnSpan => V::ColumnSpan(keyword(p, ColumnSpan::from_ident)?),
+        L::ColumnRuleWidth => V::ColumnRuleWidth(parse_line_width(p, false)?),
+        L::ColumnRuleStyle => V::ColumnRuleStyle(parse_border_style(p)?),
+        L::ColumnRuleColor => V::ColumnRuleColor(parse_color(p)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -284,6 +305,13 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::ScrollSnapType(v) => update(&mut s.rare, |r| r.scroll_snap_type = *v),
         V::ScrollSnapAlign(v) => update(&mut s.rare, |r| r.scroll_snap_align = *v),
         V::ScrollSnapStop(v) => update(&mut s.rare, |r| r.scroll_snap_stop = *v),
+        V::ColumnFill(v) => update(&mut s.rare, |r| r.column_fill = *v),
+        V::ColumnSpan(v) => update(&mut s.rare, |r| r.column_span = *v),
+        V::ColumnRuleWidth(v) => update(&mut s.rare, |r| {
+            r.column_rule_width = snap_border_width(cx.px(v), cx.scale);
+        }),
+        V::ColumnRuleStyle(v) => update(&mut s.rare, |r| r.column_rule_style = *v),
+        V::ColumnRuleColor(v) => update(&mut s.rare, |r| r.column_rule_color = *v),
         V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
         V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
         V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
@@ -331,6 +359,11 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
         L::TransformStyle => r.transform_style.as_str().to_owned(),
         L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
+        L::ColumnFill => r.column_fill.as_str().to_owned(),
+        L::ColumnSpan => r.column_span.as_str().to_owned(),
+        L::ColumnRuleWidth => px(r.column_rule_width),
+        L::ColumnRuleStyle => r.column_rule_style.as_str().to_owned(),
+        L::ColumnRuleColor => color(r.column_rule_color),
         L::ScrollSnapType => r
             .scroll_snap_type
             .map_or_else(|| "none".to_owned(), snap_type_text),
@@ -385,7 +418,7 @@ pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<Str
     text(&style, id)
 }
 
-/// What a declaration of a legacy name is ([`legacy_page_break`]).
+/// What a declaration of a legacy name is ([`legacy_break`]).
 pub(crate) enum LegacyBreak {
     /// Not a legacy name.
     No,
@@ -396,18 +429,21 @@ pub(crate) enum LegacyBreak {
 }
 
 /// The legacy names `page-break-before`, `page-break-after` and `page-break-inside` (CSS
-/// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>). They
-/// are other names of `break-before`, `break-after` and `break-inside` with fewer values:
-/// `always` is `page`, and a value that the legacy name does not have is invalid (measured in
-/// Chromium 148).
-pub(crate) fn legacy_page_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
-    let (longhand, words): (&'static str, &[&str]) = match name {
-        "page-break-before" => (
-            "break-before",
-            &["auto", "always", "avoid", "left", "right"],
-        ),
-        "page-break-after" => ("break-after", &["auto", "always", "avoid", "left", "right"]),
-        "page-break-inside" => ("break-inside", &["auto", "avoid"]),
+/// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>) and the
+/// same names with `-webkit-column-break-`. They are other names of `break-before`,
+/// `break-after` and `break-inside` with fewer values: `always` is the break of the name's own
+/// fragments (`page` or `column`), and a value that the legacy name does not have is invalid
+/// (measured in Chromium 148).
+pub(crate) fn legacy_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
+    const PAGE: &[&str] = &["auto", "always", "avoid", "left", "right"];
+    const COLUMN: &[&str] = &["auto", "always", "avoid"];
+    const INSIDE: &[&str] = &["auto", "avoid"];
+    let (longhand, words, always): (&'static str, &[&str], &str) = match name {
+        "page-break-before" => ("break-before", PAGE, "page"),
+        "page-break-after" => ("break-after", PAGE, "page"),
+        "-webkit-column-break-before" => ("break-before", COLUMN, "column"),
+        "-webkit-column-break-after" => ("break-after", COLUMN, "column"),
+        "page-break-inside" | "-webkit-column-break-inside" => ("break-inside", INSIDE, ""),
         _ => return LegacyBreak::No,
     };
     if crate::properties::CssWideKeyword::from_value(value).is_some()
@@ -422,20 +458,24 @@ pub(crate) fn legacy_page_break(name: &str, value: &[ComponentValue]) -> LegacyB
     let Some(word) = words.iter().find(|w| word.eq_ignore_ascii_case(w)) else {
         return LegacyBreak::Invalid;
     };
-    let word = if *word == "always" { "page" } else { word };
+    let word = if *word == "always" { always } else { word };
     LegacyBreak::Longhand(longhand, vec![ComponentValue::Ident((*word).into())])
 }
 
 /// The value that `getPropertyValue` of the legacy name `name` gives when the value of the
 /// longhand is `text`: `always` for `page`, the same for the other values that the legacy name
 /// has, else empty. `computed` is true for a computed style, which also writes `avoid` for
-/// `break-inside: avoid-page` (measured in Chromium 148). `None` if `name` is not a legacy
+/// `break-inside: avoid-page` (for the column names, `avoid-column`). A declared style gives no
+/// value for the column names (all measured in Chromium 148). `None` if `name` is not a legacy
 /// name.
-pub(crate) fn legacy_page_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
-    if !matches!(
-        name,
-        "page-break-before" | "page-break-after" | "page-break-inside"
-    ) {
+pub(crate) fn legacy_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
+    let columns = name.starts_with("-webkit-column-break-");
+    if !columns
+        && !matches!(
+            name,
+            "page-break-before" | "page-break-after" | "page-break-inside"
+        )
+    {
         return None;
     }
     if crate::properties::CssWideKeyword::from_value(&swb_css::parse_component_values(text))
@@ -443,7 +483,15 @@ pub(crate) fn legacy_page_break_text(name: &str, text: &str, computed: bool) -> 
     {
         return Some(text.to_owned());
     }
-    let legacy = if name == "page-break-inside" {
+    let legacy = if columns {
+        match text {
+            _ if !computed => None,
+            "auto" | "avoid" => Some(text),
+            "avoid-column" => Some("avoid"),
+            "column" => Some("always"),
+            _ => None,
+        }
+    } else if name == "page-break-inside" {
         match text {
             "auto" | "avoid" => Some(text),
             "avoid-page" if computed => Some("avoid"),

@@ -53,6 +53,12 @@ Format: source, license (for code), what it influenced.
   — the Porter-Duff operators and the blend modes (`Lum`, `Sat`,
   `SetLum`, `SetSat`, `ClipColor`, soft-light) in premultiplied form in
   `crates/canvas/src/composite.rs` (ADR 0051).
+- W3C CSS Multi-column Layout Module Level 1 and CSS Fragmentation Module
+  Level 3 — https://www.w3.org/TR/css-multicol-1/,
+  https://www.w3.org/TR/css-break-3/ — the number and width of columns
+  (§3.4), balancing, spanners, the places and the rules of breaks
+  (`crates/layout/src/columns/`, ADR 0079; the code comes from swb-macos,
+  see "Projects").
 - W3C High Resolution Time — https://w3c.github.io/hr-time/ — the
   typedef `DOMHighResTimeStamp` in `crates/web/idl/hr-time.idl` (W3C
   Software and Document License 2023; see THIRD_PARTY_NOTICES.md).

@@ -65,6 +65,7 @@ const ZOOM: &str = "crates/automation/tests/zoom.rs";
 const SCALE: &str = "crates/automation/tests/zoom_scale.rs";
 const LOADING: &str = "crates/automation/tests/zoom_loading.rs";
 const IMAGE_SOURCE: &str = "crates/engine/src/image_source/tests.rs";
+const MULTI_COLUMN: &str = "crates/engine/tests/multi_column.rs";
 const ENGINE_ZOOM: &str = "crates/engine/src/page/zoom.rs";
 const GUI: &str = "crates/swb/src/gui/mod.rs";
 const TOOLBAR: &str = "crates/swb/src/gui/toolbar.rs";
@@ -514,7 +515,7 @@ mod item6_rendering {
     //! deterministic), Wikipedia at 1.25 JavaScript, `senko-rts` `@2` (all backlog; the first two
     //! under "`osm-zagreb` (JavaScript) is not deterministic", the last under "The `@2` snapshot
     //! of `senko-rts`"). Not from the zoom: Wikipedia's multi-column layout at the widths of 1024
-    //! and of 1422 to 2560 CSS px (backlog "Layout: multi-column layout"), a line fit 1/64 px apart
+    //! and of 1422 to 2560 CSS px (done in M29 step 1, `multi_column.rs`), a line fit 1/64 px apart
     //! (backlog "Line fit when a line starts inside a text item"), the inline `li` (backlog "An
     //! inline `li`"), GitHub and Craigslist at 640 CSS px (backlog "Narrow windows").
     //!
@@ -716,7 +717,7 @@ mod item9_owner {
 // ----- The probe files -----
 
 mod probes {
-    use super::{IMAGE_SOURCE, LOADING, SCALE, ZOOM};
+    use super::{IMAGE_SOURCE, LOADING, MULTI_COLUMN, SCALE, ZOOM};
     use crate::common::exit_guards::{
         Answer::{Cases, InTest, Object, Tool},
         How::{Files, Gap},
@@ -844,10 +845,10 @@ mod probes {
             Part {
                 cases: "multicol-",
                 count: 8,
-                answer: Tool(
-                    "Chromium's references in 2 columns at the widths of the zoom levels (step 4c)",
-                ),
-                how: Gap("backlog: \"Layout: multi-column layout\" (owner, 2026-12-25)"),
+                // In the backlog until M29 step 1. The answers are among those of
+                // multi-column-swb.json.
+                answer: InTest,
+                how: Files(&[MULTI_COLUMN]),
             },
             Part {
                 cases: "fit-",
@@ -929,7 +930,6 @@ const BACKLOG: &[(&str, &str)] = &[
         "`osm-zagreb` (JavaScript) is not deterministic under",
     ),
     ("item 6", "The `@2` snapshot of `senko-rts`"),
-    ("item 6", "Layout: multi-column layout"),
     ("item 6", "Line fit when a line starts inside a text item"),
     ("item 6", "An inline `li` that contains an inline `ul`"),
     ("item 6", "Narrow windows: at 640 CSS px"),

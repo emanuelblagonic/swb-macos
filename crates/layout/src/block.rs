@@ -403,6 +403,11 @@ pub(crate) struct ChildrenLayout {
     /// height. A scroll container adds its padding to it for its
     /// scrollable overflow (see `scroll.rs`).
     pub(crate) inflow: crate::geom::Size,
+    /// The line boxes, for a container with inline content in columns
+    /// (ADR 0079).
+    pub(crate) lines: Vec<crate::columns::LineBox>,
+    /// What a multi-column container adds.
+    pub(crate) columns: Option<crate::columns::ColumnsResult>,
 }
 
 /// The first and last baselines of a box, relative to some origin.
@@ -487,6 +492,8 @@ pub(crate) fn layout_block_container<'a>(
                     last: lines.last_baseline,
                 },
                 inflow,
+                lines: lines.lines,
+                columns: None,
             }
         }
         BlockContainer::Blocks(children) => {
@@ -508,6 +515,7 @@ pub(crate) fn layout_flow_root<'a>(
     ctx.push_bfc();
     if style.legacy_box == swb_style::LegacyBox::LineClamp
         && let Some(lines) = style.line_clamp
+        && !crate::columns::is_multicol(style)
     {
         ctx.bfc().clamp = Some(crate::line_clamp::LineClamp::new(container, lines));
     }
@@ -749,6 +757,8 @@ impl ChildCursor {
             collapsed_through: self.all_collapsed_through,
             baselines: self.baselines,
             inflow: inflow.finish(self.y + trailing),
+            lines: Vec::new(),
+            columns: None,
         }
     }
 }
@@ -820,7 +830,13 @@ fn layout_block_children<'a>(
                     container_style,
                 )
             }
-            BlockLevelBox::Independent(ib) => place_independent(ctx, ib, &mut c, container),
+            BlockLevelBox::Independent(ib) => {
+                if let Some(spanner) = place_spanner(ctx, ib, &mut c, container) {
+                    fragments.push(Fragment::Box(spanner));
+                    continue;
+                }
+                place_independent(ctx, ib, &mut c, container)
+            }
             BlockLevelBox::Float(ib) => {
                 let mut fragment = place_block_level_float(ctx, ib, cb, &c, flow, fragments.len());
                 fragment.in_positioned_inline = in_positioned_inline;
@@ -1363,7 +1379,8 @@ fn end_block_box(
         && height == 0.0
         && children.collapsed_through;
     let position = end_block_position(ctx, end, start, collapsed_through, &mut children.fragments);
-    let fragment = finish_fragment(
+    let flow = children.take_flow(ctx.columns.is_some());
+    let mut fragment = finish_fragment(
         base,
         Rect::new(
             end.margin_left,
@@ -1375,6 +1392,7 @@ fn end_block_box(
         children.fragments,
         children.baselines.offset(edges.sum().top),
     );
+    fragment.record_flow(flow, end.specified_height.is_some() && !end.grows);
     BlockResult {
         laid_out: LaidOutBlock {
             fragment,
@@ -1481,6 +1499,7 @@ pub(crate) fn finish_fragment(
         is_root: false,
         hidden: None,
         ellipsized: false,
+        fragmentation: None,
     }
 }
 
@@ -1557,10 +1576,10 @@ pub(crate) fn layout_sized(
         }
         _ => None,
     };
+    let grows = crate::aspect::grows(style, ratio_height);
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
         let content_height = content_height.or(ratio_height).or(contained);
-        let grows = crate::aspect::grows(style, ratio_height);
         let given = GivenHeight::new(content_height, grows);
         return crate::grid::layout(ctx, &ib.base, children, content_width, given, cb);
     }
@@ -1582,8 +1601,7 @@ pub(crate) fn layout_sized(
     // apply (flex layout uses them too).
     let limits = match content_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical())
-            .growing(crate::aspect::grows(style, ratio_height)),
+        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical()).growing(grows),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib
@@ -1603,7 +1621,7 @@ pub(crate) fn layout_sized(
         children.content_height
     };
     let mut content = specified_height.unwrap_or(natural_height);
-    if crate::aspect::grows(style, ratio_height) {
+    if grows {
         content = content.max(children.content_height);
     }
     let height = limits.clamp(content);
@@ -1614,6 +1632,7 @@ pub(crate) fn layout_sized(
     } else {
         children.baselines.offset(edge_sum.top)
     };
+    let flow = children.take_flow(ctx.columns.is_some());
     let mut fragment = finish_fragment(
         base,
         Rect::new(
@@ -1626,6 +1645,7 @@ pub(crate) fn layout_sized(
         children.fragments,
         baselines,
     );
+    fragment.record_flow(flow, specified_height.is_some() && !grows);
     if let IndependentContents::Replaced(r) = &ib.contents {
         fragment.content = match (r.media, &r.svg) {
             (Some(media), _) => BoxContent::Media(Arc::new(crate::media::content(
@@ -1661,6 +1681,11 @@ pub(crate) fn layout_contents<'a>(
 ) -> ChildrenLayout {
     let style = &ib.base.style;
     match &ib.contents {
+        IndependentContents::Flow(container) if crate::columns::is_multicol(style) => {
+            crate::columns::layout(ctx, style, cb, limits, |ctx, column| {
+                layout_flow_root(ctx, container, style, column, markers)
+            })
+        }
         IndependentContents::Flow(container) => {
             layout_flow_root(ctx, container, style, cb, markers)
         }
@@ -1687,6 +1712,8 @@ pub(crate) fn layout_contents<'a>(
                     last: layout.first_baseline,
                 },
                 inflow,
+                lines: Vec::new(),
+                columns: None,
             }
         }
         // Tables and grids size their own box (`layout_sized` calls their
@@ -1703,6 +1730,8 @@ pub(crate) fn layout_contents<'a>(
             collapsed_through: true,
             baselines: Baselines::default(),
             inflow: crate::geom::Size::default(),
+            lines: Vec::new(),
+            columns: None,
         },
     }
 }
@@ -1764,7 +1793,7 @@ fn layout_independent_in(
             (w, ml, None)
         };
     let mut fragment = if cache {
-        let key = LayoutKey::new(ib.base.id, width, content_height, cb);
+        let key = LayoutKey::new(ctx, ib.base.id, width, content_height, cb);
         if let Some(fragment) = ctx.layouts.get(&key) {
             fragment.clone()
         } else {
@@ -1780,6 +1809,44 @@ fn layout_independent_in(
         fragment,
         margins: own_margins(style, cb),
     }
+}
+
+/// Lays out `ib` if it spans the columns of the multi-column container
+/// around it (`column-span: all`, CSS Multicol 1 §6.1). In the strip
+/// of the columns, it goes below the content and the floats before it and
+/// takes no height. The margins before it end there: they do not collapse
+/// with those after it.
+fn place_spanner(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    c: &mut ChildCursor,
+    container: Container<'_>,
+) -> Option<BoxFragment> {
+    let width = ctx
+        .columns
+        .filter(|columns| columns.takes_spanner(ctx.bfc_depth, &ib.base.style, container.style))?
+        .width;
+    if c.content_y.is_none() {
+        let strut = c.start_margin.adjoin(c.pending);
+        c.content_y = Some(ctx.bfc().resolve(strut));
+    }
+    c.at_start = false;
+    c.all_collapsed_through = false;
+    c.y += std::mem::take(&mut c.pending).solve();
+    if let Some(content_y) = c.content_y {
+        c.y = cleared_position(ctx, Clear::Both, content_y + c.y) - content_y;
+    }
+    // The spanner is not in the fragmentation of these columns, but in that
+    // of the columns around the container.
+    let columns = ctx.columns;
+    ctx.columns = columns.and_then(crate::columns::ColumnContext::around_spanner);
+    let height = container.cb.height;
+    let cb = ContainingBlock { width, height };
+    let mut fragment = layout_independent_block_level(ctx, ib, cb).fragment;
+    ctx.columns = columns;
+    fragment.border_rect.y = c.y;
+    fragment.mark_spanner();
+    Some(fragment)
 }
 
 /// The work budget units that each box and line box laid out costs when a
@@ -2063,7 +2130,7 @@ pub(crate) fn layout_flex_item(
     content_height: Option<f32>,
     cb: ContainingBlock,
 ) -> BoxFragment {
-    let key = LayoutKey::new(item.base.id, content_width, content_height, cb);
+    let key = LayoutKey::new(ctx, item.base.id, content_width, content_height, cb);
     if let Some(fragment) = ctx.layouts.get(&key) {
         return fragment.clone();
     }

@@ -62,6 +62,7 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::OutlineStyle,
     LonghandId::OutlineWidth,
     LonghandId::OutlineOffset,
+    LonghandId::ColumnRuleColor,
     LonghandId::TextDecorationColor,
     LonghandId::TextDecorationLine,
     LonghandId::TextDecorationStyle,

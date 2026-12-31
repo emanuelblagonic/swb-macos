@@ -67,7 +67,13 @@ root. Git ignores it, and Claude Code loads it after this file.
 - `/tmp` is in memory on the development machine. Temporary files go to
   `tmp/` in the checkout (git-ignored): cargo and `just` set `TMPDIR` to
   it (`.cargo/config.toml`, `justfile`). Agents keep scratch files there
-  or in `out/`, not in `/tmp`.
+  or in `out/`, never in `/tmp`: also not in the "scratchpad" directory in
+  `/tmp` that Claude Code names to its agents.
+- No Chromium stays after its use, also not after an error or a timeout: the
+  tools end it (docs/testing.md, "The end of Chromium"). Check with
+  `ps -eo pid,etimes,args | grep '[h]eadless'` before the end of a turn. Run
+  one probe command at a time, and no generated page sets in parallel: a page
+  that hangs Chromium takes 0.4 GB of memory per second.
 - Test binaries and `cargo run` run with a memory limit of 24 GB
   (`.cargo/run-capped`, a systemd scope; `SWB_MEMORY_MAX` changes it), so
   that a test that allocates without bound is killed alone.
@@ -164,8 +170,7 @@ Rules for sub-agents:
 - The common rules of a milestone's tasks come from
   [docs/agent-brief.md](docs/agent-brief.md).
 - Report in at most 30 lines: what changed, scores, open issues. Details go
-  to a notes file in the scratchpad, which the orchestrator reads only when
-  needed.
+  to a notes file in `out/`, which the orchestrator reads only when needed.
 - Use the shared tools (docs/testing.md): the Chromium probe tool (add
   cases; do not write new probe scripts), the hostile-page set, and the
   persistent review worktree with its own target directory. Never build a

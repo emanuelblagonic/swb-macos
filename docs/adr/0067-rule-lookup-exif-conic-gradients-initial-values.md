@@ -84,7 +84,8 @@ whose `mask-clip` area has round corners is clipped to them.
   `layout-wiki-titlebar-dropdown` lose an anonymous block box around inline content with an
   absolutely positioned box, and no other box moves. All other snapshots are byte equal.
 - The 103 rows of `initial.rs` are removed by the steps that add the properties
-  (`break-*`, `column-*`, scroll snap, 3D).
+  (`break-*`, `column-*`, scroll snap, 3D). M29 step 1 removed those of `column-*`, here and
+  in the keyword table (ADR 0079).
 
 ## Amendment, 2026-12-27 (M26 step 1): the set values of the initial-value table
 

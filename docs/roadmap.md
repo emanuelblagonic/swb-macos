@@ -1248,17 +1248,40 @@ findings to the area where they belong.
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
-- Layout: multi-column layout (`column-width`, `column-count`, column
-  balancing). On Wikipedia, after "unpin" of the table of contents, Chromium
-  sets the references (`.mw-references-wrap`, `column-width: 30em`) in 2
-  columns and swb in 1, so the page is 271 px longer. The default layout at
-  1280 px is 1 column in both. `implementer-hard`. (M8 feature 12) The default layout
-  at CSS widths of 1024 px and of 1422 px and more also has 2 columns in
-  Chromium (the container is 976 or 948 px): Wikipedia at those widths
-  (zoom 50 to 90 % and 125 %, or a wide window at 100 %) scores geometry
-  0.41 against 0.998. Chromium's values: `tools/probes/wikipedia-widths.json`
-  (`multicol-refs-w*`). The owner kept it in the backlog (2026-12-25).
-  (M24 step 4c)
+- Multi-column layout: `column-height` and `column-wrap` (also in `columns: 2 / 10px`, where swb
+  drops the height; `columns: 2 / auto` keeps `/ auto` in the declared text). Chromium 148 has
+  them. (M29 step 1)
+- Multi-column layout: the pseudo-element `::column` (Chromium 148 has it). (M29 step 1)
+- `box-decoration-break: clone`: each piece of a box in several columns or lines with its own
+  borders and paddings (Chromium 148 has it). (M29 step 1)
+- Multi-column layout: `scrollWidth` leaves out a column without width and the columns to the left
+  of a right-to-left container (cases `gap-too-large` and `rtl-overflow` of
+  `tools/probes/multi-column.json`). (M29 step 1)
+- Multi-column layout, breaks that differ from Chromium 148 (the cases of `DEPARTURES` in
+  `crates/engine/tests/multi_column.rs`; M29 step 3 works on them):
+  - Lines beside a float do not change when a break moves the float or the lines
+    (`float-in-lines`). (M29 step 1)
+  - An absolutely positioned box does not go on in a column where its containing block has no piece
+    (`abs-beyond`, `abs-tall-lines`, `abs-static-moves`), and a static position at the end of a
+    column stays there (`abs-static-end`). (M29 step 1)
+  - The height of balanced columns ignores absolutely positioned boxes whose containing block is in
+    the columns (`abs-balance`, `abs-badge`). (M29 step 1)
+  - The insets of a positioned box do not reach a row of columns before a spanner
+    (`span-relative-parent`). (M29 step 1)
+  - An inline box around blocks has no empty pieces at its ends (`span-inline-parent`).
+    (M29 step 1)
+  - An empty table cell is as long as its row where `break-inside: avoid` made the row longer
+    (`cell-strut`). (M29 step 1)
+  - Columns in columns: the outer columns can end at another height, 5 px in `nested-containers`.
+    (M29 step 1)
+- `wikipedia_web_browser.rs`: Chromium's records leave out the rectangles below the references
+  while these have two columns. swb has the columns since M29 step 1: record them again.
+  (M29 step 1)
+- A horizontal `-webkit-box`: its children do not shrink and do not take `column-gap` in Chromium
+  148; swb lays it out as `display: flex`. (M29 step 1)
+- A block in normal flow with `width: max-content` (or `min-content`) and `contain: inline-size`
+  is as wide as its content in swb, 0 px wide in Chromium 148; a multi-column container is right.
+  (M29 step 1)
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
@@ -1485,9 +1508,9 @@ findings to the area where they belong.
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no
-  `column-rule-color`, `text-emphasis-color`, `accent-color`, `stop-color`,
+  `text-emphasis-color`, `accent-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
-  `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
+  `isolation`, `box-shadow`, `text-shadow`, the shorthand
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
   unresolved. `getComputedStyle` lists 243 names, Chromium 456. No
@@ -1826,9 +1849,8 @@ findings to the area where they belong.
   fallback font (0.64 px too wide); clusters that no font covers fully;
   floats inside a word cut by `overflow-wrap`; letter-spacing is applied to
   cursive scripts, and optional ligatures stay on with letter-spacing;
-  `break-spaces` breaks after the space run, not after every space;
-  multi-column layout (only the block formatting context of multicol
-  containers exists). (M3)
+  `break-spaces` breaks after the space run, not after every space.
+  (M3)
 - Text: `FcFontSort` for named families with old fontconfig; bounded caches
   for languages and features. (M0 review; the space after fallback
   characters is in the M3 text item)

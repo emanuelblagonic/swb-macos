@@ -32,4 +32,5 @@ Standing rules:
 - Report at most 30 lines: findings ranked by severity, each with
   file:line, the problem, a concrete case (swb vs Chromium values), and
   severity (bug / robustness / provenance / quality / nit). Put long
-  evidence in a notes file in the scratchpad and give its path.
+  evidence in a notes file in the `out/` directory that your task names, or
+  in `tmp/` of the tree (never in `/tmp`), and give its path.

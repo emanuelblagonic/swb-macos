@@ -48,10 +48,9 @@
 //! on the frames between the module loads), the absence of the SVG
 //! fallback of Popups and the computed `clip-path` of the popup container.
 //! The rectangles below the references are recorded only while the
-//! references fit one column (swb has no multi-column layout: with the
-//! table of contents or the Appearance panel unpinned, the content is wide
-//! enough for two columns and everything below the references is 271 px
-//! higher in Chromium).
+//! references fit one column. With the table of contents or the Appearance
+//! panel unpinned, the content is wide enough for two columns; swb had one
+//! column there until M29 step 1.
 //!
 //! Since feature 12d the records have the link preview (`pvr`: the
 //! rectangles of its container, image, extract, first paragraph, footer,

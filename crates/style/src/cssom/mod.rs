@@ -283,7 +283,7 @@ impl StyleDeclarations {
         }
         // `page-break-before: always` is stored as `break-before: page`.
         let legacy;
-        let (name, tokens) = match crate::properties::rare::legacy_page_break(name, tokens) {
+        let (name, tokens) = match crate::properties::rare::legacy_break(name, tokens) {
             LegacyBreak::No => (name, tokens),
             LegacyBreak::Invalid => return (Vec::new(), None),
             LegacyBreak::Longhand(longhand, translated) => {
@@ -492,7 +492,7 @@ impl StyleDeclarations {
             .and_then(|n| self.entry(n))
             .map(|e| e.value.text().to_owned())
             .unwrap_or_default();
-        crate::properties::rare::legacy_page_break_text(&property, &text, false).unwrap_or(text)
+        crate::properties::rare::legacy_break_text(&property, &text, false).unwrap_or(text)
     }
 
     /// The value and priority of shorthand `s`, if all its longhands are

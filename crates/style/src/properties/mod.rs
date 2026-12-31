@@ -332,6 +332,21 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-animation-direction" => L::AnimationDirection,
         "-webkit-animation-fill-mode" => L::AnimationFillMode,
         "-webkit-animation-play-state" => L::AnimationPlayState,
+        _ => return column_alias(name),
+    })
+}
+
+/// The `-webkit-` names of the longhands of multi-column layout.
+fn column_alias(name: &str) -> Option<LonghandId> {
+    use LonghandId as L;
+    Some(match name {
+        "-webkit-column-count" => L::ColumnCount,
+        "-webkit-column-width" => L::ColumnWidth,
+        "-webkit-column-gap" => L::ColumnGap,
+        "-webkit-column-span" => L::ColumnSpan,
+        "-webkit-column-rule-width" => L::ColumnRuleWidth,
+        "-webkit-column-rule-style" => L::ColumnRuleStyle,
+        "-webkit-column-rule-color" => L::ColumnRuleColor,
         _ => return None,
     })
 }
@@ -423,7 +438,7 @@ pub(crate) fn parse_declaration(
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) -> bool {
-    match rare::legacy_page_break(name, value) {
+    match rare::legacy_break(name, value) {
         rare::LegacyBreak::No => {}
         rare::LegacyBreak::Invalid => return false,
         // `page-break-before: always` is `break-before: page`.

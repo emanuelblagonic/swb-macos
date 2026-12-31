@@ -41,4 +41,5 @@ Standing rules:
 - Do not run your own review rounds; the orchestrator starts one review.
 - Report in at most 30 lines: what changed, tests, scores, open issues,
   proposed text for docs that you must not edit. Put details in a notes
-  file in the scratchpad and give its path.
+  file in the `out/` directory that your task names, or in `tmp/` of your
+  worktree (never in `/tmp`), and give its path.

@@ -34,8 +34,8 @@ black-box measurements only.
 - Hand-back: `git add -A`, then
   `git diff --binary --cached BASE > MAIN/out/mNN/NAME.patch` with the file
   name that your task gives. Check that the file exists and is not empty.
-- Notes: write details to `MAIN/out/mNN/stepN-notes.md` (the scratchpad is
-  in memory). Include: what you changed and why, changed test expectations
+- Notes: write details to `MAIN/out/mNN/stepN-notes.md` (never in `/tmp`,
+  which is in memory). Include: what you changed and why, changed test expectations
   (each one), departures, open issues, proposed backlog items, a proposed
   devlog entry and a proposed commit message.
 - Your worktree stays after your report. The findings of the review and the
@@ -47,7 +47,8 @@ black-box measurements only.
 
 - One command per Bash call. Use `git -C DIR` and absolute paths instead of
   `cd`. Use the shared tools (`just`, `uv run --project tools swbtools`). Use
-  Edit and Write for file changes; helper scripts only in your scratchpad.
+  Edit and Write for file changes; helper scripts only in `tmp/` of
+  your worktree.
 - Edit loop: `just t FILE [FILTER]` for one test file, `just t-lib CRATE
   [FILTER]` for unit tests. Do not use `cargo test -p CRATE`: each `-p`
   selection builds the dependencies again. Media code: `just
@@ -61,7 +62,12 @@ black-box measurements only.
   `tools/low` goes before `cargo` (lowest priority: the owner's programs go
   first).
 - Build with your worktree's own target directory only. No tree copies and
-  no base builds in the scratchpad (it is in memory).
+  no base builds elsewhere. `free -g` before a heavy command: with less than
+  50 GB available, stop and report.
+- Chromium only through the shared tools, one probe command at a time, no
+  generated page sets in parallel. When the probe says `case NAME hangs
+  Chromium`, change or drop the case. Before the report, check that no
+  `headless` process of yours is left (`ps -eo pid,ppid,etimes,args`).
 - `df -h /home` before large builds: stop and report below 60 GB free.
 - Stop only processes that you started, by their PID or with `just stop-job
   NAME`. Never `pkill` or `killall` with a name pattern (the owner's browsers
@@ -69,8 +75,7 @@ black-box measurements only.
   started still runs (`just jobs`).
 - Run every `swb-js` or `swb` experiment with `--time-limit`/`--timeout` or
   under `timeout`.
-- `rm -r` only on paths that you created, inside your worktree or
-  scratchpad.
+- `rm -r` only on paths that you created, inside your worktree.
 
 ## Checks (CLAUDE.md "Checks")
 

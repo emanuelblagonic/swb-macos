@@ -102,9 +102,6 @@ macro_rules! kw {
 }
 
 const AUTO_NONE: &[(&str, &str)] = kw!["auto", "none"];
-const BORDER_STYLES: &[(&str, &str)] = kw![
-    "none", "dashed", "dotted", "double", "groove", "hidden", "inset", "outset", "ridge", "solid"
-];
 const BOXES: &[(&str, &str)] = kw![
     "border-box",
     "content-box",
@@ -127,10 +124,6 @@ static ROWS: &[Row] = &[
     row("box-decoration-break", false, false, "slice", kw!["clone", "slice"]),
     row("caret-animation", true, false, "auto", kw!["auto", "manual"]),
     row("caret-shape", true, false, "auto", kw!["auto", "bar", "block", "underscore"]),
-    row("column-fill", false, false, "balance", kw!["auto", "balance"]),
-    row("column-rule-style", false, false, "none", BORDER_STYLES),
-    row("column-rule-width", false, true, "medium", &[("medium", "3px"), ("thin", "1px"), ("thick", "5px")]),
-    row("column-span", false, false, "none", kw!["all", "none"]),
     row("font-kerning", true, false, "auto", kw!["auto", "none", "normal"]),
     row("font-palette", true, true, "normal", kw!["dark", "light", "normal"]),
     row("font-synthesis-small-caps", true, false, "auto", AUTO_NONE),

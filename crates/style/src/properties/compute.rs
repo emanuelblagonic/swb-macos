@@ -85,6 +85,10 @@ pub(crate) fn snap_border_width(px: f32, scale: f32) -> f32 {
     snap_whole(device) / scale
 }
 
+/// The largest computed `column-count` (measured in Chromium 148; the
+/// specified value keeps the integer).
+const MAX_COLUMN_COUNT: u32 = 65_535;
+
 /// The page scale as layout and style use it: a scale that is not finite or
 /// not above 0 counts as 1.
 pub fn sane_scale(scale: f32) -> f32 {
@@ -344,7 +348,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::RowGap(v) => s.row_gap = gap(cx, v.as_ref()),
         V::ColumnGap(v) => s.column_gap = gap(cx, v.as_ref()),
         V::ColumnWidth(v) => s.column_width = v.as_ref().map(|v| cx.px(v).max(0.0)),
-        V::ColumnCount(v) => s.column_count = *v,
+        V::ColumnCount(v) => s.column_count = v.map(|n| n.min(MAX_COLUMN_COUNT)),
         V::JustifyItems(v) => s.justify_items = *v,
         V::JustifySelf(v) => s.justify_self = *v,
         V::GridTemplateColumns(v) => s.grid_template_columns = v.map(&|l| cx.non_negative(l)),
@@ -429,6 +433,11 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::ScrollSnapType(_)
         | V::ScrollSnapAlign(_)
         | V::ScrollSnapStop(_)
+        | V::ColumnFill(_)
+        | V::ColumnSpan(_)
+        | V::ColumnRuleWidth(_)
+        | V::ColumnRuleStyle(_)
+        | V::ColumnRuleColor(_)
         | V::BorderImageSource(_)
         | V::BorderImageSlice(_)
         | V::BorderImageWidth(_)

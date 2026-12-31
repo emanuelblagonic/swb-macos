@@ -55,10 +55,12 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
 ];
 
 /// The properties that swb supports now (M28 steps 5, 8 and 9, `css_second_set_small.rs`,
-/// `scroll_snap.rs`): their values are not departures of this test.
+/// `scroll_snap.rs`; M29 step 1, `multi_column.rs`): their values are not departures of this test.
 const SUPPORTED: &[&str] = &[
     "background-blend-mode",
     "caret-color",
+    "column-rule-color",
+    "column-rule-width",
     "orphans",
     "quotes",
     "scroll-behavior",
@@ -79,7 +81,6 @@ fn supported(key: &str) -> bool {
 /// The values of `other-values` that Chromium keeps and swb does not (the
 /// property reads its initial value), by key: why.
 const OTHER_VALUES: &[(&str, &str)] = &[
-    ("column-rule-width: 7px", "a number or a length"),
     ("text-emphasis-style: \"x\"", "a string"),
     (
         "text-emphasis-style: open circle",
@@ -93,7 +94,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
         "two or more values, or a list",
     ),
     ("accent-color: red", "a color"),
-    ("column-rule-color: red", "a color"),
     (
         "font-size-adjust: from-font",
         "an identifier that is not a keyword of the property (`from-font`, `bottom`, `foo`, `--x`)",

@@ -85,3 +85,4 @@ whole file before you rely on a section.
 | 0076 | [The Web Animations API](0076-web-animations-api.md) | 2026-12-29 | accepted (M28 steps 3a and 3b: the model, `Element.animate()`, the rest of the interface, the late phase of the collector) |
 | 0077 | [The second set of CSS properties](0077-css-properties-second-set.md) | 2026-12-29 | accepted (M28 step 4: `aspect-ratio` on controls, flex and grid containers; step 5: the rare records and the small properties) |
 | 0078 | [Faster checks: low priority, jobs without `sleep`, tests in parallel](0078-faster-checks.md) | 2026-12-30 | accepted |
+| 0079 | [Multi-column layout](0079-multi-column-layout.md) | 2026-12-31 | accepted (M29 step 1: the properties, the layout, the limits) |

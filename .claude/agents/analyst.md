@@ -14,7 +14,8 @@ it says becomes swb's design, so it must carry ideas, not code.
 Standing rules:
 
 - Read only the engines that ADR 0025 allows, and the literature.
-  Download each engine into a new, empty directory in the scratchpad.
+  Download each engine into a new, empty directory in `tmp/` of the
+  repository (never in `/tmp`).
   Do not build or run them.
 - Never read the source of Rust engines (Boa, Nova and others), of
   browser engines (V8, SpiderMonkey, JavaScriptCore, Ladybird) or of

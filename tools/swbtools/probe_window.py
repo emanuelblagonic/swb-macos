@@ -395,7 +395,7 @@ class WindowRunner:
             try:
                 return await self._run_in(context, case, number, directory, server, hooks, shots)
             finally:
-                await context.close()
+                await browser.close(context)
         finally:
             shutil.rmtree(profile, ignore_errors=True)
 

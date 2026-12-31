@@ -962,6 +962,19 @@ fn any_order(def: &Shorthand, t: &[&str], implicit: &dyn Fn(usize) -> bool) -> S
                 parts.join(" ")
             }
         }
+        // Without the parts with their initial values; `medium` if that is all of them.
+        "column-rule" => {
+            let initial = ["medium", "none", "currentcolor"];
+            let parts: Vec<&str> = (0..t.len())
+                .filter(|&i| !implicit(i) && initial.get(i) != Some(&get(i)))
+                .map(get)
+                .collect();
+            if parts.is_empty() {
+                "medium".to_owned()
+            } else {
+                parts.join(" ")
+            }
+        }
         "text-decoration" => {
             let line = get(0);
             let style = (!implicit(1) && get(1) != "solid").then(|| get(1));

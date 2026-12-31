@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: M29 step 1: the layout of columns, and the end of Chromium
+
+- The properties and the layout of multi-column containers, from the fork
+  (ADR 0079). The content is laid out once as one long column; the finished
+  fragments are cut into columns.
+- 394 of the 406 pages of the fork and 147 of 152 cases of swb match
+  Chromium 148, among them Wikipedia's references at eight widths. The
+  differences are listed in the test (`DEPARTURES`) and in the backlog.
+- New against the fork: layout units of the page scale, no columns in
+  buttons and `-webkit-box`, and limits that hold for spanners, table columns
+  and empty pieces. No page of the snapshot changed; `perf` shows no cost
+  without columns.
+- The review found a quadratic loop (40,000 empty flex items beside a high
+  one: more than 90 s, now 0.35 s). The fix round found a similar one for
+  grid items across rows.
+- The development machine ran out of memory and froze. A script of an agent
+  ran generated column pages in Chromium, six at a time; some of them hang
+  Chromium, which then takes about 0.4 GB of memory per second. The time-out
+  of the script killed only `uv`: Chromium stayed and grew.
+  - A watcher process now ends everything that a tool started when the tool
+    or its `uv` ends in any way (`tools/swbtools/leftovers.py`).
+  - The probe ends a page that hangs Chromium after 15 to 40 s and names it.
+  - The tools put their temporary files in `tmp/`, also when they are not
+    started by `just`; the instructions for agents no longer name the
+    scratchpad, which is in `/tmp`.
+- Next: step 2 (paint and the readers of the layout) and step 3 (accuracy).
+
 ## 2026-12-31: Faster checks, part 3: the load-sensitive tests
 
 - 44 of the 48 entries left `tools/load_sensitive.toml`: a failure of one of

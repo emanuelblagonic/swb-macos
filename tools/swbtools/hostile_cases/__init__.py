@@ -102,6 +102,7 @@ MODULES = (
     "transforms_3d",
     "smooth_scrolling",
     "scroll_snap",
+    "multi_column",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

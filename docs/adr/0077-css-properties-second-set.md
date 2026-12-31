@@ -194,7 +194,8 @@ a paint property (`paint.rs`).
 `print-color-adjust` (and `-webkit-print-color-adjust`), `text-rendering`, `font-optical-sizing`
 and `forced-color-adjust` are parsed, cascaded, computed, inherited where the specification says
 so, and shown to scripts (`getComputedStyle`, `CSS.supports`, `element.style`). swb does not
-fragment, print, set an `opsz` axis or force colors, so they change nothing. `orphans` and
+fragment, print, set an `opsz` axis or force colors, so they change nothing (since M29 step 1
+`break-*`, `orphans` and `widows` act in columns, ADR 0079). `orphans` and
 `widows` are `<integer [1,∞]>` (`calc()` rounds); the computed value stops at 32767 (Chromium:
 `99999999999` is `2147483647` in `element.style` and `32767` computed). The `font` shorthand resets
 `font-optical-sizing` (measured), `all` resets all of them.
@@ -211,8 +212,8 @@ longhands with fewer values (CSS Fragmentation 3 §3.4). Chromium 148: `always` 
 `recto`, `verso` and `avoid-*` are invalid for the legacy name (`inside` has `auto | avoid`
 only), and reading the legacy name gives `always` for `page`, the same word for `auto`, `avoid`,
 `left`, `right` and an empty string for the other breaks (computed: also `avoid` for
-`break-inside: avoid-page`). `rare::legacy_page_break` translates the declaration (the cascade, the
-CSSOM and `CSS.supports` all call it) and `legacy_page_break_text` the value that is read. The legacy names are not in the
+`break-inside: avoid-page`). `rare::legacy_break` (since M29 also for `-webkit-column-break-*`) translates the declaration (the cascade, the
+CSSOM and `CSS.supports` all call it) and `legacy_break_text` the value that is read. The legacy names are not in the
 list of `getComputedStyle` (`Array.from`), as in Chromium.
 
 ### 9. Limits (step 5)

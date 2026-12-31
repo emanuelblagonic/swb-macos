@@ -1575,6 +1575,7 @@ def _add_list(commands: Commands) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    paths.use_repo_tmp()
     args = build_parser().parse_args(argv)
     if args.no_shared_worker:
         os.environ[paths.NO_SHARED_WORKER_ENV] = "1"

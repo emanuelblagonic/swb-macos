@@ -29,7 +29,7 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as PlaywrightError
 
-from swbtools import paths, webgl
+from swbtools import leftovers, paths, webgl
 from swbtools.boxes import COLLECT_JS, BoxDump, from_page_data
 from swbtools.pixels import write_png_unless_close
 
@@ -44,6 +44,9 @@ LAYOUT_VIEWPORT = (800, 600)
 CAPTURE_TRIES = 25
 CAPTURE_PAUSE_S = 0.2
 """How often `_capture` asks for a screenshot of a page without a frame, and the pause."""
+
+CLOSE_S = 10
+"""How long `close` waits for Chromium to end by itself."""
 
 CHROMIUM_ARGS = [
     # Linear (unhinted) glyph advances also for fallback fonts. Without it,
@@ -143,7 +146,9 @@ def write_fontconfig() -> Path:
 
 
 def browser_env(system_fonts: bool) -> dict[str, str]:
-    """Returns the environment for Chromium."""
+    """Returns the environment for Chromium. Every launch asks for it, so the watcher that
+    ends a Chromium that stays behind starts here (`leftovers.guard`)."""
+    leftovers.guard()
     env = dict(os.environ)
     if not system_fonts:
         env["FONTCONFIG_FILE"] = str(write_fontconfig())
@@ -227,9 +232,19 @@ async def launch(
         try:
             webgl.check_renderer(name, RENDERER)
         except RuntimeError:
-            await browser.close()
+            await close(browser)
             raise
     return browser
+
+
+async def close(chromium: Browser | BrowserContext) -> None:
+    """Closes Chromium, or a context that owns one. When it does not close in `CLOSE_S` (a
+    page hangs it), its processes are killed."""
+    try:
+        await asyncio.wait_for(chromium.close(), CLOSE_S)
+    except TimeoutError:
+        log.warning("Chromium did not close in %s s; its processes are killed", CLOSE_S)
+        leftovers.end_chromium()
 
 
 async def new_context(
@@ -341,7 +356,7 @@ async def session(
                 await fix_start_time(context, start_time)
             yield chromium, context, await context.new_page()
         finally:
-            await chromium.close()
+            await close(chromium)
 
 
 async def in_chromium[T](
