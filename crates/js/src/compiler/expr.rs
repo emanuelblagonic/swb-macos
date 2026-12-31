@@ -111,7 +111,7 @@ impl FunctionCompiler<'_> {
                 alternate,
             } => {
                 let t = self.target(dst)?;
-                let exits = self.branch_false(test)?;
+                let exits = self.branch(test, false)?;
                 self.expr(consequent, Some(t))?;
                 let skip = self.emit(Insn::Jump { offset: 0 });
                 for exit in exits {
@@ -357,6 +357,40 @@ impl FunctionCompiler<'_> {
                 for &item in self.ast.exprs(list) {
                     self.effect(item)?;
                 }
+            }
+            ExprKind::Logical {
+                op: op @ (LogicalOp::And | LogicalOp::Or),
+                ..
+            } => {
+                self.enter(EXPR_WEIGHT)?;
+                let operands = self.logical_operands(e, op);
+                let mut skips = Vec::new();
+                if let Some((&last, first)) = operands.split_last() {
+                    for &operand in first {
+                        skips.extend(self.branch(operand, op == LogicalOp::Or)?);
+                    }
+                    self.effect(last)?;
+                }
+                for skip in skips {
+                    self.patch_here(skip);
+                }
+                self.leave(EXPR_WEIGHT);
+            }
+            ExprKind::Conditional {
+                test,
+                consequent,
+                alternate,
+            } => {
+                self.enter(EXPR_WEIGHT)?;
+                let exits = self.branch(test, false)?;
+                self.effect(consequent)?;
+                let skip = self.emit(Insn::Jump { offset: 0 });
+                for exit in exits {
+                    self.patch_here(exit);
+                }
+                self.effect(alternate)?;
+                self.patch_here(skip);
+                self.leave(EXPR_WEIGHT);
             }
             _ => {
                 self.expr(e, None)?;
@@ -999,10 +1033,12 @@ impl FunctionCompiler<'_> {
         Ok(t)
     }
 
-    /// Compiles a condition; returns the jumps to patch to the false
-    /// target. Relational operators use the fused compare-and-branch
-    /// instructions.
-    pub(super) fn branch_false(&mut self, test: ExprId) -> CResult<Vec<usize>> {
+    /// Compiles a condition; returns the jumps, which are taken if its
+    /// truth value is `when`, to patch to their target. Without a jump, the
+    /// code goes on behind it. Comparisons use the fused compare-and-branch
+    /// instructions, and the operands of `&&`, `||` and `!` jump by
+    /// themselves, without a value of the whole (ADR 0199).
+    pub(super) fn branch(&mut self, test: ExprId, when: bool) -> CResult<Vec<usize>> {
         self.enter(EXPR_WEIGHT)?;
         let test = self.unparen(test);
         self.position = self.ast.expr(test).span.start;
@@ -1016,7 +1052,7 @@ impl FunctionCompiler<'_> {
                     | BinaryOp::GreaterEqual),
                 left,
                 right,
-            } => {
+            } if !when => {
                 let a = self.expr_stable(left, &[right])?;
                 let b = self.expr(right, None)?;
                 let insn = match op {
@@ -1027,31 +1063,157 @@ impl FunctionCompiler<'_> {
                 };
                 vec![self.emit(insn)]
             }
-            ExprKind::Logical {
-                op: LogicalOp::And, ..
+            ExprKind::Binary {
+                op: op @ (BinaryOp::StrictEqual | BinaryOp::StrictNotEqual),
+                left,
+                right,
             } => {
-                let mut exits = Vec::new();
-                for operand in self.logical_operands(test, LogicalOp::And) {
-                    exits.extend(self.branch_false(operand)?);
-                }
-                exits
+                let insn = self.branch_equal(left, right, (op == BinaryOp::StrictEqual) == when)?;
+                vec![self.emit(insn)]
             }
+            ExprKind::Binary {
+                op: op @ (BinaryOp::Equal | BinaryOp::NotEqual),
+                left,
+                right,
+            } if self.is_nullish_constant(left) || self.is_nullish_constant(right) => {
+                let other = if self.is_nullish_constant(left) {
+                    right
+                } else {
+                    left
+                };
+                let src = self.expr(other, None)?;
+                vec![self.emit(if (op == BinaryOp::Equal) == when {
+                    Insn::JumpIfEqNull { src, offset: 0 }
+                } else {
+                    Insn::JumpIfNeNull { src, offset: 0 }
+                })]
+            }
+            ExprKind::Logical {
+                op: op @ (LogicalOp::And | LogicalOp::Or),
+                ..
+            } => self.branch_logical(test, op, when)?,
             ExprKind::Unary {
                 op: UnaryOp::Not,
                 argument,
-            } => {
-                let v = self.expr(argument, None)?;
-                vec![self.emit(Insn::JumpIfTrue { cond: v, offset: 0 })]
+            } => self.branch(argument, !when)?,
+            ExprKind::Sequence(list) => {
+                let Some((&last, rest)) = self.ast.exprs(list).split_last() else {
+                    return Err(Self::internal("an empty sequence"));
+                };
+                for &item in rest {
+                    self.effect(item)?;
+                }
+                self.branch(last, when)?
             }
-            ExprKind::Boolean(true) => Vec::new(),
+            ExprKind::Boolean(value) => self.branch_always(value == when),
+            ExprKind::Number(value) => {
+                let truthy = value != 0.0 && !value.is_nan();
+                self.branch_always(truthy == when)
+            }
             _ => {
-                let v = self.expr(test, None)?;
-                vec![self.emit(Insn::JumpIfFalse { cond: v, offset: 0 })]
+                let cond = self.expr(test, None)?;
+                vec![self.emit(if when {
+                    Insn::JumpIfTrue { cond, offset: 0 }
+                } else {
+                    Insn::JumpIfFalse { cond, offset: 0 }
+                })]
             }
         };
         self.release(mark);
         self.leave(EXPR_WEIGHT);
         Ok(exits)
+    }
+
+    /// [`Self::branch`] of a chain of `&&` or of `||`.
+    fn branch_logical(&mut self, test: ExprId, op: LogicalOp, when: bool) -> CResult<Vec<usize>> {
+        // The truth value of one operand that is that of the whole.
+        let decides = op == LogicalOp::Or;
+        let mut exits = Vec::new();
+        let mut skips = Vec::new();
+        if let Some((&last, first)) = self.logical_operands(test, op).split_last() {
+            for &operand in first {
+                let jumps = self.branch(operand, decides)?;
+                if decides == when {
+                    exits.extend(jumps);
+                } else {
+                    skips.extend(jumps);
+                }
+            }
+            exits.extend(self.branch(last, when)?);
+        }
+        for skip in skips {
+            self.patch_here(skip);
+        }
+        Ok(exits)
+    }
+
+    /// The jump of a condition with a known value.
+    fn branch_always(&mut self, jumps: bool) -> Vec<usize> {
+        if jumps {
+            vec![self.emit(Insn::Jump { offset: 0 })]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The jump that is taken if `left === right` is `when`, to emit.
+    fn branch_equal(&mut self, left: ExprId, right: ExprId, when: bool) -> CResult<Insn> {
+        if let Some(constant) = self.branch_constant(right) {
+            let src = self.expr(left, None)?;
+            return Ok(constant.jump(src, when));
+        }
+        if let Some(constant) = self.branch_constant(left) {
+            let src = self.expr(right, None)?;
+            return Ok(constant.jump(src, when));
+        }
+        let a = self.expr_stable(left, &[right])?;
+        let b = self.expr(right, None)?;
+        Ok(if when {
+            Insn::JumpIfStrictEq { a, b, offset: 0 }
+        } else {
+            Insn::JumpIfStrictNe { a, b, offset: 0 }
+        })
+    }
+
+    /// The operand of a comparison that follows: a constant that the jump has
+    /// in itself, or a register.
+    pub(super) fn branch_operand(&mut self, e: ExprId) -> CResult<Operand> {
+        Ok(match self.branch_constant(e) {
+            Some(constant) => Operand::Constant(constant),
+            None => Operand::Register(self.expr(e, None)?),
+        })
+    }
+
+    /// The value of `e` if it is a constant that a jump can have in itself.
+    fn branch_constant(&self, e: ExprId) -> Option<BranchConstant> {
+        let integer = |value: f64| {
+            let int = value as i32;
+            // (Both zeros are equal to an integer 0.)
+            (f64::from(int) == value).then_some(BranchConstant::Int(int))
+        };
+        match self.ast.expr(self.unparen(e)).kind {
+            ExprKind::Null => Some(BranchConstant::Null),
+            ExprKind::Number(value) => integer(value),
+            ExprKind::Unary { op, argument } => {
+                let ExprKind::Number(value) = self.ast.expr(self.unparen(argument)).kind else {
+                    return None;
+                };
+                match op {
+                    UnaryOp::Void => Some(BranchConstant::Undefined),
+                    UnaryOp::Minus => integer(-value),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// True for `null` and `void 0`.
+    fn is_nullish_constant(&self, e: ExprId) -> bool {
+        matches!(
+            self.branch_constant(e),
+            Some(BranchConstant::Null | BranchConstant::Undefined)
+        )
     }
 
     // --- Literals ---
@@ -1455,4 +1617,34 @@ pub(super) enum KeyReg {
     Site(u32),
     Register(Reg),
     Private { env: Reg, index: u32 },
+}
+
+/// A constant in a comparison that a jump has in itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BranchConstant {
+    Undefined,
+    Null,
+    Int(i32),
+}
+
+impl BranchConstant {
+    /// The jump that is taken if `src === self` is `when`.
+    pub(super) fn jump(self, src: Reg, when: bool) -> Insn {
+        let offset = 0;
+        match (self, when) {
+            (BranchConstant::Undefined, true) => Insn::JumpIfUndefined { src, offset },
+            (BranchConstant::Undefined, false) => Insn::JumpIfNotUndefined { src, offset },
+            (BranchConstant::Null, true) => Insn::JumpIfNull { src, offset },
+            (BranchConstant::Null, false) => Insn::JumpIfNotNull { src, offset },
+            (BranchConstant::Int(value), true) => Insn::JumpIfIntEq { src, value, offset },
+            (BranchConstant::Int(value), false) => Insn::JumpIfIntNe { src, value, offset },
+        }
+    }
+}
+
+/// The second operand of a comparison: see [`FunctionCompiler::branch_operand`].
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Operand {
+    Constant(BranchConstant),
+    Register(Reg),
 }

@@ -4,6 +4,15 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: conditions of JavaScript that jump
+
+- Counted first: 956 million instructions on eight large pages. The most frequent ones are moves, named reads, and chains of `x.tag === 5`, not
+  the arithmetic of the benchmarks.
+- A condition now jumps by itself, without a Boolean, and a call writes its result where it is used (ADR 0199). The small benchmarks take 6 % less time.
+- 3,000 random conditions run as the test of each statement and as a value, and must agree in the result and in the order of the calls.
+- Not done: the second parse of a function reads the functions inside it again (56 % of its text). The numbers are in the backlog.
+- The full check: see the entry below.
+
 ## 2026-12-31: sheets that arrive and containers restyle what they reach
 
 - The two causes that still computed all styles of a page are gone (ADR 0198): a sheet that arrives, changes or goes, and a query container whose
@@ -14,6 +23,8 @@ in commit messages, ADRs and other docs.
 - The random pages found a fault that is also in the original: an element with a running transition took the shared style of a sibling when the
   rule with `transition` went. In Chrome 159 the transition goes on.
 - The check on 37 real pages: 9,770 partial results, each equal to a full computation.
+- The full check on the Mac, together with the entry above: 8,803 tests passed, 4 failed. One was a fault of the change of the fields below (the scroll
+  width of a field), and is corrected there. The other three are known to depend on the load; alone they pass. Linux: linted, not run.
 
 ## 2026-12-31: the text of fields
 

@@ -198,6 +198,8 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 - A sheet that arrives, changes or goes restyles the elements that its rules match, and a query container that changes those that
   read it (`style/src/stylist/`, `engine/src/document/document_styles.rs`): all systems, ADR 0198. In the original both restyle the
   document, and the first builds all rules again.
+- The conditions of JavaScript jump without a Boolean, and a call writes its result where it is used (`js/src/compiler/expr.rs`,
+  `js/src/vm/interp.rs`): all systems, ADR 0199. The same results, 6 % less time in the small benchmarks.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.

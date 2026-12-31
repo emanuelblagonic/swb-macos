@@ -7,6 +7,7 @@ use swb_js_syntax::{
 };
 
 use super::CResult;
+use super::expr::Operand;
 use super::function::{
     Breakable, BreakableKind, Finally, FinallyBody, FunctionCompiler, STMT_WEIGHT,
 };
@@ -180,7 +181,7 @@ impl FunctionCompiler<'_> {
         consequent: StmtId,
         alternate: Option<StmtId>,
     ) -> CResult<()> {
-        let exits = self.branch_false(test)?;
+        let exits = self.branch(test, false)?;
         self.stmt(consequent)?;
         if let Some(alternate) = alternate {
             let skip = self.emit(Insn::Jump { offset: 0 });
@@ -201,7 +202,7 @@ impl FunctionCompiler<'_> {
     fn while_statement(&mut self, test: ExprId, body: StmtId) -> CResult<()> {
         let labels = std::mem::take(&mut self.pending_labels);
         let top = self.here();
-        let exits = self.branch_false(test)?;
+        let exits = self.branch(test, false)?;
         self.loop_body(labels, body, Some(top), exits, None)
     }
 
@@ -215,14 +216,9 @@ impl FunctionCompiler<'_> {
         for at in breakable.continues {
             self.patch_here(at);
         }
-        let mark = self.mark();
-        let v = self.expr(test, None)?;
-        let at = self.here();
-        self.emit(Insn::JumpIfTrue {
-            cond: v,
-            offset: (top as i64 - at as i64) as i32,
-        });
-        self.release(mark);
+        for at in self.branch(test, true)? {
+            self.patch(at, top);
+        }
         for at in breakable.breaks {
             self.patch_here(at);
         }
@@ -363,7 +359,7 @@ impl FunctionCompiler<'_> {
         }
         let top = self.here();
         let exits = match test {
-            Some(test) => self.branch_false(test)?,
+            Some(test) => self.branch(test, false)?,
             None => Vec::new(),
         };
         self.loop_body(
@@ -583,6 +579,17 @@ impl FunctionCompiler<'_> {
         }
     }
 
+    /// Returns `undefined`.
+    pub(super) fn emit_return_undefined(&mut self) -> CResult<()> {
+        if self.finallys.is_empty() && self.derived_result.is_none() {
+            self.emit(Insn::ReturnUndefined);
+        } else {
+            let t = self.undefined_temp()?;
+            self.emit_return(t);
+        }
+        Ok(())
+    }
+
     /// Returns the value of `value`: a `Return`, or through the innermost
     /// `finally` block.
     pub(super) fn emit_return(&mut self, value: Reg) {
@@ -632,14 +639,15 @@ impl FunctionCompiler<'_> {
             if let Some(test) = case.test {
                 self.position = case.span.start;
                 let mark = self.mark();
-                let v = self.expr(test, None)?;
-                let t = self.temp()?;
-                self.emit(Insn::StrictEq {
-                    dst: t,
-                    a: value,
-                    b: v,
-                });
-                tests.push((i, self.emit(Insn::JumpIfTrue { cond: t, offset: 0 })));
+                let at = match self.branch_operand(test)? {
+                    Operand::Constant(constant) => self.emit(constant.jump(value, true)),
+                    Operand::Register(b) => self.emit(Insn::JumpIfStrictEq {
+                        a: value,
+                        b,
+                        offset: 0,
+                    }),
+                };
+                tests.push((i, at));
                 self.release(mark);
             }
         }

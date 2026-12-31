@@ -311,6 +311,7 @@ impl FunctionCompiler<'_> {
                 src: function,
             });
             self.emit(Insn::Call {
+                dst: window,
                 callee: window,
                 argc: 0,
             });

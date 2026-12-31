@@ -301,6 +301,16 @@ impl Runtime {
                 };
             }};
         }
+        // `a === b` of two registers.
+        macro_rules! strict_equal {
+            ($a:expr, $b:expr) => {{
+                let (x, y) = (get!($a), get!($b));
+                match quick_strict_equal(x, y) {
+                    Some(equal) => equal,
+                    None => tri!(self.strictly_equal(x, y)),
+                }
+            }};
+        }
         // Calls an accessor found by a property instruction as a
         // script-to-script call (a deferred call, memo 1.2).
         macro_rules! call_accessor {
@@ -406,11 +416,13 @@ impl Runtime {
         }
 
         loop {
-            let Some(&insn) = code.insns.get(pc) else {
+            // (The operands are read from the code where an arm needs them: a copy of the
+            // instruction went through the machine's stack.)
+            let Some(insn) = code.insns.get(pc) else {
                 return Err(VmError::invariant("the pc is outside the code"));
             };
             pc += 1;
-            match insn {
+            match *insn {
                 Insn::Undefined { dst } => put!(dst, Value::Undefined),
                 Insn::Null { dst } => put!(dst, Value::Null),
                 Insn::Bool { dst, value } => put!(dst, Value::Bool(value)),
@@ -472,6 +484,12 @@ impl Runtime {
                     let cell = tri!(self.capture(index));
                     let value = tri!(self.heap.cell(cell)).value;
                     put!(dst, value);
+                }
+                Insn::LoadCallee { dst, index } => {
+                    let cell = tri!(self.capture(index));
+                    let value = tri!(self.heap.cell(cell)).value;
+                    put!(dst, value);
+                    put!(dst.saturating_add(1), Value::Undefined);
                 }
                 Insn::StoreCapture { src, index } => {
                     let cell = tri!(self.capture(index));
@@ -1097,21 +1115,11 @@ impl Runtime {
 
                 // --- Comparison ---
                 Insn::StrictEq { dst, a, b } => {
-                    let x = get!(a);
-                    let y = get!(b);
-                    let equal = match (x, y) {
-                        (Value::Int(p), Value::Int(q)) => p == q,
-                        _ => tri!(self.strictly_equal(x, y)),
-                    };
+                    let equal = strict_equal!(a, b);
                     put!(dst, Value::Bool(equal));
                 }
                 Insn::StrictNe { dst, a, b } => {
-                    let x = get!(a);
-                    let y = get!(b);
-                    let equal = match (x, y) {
-                        (Value::Int(p), Value::Int(q)) => p == q,
-                        _ => tri!(self.strictly_equal(x, y)),
-                    };
+                    let equal = strict_equal!(a, b);
                     put!(dst, Value::Bool(!equal));
                 }
                 Insn::Eq { dst, a, b } => {
@@ -1320,6 +1328,51 @@ impl Runtime {
                 }
                 Insn::JumpIfNotUndefined { src, offset } => {
                     if !matches!(get!(src), Value::Undefined) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfUndefined { src, offset } => {
+                    if matches!(get!(src), Value::Undefined) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfNull { src, offset } => {
+                    if matches!(get!(src), Value::Null) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfNotNull { src, offset } => {
+                    if !matches!(get!(src), Value::Null) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfEqNull { src, offset } => {
+                    if self.equals_null(get!(src)) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfNeNull { src, offset } => {
+                    if !self.equals_null(get!(src)) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfStrictEq { a, b, offset } => {
+                    if strict_equal!(a, b) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfStrictNe { a, b, offset } => {
+                    if !strict_equal!(a, b) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfIntEq { src, value, offset } => {
+                    if equals_int(get!(src), value) {
+                        jump!(offset);
+                    }
+                }
+                Insn::JumpIfIntNe { src, value, offset } => {
+                    if !equals_int(get!(src), value) {
                         jump!(offset);
                     }
                 }
@@ -1555,7 +1608,7 @@ impl Runtime {
                     if self.heap.gc_due() {
                         tri!(self.heap.safepoint(&self.vm));
                     }
-                    let (spread, argc) = match insn {
+                    let (spread, argc) = match *insn {
                         Insn::CallEval { argc, .. } => (false, argc),
                         _ => (true, 0),
                     };
@@ -1576,8 +1629,11 @@ impl Runtime {
                         }
                     }
                 }
-                Insn::Call { callee, argc } | Insn::New { callee, argc } => {
-                    let construct = matches!(insn, Insn::New { .. });
+                Insn::Call { callee, argc, .. } | Insn::New { callee, argc } => {
+                    let (construct, dst) = match *insn {
+                        Insn::Call { dst, .. } => (false, dst),
+                        _ => (true, callee),
+                    };
                     save!();
                     if self.heap.gc_due() {
                         tri!(self.heap.safepoint(&self.vm));
@@ -1585,13 +1641,13 @@ impl Runtime {
                     let site = CallSite {
                         window: base + usize::from(callee) + 2,
                         argc: usize::from(argc),
-                        ret: ReturnTo::Register(callee),
+                        ret: ReturnTo::Register(dst),
                         restore_top: base + code.register_count as usize,
                         construct,
                         new_target: None,
                     };
                     match tri!(self.invoke(site)) {
-                        Step::Value(value) => put!(callee, value),
+                        Step::Value(value) => put!(dst, value),
                         Step::Entered => reload!(),
                         Step::NotCallable => {
                             let what = if construct {
@@ -1649,6 +1705,10 @@ impl Runtime {
                     let value = get!(src);
                     save!();
                     frames_changed!(self.return_from_frame(value));
+                }
+                Insn::ReturnUndefined => {
+                    save!();
+                    frames_changed!(self.return_from_frame(Value::Undefined));
                 }
                 Insn::Closure { dst, index } => {
                     let Some(Constant::Function(handle, compiled)) =
@@ -1799,7 +1859,7 @@ impl Runtime {
                 | Insn::AsyncDelegateCall { .. }
                 | Insn::AsyncDelegateResult { .. } => {
                     save!();
-                    frames_changed!(self.async_instruction(insn));
+                    frames_changed!(self.async_instruction(*insn));
                 }
 
                 // --- Classes and `super` ---
@@ -1861,7 +1921,7 @@ impl Runtime {
                 Insn::DefineMethod { obj, key, src }
                 | Insn::DefineClassGetter { obj, key, src }
                 | Insn::DefineClassSetter { obj, key, src } => {
-                    let kind = match insn {
+                    let kind = match *insn {
                         Insn::DefineClassGetter { .. } => MemberKind::Getter,
                         Insn::DefineClassSetter { .. } => MemberKind::Setter,
                         _ => MemberKind::Method,
@@ -1924,7 +1984,7 @@ impl Runtime {
                         return Err(VmError::invariant("super() without new.target"));
                     };
                     let restore_top = base + code.register_count as usize;
-                    let (window, argc) = if let Insn::SuperCall { argc, .. } = insn {
+                    let (window, argc) = if let Insn::SuperCall { argc, .. } = *insn {
                         (base + usize::from(callee) + 2, usize::from(argc))
                     } else {
                         let list = get!(callee.saturating_add(2));
@@ -2037,7 +2097,7 @@ impl Runtime {
                 Insn::PrivateMethod { env, src, index }
                 | Insn::PrivateGetter { env, src, index }
                 | Insn::PrivateSetter { env, src, index } => {
-                    let which = match insn {
+                    let which = match *insn {
                         Insn::PrivateGetter { .. } => PrivateFunction::Getter,
                         Insn::PrivateSetter { .. } => PrivateFunction::Setter,
                         _ => PrivateFunction::Method,
@@ -2155,6 +2215,16 @@ impl Runtime {
         }
     }
 
+    /// `x == null` (§7.2.13 steps 2 to 5).
+    #[inline]
+    fn equals_null(&self, x: Value) -> bool {
+        match x {
+            Value::Undefined | Value::Null => true,
+            Value::Object(object) => self.heap.html_dda && self.heap.is_html_dda(object),
+            _ => false,
+        }
+    }
+
     /// The cell of capture `index` of the running function.
     pub(crate) fn capture(&self, index: u32) -> VmResult<crate::heap::Gc<crate::value::ValueCell>> {
         let function = self
@@ -2261,6 +2331,34 @@ fn quick_truthiness(value: Value, html_dda: bool) -> Option<bool> {
         Value::Object(_) => (!html_dda).then_some(true),
         Value::Symbol(_) => Some(true),
         _ => None,
+    }
+}
+
+/// `x === y` of the values that need no look at the heap; `None` for two
+/// different strings, two `BigInt`s and two numbers that are not both
+/// integers.
+#[inline]
+fn quick_strict_equal(x: Value, y: Value) -> Option<bool> {
+    match (x, y) {
+        (Value::Int(p), Value::Int(q)) => Some(p == q),
+        (Value::Object(p), Value::Object(q)) => Some(p == q),
+        (Value::Bool(p), Value::Bool(q)) => Some(p == q),
+        (Value::Undefined, Value::Undefined) | (Value::Null, Value::Null) => Some(true),
+        (Value::String(p), Value::String(q)) if p == q => Some(true),
+        (Value::Undefined | Value::Null | Value::Bool(_) | Value::Object(_), _)
+        | (_, Value::Undefined | Value::Null | Value::Bool(_) | Value::Object(_)) => Some(false),
+        _ => None,
+    }
+}
+
+/// `x === value` for a constant integer.
+#[inline]
+fn equals_int(x: Value, value: i32) -> bool {
+    match x {
+        Value::Int(i) => i == value,
+        // (A double can have an integer's value.)
+        Value::Double(d) => d == f64::from(value),
+        _ => false,
     }
 }
 

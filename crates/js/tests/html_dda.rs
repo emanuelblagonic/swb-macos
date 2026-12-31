@@ -111,6 +111,11 @@ const OPERATORS: &str = "
     var w = 0; while (x) { w++; break; } t.push(w);
     var u = 0; for (var k = 0; x; k++) { u++; break; } t.push(u);
     var d = 0; do { d++; } while (x && d < 1); t.push(d);
+    if (x == null) t.push('if ==');
+    if (x != null) t.push('if !=');
+    if (x === null || x === void 0) t.push('if ===');
+    if (!(void 0 == x)) t.push('if !(==)');
+    x == null && t.push('and ==');
     switch (typeof x) { case 'undefined': t.push('sw-undefined'); break; default: t.push('sw-other'); }
     return t.join();
 ";
@@ -120,10 +125,10 @@ const OPERATORS: &str = "
 /// `[object Function]`: the object has a `[[Call]]`), `== null` true; `===`
 /// and `??` do not see the slot (the object is not nullish, its `typeof`
 /// is `undefined`).
-const OPERATORS_DDA: &str = "undefined,true,false,F,[object Function],string,true,true,false,false,false,undefined,undefined,false,1,string,0,0,1,sw-undefined";
+const OPERATORS_DDA: &str = "undefined,true,false,F,[object Function],string,true,true,false,false,false,undefined,undefined,false,1,string,0,0,1,if ==,and ==,sw-undefined";
 
 /// The results for a plain object.
-const OPERATORS_PLAIN: &str = "object,false,true,T,and,object,false,false,true,false,false,object,undefined,true,2,string,1,1,1,sw-other";
+const OPERATORS_PLAIN: &str = "object,false,true,T,and,object,false,false,true,false,false,object,undefined,true,2,string,1,1,1,if !=,if !(==),sw-other";
 
 #[test]
 fn the_operators_see_undefined() {

@@ -241,6 +241,12 @@ pub(crate) enum Insn {
         dst: Reg,
         index: u32,
     },
+    /// The callee of a plain call `f(...)` of a captured function: `dst` =
+    /// the value of the captured cell `index`, `dst + 1` (`this`) = `undefined`.
+    LoadCallee {
+        dst: Reg,
+        index: u32,
+    },
     /// The function's captured cell `index` gets the value of `src`.
     StoreCapture {
         src: Reg,
@@ -688,9 +694,59 @@ pub(crate) enum Insn {
         offset: i32,
     },
     /// Jumps if `src` is not `undefined` (the default values of patterns
-    /// and parameters).
+    /// and parameters, `x !== void 0`).
     JumpIfNotUndefined {
         src: Reg,
+        offset: i32,
+    },
+    /// Jumps if `src` is `undefined`.
+    JumpIfUndefined {
+        src: Reg,
+        offset: i32,
+    },
+    /// Jumps if `src` is `null` (`x === null`).
+    JumpIfNull {
+        src: Reg,
+        offset: i32,
+    },
+    /// Jumps if `src` is not `null`.
+    JumpIfNotNull {
+        src: Reg,
+        offset: i32,
+    },
+    /// Jumps if `src == null`: `undefined`, `null` or an object with
+    /// `[[IsHTMLDDA]]`.
+    JumpIfEqNull {
+        src: Reg,
+        offset: i32,
+    },
+    /// Jumps unless `src == null`.
+    JumpIfNeNull {
+        src: Reg,
+        offset: i32,
+    },
+    /// Jumps if `a === b` (ADR 0199).
+    JumpIfStrictEq {
+        a: Reg,
+        b: Reg,
+        offset: i32,
+    },
+    /// Jumps if `a !== b`.
+    JumpIfStrictNe {
+        a: Reg,
+        b: Reg,
+        offset: i32,
+    },
+    /// Jumps if `src === value`.
+    JumpIfIntEq {
+        src: Reg,
+        value: i32,
+        offset: i32,
+    },
+    /// Jumps if `src !== value`.
+    JumpIfIntNe {
+        src: Reg,
+        value: i32,
         offset: i32,
     },
 
@@ -778,8 +834,9 @@ pub(crate) enum Insn {
 
     // --- Calls ---
     /// Calls `callee` with `this` in `callee + 1` and `argc` arguments
-    /// from `callee + 2`; the result goes into `callee`.
+    /// from `callee + 2`; the result goes into `dst`.
     Call {
+        dst: Reg,
         callee: Reg,
         argc: u16,
     },
@@ -805,6 +862,8 @@ pub(crate) enum Insn {
     Return {
         src: Reg,
     },
+    /// Returns `undefined`.
+    ReturnUndefined,
     /// `dst` = a new closure of the function code `constants[index]`.
     Closure {
         dst: Reg,
@@ -1322,6 +1381,15 @@ impl Insn {
             | Insn::JumpIfNullish { offset, .. }
             | Insn::ForInNext { offset, .. }
             | Insn::JumpIfNotUndefined { offset, .. }
+            | Insn::JumpIfUndefined { offset, .. }
+            | Insn::JumpIfNull { offset, .. }
+            | Insn::JumpIfNotNull { offset, .. }
+            | Insn::JumpIfEqNull { offset, .. }
+            | Insn::JumpIfNeNull { offset, .. }
+            | Insn::JumpIfStrictEq { offset, .. }
+            | Insn::JumpIfStrictNe { offset, .. }
+            | Insn::JumpIfIntEq { offset, .. }
+            | Insn::JumpIfIntNe { offset, .. }
             | Insn::IteratorValue { offset, .. }
             | Insn::JumpIfNotLt { offset, .. }
             | Insn::JumpIfNotLe { offset, .. }
@@ -1348,6 +1416,15 @@ impl Insn {
             | Insn::JumpIfNullish { offset, .. }
             | Insn::ForInNext { offset, .. }
             | Insn::JumpIfNotUndefined { offset, .. }
+            | Insn::JumpIfUndefined { offset, .. }
+            | Insn::JumpIfNull { offset, .. }
+            | Insn::JumpIfNotNull { offset, .. }
+            | Insn::JumpIfEqNull { offset, .. }
+            | Insn::JumpIfNeNull { offset, .. }
+            | Insn::JumpIfStrictEq { offset, .. }
+            | Insn::JumpIfStrictNe { offset, .. }
+            | Insn::JumpIfIntEq { offset, .. }
+            | Insn::JumpIfIntNe { offset, .. }
             | Insn::IteratorValue { offset, .. }
             | Insn::JumpIfNotLt { offset, .. }
             | Insn::JumpIfNotLe { offset, .. }
@@ -1369,6 +1446,7 @@ impl Insn {
             self,
             Insn::Jump { .. }
                 | Insn::Return { .. }
+                | Insn::ReturnUndefined
                 | Insn::AsyncReject { .. }
                 | Insn::Throw { .. }
                 | Insn::ThrowConstAssign { .. }
@@ -1685,7 +1763,14 @@ mod tests {
         let falls_off = code(vec![Insn::Undefined { dst: 0 }], 1);
         assert!(verify(&falls_off).is_err());
         let bad_call = code(
-            vec![Insn::Call { callee: 0, argc: 1 }, Insn::Return { src: 0 }],
+            vec![
+                Insn::Call {
+                    dst: 0,
+                    callee: 0,
+                    argc: 1,
+                },
+                Insn::Return { src: 0 },
+            ],
             2,
         );
         assert!(verify(&bad_call).is_err());

@@ -182,7 +182,7 @@ fn check_layout(code: &FunctionCode, insn: &Insn) -> Result<(), &'static str> {
     let registers = code.register_count;
     let window = |callee: Reg, args: u32| u32::from(callee) + 2 + args <= registers;
     let ok = match *insn {
-        Insn::Call { callee, argc }
+        Insn::Call { callee, argc, .. }
         | Insn::New { callee, argc }
         | Insn::CallEval { callee, argc } => window(callee, u32::from(argc)),
         Insn::CallSpread { callee }
@@ -192,9 +192,10 @@ fn check_layout(code: &FunctionCode, insn: &Insn) -> Result<(), &'static str> {
         Insn::SuperCall { callee, argc } => callee != 0 && window(callee, u32::from(argc)),
         Insn::SuperCallSpread { callee } => callee != 0 && window(callee, 1),
         // Pairs of registers: the parents and the class, the super base
-        // and `this`.
+        // and `this`, the callee and `this`.
         Insn::ClassHeritage { dst: first, .. }
         | Insn::NewClass { dst: first, .. }
+        | Insn::LoadCallee { dst: first, .. }
         | Insn::GetSuper { base: first, .. }
         | Insn::GetSuperNamed { base: first, .. }
         | Insn::SetSuper { base: first, .. }
@@ -366,7 +367,9 @@ fn check_tables(code: &FunctionCode, insn: &Insn) -> Result<(), &'static str> {
         | Insn::DefineFieldNamed { site, .. }
         | Insn::GetSuperNamed { site, .. }
         | Insn::SetSuperNamed { site, .. } => ((site as usize) < code.sites.len(), "site index"),
-        Insn::LoadCapture { index, .. } | Insn::StoreCapture { index, .. } => {
+        Insn::LoadCapture { index, .. }
+        | Insn::LoadCallee { index, .. }
+        | Insn::StoreCapture { index, .. } => {
             ((index as usize) < code.captures.len(), "capture index")
         }
         _ => (true, ""),
@@ -422,6 +425,7 @@ fn for_each_register(insn: &Insn, mut f: impl FnMut(Reg)) {
         | I::Empty { dst }
         | I::NewCell { dst, .. }
         | I::LoadCapture { dst, .. }
+        | I::LoadCallee { dst, .. }
         | I::ModuleCell { dst, .. }
         | I::This { dst }
         | I::Callee { dst }
@@ -518,11 +522,21 @@ fn for_each_register(insn: &Insn, mut f: impl FnMut(Reg)) {
         | I::JumpIfNotNullish { src, .. }
         | I::JumpIfNullish { src, .. }
         | I::JumpIfNotUndefined { src, .. }
+        | I::JumpIfUndefined { src, .. }
+        | I::JumpIfNull { src, .. }
+        | I::JumpIfNotNull { src, .. }
+        | I::JumpIfEqNull { src, .. }
+        | I::JumpIfNeNull { src, .. }
+        | I::JumpIfIntEq { src, .. }
+        | I::JumpIfIntNe { src, .. }
         | I::RequireObjectCoercible { src, .. } => f(src),
         I::JumpIfTrue { cond, .. } | I::JumpIfFalse { cond, .. } => f(cond),
         I::Hole { array } => f(array),
-        I::Call { callee, .. }
-        | I::New { callee, .. }
+        I::Call { dst, callee, .. } => {
+            f(dst);
+            f(callee);
+        }
+        I::New { callee, .. }
         | I::CallSpread { callee }
         | I::NewSpread { callee }
         | I::CallEval { callee, .. }
@@ -597,6 +611,8 @@ fn for_each_register(insn: &Insn, mut f: impl FnMut(Reg)) {
         | I::JumpIfNotLe { a: dst, b: src, .. }
         | I::JumpIfNotGt { a: dst, b: src, .. }
         | I::JumpIfNotGe { a: dst, b: src, .. }
+        | I::JumpIfStrictEq { a: dst, b: src, .. }
+        | I::JumpIfStrictNe { a: dst, b: src, .. }
         | I::NewVarEnv { dst, outer: src }
         | I::FindBinding { dst, env: src, .. }
         | I::GetBinding {
@@ -690,6 +706,7 @@ fn for_each_register(insn: &Insn, mut f: impl FnMut(Reg)) {
         | I::ThrowInvalidAssign { .. }
         | I::ThrowSuperDelete
         | I::InitialYield
+        | I::ReturnUndefined
         | I::AsyncStart
         | I::Nop => {}
     }

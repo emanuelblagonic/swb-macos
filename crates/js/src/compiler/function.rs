@@ -272,12 +272,11 @@ impl<'a> FunctionCompiler<'a> {
             self.initializer_body()?;
         }
         self.position = self.function.span.end;
-        let result = if let Some(completion) = self.completion {
-            completion
+        if let Some(completion) = self.completion {
+            self.emit_return(completion);
         } else {
-            self.undefined_temp()?
-        };
-        self.emit_return(result);
+            self.emit_return_undefined()?;
+        }
         if let Some(registers) = self.derived_result {
             self.derived_epilogue(registers);
         }

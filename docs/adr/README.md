@@ -123,3 +123,4 @@ number that the original repository gives to one of its own.
 | 0196 | [The memory of removed nodes comes back](0196-memory-of-removed-nodes.md) | 2026-12-30 | accepted (replaces "Node lifetime" of ADR 0028) |
 | 0197 | [Style invalidation follows shadow trees and exact keys](0197-precise-style-invalidation.md) | 2026-12-31 | accepted (continues ADR 0041 and ADR 0042) |
 | 0198 | [Sheets that arrive and containers that change restyle what they reach](0198-rules-that-change.md) | 2026-12-31 | accepted (continues ADR 0041, ADR 0042 and ADR 0197) |
+| 0199 | [Conditions that jump](0199-conditions-that-jump.md) | 2026-12-31 | accepted (amends ADR 0026 section 4) |

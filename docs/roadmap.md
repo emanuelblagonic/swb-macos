@@ -7168,6 +7168,10 @@ findings to the area where they belong.
   - macOS, 2026-12-30, the check of ADR 0194 (six test programs at once): `real_input.rs` `probe_cases`
     again and `tab_order_follows_the_focus_navigation_scopes` (the script of the page had not run yet; 3 of 3
     alone), `probe_net` `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
+  - macOS, 2026-12-31, the check of ADR 0198 and ADR 0199 (six test programs at once, beside builds): `media_source`
+    `mse_lifecycle_matches_chromium` again (`end-of-stream` #2) and `webgl.rs`
+    `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone each), `probe_net`
+    `module_graph_probe_cases_match_chromium` again (`import-call-base-inserted`, `import-call-base-cors-absolute`).
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

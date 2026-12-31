@@ -14,7 +14,8 @@ impl FunctionCompiler<'_> {
 
     /// A call, `new` or a tagged template (§13.3.6, §13.3.5, §13.3.11):
     /// the callee, `this` and the arguments in consecutive registers; the
-    /// result in the callee's register. A member callee gives `this`.
+    /// result in `dst` or in the callee's register. A member callee gives
+    /// `this`.
     pub(super) fn call(
         &mut self,
         callee: ExprId,
@@ -74,12 +75,18 @@ impl FunctionCompiler<'_> {
             .unwrap_or_else(|| "(intermediate value)".to_owned());
         let text = self.string_const(String16::from(text.as_str()));
         self.position = call_position;
+        // A plain call has the register of its result.
+        let result = dst.unwrap_or(base);
         let pc = if kind == (CallKind::Call { optional: false }) && template.is_none() {
-            self.emit_call(target, base, argc, spread)?
+            self.emit_call(target, (result, base), argc, spread)?
         } else {
             match (is_new, spread) {
                 (true, false) => self.emit(Insn::New { callee: base, argc }),
-                (false, false) => self.emit(Insn::Call { callee: base, argc }),
+                (false, false) => self.emit(Insn::Call {
+                    dst: result,
+                    callee: base,
+                    argc,
+                }),
                 (true, true) => self.emit(Insn::NewSpread { callee: base }),
                 (false, true) => self.emit(Insn::CallSpread { callee: base }),
             }
@@ -87,7 +94,9 @@ impl FunctionCompiler<'_> {
         self.call_names.push((pc as u32, text));
         match dst {
             Some(dst) if dst != base => {
-                self.emit(Insn::Move { dst, src: base });
+                if !matches!(self.insns.get(pc), Some(Insn::Call { .. })) {
+                    self.emit(Insn::Move { dst, src: base });
+                }
                 self.release(u32::from(base));
                 Ok(dst)
             }
@@ -135,7 +144,17 @@ impl FunctionCompiler<'_> {
             }
             _ => {
                 self.expr(callee, Some(base))?;
-                if !is_new {
+                if is_new {
+                    return Ok(());
+                }
+                // (No jump goes behind the load of an identifier.)
+                if let ExprKind::Identifier(_) = self.ast.expr(target).kind
+                    && let Some(last) = self.insns.last_mut()
+                    && let Insn::LoadCapture { dst, index } = *last
+                    && dst == base
+                {
+                    *last = Insn::LoadCallee { dst, index };
+                } else {
                     self.emit(Insn::Undefined { dst: this });
                 }
             }
@@ -144,16 +163,29 @@ impl FunctionCompiler<'_> {
     }
 
     /// The call instruction of a plain call `f(...)` with its window at
-    /// `base`: `eval(...)` (also `(eval)(...)`) is a direct eval if the
+    /// `base` (the result of a call without spread goes into `dst`, of
+    /// others into `base`): `eval(...)` (also `(eval)(...)`) is a direct eval if the
     /// callee is `%eval%` at run time (§13.3.6.1; the parser counted it
     /// too).
-    fn emit_call(&mut self, target: ExprId, base: Reg, argc: u16, spread: bool) -> CResult<usize> {
+    fn emit_call(
+        &mut self,
+        target: ExprId,
+        (dst, base): (Reg, Reg),
+        argc: u16,
+        spread: bool,
+    ) -> CResult<usize> {
         let direct_eval = matches!(
             self.ast.expr(target).kind,
             ExprKind::Identifier(ident) if ident.name == swb_js_syntax::names::EVAL
         );
         let pc = match (direct_eval, spread) {
-            (false, false) => return Ok(self.emit(Insn::Call { callee: base, argc })),
+            (false, false) => {
+                return Ok(self.emit(Insn::Call {
+                    dst,
+                    callee: base,
+                    argc,
+                }));
+            }
             (false, true) => return Ok(self.emit(Insn::CallSpread { callee: base })),
             (true, false) => self.emit(Insn::CallEval { callee: base, argc }),
             (true, true) => self.emit(Insn::CallEvalSpread { callee: base }),
