@@ -124,3 +124,4 @@ number that the original repository gives to one of its own.
 | 0197 | [Style invalidation follows shadow trees and exact keys](0197-precise-style-invalidation.md) | 2026-12-31 | accepted (continues ADR 0041 and ADR 0042) |
 | 0198 | [Sheets that arrive and containers that change restyle what they reach](0198-rules-that-change.md) | 2026-12-31 | accepted (continues ADR 0041, ADR 0042 and ADR 0197) |
 | 0199 | [Conditions that jump](0199-conditions-that-jump.md) | 2026-12-31 | accepted (amends ADR 0026 section 4) |
+| 0200 | [Alignment and definite heights in flex and grid containers](0200-alignment-and-definite-heights.md) | 2026-12-31 | accepted (continues ADR 0017) |

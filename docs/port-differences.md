@@ -246,6 +246,9 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   `::placeholder`.
 - `Page::caret_area` counts the place of the text field in its parent. Before, the window of an input method was too far up and to
   the left for a field that does not begin at the corner of its parent.
+- Flex and grid containers (ADR 0200): `baseline`, `last baseline`, `safe` and `wrap-reverse` act; before, the items stood at the
+  start. A percentage height counts inside flex items with a definite height, and in an image or an inline block that stands
+  beside blocks. A form field with a percentage width shrinks in a row. `getComputedStyle` gives `safe` and `last baseline`.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their
   wrappers lived as long as the document. An observer goes with the last node that it observes.
 - `rel=preload` makes requests that did not exist before.

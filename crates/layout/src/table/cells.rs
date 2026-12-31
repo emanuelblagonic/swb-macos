@@ -213,12 +213,12 @@ impl RowBaseline {
         }
     }
 
-    /// The baseline of a row of height `height`.
-    fn baseline(&self, height: f32) -> f32 {
+    /// The baseline of the row: from its top (false) or its bottom (true).
+    fn baseline(&self) -> (f32, bool) {
         match (self.ascent, self.fallback_descent) {
-            (Some(a), _) => a,
-            (None, Some(d)) => (height - d).max(0.0),
-            (None, None) => 0.0,
+            (Some(a), _) => (a, false),
+            (None, Some(d)) => (d, true),
+            (None, None) => (0.0, false),
         }
     }
 }
@@ -315,7 +315,7 @@ pub(crate) fn row_data(
         (None, None) => {}
     }
     data.height = clamp_length(baseline.row_height(tallest));
-    data.baseline = baseline.baseline(data.height);
+    (data.baseline, data.baseline_from_bottom) = baseline.baseline();
     data
 }
 

@@ -272,9 +272,9 @@ fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) ->
     let style = &item.base.style;
     let mut content = None;
     let plain = match &item.contents {
-        IndependentContents::Table(_) | IndependentContents::Replaced(_) => {
-            independent_outer_sizes(ctx, item)
-        }
+        IndependentContents::Table(_)
+        | IndependentContents::Replaced(_)
+        | IndependentContents::Control(_) => independent_outer_sizes(ctx, item),
         _ => outer_sizes(style, || {
             let c = independent_content_sizes(ctx, item);
             content = Some(c);
@@ -390,7 +390,37 @@ pub(crate) fn independent_outer_sizes(
         };
         return ContentSizes { min, max };
     }
-    outer_sizes(style, || independent_content_sizes(ctx, ib))
+    let sizes = outer_sizes(style, || independent_content_sizes(ctx, ib));
+    let Some(width) = compressed_width(ib) else {
+        return sizes;
+    };
+    let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
+    let max = resolve_max_size(&style.max_width, None, style.box_sizing, edge_sum);
+    let min = resolve_size(&style.min_width, None, style.box_sizing, edge_sum);
+    let width = width
+        .min(max.unwrap_or(f32::INFINITY))
+        .max(min.unwrap_or(0.0));
+    ContentSizes {
+        min: width + edge_sum + fixed_margins(style),
+        max: sizes.max,
+    }
+}
+
+/// The min-content width (content box, without `min-width` and `max-width`)
+/// of a control that is a compressible replaced element with a percentage in
+/// its `width`, which counts as 0; `None` for other boxes
+/// ([`crate::control::is_compressible`]).
+pub(crate) fn compressed_width(ib: &IndependentBox) -> Option<f32> {
+    let IndependentContents::Control(control) = &ib.contents else {
+        return None;
+    };
+    let style = &ib.base.style;
+    let width = style.width.as_length_percentage()?;
+    if !width.has_percentage() || !crate::control::is_compressible(control) {
+        return None;
+    }
+    let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
+    Some(content_size(width.resolve(0.0), style.box_sizing, edge_sum))
 }
 
 fn block_level_outer_sizes(ctx: &mut LayoutContext<'_>, b: &BlockLevelBox) -> ContentSizes {

@@ -29,8 +29,7 @@
 //! - Placement and named lines have work budgets (`placement.rs`,
 //!   `template.rs`).
 //!
-//! Not supported: baseline alignment in track sizing (baseline-aligned
-//! items are aligned only after sizing), `last baseline`, the second
+//! Not supported: baseline alignment in the inline axis, the second
 //! column pass for items whose min-content contribution depends on the
 //! row sizes (§12.1 steps 3 and 4), the inheritance of `justify-items:
 //! legacy` (see ADR 0017).
@@ -48,18 +47,19 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use swb_style::{
-    Alignment, BoxSizing, ComputedStyle, Gap, LengthPercentage, MaxSize, RepeatCount, Size,
-    TrackBreadth, TrackList, TrackListValue, TrackSize,
+    Alignment, BoxSizing, ComputedStyle, Gap, MaxSize, RepeatCount, Size, TrackBreadth, TrackList,
+    TrackListValue, TrackSize,
 };
 
 use crate::LayoutContext;
-use crate::align::{Edge, resolve_self_alignment};
+use crate::align::{Edge, alignment_baseline, resolve_self_alignment};
 use crate::aspect::GivenHeight;
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, apply_relative_position, clamp_height, clamp_width,
     finish_fragment, layout_flex_item, margin_or_zero, outer_size, resolve_max_size, resolve_size,
 };
 use crate::box_tree::{BoxBase, IndependentBox, IndependentContents};
+use crate::definite::has_percentage_height;
 use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::Rect;
 use crate::intrinsic::{self, ContentSizes};
@@ -561,17 +561,26 @@ fn block_contribution(
     {
         return h;
     }
+    let fragment = measured_item(ctx, item, area_width, container);
+    let margins = vertical_margins(item.style, area_width);
+    let h = fragment.border_rect.height + margins;
+    item.block = Some((area_width, h));
+    h
+}
+
+/// An item laid out in an area `area_width` wide without a height.
+fn measured_item(
+    ctx: &mut LayoutContext<'_>,
+    item: &mut Item<'_>,
+    area_width: f32,
+    container: &ComputedStyle,
+) -> BoxFragment {
     let width = inline_size(ctx, item, (area_width, None), container);
     let cb = ContainingBlock {
         width: area_width,
         height: None,
     };
-    let fragment = layout_flex_item(ctx, item.box_, width, None, cb);
-    let style = item.style;
-    let margins = vertical_margins(style, area_width);
-    let h = fragment.border_rect.height + margins;
-    item.block = Some((area_width, h));
-    h
+    layout_flex_item(ctx, item.box_, width, None, cb)
 }
 
 /// The sum of the top and bottom margins of `style` (`auto` is 0).
@@ -611,13 +620,14 @@ fn item_edge(alignment: Alignment, margin_start_auto: bool, margin_end_auto: boo
         (false, true) => return (Edge::Start, true),
         (false, false) => {}
     }
-    let edge = match alignment {
+    let edge = match alignment.position() {
         Alignment::Center => Edge::Center,
         Alignment::End | Alignment::FlexEnd | Alignment::SelfEnd | Alignment::Right => Edge::End,
         Alignment::Baseline => Edge::Baseline,
+        Alignment::LastBaseline => Edge::LastBaseline,
         _ => Edge::Start,
     };
-    (edge, false)
+    (edge, alignment.is_safe())
 }
 
 /// The offset of an item's border box from the start of its area
@@ -642,7 +652,8 @@ fn align_offset(
 /// `tracks` tracks.
 fn distribute_content(alignment: Alignment, free: f32, tracks: u32) -> (f32, f32) {
     let n = tracks as f32;
-    match alignment {
+    match alignment.position() {
+        _ if alignment.is_safe() && free < 0.0 => (0.0, 0.0),
         Alignment::SpaceBetween if tracks >= 2 && free >= 0.0 => (0.0, free / (n - 1.0)),
         Alignment::SpaceAround if free >= 0.0 && tracks == 0 => (free / 2.0, 0.0),
         Alignment::SpaceAround if free >= 0.0 => (free / n / 2.0, free / n),
@@ -653,9 +664,13 @@ fn distribute_content(alignment: Alignment, free: f32, tracks: u32) -> (f32, f32
     }
 }
 
-/// True if `auto` tracks stretch with this content distribution (§12.8).
+/// True if `auto` tracks stretch with this content distribution (§12.8). They do with
+/// `last baseline` too, but not with `baseline` (measured in Chrome 159).
 fn stretches_tracks(alignment: Alignment) -> bool {
-    matches!(alignment, Alignment::Normal | Alignment::Stretch)
+    matches!(
+        alignment,
+        Alignment::Normal | Alignment::Stretch | Alignment::LastBaseline
+    )
 }
 
 /// The start and end of each range of `tracks` in a container of `size`
@@ -828,13 +843,15 @@ fn size_rows(
     container: &ComputedStyle,
 ) {
     let (sizing, rules) = sizing_items(rows, &spans(items, false));
+    let shims = baseline_shims(ctx, items, area_widths, container);
     sizing::size_tracks(rows, &sizing, input, &mut |i, kind| {
         let width = area_widths.get(i).copied().unwrap_or(0.0);
         let h = block_contribution(ctx, &mut items[i], width, container);
-        match kind {
+        let own = match kind {
             Contribution::Minimum => block_minimum(&items[i], width, h, rules[i]),
             _ => h,
-        }
+        };
+        own + shims.get(i).copied().unwrap_or(0.0)
     });
 }
 
@@ -894,6 +911,12 @@ pub(crate) fn layout(
     let style = base.style.as_ref();
     let edges = BoxEdges::resolve(style, cb.width);
     let contents = layout_contents(ctx, base, children, width, given_height, cb);
+    // As for block containers (`block::compute_sized`).
+    let baselines = if style.has_layout_containment() || style.skips_contents() {
+        Baselines::default()
+    } else {
+        contents.baselines.offset(edges.sum().top)
+    };
     let mut fragment = finish_fragment(
         base,
         Rect::new(
@@ -904,7 +927,7 @@ pub(crate) fn layout(
         ),
         &edges,
         contents.fragments,
-        contents.baselines.offset(edges.sum().top),
+        baselines,
     );
     if crate::scroll::is_scroll_container(style) {
         crate::scroll::set_scrollable_overflow(&mut fragment, contents.tracks_end);
@@ -1013,17 +1036,25 @@ fn size_grid<'a>(
     let GivenHeight {
         height: given_height,
         grows,
+        is_fixed,
     } = given_height;
-    let height = given_height.or_else(|| {
-        resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
-            .map(|h| clamp_height(style, h, cb.height, v_edges))
-    });
-    let (min_height, max_height) = axis_limits(
-        (&style.min_height, &style.max_height),
-        cb.height,
-        style.box_sizing,
-        v_edges,
-    );
+    let height = if is_fixed {
+        None
+    } else {
+        given_height.or_else(|| {
+            resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
+                .map(|h| clamp_height(style, h, cb.height, v_edges))
+        })
+    };
+    let (min_height, max_height) = match given_height {
+        Some(h) if is_fixed => (h, Some(h)),
+        _ => axis_limits(
+            (&style.min_height, &style.max_height),
+            cb.height,
+            style.box_sizing,
+            v_edges,
+        ),
+    };
     let column_gap = gap(&style.column_gap, Some(width));
     let column_repeat = auto_repetitions(
         &style.grid_template_columns,
@@ -1078,7 +1109,10 @@ fn size_grid<'a>(
             h
         }
     } else {
-        let h = clamp_height(style, rows.total_size(), cb.height, v_edges);
+        let h = match given_height {
+            Some(h) => h,
+            None => clamp_height(style, rows.total_size(), cb.height, v_edges),
+        };
         let percent_gap =
             matches!(&style.row_gap, Gap::LengthPercentage(lp) if lp.has_percentage());
         if rows.depends_on_available || percent_gap {
@@ -1108,7 +1142,7 @@ fn place_items(
     container: &ComputedStyle,
 ) -> (Vec<Fragment>, Baselines) {
     let items = &grid.items;
-    let mut placed: Vec<(usize, BoxFragment, f32, Edge)> = Vec::with_capacity(items.len());
+    let mut placed: Vec<Placed> = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         let x0 = grid
             .column_positions
@@ -1119,14 +1153,14 @@ fn place_items(
             grid.area_widths[i],
             span_size(&grid.row_positions, item.rows),
         );
-        let (fragment, y_margin, edge) = layout_item(ctx, item, (x0, y0), area, container);
-        placed.push((i, fragment, y_margin, edge));
+        placed.push(layout_item(ctx, (i, item), (x0, y0), area, container));
     }
-    let shared = align_baselines(items, &mut placed);
-    let baselines = grid_baselines(items, &placed, &shared, &grid.row_positions);
+    align_baselines(items, &mut placed);
+    let baselines = grid_baselines(items, &placed);
     let fragments = placed
         .into_iter()
-        .map(|(i, mut fragment, ..)| {
+        .map(|p| {
+            let (i, mut fragment) = (p.index, p.fragment);
             let cb = ContainingBlock {
                 width: grid.area_widths[i],
                 height: Some(span_size(&grid.row_positions, items[i].rows)),
@@ -1150,17 +1184,15 @@ fn span_size(positions: &[(f32, f32)], ranges: (usize, usize)) -> f32 {
     (end - start).max(0.0)
 }
 
-/// Lays out an item in its area at `(x0, y0)` with the size
-/// `(area_width, area_height)`. Returns the fragment at
-/// its aligned position (before relative positioning), its top margin and
-/// its block-axis alignment edge.
+/// Lays out the item `index` in its area at `(x0, y0)` with the size
+/// `(area_width, area_height)`, at its aligned position.
 fn layout_item(
     ctx: &mut LayoutContext<'_>,
-    item: &Item<'_>,
+    (index, item): (usize, &Item<'_>),
     (x0, y0): (f32, f32),
     (area_width, area_height): (f32, f32),
     container: &ComputedStyle,
-) -> (BoxFragment, f32, Edge) {
+) -> Placed {
     let style = item.style;
     let width = inline_size(ctx, item, (area_width, Some(area_height)), container);
     let margin_top = style.margin_top.resolve(area_width);
@@ -1187,7 +1219,7 @@ fn layout_item(
         margin_top.is_none(),
         margin_bottom.is_none(),
     );
-    let mt = margin_top.unwrap_or(0.0);
+    let margins = (margin_top.unwrap_or(0.0), margin_bottom.unwrap_or(0.0));
     fragment.border_rect.x = x0
         + align_offset(
             area_width,
@@ -1200,11 +1232,16 @@ fn layout_item(
         + align_offset(
             area_height,
             fragment.border_rect.height,
-            mt,
-            margin_bottom.unwrap_or(0.0),
+            margins.0,
+            margins.1,
             y_edge,
         );
-    (fragment, mt, y_edge.0)
+    Placed {
+        index,
+        fragment,
+        margins,
+        edge: y_edge.0,
+    }
 }
 
 /// Lays out an item with a content-box `width` and `height` (if
@@ -1212,8 +1249,8 @@ fn layout_item(
 /// size is reused (from the layout cache) when the result cannot differ:
 /// the item has no percentage heights (which depend on the area's
 /// height), and it is not stretched, or stretched to the height that it
-/// measured while nothing depends on that height becoming definite (see
-/// [`definite_height_is_neutral`]).
+/// measured while nothing depends on that height becoming definite
+/// ([`crate::definite::depends_on_definite_height`]).
 fn final_layout(
     ctx: &mut LayoutContext<'_>,
     item: &Item<'_>,
@@ -1231,7 +1268,7 @@ fn final_layout(
         let same = height.is_none_or(|h| {
             (h + v_edges - measured.border_rect.height).abs() <= 0.01
                 && definite_height_is_neutral(item)
-                && !subtree_has_percentage_height(&measured)
+                && !crate::definite::depends_on_definite_height(item.box_)
         });
         if same {
             return measured;
@@ -1244,141 +1281,163 @@ fn final_layout(
     layout_flex_item(ctx, item.box_, width, height, cb)
 }
 
-/// True if giving an item its measured height as a definite height
-/// cannot change its layout: its own `min-height` and `max-height` did
-/// not clamp the measured height (they are `auto` or 0, and `none`), so
-/// the content measured with an indefinite height already had that height
-/// (a flex or grid item would size its tracks or flexible items against
-/// the clamped height otherwise), it has no percentage `row-gap` (a flex
-/// container resolves it against a definite height only), and it is not a
-/// grid whose rows repeat automatically (their number depends on a
-/// definite height).
-///
-/// Only the item's own style is checked. This is enough while flex
-/// layout does not give the stretched children of a flex container with
-/// a definite height a definite height too (Chromium does); when it does,
-/// those children need the same checks.
+/// True if the own `min-height` and `max-height` of an item did not clamp its
+/// measured height (they are `auto` or 0, and `none`): otherwise the content was not
+/// measured with that height.
 fn definite_height_is_neutral(item: &Item<'_>) -> bool {
-    let style = item.style;
-    let min_neutral = match &style.min_height {
+    let min_neutral = match &item.style.min_height {
         Size::Auto => true,
         Size::LengthPercentage(lp) => lp.is_zero(),
         _ => false,
     };
-    let percent_gap = matches!(&style.row_gap, Gap::LengthPercentage(lp) if lp.has_percentage());
-    let auto_rows = matches!(item.box_.contents, IndependentContents::Grid(_))
-        && style.grid_template_rows.auto_repeat().is_some();
-    min_neutral && matches!(style.max_height, MaxSize::None) && !percent_gap && !auto_rows
+    min_neutral && matches!(item.style.max_height, MaxSize::None)
 }
 
-/// True if a box has a percentage `height`, `min-height` or `max-height`,
-/// or (if relatively positioned) a percentage `top` or `bottom`.
-fn has_percentage_height(style: &ComputedStyle) -> bool {
-    let percent = |lp: Option<&LengthPercentage>| lp.is_some_and(LengthPercentage::has_percentage);
-    percent(style.height.as_length_percentage())
-        || percent(style.min_height.as_length_percentage())
-        || percent(style.max_height.as_length_percentage())
-        || (style.position == swb_style::Position::Relative
-            && (percent(style.top.non_auto()) || percent(style.bottom.non_auto())))
+/// The group of items that share a baseline (CSS Box Alignment 3 §9.3): the
+/// items with `align-self: baseline` that start in the same row, and those
+/// with `last baseline` that end in the same row, by the range index of the
+/// row. `None` for an item that does not take part.
+fn baseline_group(item: &Item<'_>, edge: Edge) -> Option<(bool, usize)> {
+    match edge {
+        Edge::Baseline => Some((false, item.rows.0)),
+        Edge::LastBaseline => Some((true, item.rows.1)),
+        _ => None,
+    }
 }
 
-/// True if a box inside `fragment` has a percentage height (see
-/// [`has_percentage_height`]) or is an item of a column flex container
-/// with a percentage `flex-basis` (which resolves against the
-/// container's height).
-fn subtree_has_percentage_height(fragment: &BoxFragment) -> bool {
-    let percent_basis = |s: &ComputedStyle| match &s.flex_basis {
-        swb_style::FlexBasis::Size(size) => size
-            .as_length_percentage()
-            .is_some_and(LengthPercentage::has_percentage),
-        swb_style::FlexBasis::Content => false,
-    };
-    let mut stack: Vec<&BoxFragment> = vec![fragment];
-    while let Some(f) = stack.pop() {
-        let column_flex = matches!(
-            f.style.display,
-            swb_style::Display::Flex | swb_style::Display::InlineFlex
-        ) && !f.style.flex_direction.is_row();
-        for child in f.children.iter() {
-            if let Fragment::Box(b) = child {
-                if has_percentage_height(&b.style) || (column_flex && percent_basis(&b.style)) {
-                    return true;
-                }
-                stack.push(b);
-            }
+/// The largest distance of a baseline from the edge that its group is
+/// aligned to, per group: from the top margin edge, or for the last baselines
+/// from the bottom margin edge.
+type SharedBaselines = HashMap<(bool, usize), f32>;
+
+/// The distance of the baseline of `fragment` from the edge of its margin box
+/// that its group is aligned to.
+fn baseline_distance(fragment: &BoxFragment, last: bool, margins: (f32, f32)) -> f32 {
+    let baseline = alignment_baseline(fragment, last);
+    if last {
+        fragment.border_rect.height - baseline + margins.1
+    } else {
+        margins.0 + baseline
+    }
+}
+
+/// Adds the distance `distance` of an item in the group `group`.
+fn share_baseline(shared: &mut SharedBaselines, group: (bool, usize), distance: f32) {
+    let largest = shared.entry(group).or_insert(distance);
+    *largest = largest.max(distance);
+}
+
+/// The space that each item needs next to its margin box so that its baseline
+/// is on that of its group, for the sizes of the rows (§12.5 "baseline
+/// alignment"; <https://www.w3.org/TR/css-grid-2/#algo-baseline-shims>). Empty if no item
+/// shares a baseline.
+fn baseline_shims(
+    ctx: &mut LayoutContext<'_>,
+    items: &mut [Item<'_>],
+    area_widths: &[f32],
+    container: &ComputedStyle,
+) -> Vec<f32> {
+    let mut shared = SharedBaselines::new();
+    let mut distances = Vec::new();
+    for (i, item) in items.iter_mut().enumerate() {
+        let style = item.style;
+        let (edge, _) = item_edge(
+            item.align(container),
+            style.margin_top.is_auto(),
+            style.margin_bottom.is_auto(),
+        );
+        let Some(group) = baseline_group(item, edge) else {
+            continue;
+        };
+        let width = area_widths.get(i).copied().unwrap_or(0.0);
+        let fragment = measured_item(ctx, item, width, container);
+        let margins = (
+            margin_or_zero(&style.margin_top, width),
+            margin_or_zero(&style.margin_bottom, width),
+        );
+        let distance = baseline_distance(&fragment, group.0, margins);
+        share_baseline(&mut shared, group, distance);
+        distances.push((i, group, distance));
+    }
+    if distances.is_empty() {
+        return Vec::new();
+    }
+    let mut shims = vec![0.0; items.len()];
+    for (i, group, distance) in distances {
+        shims[i] = shared.get(&group).map_or(0.0, |largest| largest - distance);
+    }
+    shims
+}
+
+/// An item at its place in the grid, before relative positioning.
+struct Placed {
+    /// Its index in the grid's items.
+    index: usize,
+    fragment: BoxFragment,
+    /// The top and bottom margins.
+    margins: (f32, f32),
+    /// The edge that it is aligned to in the block axis.
+    edge: Edge,
+}
+
+impl Placed {
+    /// The first or last baseline in the grid's content box.
+    fn baseline(&self, last: bool) -> f32 {
+        self.fragment.border_rect.y + alignment_baseline(&self.fragment, last)
+    }
+}
+
+/// Moves the items of each group onto its baseline.
+fn align_baselines(items: &[Item<'_>], placed: &mut [Placed]) {
+    let mut shared = SharedBaselines::new();
+    for p in placed.iter() {
+        if let Some(group) = baseline_group(&items[p.index], p.edge) {
+            let distance = baseline_distance(&p.fragment, group.0, p.margins);
+            share_baseline(&mut shared, group, distance);
         }
     }
-    false
-}
-
-/// Aligns the first baselines of the items with `align-self: baseline`
-/// that start in the same row (CSS Box Alignment 3 §9.3, applied after
-/// track sizing only).
-///
-/// Returns the shared baseline of each row (by range index) that has such
-/// items, from the top of the row.
-fn align_baselines(
-    items: &[Item<'_>],
-    placed: &mut [(usize, BoxFragment, f32, Edge)],
-) -> HashMap<usize, f32> {
-    let baseline = |f: &BoxFragment| f.first_baseline.unwrap_or(f.border_rect.height);
-    let mut shared: HashMap<usize, f32> = HashMap::new();
-    for (i, f, margin, edge) in placed.iter() {
-        if *edge == Edge::Baseline {
-            let b = margin + baseline(f);
-            let e = shared.entry(items[*i].rows.0).or_insert(b);
-            *e = e.max(b);
-        }
-    }
-    for (i, f, margin, edge) in placed.iter_mut() {
-        if *edge == Edge::Baseline
-            && let Some(&b) = shared.get(&items[*i].rows.0)
+    for p in placed {
+        if let Some(group) = baseline_group(&items[p.index], p.edge)
+            && let Some(largest) = shared.get(&group)
         {
-            f.border_rect.y += b - (*margin + baseline(f));
+            let shim = largest - baseline_distance(&p.fragment, group.0, p.margins);
+            p.fragment.border_rect.y += if group.0 { -shim } else { shim };
         }
     }
-    shared
 }
 
-/// The baselines of the grid (§11.6, Chromium's
-/// `GridBaselineAccumulator`): the shared baseline of the baseline-aligned
-/// items of the first (last) row that has items, else the first (last)
-/// baseline of the item that comes first (ends last) in row-major order,
-/// synthesized from its border box if it has none. `shared` has the
-/// shared baselines of the rows (from [`align_baselines`]).
-fn grid_baselines(
-    items: &[Item<'_>],
-    placed: &[(usize, BoxFragment, f32, Edge)],
-    shared: &HashMap<usize, f32>,
-    row_positions: &[(f32, f32)],
-) -> Baselines {
-    let row_baseline = |row: usize| {
-        let b = shared.get(&row)?;
-        Some(row_positions.get(row)?.0 + b)
+/// The baselines of the grid (§11.6): the baseline that items share in the first
+/// (last) row that has items ([`baseline_group`]), by their first (last) baselines
+/// before the other ones, else the first (last) baseline of the item that comes first
+/// (ends last) in row-major order (measured in Chrome 159).
+fn grid_baselines(items: &[Item<'_>], placed: &[Placed]) -> Baselines {
+    let rows = |p: &Placed| items[p.index].rows;
+    let first_row = placed.iter().map(|p| rows(p).0).min();
+    let last_row = placed.iter().map(|p| rows(p).1).max();
+    // The baseline of the items that start in, or with `last` end before, row `row`.
+    let shared = |row: Option<usize>, last: bool| {
+        let group = Some((last, row?));
+        let found = placed
+            .iter()
+            .find(|p| baseline_group(&items[p.index], p.edge) == group);
+        found.map(|p| p.baseline(last))
     };
-    let first_row = placed.iter().map(|(i, ..)| items[*i].rows.0).min();
-    let last_row = placed
-        .iter()
-        .map(|(i, ..)| items[*i].rows.1.saturating_sub(1))
-        .max();
-    let first = placed.iter().min_by_key(|(i, ..)| {
-        let a = items[*i].area;
+    let first = placed.iter().min_by_key(|p| {
+        let a = items[p.index].area;
         (a.rows.0, a.columns.0)
     });
     // `max_by_key` returns the last of equal items, as Chromium prefers.
-    let last = placed.iter().max_by_key(|(i, ..)| {
-        let a = items[*i].area;
+    let last = placed.iter().max_by_key(|p| {
+        let a = items[p.index].area;
         (a.rows.1, a.columns.1)
     });
     Baselines {
-        first: first_row.and_then(row_baseline).or_else(|| {
-            first.map(|(_, f, ..)| {
-                f.border_rect.y + f.first_baseline.unwrap_or(f.border_rect.height)
-            })
-        }),
-        last: last_row.and_then(row_baseline).or_else(|| {
-            last.map(|(_, f, ..)| f.border_rect.y + f.last_baseline.unwrap_or(f.border_rect.height))
-        }),
+        first: shared(first_row, false)
+            .or_else(|| shared(first_row.map(|row| row + 1), true))
+            .or_else(|| first.map(|p| p.baseline(false))),
+        last: shared(last_row, true)
+            .or_else(|| shared(last_row.and_then(|row| row.checked_sub(1)), false))
+            .or_else(|| last.map(|p| p.baseline(true))),
     }
 }
 

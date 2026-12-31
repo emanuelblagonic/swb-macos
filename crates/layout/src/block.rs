@@ -310,6 +310,11 @@ impl SizeLimits {
         )
     }
 
+    /// True if the limits change no size.
+    pub(crate) fn is_none(self) -> bool {
+        self.min <= 0.0 && self.max == f32::INFINITY
+    }
+
     /// The used min size.
     pub(crate) fn min(self) -> f32 {
         self.min
@@ -1322,6 +1327,13 @@ fn compute_block_box<'a>(
         options,
     };
 
+    // An anonymous block does not count for percentage heights inside it (CSS 2.2
+    // §9.2.1.1).
+    let children_height = if base.node.is_none() {
+        cb.height
+    } else {
+        specified_height
+    };
     let content_offset = margin_left + edges.sum().left;
     shift_markers(markers, content_offset);
     if let Some(own) = marker {
@@ -1336,7 +1348,7 @@ fn compute_block_box<'a>(
         style,
         ContainingBlock {
             width,
-            height: specified_height,
+            height: children_height,
         },
         options,
         markers,
@@ -1649,21 +1661,102 @@ pub(crate) fn layout_sized(
     cb: ContainingBlock,
 ) -> BoxFragment {
     let key = ctx.layout_key(LayoutKind::Sized, content_width, content_height, cb);
+    let height = content_height.map_or(ContentHeight::Own, ContentHeight::Definite);
     ctx.layout_of(ib.base.id, key, |ctx| {
-        compute_sized(ctx, ib, content_width, content_height, cb)
+        compute_sized(ctx, ib, &ib.base, content_width, height, cb)
     })
 }
 
-/// Lays out a box for [`layout_sized`].
-fn compute_sized(
+/// Lays out a flex item with a content height that is not definite: percentage heights
+/// inside have no base. Otherwise like [`layout_flex_item`].
+pub(crate) fn layout_item_of_height(
+    ctx: &mut LayoutContext<'_>,
+    item: &IndependentBox,
+    content_width: f32,
+    content_height: f32,
+    cb: ContainingBlock,
+) -> BoxFragment {
+    if !crate::definite::depends_on_definite_height(item) {
+        return layout_sized(ctx, item, content_width, Some(content_height), cb);
+    }
+    let key = ctx.layout_key(LayoutKind::Fixed, content_width, Some(content_height), cb);
+    let height = ContentHeight::Fixed(content_height);
+    ctx.layout_of(item.base.id, key, |ctx| {
+        compute_sized(ctx, item, &item.base, content_width, height, cb)
+    })
+}
+
+/// The content height that a container gives a box.
+#[derive(Clone, Copy)]
+enum ContentHeight {
+    /// None: the box takes its own.
+    Own,
+    /// A definite one.
+    Definite(f32),
+    /// One that is no base for percentage heights.
+    Fixed(f32),
+}
+
+/// The content-box height that the content of a box needs at a content-box
+/// width of `content_width`, without its own `height`, `min-height` and
+/// `max-height`: percentage heights inside have no base then. With an
+/// `aspect-ratio`, that height or more.
+pub(crate) fn natural_height(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
     content_width: f32,
-    content_height: Option<f32>,
+    cb: ContainingBlock,
+) -> f32 {
+    let style = &ib.base.style;
+    let is_natural =
+        style.height.is_auto() && SizeLimits::of_height(style, cb.height, 0.0).is_none();
+    let fragment = if is_natural || matches!(ib.contents, IndependentContents::Replaced(_)) {
+        layout_flex_item(ctx, ib, content_width, None, cb)
+    } else {
+        let cb = ContainingBlock {
+            width: cb.width,
+            height: None,
+        };
+        let key = ctx.layout_key(LayoutKind::Natural, content_width, None, cb);
+        ctx.layout_of(ib.base.id, key, |ctx| {
+            let mut natural = ComputedStyle::clone(style);
+            // A control knows from its style that it has a height that does not
+            // count (`control::intrinsic_height`).
+            let is_control = matches!(ib.contents, IndependentContents::Control(_));
+            natural.height = if is_control && !style.height.is_auto() {
+                Size::FitContent(None)
+            } else {
+                Size::Auto
+            };
+            natural.min_height = Size::Auto;
+            natural.max_height = MaxSize::None;
+            let base = BoxBase {
+                style: Arc::new(natural),
+                ..ib.base.clone()
+            };
+            compute_sized(ctx, ib, &base, content_width, ContentHeight::Own, cb)
+        })
+    };
+    let edges = BoxEdges::resolve(style, cb.width).sum().vertical();
+    (fragment.border_rect.height - edges).max(0.0)
+}
+
+/// Lays out a box for [`layout_sized`], [`layout_item_of_height`] and
+/// [`natural_height`], with `base` in place of its own.
+fn compute_sized(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    base: &BoxBase,
+    content_width: f32,
+    given: ContentHeight,
     cb: ContainingBlock,
 ) -> BoxFragment {
     ctx.layout_units += 1;
-    let base = &ib.base;
+    let (content_height, fixed) = match given {
+        ContentHeight::Own => (None, None),
+        ContentHeight::Definite(h) => (Some(h), None),
+        ContentHeight::Fixed(h) => (Some(h), Some(h)),
+    };
     if let IndependentContents::Control(control) = &ib.contents {
         return crate::control::layout(ctx, base, control, content_width, content_height, cb);
     }
@@ -1673,7 +1766,7 @@ fn compute_sized(
     if let IndependentContents::Table(table) = &ib.contents {
         let width = content_width + edge_sum.horizontal();
         let height = content_height.map(|h| h + edge_sum.vertical());
-        return crate::table::layout_with_width(ctx, ib, table, width, height, cb);
+        return crate::table::layout_with_width(ctx, base, table, width, height, cb);
     }
     // The height from the aspect ratio of a block, flex or grid container.
     let ratio_height = match content_height {
@@ -1686,8 +1779,11 @@ fn compute_sized(
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
         let content_height = content_height.or(ratio_height).or(contained);
-        let given = GivenHeight::new(content_height, grows);
-        return crate::grid::layout(ctx, &ib.base, children, content_width, given, cb);
+        let given = match fixed {
+            Some(h) => GivenHeight::fixed(h),
+            None => GivenHeight::new(content_height, grows),
+        };
+        return crate::grid::layout(ctx, base, children, content_width, given, cb);
     }
     let specified_height = content_height
         .or_else(|| {
@@ -1701,13 +1797,14 @@ fn compute_sized(
         .or(ratio_height);
     let child_cb = ContainingBlock {
         width: content_width,
-        height: specified_height,
+        height: specified_height.filter(|_| fixed.is_none()),
     };
     // A given content height is final; otherwise min-height and max-height
     // apply (flex layout uses them too).
-    let limits = match content_height {
-        Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical()).growing(grows),
+    let limits = match (content_height, fixed) {
+        (_, Some(h)) => SizeLimits::new(h, h),
+        (Some(_), None) => SizeLimits::NONE,
+        (None, None) => SizeLimits::of_height(style, cb.height, edge_sum.vertical()).growing(grows),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib
@@ -1819,12 +1916,7 @@ pub(crate) fn layout_contents<'a>(
                 start_margin: CollapsedMargin::default(),
                 end_margin: CollapsedMargin::default(),
                 collapsed_through: false,
-                // Flex layout computes only the first baseline. It is also
-                // the last baseline.
-                baselines: Baselines {
-                    first: layout.first_baseline,
-                    last: layout.first_baseline,
-                },
+                baselines: layout.baselines,
                 inflow,
                 lines: Vec::new(),
                 columns: None,

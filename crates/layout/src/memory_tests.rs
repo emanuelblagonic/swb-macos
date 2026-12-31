@@ -360,3 +360,55 @@ fn clip_paths_with_clip_paths_are_compared_once() {
         "the picture is laid out again: {work:?}"
     );
 }
+
+#[test]
+fn an_item_of_a_container_that_changes_is_laid_out_as_new() {
+    // An item is laid out with its own height, with that of its content, and with a
+    // given height that is definite or not: none of them is taken for another one.
+    let containers = [
+        "display:block",
+        "display:flex",
+        "display:flex;align-items:flex-start",
+        "display:flex;align-items:last baseline;height:90px",
+        "display:flex;flex-wrap:wrap-reverse;align-items:baseline",
+        "display:flex;flex-direction:column",
+        "display:flex;flex-direction:column;align-items:flex-start",
+        "display:flex;flex-direction:column;height:90px",
+        "display:flex;flex-direction:column;min-height:300px;align-items:safe center",
+        "display:grid",
+        "display:grid;align-items:last baseline;height:90px",
+        "display:grid;grid-template-columns:auto auto;align-items:baseline",
+    ];
+    let sizes = [
+        "",
+        "height:120px",
+        "min-height:120px;flex:1",
+        "max-height:12px",
+        "height:50%;flex:1 1 auto",
+    ];
+    let contents = "<p style='height:50%'>two<p>three";
+    let items = [
+        format!("<table style='SIZE'><tr><td>{contents}</table>"),
+        format!("<div style='SIZE'>{contents}</div>"),
+        format!("<div style='display:flex;flex-direction:column;SIZE'>{contents}</div>"),
+        format!("<div style='display:grid;SIZE'>{contents}</div>"),
+        format!("<div style='columns:2;SIZE'>{contents}</div>"),
+        "<button style='SIZE'>four<br>five</button>".to_owned(),
+        "<textarea style='SIZE'>six</textarea>".to_owned(),
+        "<img style='SIZE'>".to_owned(),
+    ];
+    for size in sizes {
+        let items = items.concat().replace("SIZE", size);
+        let html = format!("<div id=c style='width:300px'>{items}</div>");
+        let mut page = Again::new(&body(&html));
+        let c = page.node("c");
+        for from in containers {
+            for to in containers {
+                page.set_style(c, &format!("width:300px;{from}"));
+                page.lay_out(&format!("{to} -> {from}, items {size}"));
+                page.set_style(c, &format!("width:300px;{to}"));
+                page.lay_out(&format!("{from} -> {to}, items {size}"));
+            }
+        }
+    }
+}

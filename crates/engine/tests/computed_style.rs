@@ -70,18 +70,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "values-longhand-keywords",
-        33,
-        r#"["center => center","space-between => space-between","flex-start => flex-start","safe center => center","normal => normal","left => left"]"#,
-        "swb's alignment has no `safe`",
-    ),
-    (
-        "values-longhand-keywords",
-        34,
-        r#"["center => center","baseline => baseline","first baseline => baseline","last baseline => baseline","stretch => stretch","normal => normal"]"#,
-        "swb computes `last baseline` to `baseline`",
-    ),
-    (
-        "values-longhand-keywords",
         37,
         r#"["legacy center => center","center legacy => center","start => start"]"#,
         "swb computes `legacy center` to `center`",

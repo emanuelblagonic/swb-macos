@@ -238,6 +238,9 @@ logged.
 
 ### Not supported
 
+Update 2026-12-31: baseline shims, `last baseline` and `safe` are
+supported now (ADR 0200).
+
 Subgrid, masonry, baseline shims in track sizing, `last baseline`
 alignment (it aligns first baselines), the exclusion of items whose size
 depends on intrinsic tracks from baseline alignment (§11.4), the second

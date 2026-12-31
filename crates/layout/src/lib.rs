@@ -40,6 +40,7 @@ mod columns;
 #[cfg(test)]
 mod containment_tests;
 mod control;
+mod definite;
 mod flex;
 mod floats;
 mod fonts;
@@ -487,6 +488,8 @@ pub(crate) fn has_background(style: &ComputedStyle) -> bool {
         || style.background_image.iter().any(Option::is_some)
 }
 
+#[cfg(test)]
+mod alignment_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 

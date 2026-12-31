@@ -37,7 +37,8 @@ use crate::same::{Matched, Matcher};
 
 pub(crate) use build::{TableBuilder, build_table};
 pub(crate) use layout::{
-    TableCache, layout_block_level, layout_shrink_to_fit, layout_with_width, table_outer_sizes,
+    TableCache, layout_block_level, layout_shrink_to_fit, layout_with_width, least_width,
+    table_outer_sizes,
 };
 
 /// The most columns a table has. Cells that start after the last column

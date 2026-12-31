@@ -190,12 +190,27 @@ pub(crate) struct GivenHeight {
     pub(crate) height: Option<f32>,
     /// The height came from a ratio that grows to the rows ([`grows_to_content`]).
     pub(crate) grows: bool,
+    /// The height is not definite: percentages have no base.
+    pub(crate) is_fixed: bool,
 }
 
 impl GivenHeight {
     /// A given `height`, which `grows` to the rows or not.
     pub(crate) fn new(height: Option<f32>, grows: bool) -> Self {
-        GivenHeight { height, grows }
+        GivenHeight {
+            height,
+            grows,
+            is_fixed: false,
+        }
+    }
+
+    /// A given `height` that is not definite.
+    pub(crate) fn fixed(height: f32) -> Self {
+        GivenHeight {
+            height: Some(height),
+            grows: false,
+            is_fixed: true,
+        }
     }
 }
 

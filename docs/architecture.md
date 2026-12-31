@@ -1567,10 +1567,12 @@ runtime (ADR 0028 section 15).
   restyles), and skips elements in closed contents in
   the focus order (`Document::in_closed_details_content`).
 - Flex layout (`flex.rs`) follows CSS Flexbox 1 §9: lines, flexible
-  lengths, cross sizes, `align-content`, first baselines and automatic
+  lengths, cross sizes, `align-content`, first and last baselines and automatic
   minimum sizes. Item layouts are cached in `LayoutContext::layouts`.
-  `align.rs` resolves `auto` self-alignment and the edge an item aligns
-  to, for flex, grid and positioned layout.
+  `align.rs` resolves `auto` self-alignment, the edge and the baseline an item aligns
+  to, for flex, grid and positioned layout. `definite.rs` says whether the
+  layout of an item differs with a definite height, so that an item is laid
+  out again only then (ADR 0200).
 - `replaced.rs` sizes replaced elements (CSS 2.2 §10.3.2, §10.6.2, with
   the min/max rules of §10.4); `intrinsic.rs` computes min-content and
   max-content widths for shrink-to-fit boxes, flex base sizes, grid

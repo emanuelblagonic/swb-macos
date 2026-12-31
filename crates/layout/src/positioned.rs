@@ -755,7 +755,8 @@ struct StaticPosition {
 impl StaticPosition {
     /// The static position of a box aligned by `justify` and `align` in
     /// the static-position rectangle `rect` (CSS Position 3 §4.4). As in
-    /// Chromium, an overflowing box is not moved back (unsafe alignment).
+    /// Chromium, an overflowing box is moved back only with `safe`
+    /// ([`Axis::solve`]).
     fn aligned(rect: Rect, justify: Alignment, align: Alignment) -> Self {
         let x = edge_of(justify, true);
         let y = edge_of(align, false);
@@ -772,9 +773,11 @@ impl StaticPosition {
 /// `normal`, `stretch`, `baseline` and the distributed values align at
 /// the start.
 fn edge_of(alignment: Alignment, horizontal: bool) -> Edge {
-    match alignment {
+    match alignment.position() {
         Alignment::Center => Edge::Center,
-        Alignment::End | Alignment::FlexEnd | Alignment::SelfEnd => Edge::End,
+        Alignment::End | Alignment::FlexEnd | Alignment::SelfEnd | Alignment::LastBaseline => {
+            Edge::End
+        }
         Alignment::Right if horizontal => Edge::End,
         _ => Edge::Start,
     }
@@ -812,7 +815,7 @@ fn flex_static_position(
     } else {
         (Edge::Start, Edge::End)
     };
-    let main = match container.justify_content {
+    let main = match container.justify_content.position() {
         Alignment::Center | Alignment::SpaceAround | Alignment::SpaceEvenly => Edge::Center,
         Alignment::End => Edge::End,
         Alignment::Right if row => Edge::End,
@@ -821,7 +824,7 @@ fn flex_static_position(
         // `normal`, `stretch`, `flex-start`, `space-between`.
         _ => flex_start,
     };
-    let align = resolve_self_alignment(child.align_self, container.align_items);
+    let align = resolve_self_alignment(child.align_self, container.align_items).position();
     let (cross_start, cross_end) = if wrap_reverse {
         (Edge::End, Edge::Start)
     } else {
@@ -829,10 +832,10 @@ fn flex_static_position(
     };
     let cross = match align {
         Alignment::Center => Edge::Center,
-        // `baseline` falls back to `start` (Chromium), also with
-        // `wrap-reverse`.
+        // `baseline` falls back to `start` and `last baseline` to `end`
+        // (Chromium), also with `wrap-reverse`.
         Alignment::Start | Alignment::SelfStart | Alignment::Baseline => Edge::Start,
-        Alignment::End | Alignment::SelfEnd => Edge::End,
+        Alignment::End | Alignment::SelfEnd | Alignment::LastBaseline => Edge::End,
         Alignment::FlexEnd => cross_end,
         // `normal`, `stretch` (an absolutely positioned box does not
         // stretch here), `flex-start`.
@@ -900,7 +903,7 @@ impl Axis {
         let space = match (self.start, self.end) {
             (None, None) => match self.static_edge {
                 Edge::Start | Edge::Baseline => self.cb - self.static_position,
-                Edge::End => self.static_position,
+                Edge::End | Edge::LastBaseline => self.static_position,
                 Edge::Center => 2.0 * self.static_position.min(self.cb - self.static_position),
             },
             (Some(s), None) => self.cb - s,
@@ -908,6 +911,25 @@ impl Axis {
             (Some(s), Some(e)) => self.cb - s - e,
         };
         (space - margins - self.edges).max(0.0)
+    }
+
+    /// How far the self-alignment moves a margin box from the start of the inset-modified
+    /// containing block, with the space `free` left there. A box that is larger can use
+    /// the containing block, without its insets `start` and `end`, and is at the start
+    /// of it if it is larger still (CSS Box Alignment 3 §4.4.1,
+    /// <https://www.w3.org/TR/css-align-3/#auto-safety-position>; measured in Chrome 159).
+    /// With `safe`, and without a self-alignment, it stays at the start.
+    fn shift(&self, free: f32, start: f32, end: f32) -> f32 {
+        let edge = edge_of(self.align, self.horizontal);
+        if free >= 0.0 {
+            return edge.along(0.0, free);
+        }
+        if self.align.is_safe() || matches!(self.align, Alignment::Auto | Alignment::Normal) {
+            return 0.0;
+        }
+        edge.along(0.0, free)
+            .min(free + end.max(0.0))
+            .max(-start.max(0.0))
     }
 
     /// Solves the axis for the content size `size`. `size_auto` is true
@@ -925,18 +947,8 @@ impl Axis {
                     (None, Some(me)) => (free, me),
                     (Some(ms), None) => (ms, free),
                     // Over-constrained: the self-alignment places the
-                    // margin box in the inset-modified containing block;
-                    // an overflowing box stays at the start (safe, as
-                    // Chromium does without `unsafe`).
-                    (Some(ms), Some(me)) => {
-                        let edge = edge_of(self.align, self.horizontal);
-                        let shift = if free <= 0.0 {
-                            0.0
-                        } else {
-                            edge.along(0.0, free)
-                        };
-                        (ms + shift, me)
-                    }
+                    // margin box in the inset-modified containing block.
+                    (Some(ms), Some(me)) => (ms + self.shift(free, start, end), me),
                 };
                 Solved {
                     size,
@@ -952,7 +964,16 @@ impl Axis {
                 let offset = match (start, end) {
                     (Some(start), _) => start,
                     (None, Some(end)) => self.cb - end - width,
-                    (None, None) => self.static_position - self.static_edge.along(0.0, width),
+                    (None, None) => {
+                        let start = self.static_position - self.static_edge.along(0.0, width);
+                        // `safe` keeps the box in the containing block, but only
+                        // in the box's own alignment (measured in Chrome 159).
+                        if self.align.is_safe() {
+                            start.max(0.0)
+                        } else {
+                            start
+                        }
+                    }
                 };
                 Solved {
                     size,

@@ -171,6 +171,18 @@ impl PartStyles {
             })
     }
 
+    /// The width that the boxes around the color of a color field need.
+    pub(super) fn swatch_width(&self) -> f32 {
+        let width = |style: &Arc<ComputedStyle>| {
+            let part = PartBox::resolve(style, 0.0, None);
+            part.width + part.margin.horizontal()
+        };
+        let Some(wrapper) = &self.wrapper else {
+            return 0.0;
+        };
+        clamp_length(width(wrapper) + self.swatch.as_ref().map_or(0.0, width))
+    }
+
     /// The least height of the content of a date field.
     pub(super) fn height(&self) -> f32 {
         let icon = self.icon.as_ref().filter(|style| !is_out_of_flow(style));

@@ -986,28 +986,21 @@ findings to the area where they belong.
 
 #### Flex, grid and tables
 
-- Flexbox: baseline alignment (`align-self: baseline` aligns at the cross
-  start; the file header of `flex.rs` says so); `flex-wrap: wrap-reverse` is
-  laid out as `wrap`; `justify-content: normal` packs
-  `row-reverse`/`column-reverse` items at the main end (Chromium: main
-  start); in wrapping column containers, items with auto width get the
-  container width instead of fit-content (§9.4 step 7). A column item with a
-  definite `height` and no content does not shrink (Chromium: two 30px items
-  in a 40px column get 20px each; swb keeps 30px; the content-size
-  suggestion of the automatic minimum is probably laid out with the
-  specified height). (M3; found in M8 feature 11b; M0 review) The same gap
-  shows in probe cases (the same for a `div` and an `input`): `align-items:
-  baseline` and `last baseline` in a flex container are not applied (swb y
-  0, Chromium 7 for a button and 14 for an input). Form controls in flex:
-  `<select>` is 28 px high, Chromium 26; buttons in vertical writing modes
-  have the wrong size (vertical-lr, two lines: width 94.55 against 48). (M20
-  step 6b)
-- Grid: baseline shims in track sizing, `last baseline`, excluding items
+- Flexbox, what differs from Chrome 159 after ADR 0200 (random containers, 1 or 2 of 100): space that
+  is shared by `space-around`, `space-evenly` and `flex-grow` is not rounded to 1/64 px; the least width of a
+  wrapping column container with `wrap-reverse` and `last baseline`; a form field with a percentage width in a column,
+  and an SVG image as an item of a wrapping column with a `min-height`; a box with an `aspect-ratio`, a `height` and
+  `align-self: flex-start` in a column that is too small (Chrome shrinks it); a table with a percentage height as an
+  item; `flex-basis: content` of an SVG image; the items of a flex container that stands in two columns. Buttons
+  in vertical writing modes have the wrong size (vertical-lr, two lines: 30.75 x 36 px, Chrome 36 x 30.75).
+- Grid: excluding items
   whose size depends on intrinsic tracks from baseline alignment; §12.1
   steps 3 and 4 (a second column pass for items whose width depends on their
-  height); `fit-content(<length>)` item sizes; inheritance of
-  `justify-items: legacy`; `safe` and `unsafe` (parsed, ignored); absolutely
-  positioned items placed by grid lines; fragmentation; subgrid; masonry.
+  height, such as `height: 100%; aspect-ratio: 1` in an `auto` column: 0 px wide, Chrome 80); `width:
+  fit-content(<length>)` (Chrome does not know it); inheritance of
+  `justify-items: legacy`; absolutely
+  positioned items placed by grid lines; fragmentation; subgrid; masonry; a percentage `min-height` in an item whose
+  own `max-height` limits it; a percentage `height` of an image in an item.
   The intrinsic pass resolves a percentage `height` against an indefinite
   size, so `repeat(auto-fill)` rows can get another count there. (M3)
 - Grid `subgrid`: `grid-template-rows: subgrid` (and columns) is invalid in
@@ -1322,7 +1315,7 @@ findings to the area where they belong.
   (Chromium's table borders are `rgb(128, 128, 128)` by default). Computed
   values lose what Chromium shows: CSS Color 4 functions become 8-bit sRGB,
   `ex` is 0.5em, `aspect-ratio` is one number, the oblique angle, `cursor`
-  images, `safe`, `last baseline` and `legacy` alignment, `list-style-type`
+  images, `legacy` alignment, `list-style-type`
   strings and counter-style names, `float: inline-start` becomes `left`, the
   alt text of `content`. (M8 feature 7a2)
 - `css`: `calc()` in a media query is kept as written and cannot use `em`
@@ -7171,7 +7164,8 @@ findings to the area where they belong.
   - macOS, 2026-12-31, the check of ADR 0198 and ADR 0199 (six test programs at once, beside builds): `media_source`
     `mse_lifecycle_matches_chromium` again (`end-of-stream` #2) and `webgl.rs`
     `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone each), `probe_net`
-    `module_graph_probe_cases_match_chromium` again (`import-call-base-inserted`, `import-call-base-cors-absolute`).
+    `module_graph_probe_cases_match_chromium` again (`import-call-base-inserted`, `import-call-base-cors-absolute`). And 2026-12-31, the
+    check of ADR 0200: `import-call-base-cors-absolute`, `import-call-base-handler-callbacks` (2 of 3 alone).
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

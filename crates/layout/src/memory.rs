@@ -115,13 +115,20 @@ pub(crate) struct LayoutKey {
 pub(crate) enum LayoutKind {
     /// A box with a given content width and, maybe, content height.
     Sized,
+    /// A box with a given content width and a given content height that is not definite.
+    Fixed,
+    /// A box with a given content width and its `height`, `min-height` and
+    /// `max-height` left out.
+    Natural,
     /// A table cell with these borders (top, right, bottom, left, by their
     /// bits): with collapsed borders they come from the table.
     Cell([u32; 4]),
-    /// A table with a given width of its border box.
-    Table,
+    /// A table with a given width of its border box. `natural`: with a style without
+    /// `height`, `min-height` and `max-height`, which can be that of
+    /// [`LayoutKind::Natural`].
+    Table { natural: bool },
     /// A table that takes its width from its content, with this space.
-    TableIn,
+    TableIn { natural: bool },
     /// A block box in the formatting context of its container; the width is
     /// the x of the container's content box there. `align` is how the
     /// container moves its children: 1 for `-webkit-center`, 2 for

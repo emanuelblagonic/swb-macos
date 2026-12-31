@@ -553,7 +553,9 @@ keyword_enum! {
 keyword_enum! {
     /// Box alignment keywords, shared by `justify-content`, `align-items`,
     /// `align-self`, `align-content`, `justify-items` and `justify-self`.
-    /// `first baseline` and `last baseline` are mapped to `baseline`.
+    /// `first baseline` is mapped to `baseline`, and `unsafe` is left out.
+    /// Layout asks for the [`position`](Alignment::position) and for
+    /// [`is_safe`](Alignment::is_safe).
     Alignment {
         Auto = "auto",
         Normal = "normal",
@@ -568,11 +570,59 @@ keyword_enum! {
         Left = "left",
         Right = "right",
         Baseline = "baseline",
+        LastBaseline = "last baseline",
+        SafeStart = "safe start",
+        SafeEnd = "safe end",
+        SafeFlexStart = "safe flex-start",
+        SafeFlexEnd = "safe flex-end",
+        SafeSelfStart = "safe self-start",
+        SafeSelfEnd = "safe self-end",
+        SafeCenter = "safe center",
+        SafeLeft = "safe left",
+        SafeRight = "safe right",
         SpaceBetween = "space-between",
         SpaceAround = "space-around",
         SpaceEvenly = "space-evenly",
     }
     default Normal
+}
+
+/// Each position that `safe` can stand before, and the pair.
+const SAFE_ALIGNMENTS: [(Alignment, Alignment); 9] = [
+    (Alignment::Start, Alignment::SafeStart),
+    (Alignment::End, Alignment::SafeEnd),
+    (Alignment::FlexStart, Alignment::SafeFlexStart),
+    (Alignment::FlexEnd, Alignment::SafeFlexEnd),
+    (Alignment::SelfStart, Alignment::SafeSelfStart),
+    (Alignment::SelfEnd, Alignment::SafeSelfEnd),
+    (Alignment::Center, Alignment::SafeCenter),
+    (Alignment::Left, Alignment::SafeLeft),
+    (Alignment::Right, Alignment::SafeRight),
+];
+
+impl Alignment {
+    /// The value without `safe`.
+    #[must_use]
+    pub fn position(self) -> Alignment {
+        SAFE_ALIGNMENTS
+            .iter()
+            .find(|(_, safe)| *safe == self)
+            .map_or(self, |(position, _)| *position)
+    }
+
+    /// True with `safe`: what is too large for its container is aligned at
+    /// the start.
+    pub fn is_safe(self) -> bool {
+        SAFE_ALIGNMENTS.iter().any(|(_, safe)| *safe == self)
+    }
+
+    /// The value with `safe`; `self` if `safe` cannot stand before it.
+    pub(crate) fn with_safe(self) -> Alignment {
+        SAFE_ALIGNMENTS
+            .iter()
+            .find(|(position, _)| *position == self)
+            .map_or(self, |(_, safe)| *safe)
+    }
 }
 
 keyword_enum! {

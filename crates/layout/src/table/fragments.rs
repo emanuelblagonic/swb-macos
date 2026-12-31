@@ -21,7 +21,7 @@ use crate::block::{
     Baselines, BoxEdges, ContainingBlock, apply_relative_position, finish_fragment,
     layout_independent_block_level,
 };
-use crate::box_tree::IndependentBox;
+use crate::box_tree::BoxBase;
 use crate::fragment::{BoxContent, BoxFragment, CellPaint, Fragment, PartBackground, TablePaint};
 use crate::geom::{Rect, clamp_length};
 use crate::{LayoutContext, has_background};
@@ -39,7 +39,7 @@ pub(super) struct Assembly<'a, 'b> {
 /// Builds the table fragment at (0, 0).
 pub(super) fn assemble(
     ctx: &mut LayoutContext<'_>,
-    ib: &IndependentBox,
+    base: &BoxBase,
     table: &TableBox,
     parts: &Assembly<'_, '_>,
 ) -> BoxFragment {
@@ -78,7 +78,11 @@ pub(super) fn assemble(
         layout: &layout,
         columns: &columns,
     };
-    let baselines = section_fragments(ctx, &sections, &mut children);
+    let mut baselines = section_fragments(ctx, &sections, &mut children);
+    // As for block containers (`block::compute_sized`).
+    if base.style.has_layout_containment() || base.style.skips_contents() {
+        baselines = Baselines::default();
+    }
     y = grid_top + grid_height;
     place_captions(
         ctx,
@@ -90,7 +94,7 @@ pub(super) fn assemble(
     );
     let grid = Rect::new(0.0, grid_top, parts.table_width, grid_height);
     let mut fragment = finish_fragment(
-        &ib.base,
+        base,
         Rect::new(0.0, 0.0, parts.table_width, y),
         &BoxEdges::default(),
         children,
@@ -449,7 +453,7 @@ fn row_fragment(
         .clone()
         .map(|cell| Fragment::Box(cell_fragment(ctx, parts, section_rect, row_rect, cell)))
         .collect();
-    let baseline = Some(data.baseline);
+    let baseline = Some(data.used_baseline());
     let mut fragment = finish_fragment(
         &row.row.base,
         Rect::new(0.0, 0.0, parts.geometry.section_width, data.height),
@@ -504,7 +508,11 @@ fn cell_fragment(
     } else {
         measured_cell.clone()
     };
-    align_cell(&mut fragment, height, measured.rows[cell.row].baseline);
+    align_cell(
+        &mut fragment,
+        height,
+        measured.rows[cell.row].used_baseline(),
+    );
     fragment.border_rect.x = x;
     fragment.border_rect.width = width;
     let area = Rect::new(row_rect.x + x, row_rect.y, width, height);

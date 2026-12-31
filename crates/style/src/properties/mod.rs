@@ -1539,13 +1539,15 @@ mod tests {
         assert_eq!(style("grid-row-gap: normal").row_gap, Gap::Normal);
         let aligns: &[(&str, &str, Alignment)] = &[
             ("justify-content", "space-between", Alignment::SpaceBetween),
-            ("justify-content", "safe center", Alignment::Center),
+            ("justify-content", "safe center", Alignment::SafeCenter),
+            ("justify-content", "unsafe center", Alignment::Center),
+            ("align-self", "safe self-end", Alignment::SafeSelfEnd),
             ("justify-content", "left", Alignment::Left),
             ("align-items", "first baseline", Alignment::Baseline),
             ("align-items", "flex-end", Alignment::FlexEnd),
             ("align-self", "auto", Alignment::Auto),
             ("align-content", "space-evenly", Alignment::SpaceEvenly),
-            ("align-content", "last baseline", Alignment::Baseline),
+            ("align-content", "last baseline", Alignment::LastBaseline),
             ("-webkit-align-items", "center", Alignment::Center),
         ];
         for (name, value, expected) in aligns {

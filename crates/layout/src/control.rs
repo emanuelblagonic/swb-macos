@@ -76,7 +76,7 @@ use crate::box_tree::{
 };
 use crate::fonts;
 use crate::fragment::{BoxContent, BoxFragment, ControlContent, Fragment};
-use crate::geom::{Point, Rect, clamp_length};
+use crate::geom::{Edges, Point, Rect, clamp_length};
 use crate::inline;
 use crate::intrinsic::{self, ContentSizes};
 
@@ -487,6 +487,7 @@ pub(crate) fn content_sizes(
         (ControlKind::Button, ControlContents::Text { ifc, style }) => {
             inline::content_sizes(ctx, ifc, style).max
         }
+        (ControlKind::Color(_), _) => control.parts.swatch_width(),
         (ControlKind::Date, _) => {
             let text = control.control.date.as_ref();
             let text = text.map_or(0.0, |date| parts::date_width(ctx, style, date));
@@ -508,6 +509,21 @@ pub(crate) fn content_sizes(
         min: width,
         max: width,
     }
+}
+
+/// True if a percentage in `width` does not keep the control from getting
+/// narrower than its content in a container that is as narrow as possible: a
+/// compressible replaced element (CSS Sizing 3 §5.2.2,
+/// <https://drafts.csswg.org/css-sizing-3/#min-content-zero>; the kinds are
+/// those of Chrome 159, where `max-width` does not count).
+pub(crate) fn is_compressible(control: &ControlBox) -> bool {
+    matches!(
+        control.control.kind,
+        ControlKind::TextField { .. }
+            | ControlKind::TextArea { .. }
+            | ControlKind::Select
+            | ControlKind::Range { .. }
+    )
 }
 
 /// True if the control is sized by its content: `field-sizing: content` on
@@ -670,24 +686,17 @@ pub(crate) fn layout(
         (content_width, height),
         &edges.padding,
     ));
-    let baseline_of = |baseline: Option<f32>| match kind {
-        ControlKind::TextArea { .. } => None,
-        kind if kind.is_drawn() => Some(height + edge_sum.vertical()),
-        // A button without text: the bottom of the content box.
-        ControlKind::ButtonElement if baseline.is_none() => Some(edge_sum.top + height),
-        _ => baseline.map(|b| b + dy + edge_sum.top),
-    };
-    let (first, last) = (
-        baseline_of(inner.baseline),
-        baseline_of(inner.last_baseline),
-    );
     let border_box = Rect::new(
         0.0,
         0.0,
         content_width + edge_sum.horizontal(),
         height + edge_sum.vertical(),
     );
-    let baselines = Baselines { first, last };
+    let of_text = Baselines {
+        first: inner.baseline.map(|b| b + dy),
+        last: inner.last_baseline.map(|b| b + dy),
+    };
+    let baselines = baselines(style, kind, of_text, (height, &edge_sum));
     let mut fragment = finish_fragment(base, border_box, &edges, children, baselines);
     fragment.content = BoxContent::Control(ControlContent {
         kind,
@@ -700,6 +709,38 @@ pub(crate) fn layout(
         scroll,
     });
     fragment
+}
+
+/// The baselines of a control from its top border edge. `text` are those of its
+/// text from the content box, which is `height` high in the padding and border `edges`.
+fn baselines(
+    style: &ComputedStyle,
+    kind: ControlKind,
+    text: Baselines,
+    (height, edges): (f32, &Edges),
+) -> Baselines {
+    // As for block containers (`block::compute_sized`).
+    if style.has_layout_containment() || style.skips_contents() {
+        return Baselines::default();
+    }
+    if kind.is_drawn() {
+        let bottom = Some(height + edges.vertical());
+        return Baselines {
+            first: bottom,
+            last: bottom,
+        };
+    }
+    let text = text.offset(edges.top);
+    // In a line (`inline::layout_atomic`), a text area is at its bottom margin
+    // edge, and a button without text at the bottom of its content box. As flex
+    // and grid items they have their first line and the bottom of the border
+    // box (measured in Chrome 159).
+    let last = match kind {
+        ControlKind::TextArea { .. } => None,
+        ControlKind::ButtonElement => text.last.or(Some(edges.top + height)),
+        _ => text.last,
+    };
+    Baselines { last, ..text }
 }
 
 /// Puts the text `inner` of a control, `width` px wide, on the line that the control has
@@ -783,6 +824,15 @@ fn intrinsic_height(
         (ControlKind::Range { .. }, _) => RANGE_SIZE.1,
         (ControlKind::Select, Some((true, _))) => pad.vertical(),
         (ControlKind::Select, _) => inner_height + pad.top + pad.bottom,
+        // A text field whose `height` does not count (it is a percentage of
+        // nothing, or a flex container asks for the height of the content) has
+        // the normal line height (measured in Chrome 159).
+        (ControlKind::TextField { .. }, None) if !style.height.is_auto() => {
+            let mut line = style.clone();
+            line.line_height = LineHeight::Normal;
+            let (above, below, ..) = strut(ctx, &line);
+            above + below
+        }
         _ => inner_height,
     }
 }
@@ -941,7 +991,7 @@ fn layout_container(
                 Some(h) if !grows => limits.clamp(h),
                 _ => limits.clamp(flex.content_height),
             };
-            let inner = Inner::boxes(flex.fragments, width, height, flex.first_baseline);
+            let inner = Inner::boxes(flex.fragments, width, height, flex.baselines.first);
             Some((inner, height))
         }
         ControlContents::Grid(items) => {

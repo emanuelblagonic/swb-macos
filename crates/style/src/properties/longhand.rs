@@ -1470,8 +1470,8 @@ const LEGACY_POSITIONS: &[(&str, Alignment)] = &[
     ("center", Alignment::Center),
 ];
 
-/// Box alignment values. `first baseline` and `last baseline` map to
-/// `baseline`; `safe` and `unsafe` are ignored; `legacy` (for
+/// Box alignment values. `first baseline` maps to `baseline`, and
+/// `unsafe` is ignored; `legacy` (for
 /// `justify-items`) maps to `normal`, `legacy center` to `center`.
 /// <https://www.w3.org/TR/css-align-3/>
 pub(crate) fn parse_alignment(p: &mut Parser<'_>, kind: AlignKind) -> ParseResult<Alignment> {
@@ -1491,9 +1491,12 @@ pub(crate) fn parse_alignment(p: &mut Parser<'_>, kind: AlignKind) -> ParseResul
         }
         // `justify-content` has no baseline values.
         if kind != K::JustifyContent {
-            if p.expect_one_of(&[("first", ()), ("last", ())]).is_ok() {
+            if let Ok(v) = p.expect_one_of(&[
+                ("first", Alignment::Baseline),
+                ("last", Alignment::LastBaseline),
+            ]) {
                 p.expect_ident_matching("baseline")?;
-                return Ok(Alignment::Baseline);
+                return Ok(v);
             }
             if p.expect_ident_matching("baseline").is_ok() {
                 return Ok(Alignment::Baseline);
@@ -1516,7 +1519,9 @@ pub(crate) fn parse_alignment(p: &mut Parser<'_>, kind: AlignKind) -> ParseResul
                 .expect_one_of(LEGACY_POSITIONS)
                 .unwrap_or(Alignment::Normal));
         }
-        let _ = p.expect_one_of(&[("safe", ()), ("unsafe", ())]);
+        let safe = p
+            .expect_one_of(&[("safe", true), ("unsafe", false)])
+            .unwrap_or(false);
         let ident = p.expect_ident()?.to_ascii_lowercase();
         let value = match ident.as_str() {
             "center" | "anchor-center" => Alignment::Center,
@@ -1540,7 +1545,7 @@ pub(crate) fn parse_alignment(p: &mut Parser<'_>, kind: AlignKind) -> ParseResul
         {
             return Err(ParseError::Invalid);
         }
-        Ok(value)
+        Ok(if safe { value.with_safe() } else { value })
     })
 }
 

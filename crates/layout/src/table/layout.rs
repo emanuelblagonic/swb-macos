@@ -26,7 +26,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use swb_style::{BorderCollapse, BoxSizing, ComputedStyle, LengthPercentage, Size, TableLayout};
+use swb_style::{
+    BorderCollapse, BoxSizing, ComputedStyle, LengthPercentage, MaxSize, Size, TableLayout,
+};
 
 use super::TableBox;
 use super::cells::{cell_edges, cell_widths, fixed_or_percent, layout_cell, row_data};
@@ -47,7 +49,7 @@ use crate::block::{
     BoxEdges, ContainingBlock, LaidOutBlock, margin_or_zero, outer_size, own_margins,
     resolve_max_size, resolve_size,
 };
-use crate::box_tree::IndependentBox;
+use crate::box_tree::{BoxBase, IndependentBox, IndependentContents};
 use crate::fragment::BoxFragment;
 use crate::geom::{Edges, clamp_length};
 use crate::intrinsic::{ContentSizes, fixed_margins, independent_outer_sizes};
@@ -151,7 +153,14 @@ fn layout_in(
     let style = &ib.base.style;
     let margin_left = margin_or_zero(&style.margin_left, cb.width);
     let available = available - margin_left - margin_or_zero(&style.margin_right, cb.width);
-    let mut fragment = layout_table(ctx, ib, table, TableWidth::Available(available), None, cb);
+    let mut fragment = layout_table(
+        ctx,
+        &ib.base,
+        table,
+        TableWidth::Available(available),
+        None,
+        cb,
+    );
     fragment.border_rect.x = margin_left;
     LaidOutBlock {
         fragment,
@@ -159,17 +168,30 @@ fn layout_in(
     }
 }
 
-/// Lays out a table with a given border-box width and, optionally, a
-/// border-box height (flex items). The fragment is at (0, 0).
+/// Lays out a table with a given border-box width (its content can make it
+/// wider) and, optionally, a border-box height (flex items). The fragment is
+/// at (0, 0).
 pub(crate) fn layout_with_width(
     ctx: &mut LayoutContext<'_>,
-    ib: &IndependentBox,
+    base: &BoxBase,
     table: &TableBox,
     width: f32,
     height: Option<f32>,
     cb: ContainingBlock,
 ) -> BoxFragment {
-    layout_table(ctx, ib, table, TableWidth::Fixed(width), height, cb)
+    layout_table(ctx, base, table, TableWidth::Fixed(width), height, cb)
+}
+
+/// The border-box width that a table has at least, whatever its `width` and
+/// `max-width` are (CSS Tables 3 §3.9.1); `None` for other boxes.
+pub(crate) fn least_width(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -> Option<f32> {
+    let IndependentContents::Table(table) = &ib.contents else {
+        return None;
+    };
+    let prepared = Prepared::new(ctx, &ib.base, table, 0.0);
+    let caption = caption_min_width(ctx, table);
+    let sizes = prepared.intrinsic_sizes(ctx, &ib.base.style, caption, false);
+    Some(sizes.min)
 }
 
 /// The min-content and max-content contributions of a table (margin
@@ -181,7 +203,7 @@ pub(crate) fn table_outer_sizes(
     table: &TableBox,
 ) -> ContentSizes {
     let style = &ib.base.style;
-    let prepared = Prepared::new(ctx, ib, table, 0.0);
+    let prepared = Prepared::new(ctx, &ib.base, table, 0.0);
     let caption = caption_min_width(ctx, table);
     let intrinsic = prepared.intrinsic_sizes(ctx, style, caption, false);
     let border_padding = prepared.edges.sum().horizontal();
@@ -203,7 +225,8 @@ pub(crate) fn table_outer_sizes(
 /// How the table's width is decided.
 #[derive(Clone, Copy)]
 enum TableWidth {
-    /// The border-box width is given.
+    /// The border-box width is given; the table is wider if its content
+    /// needs it.
     Fixed(f32),
     /// The width comes from the table, with this much space available.
     Available(f32),
@@ -231,12 +254,12 @@ pub(super) struct Prepared<'a> {
 impl<'a> Prepared<'a> {
     fn new(
         ctx: &mut LayoutContext<'_>,
-        ib: &IndependentBox,
+        base: &BoxBase,
         table: &'a TableBox,
         cb_width: f32,
     ) -> Self {
-        let style = &ib.base.style;
-        let id = ib.base.id;
+        let style = &base.style;
+        let id = base.id;
         let tables = &mut ctx.tables;
         let placements = Rc::clone(
             tables
@@ -275,7 +298,7 @@ impl<'a> Prepared<'a> {
                 );
                 (edges, cells, None, spacing)
             };
-        let columns = if let Some(columns) = ctx.tables.columns.get(&ib.base.id) {
+        let columns = if let Some(columns) = ctx.tables.columns.get(&id) {
             Rc::clone(columns)
         } else {
             // The widths of the cells are the same wherever the table is: the
@@ -289,7 +312,7 @@ impl<'a> Prepared<'a> {
                 &mut |i| cell_widths(ctx, &grid.cells[i], cell_borders[i], fixed),
             ));
             ctx.intrinsic_height_base = base;
-            ctx.tables.columns.insert(ib.base.id, Rc::clone(&columns));
+            ctx.tables.columns.insert(id, Rc::clone(&columns));
             columns
         };
         Prepared {
@@ -403,33 +426,36 @@ fn empty_table_width(
 /// Lays out a table (kept). The fragment is at (0, 0).
 fn layout_table(
     ctx: &mut LayoutContext<'_>,
-    ib: &IndependentBox,
+    base: &BoxBase,
     table: &TableBox,
     width: TableWidth,
     height: Option<f32>,
     cb: ContainingBlock,
 ) -> BoxFragment {
+    let style = &base.style;
+    let natural =
+        style.height.is_auto() && style.min_height.is_auto() && style.max_height == MaxSize::None;
     let (kind, space) = match width {
-        TableWidth::Fixed(width) => (LayoutKind::Table, width),
-        TableWidth::Available(space) => (LayoutKind::TableIn, space),
+        TableWidth::Fixed(width) => (LayoutKind::Table { natural }, width),
+        TableWidth::Available(space) => (LayoutKind::TableIn { natural }, space),
     };
     let key = ctx.layout_key(kind, space, height, cb);
-    ctx.layout_of(ib.base.id, key, |ctx| {
-        compute_table(ctx, ib, table, width, height, cb)
+    ctx.layout_of(base.id, key, |ctx| {
+        compute_table(ctx, base, table, width, height, cb)
     })
 }
 
 /// Lays out a table.
 fn compute_table(
     ctx: &mut LayoutContext<'_>,
-    ib: &IndependentBox,
+    base: &BoxBase,
     table: &TableBox,
     width: TableWidth,
     height: Option<f32>,
     cb: ContainingBlock,
 ) -> BoxFragment {
-    let style = &ib.base.style;
-    let prepared = Prepared::new(ctx, ib, table, cb.width);
+    let style = &base.style;
+    let prepared = Prepared::new(ctx, base, table, cb.width);
     let (locations, table_width) = column_widths(ctx, &prepared, style, table, width, cb);
     let spacing = if locations.is_empty() {
         (0.0, 0.0)
@@ -462,7 +488,7 @@ fn compute_table(
         css_height,
         table_width,
     };
-    assemble(ctx, ib, table, &parts)
+    assemble(ctx, base, table, &parts)
 }
 
 /// The column positions and the table's border-box width: the
@@ -478,6 +504,13 @@ fn column_widths(
 ) -> (Vec<ColumnLocation>, f32) {
     let caption_min = caption_min_width(ctx, table);
     let undistributable = prepared.undistributable();
+    let width = match width {
+        TableWidth::Fixed(w) => {
+            let grid = prepared.intrinsic_sizes(ctx, style, caption_min, true);
+            TableWidth::Fixed(w.max(grid.min))
+        }
+        TableWidth::Available(_) => width,
+    };
     let assignable = match width {
         TableWidth::Fixed(w) => (w - undistributable).max(0.0),
         TableWidth::Available(available) => {

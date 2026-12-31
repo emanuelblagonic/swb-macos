@@ -4,26 +4,27 @@
 //! Supported: row and column directions (and reverse), wrapping, `order`,
 //! flex-grow/shrink/basis, automatic minimum sizes, the container's own
 //! min-height and max-height, `justify-content`, `align-items`/`align-self`
-//! (start, end, center, stretch), `align-content` (start, end, center,
-//! space-*, stretch), `gap`, auto margins on both axes, and the
-//! container's first baseline (§8.5).
+//! with first and last baselines, `align-content`, `safe` alignment, `gap`,
+//! auto margins on both axes, and the container's baselines (§8.5).
+//!
+//! Lines and items are placed from the cross start. With `wrap-reverse`,
+//! where the cross start is the bottom (or the right edge), the positions
+//! are mirrored at the end.
 //!
 //! Absolutely positioned children get a placeholder (see
-//! `positioned.rs`). Not supported yet: baseline alignment (items with
-//! `align-self: baseline` are aligned at the cross start), `flex-wrap:
-//! wrap-reverse` (laid out as `wrap`).
-//! Known bug: `justify-content: normal` packs `row-reverse` and
-//! `column-reverse` items at the main end instead of the main start.
+//! `positioned.rs`).
 
 use swb_style::{Alignment, ComputedStyle, FlexBasis, FlexWrap, Gap, LengthPercentageOrAuto};
 
 use crate::LayoutContext;
-use crate::align::resolve_self_alignment;
+use crate::align::{alignment_baseline, resolve_self_alignment};
 use crate::block::{
-    BoxEdges, ContainingBlock, SizeLimits, apply_relative_position, clamp_height, clamp_width,
-    layout_flex_item, resolve_max_size, resolve_size,
+    Baselines, BoxEdges, ContainingBlock, SizeLimits, apply_relative_position, clamp_height,
+    clamp_width, layout_flex_item, layout_item_of_height, natural_height, resolve_max_size,
+    resolve_size,
 };
-use crate::box_tree::IndependentBox;
+use crate::box_tree::{IndependentBox, IndependentContents};
+use crate::definite::depends_on_definite_height;
 use crate::fragment::{BoxFragment, Fragment};
 use crate::intrinsic;
 use crate::positioned::{StaticParent, add_placeholders};
@@ -35,14 +36,17 @@ pub(crate) struct FlexLayout {
     /// The container's content height, with its min-height and max-height
     /// applied.
     pub(crate) content_height: f32,
-    /// The first baseline, from the top of the content box (§8.5).
-    pub(crate) first_baseline: Option<f32>,
+    /// The baselines, from the top of the content box (§8.5).
+    pub(crate) baselines: Baselines,
 }
 
 /// The main and cross axes of a flex container, and the space in them.
 struct Axes {
     row: bool,
     reverse: bool,
+    /// `flex-wrap: wrap-reverse`: the cross start is the bottom of a row
+    /// container and the right edge of a column container.
+    wrap_reverse: bool,
     /// The container's inner main size, if definite.
     main_available: Option<f32>,
     /// The container's inner cross size, if definite.
@@ -64,6 +68,7 @@ impl Axes {
         Axes {
             row,
             reverse: container.flex_direction.is_reverse(),
+            wrap_reverse: container.flex_wrap == FlexWrap::WrapReverse,
             main_available,
             cross_available,
             main_gap: gap(main_gap, main_available.unwrap_or(0.0)),
@@ -97,6 +102,12 @@ struct Item<'a> {
     target: f32,
     frozen: bool,
     cross_size: f32,
+    /// The size in the main axis is definite (§9.8): that of the container is, or the
+    /// flex basis.
+    main_is_definite: bool,
+    /// For an item of a column: the content width and height of a layout that takes
+    /// its height from the content.
+    natural: Option<(f32, f32)>,
     fragment: Option<BoxFragment>,
 }
 
@@ -135,6 +146,37 @@ impl Item<'_> {
         resolve_self_alignment(self.style.align_self, container.align_items)
     }
 
+    /// The baseline that the item shares with others of its line. Items with
+    /// an `auto` cross margin do not take part (§8.3).
+    fn shared_baseline(&self, container: &ComputedStyle) -> Option<Shared> {
+        if self.margin_cross_start.is_none() || self.margin_cross_end.is_none() {
+            return None;
+        }
+        match self.align_self(container) {
+            Alignment::Baseline => Some(Shared::First),
+            Alignment::LastBaseline => Some(Shared::Last),
+            _ => None,
+        }
+    }
+
+    /// The outer cross size of the laid-out item before and after its
+    /// baseline, from the cross start. In a column the baseline is the left
+    /// edge of the border box (measured in Chrome 159).
+    fn around_baseline(&self, shared: Shared, axes: &Axes) -> Around {
+        let baseline = match &self.fragment {
+            Some(f) if axes.row => alignment_baseline(f, shared == Shared::Last),
+            _ => 0.0,
+        };
+        let above = self.margin_cross_start.unwrap_or(0.0) + baseline;
+        let below = self.outer_cross() - above;
+        let (before, after) = if axes.wrap_reverse {
+            (below, above)
+        } else {
+            (above, below)
+        };
+        Around { before, after }
+    }
+
     /// True if the item is stretched in the cross axis: `align-self:
     /// stretch`, an `auto` cross size and no `auto` cross margin (§9.4
     /// step 11).
@@ -150,6 +192,47 @@ impl Item<'_> {
         ) && cross_size.is_auto()
             && self.margin_cross_start.is_some()
             && self.margin_cross_end.is_some()
+    }
+}
+
+/// Which baselines the items of a line align by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shared {
+    /// `align-self: baseline`: the first baselines, at the cross start of
+    /// the line.
+    First,
+    /// `align-self: last baseline`: the last baselines, at its cross end.
+    Last,
+}
+
+/// The space before and after a baseline in the cross axis.
+#[derive(Clone, Copy, Debug)]
+struct Around {
+    before: f32,
+    after: f32,
+}
+
+impl Around {
+    /// The largest space of the items of a line that share the baseline
+    /// `shared`; `None` if there are none.
+    fn of_line(
+        items: &[Item<'_>],
+        shared: Shared,
+        container: &ComputedStyle,
+        axes: &Axes,
+    ) -> Option<Around> {
+        items
+            .iter()
+            .filter(|i| i.shared_baseline(container) == Some(shared))
+            .map(|i| i.around_baseline(shared, axes))
+            .reduce(|a, b| Around {
+                before: a.before.max(b.before),
+                after: a.after.max(b.after),
+            })
+    }
+
+    fn size(self) -> f32 {
+        self.before + self.after
     }
 }
 
@@ -289,6 +372,8 @@ fn new_item<'a>(
         target: 0.0,
         frozen: false,
         cross_size: 0.0,
+        main_is_definite: true,
+        natural: None,
         fragment: None,
     };
 
@@ -303,28 +388,22 @@ fn new_item<'a>(
         FlexBasis::Size(s) => resolve_size(s, axes.main_available, style.box_sizing, main_edges),
         FlexBasis::Content => None,
     };
-    let (min_content, max_content) = if axes.row {
-        let sizes = intrinsic::independent_content_sizes(ctx, b);
-        let ratio = stretched_ratio_width(&item, container, axes, cb);
-        // The flex base size of an item with a ratio and a stretched height is from the ratio
-        // (§9.2 step 3 B; Chromium 148, `stretch-row-*`).
-        let max = crate::replaced::flex_width(b, cb, &edges)
-            .or(ratio)
-            .unwrap_or(sizes.max);
-        (sizes.min.max(ratio.unwrap_or(0.0)), max)
-    } else {
-        // The content height at the item's cross size.
-        let width = column_cross_size(ctx, &item, container, axes, cb);
-        let cross = column_cross_is_definite(&item, container, axes, cb).then_some(width);
-        let h = crate::replaced::column_flex_height(b, cross, cb, &edges).unwrap_or_else(|| {
-            let f = layout_flex_item(ctx, b, width, None, cb);
-            (f.border_rect.height - main_edges).max(0.0)
-        });
-        (h, h)
-    };
-    item.base_size = basis.unwrap_or(max_content);
     item.max_main = resolve_max_size(max_prop, axes.main_available, style.box_sizing, main_edges)
         .unwrap_or(f32::INFINITY);
+    let automatic_min = min_prop.is_auto() && !no_automatic_min(style, axes.row);
+    // A table is never narrower or lower than its content needs.
+    let is_table = matches!(b.contents, IndependentContents::Table(_));
+    let automatic_min = automatic_min || is_table;
+    let (min_content, max_content) = if basis.is_some() && !automatic_min {
+        (0.0, 0.0)
+    } else if axes.row {
+        row_content_sizes(ctx, &item, container, axes, cb)
+    } else {
+        let height = column_content_height(ctx, &mut item, container, axes, cb);
+        (height, height)
+    };
+    item.main_is_definite = axes.main_available.is_some() || basis.is_some();
+    item.base_size = basis.unwrap_or(max_content);
     item.min_main = match min_prop {
         swb_style::Size::Auto => automatic_min_main(
             style,
@@ -337,9 +416,57 @@ fn new_item<'a>(
             resolve_size(other, axes.main_available, style.box_sizing, main_edges).unwrap_or(0.0)
         }
     };
+    if is_table {
+        item.min_main = item.min_main.max(min_content);
+    }
     item.hypothetical = item.base_size.min(item.max_main).max(item.min_main);
     item.target = item.hypothetical;
     item
+}
+
+/// The content sizes of an item of a row: the smallest width and the flex base size
+/// that it takes from its content.
+fn row_content_sizes(
+    ctx: &mut LayoutContext<'_>,
+    item: &Item<'_>,
+    container: &ComputedStyle,
+    axes: &Axes,
+    cb: ContainingBlock,
+) -> (f32, f32) {
+    let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
+    let ratio = stretched_ratio_width(item, container, axes, cb);
+    let edges = BoxEdges::resolve(item.style, cb.width);
+    // The flex base size of an item with a ratio and a stretched height is from the ratio
+    // (§9.2 step 3 B; Chromium 148, `stretch-row-*`).
+    let max = crate::replaced::flex_width(item.box_, cb, &edges)
+        .or(ratio)
+        .unwrap_or(sizes.max);
+    let min = match crate::table::least_width(ctx, item.box_) {
+        Some(width) => (width - item.main_edges).max(0.0),
+        None => intrinsic::compressed_width(item.box_).unwrap_or(sizes.min),
+    };
+    (min.max(ratio.unwrap_or(0.0)), max)
+}
+
+/// The content height of an item of a column at its cross size.
+fn column_content_height(
+    ctx: &mut LayoutContext<'_>,
+    item: &mut Item<'_>,
+    container: &ComputedStyle,
+    axes: &Axes,
+    cb: ContainingBlock,
+) -> f32 {
+    let width = column_cross_size(ctx, item, container, axes, cb);
+    let cross = column_cross_is_definite(item, container, axes, cb).then_some(width);
+    let edges = BoxEdges::resolve(item.style, cb.width);
+    if let Some(height) = crate::replaced::column_flex_height(item.box_, cross, cb, &edges) {
+        return height;
+    }
+    let height = natural_height(ctx, item.box_, width, cb);
+    if takes_natural_height(item.box_, cb) {
+        item.natural = Some((width, height));
+    }
+    height
 }
 
 /// The automatic minimum size of a flex item in the main axis (`row` for a
@@ -358,6 +485,16 @@ pub(crate) fn automatic_min_main(
     max_main: f32,
     definite_main: Option<f32>,
 ) -> f32 {
+    if no_automatic_min(style, row) {
+        return 0.0;
+    }
+    let content = min_content().min(max_main);
+    definite_main.map_or(content, |d| content.min(d))
+}
+
+/// True if the automatic minimum size of a flex item is 0 in the main axis
+/// of a row or a column container (see [`automatic_min_main`]).
+fn no_automatic_min(style: &ComputedStyle, row: bool) -> bool {
     let overflow = if row {
         style.overflow_x
     } else {
@@ -368,11 +505,7 @@ pub(crate) fn automatic_min_main(
     } else {
         style.has_size_containment()
     };
-    if overflow.is_scroll_container() || contained {
-        return 0.0;
-    }
-    let content = min_content().min(max_main);
-    definite_main.map_or(content, |d| content.min(d))
+    overflow.is_scroll_container() || contained
 }
 
 /// The transferred size suggestion of a row item with an `aspect-ratio`
@@ -400,8 +533,16 @@ fn stretched_ratio_width(
     crate::aspect::transferred_width(item.style, height, Some(cb.width), &edges)
 }
 
+/// True if an item of a column container takes the width of the container
+/// before the lines are known: it stretches, and the container has a definite
+/// width and one line (§9.8). In a multi-line container it stretches to its
+/// line later.
+fn fills_column(item: &Item<'_>, container: &ComputedStyle) -> bool {
+    is_single_line(container) && item.stretches(container, false)
+}
+
 /// The content-box width of an item of a column container: its `width` if
-/// definite, the available width if it stretches, else fit-content; then
+/// definite, the available width if it fills it, else fit-content; then
 /// clamped by `min-width` and `max-width`.
 fn column_cross_size(
     ctx: &mut LayoutContext<'_>,
@@ -421,7 +562,7 @@ fn column_cross_size(
         item.cross_edges,
     )
     .unwrap_or_else(|| match available {
-        Some(available) if item.stretches(container, false) => available,
+        Some(available) if fills_column(item, container) => available,
         available => {
             let sizes = intrinsic::independent_content_sizes(ctx, item.box_);
             available.map_or(sizes.max, |a| sizes.max.min(a.max(sizes.min)))
@@ -446,7 +587,7 @@ fn column_cross_is_definite(
         item.cross_edges,
     )
     .is_some()
-        || (axes.cross_available.is_some() && item.stretches(container, false))
+        || (axes.cross_available.is_some() && fills_column(item, container))
 }
 
 /// The tolerance of the line-fit test for `f32` rounding noise in the line
@@ -560,7 +701,10 @@ fn measure_cross_sizes(
                 ratio_width.unwrap_or_else(|| column_cross_size(ctx, item, container, axes, cb));
             (cross, Some(item.target))
         };
-        let fragment = layout_flex_item(ctx, item.box_, w, h, cb);
+        let fragment = match h {
+            Some(h) => layout_column_item(ctx, item, w, h, cb),
+            None => layout_flex_item(ctx, item.box_, w, None, cb),
+        };
         item.cross_size = if axes.row {
             fragment.border_rect.height - item.cross_edges
         } else {
@@ -568,6 +712,22 @@ fn measure_cross_sizes(
         };
         item.fragment = Some(fragment);
     }
+}
+
+/// The cross size of the content of a line (§9.4 step 8): the largest `size`
+/// of an item, or the space of the items that share a baseline.
+fn content_cross_size<'a>(
+    items: &[Item<'a>],
+    container: &ComputedStyle,
+    axes: &Axes,
+    size: impl Fn(&Item<'a>) -> f32,
+) -> f32 {
+    let largest = items.iter().map(size).fold(0.0, f32::max);
+    [Shared::First, Shared::Last]
+        .into_iter()
+        .filter_map(|shared| Around::of_line(items, shared, container, axes))
+        .map(Around::size)
+        .fold(largest, f32::max)
 }
 
 /// §9.4 steps 8, 15 and 9: the cross size of every line and of the
@@ -579,18 +739,13 @@ fn line_cross_sizes(
     axes: &Axes,
     limits: SizeLimits,
 ) -> CrossSizes {
-    // Step 8: the largest outer cross size of the line's items. A
-    // single-line container uses its definite cross size, or else clamps
+    // Step 8: the largest outer cross size of the line's items, and of the
+    // items that share a baseline together. A single-line container uses its definite cross size, or else clamps
     // the line by its min and max cross size. (Only a row container's cross
     // size, its height, can be indefinite.)
     let mut line_cross: Vec<f32> = lines
         .iter()
-        .map(|l| {
-            items[l.clone()]
-                .iter()
-                .map(Item::outer_cross)
-                .fold(0.0, f32::max)
-        })
+        .map(|l| content_cross_size(&items[l.clone()], container, axes, Item::outer_cross))
         .collect();
     let single_line = is_single_line(container);
     let container_size = |content: f32| match axes.cross_available {
@@ -603,10 +758,11 @@ fn line_cross_sizes(
         // items that stretch: they take the height that the ratio gives (Chromium 148,
         // `grow-row-*` of `aspect-ratio-controls.json`). Their contribution is their minimum.
         let content = match lines.first() {
-            Some(line) if axes.row && axes.cross_available.is_some() => items[line.clone()]
-                .iter()
-                .map(|i| i.outer_cross_for_growth(container))
-                .fold(0.0, f32::max),
+            Some(line) if axes.row && axes.cross_available.is_some() => {
+                content_cross_size(&items[line.clone()], container, axes, |i| {
+                    i.outer_cross_for_growth(container)
+                })
+            }
             _ => *first,
         };
         *first = container_size(content);
@@ -617,7 +773,8 @@ fn line_cross_sizes(
     let total = line_cross.iter().sum::<f32>() + gaps;
     let container_cross = container_size(total);
 
-    // Step 9: `align-content: stretch` (and `normal`) grows the lines of a
+    // Step 9: `align-content: stretch` (and `normal`, and in Chrome 159 also
+    // `last baseline`) grows the lines of a
     // multi-line container equally to fill the container, before the items
     // stretch. The specification says this only for a definite cross size;
     // Chromium also does it for an indefinite one that min-height makes
@@ -625,7 +782,7 @@ fn line_cross_sizes(
     if !single_line
         && matches!(
             container.align_content,
-            Alignment::Stretch | Alignment::Normal
+            Alignment::Stretch | Alignment::Normal | Alignment::LastBaseline
         )
         && container_cross > total
     {
@@ -664,17 +821,51 @@ fn stretch_items(
             } else {
                 clamp_width(item.style, target_cross, cb.width, item.cross_edges)
             };
-            if (target_cross - item.cross_size).abs() > 0.01 {
-                let (w, h) = if axes.row {
-                    (item.target, Some(target_cross))
+            // The height of a stretched item is definite, also if it does not change.
+            let changes = (target_cross - item.cross_size).abs() > 0.01;
+            if changes || (axes.row && depends_on_definite_height(item.box_)) {
+                item.fragment = Some(if axes.row {
+                    layout_flex_item(ctx, item.box_, item.target, Some(target_cross), cb)
                 } else {
-                    (target_cross, Some(item.target))
-                };
-                item.fragment = Some(layout_flex_item(ctx, item.box_, w, h, cb));
+                    layout_column_item(ctx, item, target_cross, item.target, cb)
+                });
                 item.cross_size = target_cross;
             }
         }
     }
+}
+
+/// Lays out an item of a column with the content-box `width` and `height`.
+fn layout_column_item(
+    ctx: &mut LayoutContext<'_>,
+    item: &Item<'_>,
+    width: f32,
+    height: f32,
+    cb: ContainingBlock,
+) -> BoxFragment {
+    // The layout that measured the item, if nothing changes.
+    let measured = item
+        .natural
+        .is_some_and(|(w, h)| w == width && (h - height).abs() <= 0.01);
+    if measured && !(item.main_is_definite && depends_on_definite_height(item.box_)) {
+        return layout_flex_item(ctx, item.box_, width, None, cb);
+    }
+    if item.main_is_definite {
+        layout_flex_item(ctx, item.box_, width, Some(height), cb)
+    } else {
+        layout_item_of_height(ctx, item.box_, width, height, cb)
+    }
+}
+
+/// True if a layout of `item` without a given height has the height of its content:
+/// neither its own `height` nor `min-height` and `max-height` count.
+fn takes_natural_height(item: &IndependentBox, cb: ContainingBlock) -> bool {
+    let style = item.base.style.as_ref();
+    let is_container = matches!(
+        item.contents,
+        IndependentContents::Flow(_) | IndependentContents::Flex(_) | IndependentContents::Grid(_)
+    );
+    is_container && style.height.is_auto() && SizeLimits::of_height(style, cb.height, 0.0).is_none()
 }
 
 /// The number of gaps between `count` items or lines.
@@ -699,11 +890,17 @@ fn place_items(
     let (mut cross_pos, cross_between) = if is_single_line(container) {
         (0.0, 0.0)
     } else {
-        distribute(container.align_content, cross.free, lines.len())
+        distribute_cross(container.align_content, cross.free, lines.len(), axes)
+    };
+
+    // `left` and `right` are `start` in a column.
+    let justify = match container.justify_content {
+        Alignment::Right | Alignment::SafeRight if !axes.row => Alignment::Start,
+        a => a,
     };
 
     let mut fragments = Vec::with_capacity(items.len());
-    let mut baseline = BaselineChoice::default();
+    let mut baselines = BaselineChoice::default();
     for (li, line) in lines.iter().enumerate() {
         let line_items = &mut items[line.clone()];
         let mut free =
@@ -722,12 +919,9 @@ fn place_items(
         } else {
             0.0
         };
-        let justify = if axes.reverse {
-            flip(container.justify_content)
-        } else {
-            container.justify_content
-        };
-        let (mut main_pos, between) = distribute(justify, free, line_items.len());
+        let (mut main_pos, between) = distribute(justify, free, line_items.len(), axes.reverse);
+        let first = Around::of_line(line_items, Shared::First, container, axes);
+        let last = Around::of_line(line_items, Shared::Last, container, axes);
         let order: Vec<usize> = if axes.reverse {
             (0..line_items.len()).rev().collect()
         } else {
@@ -739,34 +933,31 @@ fn place_items(
                 main_pos += axes.main_gap + between;
             }
             main_pos += item.margin_main_start.unwrap_or(auto_margin);
-            let free_in_line = line_cross[li] - item.outer_cross();
-            // §8.1 and §9.6 step 14: an `auto` cross margin takes the free
-            // space of the line and wins over `align-self`. With no free
-            // space (the item overflows), it is 0.
-            let cross_autos = usize::from(item.margin_cross_start.is_none())
-                + usize::from(item.margin_cross_end.is_none());
-            let (cross_offset, cross_margin) = if cross_autos > 0 {
-                let share = free_in_line.max(0.0) / cross_autos as f32;
-                (0.0, item.margin_cross_start.unwrap_or(share))
-            } else {
-                let offset = match item.align_self(container) {
-                    Alignment::End | Alignment::FlexEnd | Alignment::SelfEnd => free_in_line,
-                    Alignment::Center => free_in_line / 2.0,
-                    _ => 0.0,
-                };
-                (offset, item.margin_cross_start.unwrap_or(0.0))
-            };
+            let (offset, outer, margin) =
+                cross_place(item, container, line_cross[li], (first, last), axes);
             if let Some(mut fragment) = item.fragment.take() {
+                let from_start = cross_pos + offset;
+                let cross_position = margin
+                    + if axes.wrap_reverse {
+                        cross.container - from_start - outer
+                    } else {
+                        from_start
+                    };
                 let (x, y) = if axes.row {
-                    (main_pos, cross_pos + cross_offset + cross_margin)
+                    (main_pos, cross_position)
                 } else {
-                    (cross_pos + cross_offset + cross_margin, main_pos)
+                    (cross_position, main_pos)
                 };
                 fragment.border_rect.x = x;
                 fragment.border_rect.y = y;
-                if li == 0 {
-                    baseline.add(item, &fragment, container, axes.row);
-                }
+                // The lines from the top or the left.
+                let from_top = if axes.wrap_reverse {
+                    lines.len() - 1 - li
+                } else {
+                    li
+                };
+                let shared = item.shared_baseline(container).filter(|_| axes.row);
+                baselines.add(&fragment, shared, (from_top, lines.len()));
                 apply_relative_position(&mut fragment, cb);
                 fragments.push(Fragment::Box(fragment));
             }
@@ -782,78 +973,145 @@ fn place_items(
         } else {
             container_main
         },
-        first_baseline: baseline.get(),
+        baselines: baselines.get(),
     }
 }
 
-/// Chooses the first baseline of a flex container (§8.5,
+/// The place of an item in a line of the cross size `line`: the offset of its margin
+/// box from the cross start of the line, the size of the margin box, and the margin at its
+/// top or left. `shared` are the baselines of the line.
+fn cross_place(
+    item: &Item<'_>,
+    container: &ComputedStyle,
+    line: f32,
+    shared: (Option<Around>, Option<Around>),
+    axes: &Axes,
+) -> (f32, f32, f32) {
+    let free = line - item.outer_cross();
+    // §8.1 and §9.6 step 14: an `auto` cross margin takes the free
+    // space of the line and wins over `align-self`. With no free
+    // space (the item overflows), it is 0.
+    let autos = usize::from(item.margin_cross_start.is_none())
+        + usize::from(item.margin_cross_end.is_none());
+    if autos > 0 {
+        let share = free.max(0.0) / autos as f32;
+        let outer = item.outer_cross() + share * autos as f32;
+        return (0.0, outer, item.margin_cross_start.unwrap_or(share));
+    }
+    let offset = match (item.shared_baseline(container), shared) {
+        (Some(Shared::First), (Some(line), _)) => {
+            line.before - item.around_baseline(Shared::First, axes).before
+        }
+        (Some(Shared::Last), (_, Some(line))) => {
+            free - line.after + item.around_baseline(Shared::Last, axes).after
+        }
+        _ => distribute_cross(item.align_self(container), free, 1, axes).0,
+    };
+    (
+        offset,
+        item.outer_cross(),
+        item.margin_cross_start.unwrap_or(0.0),
+    )
+}
+
+/// Chooses the baselines of a flex container (§8.5,
 /// <https://www.w3.org/TR/css-flexbox-1/#flex-baselines>) from the items of
-/// its first line, in visual order (as Chromium: in `row-reverse` and
-/// `column-reverse` the last item in order-modified document order comes
-/// first).
+/// its first and of its last line, in visual order (as Chromium: in
+/// `row-reverse` and `column-reverse` the last item in order-modified
+/// document order comes first).
 #[derive(Default)]
 struct BaselineChoice {
-    /// The baseline of the first item.
+    /// The baseline of the first item of the first line.
     first_item: Option<f32>,
-    /// The baseline of the first item that participates in baseline
-    /// alignment.
-    aligned: Option<f32>,
+    /// The baseline that the items of the first line share: of those that
+    /// align by their first baselines, else by their last baselines.
+    first_shared: [Option<f32>; 2],
+    /// The baseline of the last item of the last line.
+    last_item: Option<f32>,
+    /// The baseline that the items of the last line share, like
+    /// `first_shared`.
+    last_shared: [Option<f32>; 2],
 }
 
 impl BaselineChoice {
-    /// Adds an item of the first line, placed at its final position before
-    /// relative positioning (relative offsets do not move the baseline).
-    /// An item without a baseline gets one from its bottom border edge.
+    /// Adds an item of line `line` of `count`, placed at its final position
+    /// before relative positioning (relative offsets do not move the
+    /// baseline).
     fn add(
         &mut self,
-        item: &Item<'_>,
         fragment: &BoxFragment,
-        container: &ComputedStyle,
-        row: bool,
+        shared: Option<Shared>,
+        (line, count): (usize, usize),
     ) {
-        let baseline = fragment.border_rect.y
-            + fragment
-                .first_baseline
-                .unwrap_or(fragment.border_rect.height);
-        self.first_item.get_or_insert(baseline);
-        // Only items of a row container with no `auto` cross margin
-        // participate in baseline alignment.
-        let participates = row
-            && item.align_self(container) == Alignment::Baseline
-            && item.margin_cross_start.is_some()
-            && item.margin_cross_end.is_some();
-        if participates {
-            self.aligned.get_or_insert(baseline);
+        let baseline = |last| fragment.border_rect.y + alignment_baseline(fragment, last);
+        if line == 0 {
+            self.first_item.get_or_insert(baseline(false));
+        }
+        if line + 1 == count {
+            self.last_item = Some(baseline(true));
+        }
+        if let Some(shared) = shared {
+            let value = baseline(shared == Shared::Last);
+            if line == 0 {
+                self.first_shared[shared as usize].get_or_insert(value);
+            }
+            if line + 1 == count {
+                self.last_shared[shared as usize].get_or_insert(value);
+            }
         }
     }
 
-    /// The container's first baseline: a baseline-aligned item's, else the
-    /// first item's; `None` without items.
-    fn get(&self) -> Option<f32> {
-        self.aligned.or(self.first_item)
+    /// The container's baselines; `None` without items.
+    fn get(&self) -> Baselines {
+        Baselines {
+            first: self.first_shared[0]
+                .or(self.first_shared[1])
+                .or(self.first_item),
+            last: self.last_shared[1]
+                .or(self.last_shared[0])
+                .or(self.last_item),
+        }
     }
 }
 
-fn flip(a: Alignment) -> Alignment {
-    match a {
-        Alignment::FlexStart => Alignment::FlexEnd,
-        Alignment::FlexEnd => Alignment::FlexStart,
-        other => other,
+/// Where `count` lines or items go in an axis with the space `free` left
+/// over (negative if they overflow): the space before the first of them, from
+/// the left or the top, and the space added between two of them. `reversed` is
+/// true if the axis runs to the left or up.
+///
+/// `space-between` without space to share is `flex-start`; the other
+/// distributions and the `safe` alignments are then `start`, which does not
+/// depend on the direction of the axis (measured in Chrome 159).
+fn distribute(align: Alignment, free: f32, count: usize, reversed: bool) -> (f32, f32) {
+    if align.is_safe() && free < 0.0 {
+        return (0.0, 0.0);
     }
-}
-
-/// Returns (offset before the first item, extra space between items).
-/// The space distributions fall back to `center` when there is no free
-/// space (or for `space-between`, to start).
-fn distribute(align: Alignment, free: f32, count: usize) -> (f32, f32) {
     let n = count as f32;
-    match align {
-        Alignment::End | Alignment::FlexEnd | Alignment::Right => (free, 0.0),
+    let (flex_start, flex_end) = if reversed { (free, 0.0) } else { (0.0, free) };
+    match align.position() {
+        Alignment::End | Alignment::SelfEnd | Alignment::Right => (free, 0.0),
+        Alignment::FlexEnd => (flex_end, 0.0),
+        Alignment::Center => (free / 2.0, 0.0),
         Alignment::SpaceBetween if count > 1 && free > 0.0 => (0.0, free / (n - 1.0)),
         Alignment::SpaceAround if count > 0 && free > 0.0 => (free / n / 2.0, free / n),
         Alignment::SpaceEvenly if count > 0 && free > 0.0 => (free / (n + 1.0), free / (n + 1.0)),
-        Alignment::Center | Alignment::SpaceAround | Alignment::SpaceEvenly => (free / 2.0, 0.0),
-        _ => (0.0, 0.0),
+        Alignment::Start
+        | Alignment::SelfStart
+        | Alignment::Left
+        | Alignment::SpaceAround
+        | Alignment::SpaceEvenly => (0.0, 0.0),
+        _ => (flex_start, 0.0),
+    }
+}
+
+/// [`distribute`] in the cross axis, with the space before the first line or
+/// item from the cross start.
+fn distribute_cross(align: Alignment, free: f32, count: usize, axes: &Axes) -> (f32, f32) {
+    let (before, between) = distribute(align, free, count, axes.wrap_reverse);
+    if axes.wrap_reverse {
+        (free - before - between * gap_count(count), between)
+    } else {
+        (before, between)
     }
 }
 

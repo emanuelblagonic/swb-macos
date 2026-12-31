@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: flex and grid containers align as in Chrome
+
+- Looked at 40 pages beside Chrome. The most frequent difference was the place of boxes in rows: links a few px too high, buttons in a
+  column in place of a row, images without a height.
+- Baselines (first and last), `wrap-reverse`, `safe`, percentage heights inside items, and form fields that shrink now act as in Chrome
+  159 (ADR 0200). Of 100 random flex containers 53 were equal before, now 98 to 100; of 100 random grids 70, now 97 to 100.
+- What an item with an `auto` height gives to a percentage inside is not yes or no: a flexible item in a column without a height has a height that is
+  fixed, but no base for percentages. 10,288 cases, one for each way to combine them, agree in all but 20.
+- 756 measured cases are a test now. They have no text, so they hold on each system.
+- The full check on the Mac: 8,808 tests passed, 1 failed: `module_graph_probe_cases_match_chromium`, which depends on the order of the
+  network answers (2 of 3 alone, as before). Linux: linted, not run.
+
 ## 2026-12-31: conditions of JavaScript that jump
 
 - Counted first: 956 million instructions on eight large pages. The most frequent ones are moves, named reads, and chains of `x.tag === 5`, not
