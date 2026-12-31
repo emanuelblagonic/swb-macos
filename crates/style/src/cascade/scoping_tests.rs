@@ -7,6 +7,7 @@
 use swb_css::MediaEnvironment;
 use swb_dom::{Document, ShadowRootInit, ShadowRootMode, SlotAssignment, parse_html};
 
+use super::shadow_tests::tree_of_fill;
 use super::test_util::{base, compute_element_styles, compute_pseudo_element_style, node};
 use super::*;
 use crate::cssom::sheet::StyleMemory;
@@ -444,4 +445,43 @@ fn scoped_rules_do_not_share_styles_across_trees() {
     let map = styles(&doc, "", &[(ra, ":host { color: rgb(0, 128, 0) }")]);
     assert_eq!(color(&map, a), GREEN);
     assert_eq!(color(&map, b), BLACK);
+}
+
+/// A reference belongs to the tree of the element that declares it (ADR 0204), also
+/// where another element inherits it, and equal rules of two trees do not share a style.
+#[test]
+fn references_keep_the_tree_of_their_declaration() {
+    let mut doc = parse_html(
+        "<!DOCTYPE html><div id=h><svg><rect id=light /></svg></div>\
+         <div id=k></div>",
+    );
+    let markup = "<svg><rect id=inherits /><rect class=own id=own /><rect id=own2 class=own />\
+        <g class=own><rect id=child /></g></svg><slot></slot>";
+    let roots = ["h", "k"].map(|id| {
+        let host = node(&doc, id);
+        shadow(&mut doc, host, markup)
+    });
+    let css = "div { fill: url(#g) }";
+    let sheet = ".own { fill: url(#g); clip-path: url(#c); mask: url(#m), none } \
+        ::slotted(svg) { fill: url(#s) }";
+    let map = styles(&doc, css, &roots.map(|root| (root, sheet)));
+    let style = |node| map.get(node).expect("a style");
+    for root in roots {
+        assert_eq!(
+            tree_of_fill(style(in_root(&doc, root, "inherits"))),
+            NodeId::DOCUMENT
+        );
+        for id in ["own", "own2", "child"] {
+            assert_eq!(tree_of_fill(style(in_root(&doc, root, id))), root, "{id}");
+        }
+        let own = style(in_root(&doc, root, "own2"));
+        assert!(matches!(&own.clip_path, ClipPath::Url(url) if url.tree() == root));
+        let [MaskImage::Reference(mask), MaskImage::None] = &own.mask_image[..] else {
+            panic!("{:?}", own.mask_image);
+        };
+        assert_eq!((mask.text(), mask.tree()), ("m", root));
+    }
+    // `::slotted()` declares it on an element of the document.
+    let light = style(node(&doc, "light"));
+    assert_eq!(tree_of_fill(light), NodeId::DOCUMENT);
 }

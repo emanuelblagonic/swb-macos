@@ -36,6 +36,7 @@ use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, Size, StickyCach
 use swb_style::{
     BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, ConicGradient, Image,
     LinearGradient, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
+    TreeReference,
 };
 
 use crate::background;
@@ -392,7 +393,7 @@ pub(crate) fn layers(
 /// is past the limits.
 fn element_layer(
     (style, i): (&ComputedStyle, usize),
-    id: &str,
+    id: &TreeReference,
     border: Rect,
     effects: &BoxEffectsPass<'_>,
 ) -> MaskLayer {

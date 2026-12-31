@@ -11,6 +11,7 @@ use std::time::Duration;
 use swb_engine::{ChosenFile, FileRequest, Key, Modifiers, Page, Size};
 
 mod common;
+use common::script_lines::compare;
 use common::{OnePage, click, new_page, node, on_page_thread, pump_for};
 
 const PAGE: &str = "<!DOCTYPE html><style>form>*,iframe{display:block;height:20px}</style>\
@@ -219,6 +220,36 @@ fn scripts_set_files() {
              InvalidStateError|0|2|2|||0"
         );
     });
+}
+
+/// A script puts files in a `DataTransfer` and gives them to an input.
+#[test]
+fn data_transfer_items_match_chrome() {
+    compare(
+        "<!DOCTYPE html><meta charset=utf-8><input type=file id=one>\
+         <input type=file id=many multiple><input id=t value=abc>",
+        include_str!("data/transfer-items.js"),
+        include_str!("data/transfer-items.txt"),
+        &[
+            // `getAsFileSystemHandle` is absent.
+            ("names", ",\"getAsFileSystemHandle\"", ""),
+            // Chrome empties the list of the `DataTransfer` too, and fills it again.
+            ("user picks later", "[[0,0,true],2]", "[[0,1,false],0]"),
+        ],
+    );
+}
+
+/// A script fills a form that it does not put into the document.
+#[test]
+fn entries_of_forms_outside_the_document_match_chrome() {
+    compare(
+        "<!DOCTYPE html><meta charset=utf-8><form id=other></form><script>\
+         customElements.define('x-v', class extends HTMLElement { static formAssociated = true; \
+         constructor() { super(); this.attachInternals().setFormValue('custom') } });</script>",
+        include_str!("data/form-entries.js"),
+        include_str!("data/form-entries.txt"),
+        &[],
+    );
 }
 
 #[test]

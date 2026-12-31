@@ -18,8 +18,13 @@
 //! or to an element that an enclosing instance already copies is a cycle
 //! and has no instance. The layout draws nothing for a `use` without an
 //! instance.
+//!
+//! A `use` element in a shadow tree refers to the elements of that tree only,
+//! also if it has no element with the `id` but the document has one (ADR 0204;
+//! measured in Chrome 159).
 
 use std::collections::VecDeque;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use foldhash::{HashMap, HashMapExt};
@@ -53,12 +58,16 @@ struct Pending {
     chain: Arc<[NodeId]>,
 }
 
-impl Styler<'_> {
-    /// Computes the instance trees of all `use` elements of the document.
+/// The elements with an `id`, by the root of their tree: each tree is read once.
+type Ids<'d> = HashMap<NodeId, std::collections::HashMap<&'d str, NodeId>>;
+
+impl<'a> Styler<'a> {
+    /// Computes the instance trees of all `use` elements of the document and of its
+    /// shadow trees.
     pub(super) fn expand_uses(&mut self, map: &mut StyleMap) {
         let mut queue: VecDeque<Pending> = self
             .doc
-            .descendants(NodeId::DOCUMENT)
+            .shadow_including_descendants(NodeId::DOCUMENT)
             .filter(|&n| self.doc.element(n).is_some_and(is_svg_use))
             .map(|node| Pending {
                 scope: None,
@@ -70,15 +79,13 @@ impl Styler<'_> {
         if queue.is_empty() {
             return;
         }
-        let ids = self.doc.element_ids();
+        let mut ids = Ids::new();
         let mut budget = MAX_INSTANCE_ELEMENTS;
         // The Bloom filter holds the ancestors of the element that the
         // main pass styles: it cannot serve an instance tree.
         let filter = self.filter.take();
-        // The copies are in the document, not in the shadow tree where that
-        // pass ended. No query container applies to them (departure: those
-        // around the `use` element should).
-        self.scope = NodeId::DOCUMENT;
+        // No query container applies to the copies (departure: those around the
+        // `use` element should).
         self.containers.leave_all();
         while let Some(pending) = queue.pop_front() {
             if budget == 0 {
@@ -88,7 +95,7 @@ impl Styler<'_> {
                 );
                 break;
             }
-            self.expand_use(map, &ids, pending, &mut budget, &mut queue);
+            self.expand_use(map, &mut ids, pending, &mut budget, &mut queue);
         }
         self.filter = filter;
     }
@@ -98,7 +105,7 @@ impl Styler<'_> {
     fn expand_use(
         &mut self,
         map: &mut StyleMap,
-        ids: &std::collections::HashMap<&str, NodeId>,
+        ids: &mut Ids<'a>,
         pending: Pending,
         budget: &mut usize,
         queue: &mut VecDeque<Pending>,
@@ -110,6 +117,9 @@ impl Styler<'_> {
         if use_style.display == Display::None || chain.len() >= MAX_USE_DEPTH {
             return;
         }
+        // The rules of the tree of the `use` element match the copies: it is the tree
+        // of the originals too.
+        self.scope = self.doc.root(node);
         let Some(target) = self.use_target(node, ids) else {
             return;
         };
@@ -140,14 +150,14 @@ impl Styler<'_> {
     }
 
     /// The element that `use` element `node` references: an SVG element
-    /// found by the fragment of a local `href`.
-    fn use_target(
-        &self,
-        node: NodeId,
-        ids: &std::collections::HashMap<&str, NodeId>,
-    ) -> Option<NodeId> {
+    /// of the tree `self.scope`, found by the fragment of a local `href`.
+    fn use_target(&self, node: NodeId, ids: &mut Ids<'a>) -> Option<NodeId> {
         let href = self.doc.element(node)?.svg_href()?.trim();
         let id = href.strip_prefix('#')?;
+        let ids = match ids.entry(self.scope) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => new.insert(self.doc.element_ids_in(self.scope)),
+        };
         let target = *ids.get(id)?;
         let e = self.doc.element(target)?;
         (e.name.ns == ns!(svg)).then_some(target)

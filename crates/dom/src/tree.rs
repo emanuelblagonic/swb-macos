@@ -1426,8 +1426,13 @@ impl Document {
     /// The first element with each `id` attribute value, in one pass: the
     /// index for many lookups (`element_by_id` scans the tree).
     pub fn element_ids(&self) -> HashMap<&str, NodeId> {
+        self.element_ids_in(NodeId::DOCUMENT)
+    }
+
+    /// [`Document::element_ids`] of the tree of `root`, for example a shadow root.
+    pub fn element_ids_in(&self, root: NodeId) -> HashMap<&str, NodeId> {
         let mut ids = HashMap::new();
-        for node in self.descendants(NodeId::DOCUMENT) {
+        for node in self.descendants(root) {
             if let Some(id) = self.element(node).and_then(ElementData::id) {
                 ids.entry(id).or_insert(node);
             }

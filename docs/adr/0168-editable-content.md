@@ -164,7 +164,7 @@ In short:
   selection, if an end is between two blocks with `contenteditable="false"`.
 - End goes before the space where a line wraps: a place in the text has one
   caret, not two.
-- `DataTransfer.items` and `files` are empty.
+- `DataTransfer.items` and `files` have only what scripts add, not the images of a paste.
 - `isComposing` and the inner structure of the mutation records are not
   compared.
 

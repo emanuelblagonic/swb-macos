@@ -30,8 +30,8 @@ containers. Sections 2 and later follow with the steps that add them.
 
 The values come from `tools/probes/aspect-ratio-controls.json` (542 cases, 613 rows, three equal
 runs in Chromium 148). `crates/engine/tests/aspect_ratio_controls.rs` checks every row; the rows
-that differ are in its `DEPARTURES` table (61 rows with the reason of each; 57 in the macOS port, where a
-slider has its own size).
+that differ are in its `DEPARTURES` table (61 rows with the reason of each; 43 in this port, 18 of them on
+macOS: ADR 0202 gives boxes a least width, and fields have their own sizes).
 
 **Buttons** (`<button>`, `input type=button|submit|reset`), **check boxes, radio buttons,
 selects and text areas** follow the ratio in both axes, as blocks do (`aspect::applies_to`):

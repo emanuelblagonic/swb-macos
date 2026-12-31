@@ -121,7 +121,8 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
 | Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | cbc7ce85 | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
-| Look of a file field: a button (`::file-selector-button`) and the names beside it | macOS (`swb_style::FIELD_PARTS`) | this commit | 0195 | English texts; the button stays on the left with `dir=rtl` |
+| `DataTransfer.items`, `DataTransferItemList`, `DataTransferItem`: a script fills `input.files` | All | this commit | none | No `getAsFileSystemHandle`; `webkitGetAsEntry()` gives `null`; 10,000 files; no drag and drop |
+| Look of a file field: a button (`::file-selector-button`) and the names beside it | macOS (`swb_style::FIELD_PARTS`) | 9f6a8a67 | 0195 | English texts; the button stays on the left with `dir=rtl` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
 
 ### WebGL (needs the feature `webgl`)
@@ -252,10 +253,18 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   start. A percentage height counts inside flex items with a definite height, and in an image or an inline block that stands
   beside blocks. A form field with a percentage width shrinks in a row. `getComputedStyle` gives `safe` and `last baseline`.
 - `min-content`, `max-content`, `fit-content` and `stretch` act in all size properties and in all containers (ADR 0202); before, only in the
-  `width` of blocks. An image or a box with a ratio in a row or an area with a definite height takes its width from that height.
+  `width` of blocks. An image or a box with a ratio in a row or an area with a definite height takes its width from that height. A box that takes its width from its
+  height through its ratio is at least as wide as its content.
 - A percentage height is one of the container's height after its `min-height` and `max-height`; a button with a definite height is a base for the boxes in it;
   boxes that fit their contents count pictures with a percentage height or width as Chrome does; a row of a table takes its baseline from the final layout of
   its cells (ADR 0202).
+- `url(#id)` in `fill`, `stroke`, `clip-path` and `mask`, and the `href` of `<use>`, gradients and patterns, find the element in the tree of the element that has the
+  declaration, the document or a shadow tree (ADR 0204). Before, they found only elements of the document, also from a shadow tree.
+- `new FormData(form)` has the entries of a form that is not in the document; before, it was empty. The `form` attribute of a control counts only while the
+  control is in a document.
+- Radio buttons of a form or a tree outside the document have groups; before, several of a group could be checked. In all groups the newest button wins, as in Chrome (inserted, moved or
+  renamed while it is checked, or checked by its attribute); before, the last one in the tree won.
+- A form body is at most 512 MB, and the files that a script gives to an input are at most 256 MB together.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and
   `@container` outside of style rules, a rule does not end at `;`: `@media all { a {}; b {} }` has no `b`, as in Chrome.
 - A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their

@@ -14,13 +14,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use swb_dom::{Document, NodeId};
-use swb_web::ChosenFile;
+use swb_web::{ChosenFile, ChosenFiles, MAX_FILE_BYTES};
 
 use super::{ControlType, Forms, InputType};
-
-/// The most bytes that the file inputs of a document hold: the budget of the
-/// Blob URLs of a page.
-pub(crate) const MAX_FILE_BYTES: usize = 256 << 20;
 
 /// The most files of an input.
 const MAX_FILES: usize = 10_000;
@@ -30,13 +26,53 @@ const MAX_FILES: usize = 10_000;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Files {
     /// The files, with the time of the change (a counter).
-    map: HashMap<NodeId, (u64, Rc<[ChosenFile]>)>,
+    map: HashMap<NodeId, (u64, ChosenFiles)>,
     time: u64,
-    /// The inputs that hold some bytes: the address of the bytes, which several inputs
-    /// can share, and the number of holders.
-    held: HashMap<*const Vec<u8>, usize>,
-    /// The bytes of `held`.
+    /// The memory of the files.
+    held: Held,
+}
+
+/// The memory that the files of inputs hold. Several inputs can share a file, and several files
+/// can share their bytes.
+#[derive(Clone, Debug, Default)]
+struct Held {
+    /// The number of holders for the address of a file or of its bytes.
+    holders: HashMap<*const (), usize>,
+    /// The bytes of `holders`.
     bytes: usize,
+}
+
+impl Held {
+    /// The parts of `file`: their address and size.
+    fn parts(file: &Arc<ChosenFile>) -> [(*const (), usize); 2] {
+        let data = file.data.len();
+        [
+            (Arc::as_ptr(file).cast(), file.size() - data),
+            (Arc::as_ptr(&file.data).cast(), data),
+        ]
+    }
+
+    fn take(&mut self, file: &Arc<ChosenFile>) {
+        for (part, size) in Held::parts(file) {
+            let holders = self.holders.entry(part).or_insert(0);
+            if *holders == 0 {
+                self.bytes += size;
+            }
+            *holders += 1;
+        }
+    }
+
+    fn release(&mut self, file: &Arc<ChosenFile>) {
+        for (part, size) in Held::parts(file) {
+            if let Entry::Occupied(mut holders) = self.holders.entry(part) {
+                *holders.get_mut() -= 1;
+                if *holders.get() == 0 {
+                    holders.remove();
+                    self.bytes -= size;
+                }
+            }
+        }
+    }
 }
 
 impl Files {
@@ -59,24 +95,14 @@ impl Files {
             return;
         };
         for file in &*files {
-            if let Entry::Occupied(mut holders) = self.held.entry(Arc::as_ptr(&file.data)) {
-                *holders.get_mut() -= 1;
-                if *holders.get() == 0 {
-                    holders.remove();
-                    self.bytes -= file.data.len();
-                }
-            }
+            self.held.release(file);
         }
     }
 
-    fn insert(&mut self, node: NodeId, files: Rc<[ChosenFile]>) {
+    fn insert(&mut self, node: NodeId, files: ChosenFiles) {
         self.remove(node);
         for file in &*files {
-            let holders = self.held.entry(Arc::as_ptr(&file.data)).or_insert(0);
-            if *holders == 0 {
-                self.bytes += file.data.len();
-            }
-            *holders += 1;
+            self.held.take(file);
         }
         self.time += 1;
         if !files.is_empty() {
@@ -87,7 +113,7 @@ impl Files {
     /// Drops the oldest files of inputs outside the document, except those of `node`,
     /// while there are too many bytes. False if there still are.
     fn make_room(&mut self, doc: &Document, node: NodeId) -> bool {
-        if self.bytes <= MAX_FILE_BYTES {
+        if self.held.bytes <= MAX_FILE_BYTES {
             return true;
         }
         let mut old: Vec<(u64, NodeId)> = self
@@ -99,7 +125,7 @@ impl Files {
         old.sort_unstable();
         for (_, other) in old {
             self.remove(other);
-            if self.bytes <= MAX_FILE_BYTES {
+            if self.held.bytes <= MAX_FILE_BYTES {
                 return true;
             }
         }
@@ -109,21 +135,17 @@ impl Files {
 
 impl Forms {
     /// The files of `node`.
-    pub(crate) fn files(&self, node: NodeId) -> Rc<[ChosenFile]> {
+    pub(crate) fn files(&self, node: NodeId) -> ChosenFiles {
         let files = self.files.map.get(&node);
         files.map(|(_, files)| Rc::clone(files)).unwrap_or_default()
     }
 
     /// Sets the files of the file input `node`, which can be outside the
     /// document. False if they are too large: then it has none.
-    pub(crate) fn set_files(
-        &mut self,
-        doc: &Document,
-        node: NodeId,
-        files: Rc<[ChosenFile]>,
-    ) -> bool {
+    pub(crate) fn set_files(&mut self, doc: &Document, node: NodeId, files: ChosenFiles) -> bool {
         let all = Rc::make_mut(&mut self.files);
-        let fits = files.len() <= MAX_FILES && {
+        let size: usize = files.iter().map(|file| file.size()).sum();
+        let fits = files.len() <= MAX_FILES && size <= MAX_FILE_BYTES && {
             all.insert(node, files);
             all.make_room(doc, node)
         };
@@ -165,7 +187,7 @@ impl Forms {
 
 /// The `value` of a file input: the path is not for the page to see.
 /// <https://html.spec.whatwg.org/multipage/input.html#dom-input-value-filename>
-pub(crate) fn file_value(files: &[ChosenFile]) -> String {
+pub(crate) fn file_value(files: &[Arc<ChosenFile>]) -> String {
     match files.first() {
         Some(file) => format!("C:\\fakepath\\{}", file.name),
         None => String::new(),

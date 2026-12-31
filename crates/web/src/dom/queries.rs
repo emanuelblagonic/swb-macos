@@ -65,7 +65,7 @@ fn with_matcher<T>(
     let controls = list
         .iter()
         .any(|s| s.state_dependencies().intersects(CONTROL_STATES));
-    let states = engine_mut(cx.rt)?.element_states(controls);
+    let states = engine_mut(cx.rt)?.element_states(controls.then_some(node));
     let mut matcher = Matcher::new(dom(cx.rt)?, &states, node);
     Ok(f(&mut matcher, &list))
 }

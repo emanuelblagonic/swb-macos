@@ -6,29 +6,36 @@
 //! with their `File` objects is made at the first look and stays the same object until the
 //! files change.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmResult};
 
-use super::{BlobBytes, BlobData, FileInfo, new_blob_object};
+use super::{BlobBytes, BlobData, EngineFile, FileInfo, blob_of, new_blob_object};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
-use crate::host::ChosenFile;
+use crate::host::{ChosenFile, ChosenFiles, MAX_FILE_BYTES};
 use crate::state::{
     Slot, WebState, engine_mut, remove_side_object, set_side_object, side_object, side_objects,
 };
 
 /// The state of a `FileList` object.
+#[derive(Default)]
 pub(crate) struct FileListState {
     files: Vec<Gc<Object>>,
-    /// The engine's files that the objects are made from.
-    chosen: Rc<[ChosenFile]>,
+    /// The engine's files of the objects; `None` for the list of a `DataTransfer` that no
+    /// input had since its last change.
+    chosen: Option<ChosenFiles>,
+    /// The inputs that a script gave the list to.
+    inputs: BTreeSet<NodeId>,
 }
 
 impl FileListState {
-    fn is_for(&self, files: &Rc<[ChosenFile]>) -> bool {
-        Rc::ptr_eq(&self.chosen, files) || (self.chosen.is_empty() && files.is_empty())
+    fn is_for(&self, files: &ChosenFiles) -> bool {
+        (self.files.is_empty() && files.is_empty())
+            || (self.chosen.as_ref()).is_some_and(|chosen| Rc::ptr_eq(chosen, files))
     }
 }
 
@@ -40,7 +47,9 @@ impl GenericData for FileListState {
     }
 
     fn heap_size(&self) -> usize {
-        size_of::<FileListState>() + self.files.capacity() * size_of::<Gc<Object>>()
+        let chosen = self.chosen.as_ref().map_or(0, |files| files.len());
+        size_of::<FileListState>()
+            + (self.files.capacity() + chosen + 2 * self.inputs.len()) * size_of::<Gc<Object>>()
     }
 }
 
@@ -56,22 +65,27 @@ pub(crate) fn file_object(
         file: Some(FileInfo {
             name: file.name.clone(),
             last_modified: file.last_modified,
+            chosen: EngineFile::default(),
         }),
     };
     new_blob_object(rt, realm, data)
 }
 
-/// The engine's file for the data of a `File`.
-pub(crate) fn chosen_file(data: &BlobData) -> ChosenFile {
-    let (name, last_modified) = match &data.file {
-        Some(file) => (file.name.clone(), file.last_modified),
-        None => (String::new(), 0),
+/// The engine's file for the data of a `File`: the same one while something has it.
+pub(crate) fn chosen_file(data: &BlobData) -> Arc<ChosenFile> {
+    let make = |name: &str, last_modified| {
+        Arc::new(ChosenFile {
+            name: name.to_owned(),
+            content_type: data.kind.clone(),
+            last_modified,
+            data: data.bytes.shared(),
+        })
     };
-    ChosenFile {
-        name,
-        content_type: data.kind.clone(),
-        last_modified,
-        data: data.bytes.shared(),
+    match &data.file {
+        Some(info) => info
+            .chosen
+            .get_or_make(|| make(&info.name, info.last_modified)),
+        None => make("", 0),
     }
 }
 
@@ -87,7 +101,8 @@ pub(crate) fn files_of_input(cx: &mut Cx<'_>, node: NodeId) -> b::Result<Option<
     }
     let mut list = FileListState {
         files: Vec::with_capacity(files.len()),
-        chosen: Rc::clone(&files),
+        chosen: Some(Rc::clone(&files)),
+        inputs: BTreeSet::new(),
     };
     for file in &*files {
         let object = file_object(cx.rt, cx.realm(), file)?;
@@ -100,13 +115,81 @@ pub(crate) fn files_of_input(cx: &mut Cx<'_>, node: NodeId) -> b::Result<Option<
     Ok(Some(object))
 }
 
-/// A list without files (`DataTransfer.files`).
-pub(crate) fn empty_file_list(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
+/// A list with the `File` objects `files` (`DataTransfer.files`).
+pub(crate) fn file_list_of(cx: &mut Cx<'_>, files: Vec<Gc<Object>>) -> b::Result<Gc<Object>> {
     let handle = cx.rt.alloc_host_data(FileListState {
-        files: Vec::new(),
-        chosen: Rc::new([]),
+        files,
+        ..FileListState::default()
     })?;
     Ok(cx.rt.new_host_object(cx.realm(), g::FILE_LIST, handle)?)
+}
+
+/// The engine's files of `list`, made now if the list has none; `None` if they are larger than
+/// the files of an input can be. Nothing is copied before that is known.
+fn chosen_of(rt: &mut Runtime, list: Gc<Object>) -> b::Result<Option<ChosenFiles>> {
+    let state = state_of(rt, list)?;
+    if let Some(chosen) = &state.chosen {
+        return Ok(Some(Rc::clone(chosen)));
+    }
+    let objects = state.files.clone();
+    let mut size = 0_u64;
+    for file in &objects {
+        if let Some(data) = blob_of(rt, (*file).into()) {
+            let name = data.file.as_ref().map_or(0, |info| info.name.len());
+            size = size
+                .saturating_add(data.bytes.len())
+                .saturating_add((name + data.kind.len()) as u64);
+        }
+    }
+    if size > MAX_FILE_BYTES as u64 {
+        return Ok(None);
+    }
+    let files = objects
+        .iter()
+        .filter_map(|file| blob_of(rt, (*file).into()));
+    let chosen: ChosenFiles = files.map(chosen_file).collect();
+    state_of(rt, list)?.chosen = Some(Rc::clone(&chosen));
+    Ok(Some(chosen))
+}
+
+/// Changes the files of `list`, the list of a `DataTransfer`, to `files`. The inputs that
+/// still have the list get them too (measured).
+pub(crate) fn replace_files(
+    cx: &mut Cx<'_>,
+    list: Gc<Object>,
+    files: Vec<Gc<Object>>,
+) -> b::Result<()> {
+    let state = state_of(cx.rt, list)?;
+    state.files = files;
+    // The old files live until the inputs have the new ones: those in both are not made again.
+    let old = state.chosen.take();
+    let inputs = std::mem::take(&mut state.inputs);
+    for node in inputs {
+        let has_list = side_object(cx.rt, node, Slot::Files)? == Some(list);
+        let now = engine_mut(cx.rt)?.control_files(node);
+        let same = |(now, old): (&ChosenFiles, &ChosenFiles)| {
+            Rc::ptr_eq(now, old) || (now.is_empty() && old.is_empty())
+        };
+        if has_list && now.as_ref().zip(old.as_ref()).is_some_and(same) {
+            give_files(cx, node, list)?;
+        }
+        cx.rt.check_time()?;
+    }
+    Ok(())
+}
+
+/// Gives the input `node` the files of `list`; none if they are too large.
+fn give_files(cx: &mut Cx<'_>, node: NodeId, list: Gc<Object>) -> b::Result<()> {
+    let Some(files) = chosen_of(cx.rt, list)? else {
+        log::warn!("the files of a list need too much memory: the input has none");
+        engine_mut(cx.rt)?.set_control_files(node, ChosenFiles::default());
+        return Ok(());
+    };
+    engine_mut(cx.rt)?.set_control_files(node, files);
+    // `input.files === list` from now on (measured).
+    set_side_object(cx.rt, node, Slot::Files, list)?;
+    state_of(cx.rt, list)?.inputs.insert(node);
+    Ok(())
 }
 
 /// `input.files = list`.
@@ -117,11 +200,8 @@ pub(crate) fn set_files_of_input(cx: &mut Cx<'_>, node: NodeId, list: Value) -> 
     let Value::Object(list) = list else {
         return Err(no_list());
     };
-    let files = Rc::clone(&state_of(cx.rt, list).map_err(|_| no_list())?.chosen);
-    engine_mut(cx.rt)?.set_control_files(node, files);
-    // `input.files === list` from now on (measured).
-    set_side_object(cx.rt, node, Slot::Files, list)?;
-    Ok(())
+    state_of(cx.rt, list).map_err(|_| no_list())?;
+    give_files(cx, node, list)
 }
 
 /// The lists of inputs that have other files now let their bytes go: the engine drops the
@@ -144,7 +224,7 @@ fn no_list() -> Exception {
 /// same.
 pub(crate) fn file_input_value(rt: &mut Runtime, node: NodeId) -> VmResult<String> {
     let files = engine_mut(rt)?.control_files(node);
-    let first = files.as_deref().and_then(<[ChosenFile]>::first);
+    let first = files.as_deref().and_then(<[_]>::first);
     Ok(first.map_or_else(String::new, |file| format!("C:\\fakepath\\{}", file.name)))
 }
 

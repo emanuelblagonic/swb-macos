@@ -27,7 +27,8 @@ Chrome gives it the width that belongs to the height to which it stretches. An i
    follows from the width.
 5. **Items of a row.** A box or an image with a ratio takes its base size and its least width from its height, if it has one or stretches in a
    container with one line and a definite height. Without one, the limits of the height count. Its content is still its automatic minimum width: if that
-   is wider than what the ratio gives, the item and its container are as wide as the content (`intrinsic::least_ratio_width`).
+   is wider than what the ratio gives, the item and its container are as wide as the content (`intrinsic::least_ratio_width`). The same holds for blocks,
+   floats, inline blocks, positioned boxes, items of a grid and form fields whose width comes from their height, but not for scroll containers.
 6. **The same in content sizes.** The content sizes of a box take the height to which the box stretches as a definite one (`LayoutContext::intrinsic_stretch`), so a header
    that fits its content is as wide as its logo. It is a part of the key under which the sizes are kept.
 7. **The base of a percentage height** is the height of the container after its `min-height` and `max-height`, not before. A `<button>` with a definite
@@ -71,6 +72,7 @@ Left for later (backlog): the widths of images in the items of a grid with `auto
   | `<svg>` elements without a size | 4,800 | 2,941 | 4,797 |
   | Baselines of pictures as blocks | 800 | 710 | 800 |
   | Items of a row with a ratio and wider content | 520 | 332 | 508 |
+  | Boxes and fields with a ratio, a height and wider content (the second commit) | 2,184 | 1,078 | 2,125 |
 
 - 1,650 of these cases are a test (`crates/layout/src/size_cases.txt`). They have no text, so they hold on every system.
 

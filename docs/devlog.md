@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: icons in web components, files from scripts, radio buttons
+
+- The icons of a large shop were white squares: their masks are in the shadow trees of its components, and swb looked in the document. A reference
+  has its tree now (ADR 0204). Of 87 cases in shadow trees 24 agreed with Chrome before, 83 now; the other four are missing features.
+- The specification gives a reference the tree of its rule. Chrome gives it the tree of the element, also for `:host` and `::slotted()`. Measured before it was built.
+- `DataTransfer.items` works: upload widgets put files into it and give its `files` to an input. An input that has the list follows its later changes, as in Chrome.
+- The test of that found an older error: `new FormData(form)` was empty for a form that a script made and did not put into the page. Such a form gives its
+  entries now, also with controls that were removed from the page.
+- Radio buttons of such forms had no groups: a script that builds a form and checks one button left the others checked. The groups follow Chrome in 155 of 162
+  measured answers, outside the page and in it. In Chrome the newest button wins (inserted, moved, checked by its attribute, renamed), and a button that loses is as
+  if the user had changed it.
+- A box that takes its width from its height is at least as wide as its content (ADR 0202, section 5), as Chrome has it: 2,125 of 2,184 generated cases agree, 1,078 before.
+  This removed 16 of the 34 departures of the M28 probe, and both of those for macOS.
+- The review found that a script could make the same large file count many times, or copy it: files that scripts give to an input are at most 256 MB together now,
+  and each one is held once. A script that checks and unchecks the buttons of a large group in turn costs a walk of the group each time, in Chrome too (1.2 s for
+  8,000 buttons); swb stops that work for a task after 4 million nodes (`MAX_RADIO_WORK`).
+- The full check on the Mac: 8,834 tests passed, 7 failed, all in tests that wait for a time or an order, beside builds in another tree. Six passed alone
+  (one of them in 2 of 3 runs, again beside a build); the seventh is `probe_net` (1 of 3 alone, as before). Linux: linted, not run.
+
 ## 2026-12-31: size keywords, aspect ratios, percentage heights and the file field
 
 - The button bar of a large site ran out of its page, because `min-width: fit-content` did nothing. The keywords of the content acted in one property of one kind

@@ -51,7 +51,7 @@ pub use shape::{
     BasicShape, GeometryBox, Inset, MAX_PATH_DATA_BYTES, MAX_RELATIVE_SHAPE_POINTS,
     MAX_SHAPE_POINTS, ShapeClip, ShapePosition, ShapeRadius,
 };
-pub use svg::{ClipPath, SvgPaint};
+pub use svg::{ClipPath, SvgPaint, TreeReference};
 pub use transform::{ClipRect, InterpolatedTransform, TransformFunction, TransformOrigin};
 
 /// A generic font family keyword.

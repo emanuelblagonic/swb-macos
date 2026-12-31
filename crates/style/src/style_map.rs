@@ -95,7 +95,8 @@ pub struct StyleMap {
     ordinals: HashMap<NodeId, i32>,
     /// The instance trees of SVG `use` elements (`use_instances.rs`).
     instances: Vec<UseInstance>,
-    /// The instances of the `use` elements of the document tree.
+    /// The instances of the `use` elements of the document tree and of the shadow
+    /// trees.
     root_uses: HashMap<NodeId, InstanceId>,
     /// What the styles read of query containers (ADR 0038); empty if they
     /// read none.
@@ -317,7 +318,7 @@ impl StyleMap {
         !self.instances.is_empty() || !self.root_uses.is_empty()
     }
 
-    /// The `use` elements of the document tree and the elements that some
+    /// The `use` elements of `root_uses` and the elements that some
     /// instance tree copies.
     pub(crate) fn instance_nodes(&self) -> HashSet<NodeId> {
         let mut nodes: HashSet<NodeId> = self.root_uses.keys().copied().collect();

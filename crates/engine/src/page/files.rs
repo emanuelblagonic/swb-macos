@@ -10,6 +10,8 @@
 //! user consumes it: a page cannot open one panel after the other.
 //! <https://html.spec.whatwg.org/multipage/input.html#show-the-picker,-if-applicable>
 
+use std::sync::Arc;
+
 use swb_dom::NodeId;
 use swb_net::ClientId;
 use swb_web::ChosenFile;
@@ -96,13 +98,14 @@ impl Page {
                 return None;
             }
             // The same files again are no change.
-            let files = files.filter(|files| *doc.forms.value().files(node) != **files);
+            let old = doc.forms.value().files(node);
+            let files = files.filter(|files| !old.iter().map(|old| &**old).eq(files));
             let (kinds, fits): (&[&'static str], bool) = match files {
                 None => (&["cancel"], true),
                 Some(files) => {
                     let forms = doc.forms.value_mut();
                     let before = forms.files(node);
-                    if forms.set_files(&doc.dom, node, files.into()) {
+                    if forms.set_files(&doc.dom, node, files.into_iter().map(Arc::new).collect()) {
                         page.control_changed();
                         (&["input", "change"], true)
                     } else {

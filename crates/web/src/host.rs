@@ -384,7 +384,7 @@ pub enum FormDataValue {
     /// A string.
     Text(String),
     /// A file: an empty one without a name for a file input without a file.
-    File(ChosenFile),
+    File(Arc<ChosenFile>),
 }
 
 /// The submission value of a form-associated custom element
@@ -414,6 +414,13 @@ impl SubmissionValue {
     }
 }
 
+/// The files of a file input.
+pub type ChosenFiles = Rc<[Arc<ChosenFile>]>;
+
+/// The most bytes that the files of one input have, with their names and types, and that the
+/// different files of all inputs of a document have.
+pub const MAX_FILE_BYTES: usize = 256 << 20;
+
 /// A file of a file input.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChosenFile {
@@ -425,6 +432,13 @@ pub struct ChosenFile {
     pub last_modified: i64,
     /// The bytes.
     pub data: Arc<Vec<u8>>,
+}
+
+impl ChosenFile {
+    /// The bytes of the names and the data.
+    pub fn size(&self) -> usize {
+        self.name.len() + self.content_type.len() + self.data.len()
+    }
 }
 
 /// The decoded raster of the image that an `img` element shows, for
@@ -1402,12 +1416,12 @@ pub trait EngineHost: Any {
     }
 
     /// The states that selectors see (`:hover`, `:focus`, ...), for
-    /// `matches`, `closest` and `querySelector*`. With `controls`, the
-    /// states of the form controls (`:checked`, `:valid`, ...) are
-    /// current for the DOM as it is now; the caller asks for them only
-    /// when a selector reads them. The default has no state.
-    fn element_states(&mut self, controls: bool) -> ElementStates {
-        let _ = controls;
+    /// `matches`, `closest` and `querySelector*`. With `controls_of`, the
+    /// states of the form controls (`:checked`, `:valid`, ...) in the tree
+    /// of that node are current for the DOM as it is now; the caller asks
+    /// for them only when a selector reads them. The default has no state.
+    fn element_states(&mut self, controls_of: Option<NodeId>) -> ElementStates {
+        let _ = controls_of;
         ElementStates::default()
     }
 
@@ -1633,13 +1647,13 @@ pub trait EngineHost: Any {
 
     /// The files of an `input` of the type `file`; `None` for the other elements. The same
     /// `Rc` until they change, except for an input without files.
-    fn control_files(&mut self, node: NodeId) -> Option<Rc<[ChosenFile]>> {
+    fn control_files(&mut self, node: NodeId) -> Option<ChosenFiles> {
         let _ = node;
         None
     }
 
     /// Sets the files of an `input` of the type `file`.
-    fn set_control_files(&mut self, node: NodeId, files: Rc<[ChosenFile]>) {
+    fn set_control_files(&mut self, node: NodeId, files: ChosenFiles) {
         let _ = (node, files);
     }
 
@@ -1692,6 +1706,12 @@ pub trait EngineHost: Any {
     /// removed, or a script writes `option.selected`.
     fn set_option_initial_selected(&mut self, option: NodeId, selected: bool) {
         let _ = (option, selected);
+    }
+
+    /// The attribute `name` (`checked`, `form`, `name` or `type`) of the `input` element
+    /// `node` was set or removed. Called right after the change.
+    fn radio_attribute_changed(&mut self, node: NodeId, name: &str) {
+        let _ = (node, name);
     }
 
     /// The `selected` attribute of `option` was added or removed. Called

@@ -22,7 +22,7 @@ use super::DocumentState;
 use crate::focus;
 use crate::forms::encode::EntryValue;
 use crate::forms::{
-    FormContext, FormRequest, Submitter, entry_of, form_entries, form_submission_with,
+    FormContext, FormRequest, Forms, Submitter, entry_of, form_entries, form_submission_with,
 };
 use crate::hit_test::{download_name, link_target};
 use swb_web::{FormDataEntry, FormDataValue};
@@ -367,9 +367,17 @@ impl DocumentState {
     /// The invalid controls of `form`.
     pub(crate) fn script_invalid_controls(&mut self, form: NodeId) -> Vec<NodeId> {
         self.ensure_forms();
-        self.forms
-            .value()
-            .invalid_controls(&self.dom, form, &self.validity)
+        let own = self.forms_outside(form);
+        let forms = own.as_ref().unwrap_or(self.forms.value());
+        forms.invalid_controls(&self.dom, form, &self.validity)
+    }
+
+    /// The states of the controls in the tree of `node` if that is not the window's document:
+    /// pages also fill and check forms that they never put into it.
+    fn forms_outside(&self, node: NodeId) -> Option<Forms> {
+        let root = self.dom.shadow_including_root(node);
+        (root != NodeId::DOCUMENT)
+            .then(|| Forms::of_tree(&self.dom, root, &self.seeds, self.forms.value()))
     }
 
     /// Stores the request to submit `form`. False if the submission does
@@ -418,9 +426,10 @@ impl DocumentState {
     ) -> Vec<FormDataEntry> {
         self.process_changes();
         self.ensure_forms();
+        let own = self.forms_outside(form);
         let cx = FormContext {
             doc: &self.dom,
-            forms: self.forms.value(),
+            forms: own.as_ref().unwrap_or(self.forms.value()),
             base_url: self.base_url.value(),
             document_url: &self.url,
             encoding: self.encoding,
@@ -461,6 +470,12 @@ impl DocumentState {
     /// The checked radio button in the group of `radio`.
     pub(crate) fn script_checked_radio(&mut self, radio: NodeId) -> Option<NodeId> {
         self.ensure_forms();
+        if !crate::forms::select_is_attached(&self.dom, radio) {
+            let owner = crate::forms::current_owner(&self.dom, radio);
+            return crate::forms::group(&self.dom, radio, owner, &mut 0)
+                .into_iter()
+                .find(|&n| crate::forms::is_checked(&self.dom, &self.seeds, n));
+        }
         let forms = self.forms.value();
         forms
             .radio_group(&self.dom, radio)

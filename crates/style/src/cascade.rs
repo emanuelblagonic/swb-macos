@@ -501,6 +501,8 @@ struct CascadeContext<'a> {
     /// The custom-property maps of the previous style pass and of this one,
     /// so that equal maps are shared (ADR 0007).
     custom_pool: CustomPool,
+    /// The root of the tree of the element: `Styler::scope`.
+    tree: NodeId,
 }
 
 impl CascadeContext<'_> {
@@ -659,6 +661,7 @@ impl<'a> Styler<'a> {
                 layer_ranks: stylist.layer_ranks(&media),
                 registry,
                 custom_pool,
+                tree: NodeId::DOCUMENT,
             },
             media,
             matching: MatchingContext::new(if quirks {
@@ -873,7 +876,7 @@ impl<'a> Styler<'a> {
             is_root,
             Some((owner, fixup)),
         );
-        let sharing = sharing.filter(|_| self.shareable_animated(owner, &style));
+        let sharing = sharing.filter(|_| self.shareable(owner, &style));
         if top_layer && is_root {
             // The root keeps its box when it is in the top layer (it is the
             // fullscreen element of `YouTube`'s player): the fix-up of
@@ -1109,9 +1112,11 @@ impl<'a> Styler<'a> {
     /// reset, make no animation and keep the sharing), and so has an
     /// element with running transitions or with effects of scripts (their
     /// values are its own, also when its style can start no transition any
-    /// more).
-    fn shareable_animated(&self, owner: AnimationOwner, style: &ComputedStyle) -> bool {
+    /// more). So has one with references to SVG elements: the key of the shared
+    /// styles does not have the tree of the element.
+    fn shareable(&self, owner: AnimationOwner, style: &ComputedStyle) -> bool {
         !crate::animation::AnimationStyle::has_names(style)
+            && !style.has_references()
             && !self.has_script_effects(owner)
             && !self.has_transitions(owner)
     }
@@ -1226,6 +1231,7 @@ impl<'a> Styler<'a> {
             _ => None,
         };
         let target = target.as_ref();
+        self.cx.tree = self.scope;
         // Without container units in the rules or in the `style` attribute
         // of the element or an ancestor no value can use one: no flag to
         // read.
@@ -2173,7 +2179,8 @@ fn is_early(id: LonghandId) -> bool {
     ) || FONT_STYLE_LONGHANDS.contains(&id)
 }
 
-/// The last steps of [`compute`]: `user-select: auto` takes `none` or `all`
+/// The last steps of [`compute`]: the references to SVG elements get their tree,
+/// `user-select: auto` takes `none` or `all`
 /// from the parent (the specification defines this for the used value;
 /// Chromium and swb store it in the computed value,
 /// <https://www.w3.org/TR/css-ui-4/#propdef-user-select>), and
@@ -2187,6 +2194,7 @@ fn finish_computed(cx: &CascadeContext<'_>, parent: &ComputedStyle, style: &mut 
     if !cx.stylist.animations_enabled() {
         animated::reset_animation_properties(style, &cx.initial);
     }
+    style.enter_tree(cx.tree);
 }
 
 /// Shorthand values with `var()`, substituted and parsed once per element.

@@ -192,3 +192,48 @@ fn use_copies_after_a_shadow_tree() {
     assert_eq!(copy.fill, original.fill);
     assert_eq!(copy.stroke, original.stroke);
 }
+
+/// The root of the tree in which `fill` of `style` is looked up.
+pub(super) fn tree_of_fill(style: &ComputedStyle) -> NodeId {
+    match &style.fill {
+        SvgPaint::Url { url, .. } => url.tree(),
+        other => panic!("no reference: {other:?}"),
+    }
+}
+
+/// A `use` element in a shadow tree copies the element of that tree, with its rules, and
+/// never one of the document.
+#[test]
+fn use_elements_refer_to_their_own_tree() {
+    let mut doc = parse_html(
+        "<!DOCTYPE html><svg><rect id=r /><rect id=only /><use id=u href='#r' /></svg>\
+         <div id=h></div>",
+    );
+    let host = node(&doc, "h");
+    let root = shadow(
+        &mut doc,
+        host,
+        "<svg><g id=r fill=url(#g)><use id=in href='#p' /></g><path id=p />\
+         <use id=u href='#r' /><use id=v href='#only' /></svg>",
+    );
+    let map = styles(&doc, "rect, path { stroke: red }");
+    let document = map.use_instance(None, node(&doc, "u")).expect("a copy");
+    assert!(map.style_in(Some(document), node(&doc, "r")).is_some());
+    let copy = map
+        .use_instance(None, in_root(&doc, root, "u"))
+        .expect("a copy");
+    let r = in_root(&doc, root, "r");
+    assert_eq!(
+        tree_of_fill(map.style_in(Some(copy), r).expect("a style")),
+        root
+    );
+    let inner = map
+        .use_instance(Some(copy), in_root(&doc, root, "in"))
+        .expect("a copy");
+    let p = map
+        .style_in(Some(inner), in_root(&doc, root, "p"))
+        .expect("a style");
+    // The rule of the document does not match in the shadow tree.
+    assert_eq!((tree_of_fill(p), &p.stroke), (root, &SvgPaint::None));
+    assert!(map.use_instance(None, in_root(&doc, root, "v")).is_none());
+}

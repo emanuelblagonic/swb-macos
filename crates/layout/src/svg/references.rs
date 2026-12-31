@@ -14,7 +14,8 @@
 //! What Chrome 159 does where the specifications leave room (measured, among
 //! others with `tools/probes/svg-paint-servers.json` and `svg-masks.json`):
 //!
-//! - The reference is looked up in the whole document. A missing element, an
+//! - The reference is looked up in the tree of the element that declares it, the
+//!   document or one shadow tree (ADR 0204). A missing element, an
 //!   element of another kind, and an element with `display: none` or inside a
 //!   `display: none` subtree give the fallback color of the paint (none
 //!   without one), and no mask.
@@ -43,7 +44,9 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use swb_dom::{Document, ElementData, NodeId, ns};
-use swb_style::{ComputedStyle, Display, LengthPercentage, MaskImage, MaskType, Rgba, SvgPaint};
+use swb_style::{
+    ComputedStyle, Display, LengthPercentage, MaskImage, MaskType, Rgba, SvgPaint, TreeReference,
+};
 
 use super::clip::SameClips;
 use super::draw::{Viewport, with_alpha};
@@ -71,9 +74,9 @@ const MAX_STOPS: usize = 256;
 /// `url()`. The value is `None` for a reference that has no effect.
 #[derive(Clone, Debug, Default)]
 pub(super) struct References {
-    pub(super) servers: BTreeMap<Arc<str>, Option<Arc<Server>>>,
+    pub(super) servers: BTreeMap<TreeReference, Option<Arc<Server>>>,
     /// By the `id`.
-    pub(super) masks: BTreeMap<Arc<str>, Option<Arc<MaskDef>>>,
+    pub(super) masks: BTreeMap<TreeReference, Option<Arc<MaskDef>>>,
     /// The groups and shapes that the masks (each use) and the patterns (once)
     /// add when the content is drawn, with those of their own references.
     cost: usize,
@@ -115,7 +118,7 @@ impl References {
 }
 
 /// The `id`s of the `mask` elements that `style` refers to.
-pub(super) fn mask_ids(style: &ComputedStyle) -> impl Iterator<Item = &Arc<str>> {
+pub(super) fn mask_ids(style: &ComputedStyle) -> impl Iterator<Item = &TreeReference> {
     style.mask_image.iter().filter_map(|image| match image {
         MaskImage::Reference(id) => Some(id),
         _ => None,
@@ -625,9 +628,7 @@ impl Builder<'_> {
             if self.references.servers.contains_key(url) {
                 continue;
             }
-            let node = url
-                .strip_prefix('#')
-                .and_then(|id| self.budget.element_by_id(self.doc, id));
+            let node = self.budget.referenced(self.doc, url);
             let mut server = node.and_then(|node| self.server(node));
             if let Some(def) = &server
                 && let ServerKind::Pattern(pattern) = &def.kind
@@ -635,7 +636,7 @@ impl Builder<'_> {
             {
                 server = None;
             }
-            self.references.servers.insert(Arc::clone(url), server);
+            self.references.servers.insert(url.clone(), server);
         }
     }
 
@@ -645,9 +646,9 @@ impl Builder<'_> {
             if self.references.masks.contains_key(id) {
                 continue;
             }
-            let node = self.budget.element_by_id(self.doc, id);
+            let node = self.budget.element_by_id(self.doc, id.tree(), id.text());
             let mask = node.and_then(|node| self.mask(node));
-            self.references.masks.insert(Arc::clone(id), mask);
+            self.references.masks.insert(id.clone(), mask);
         }
     }
 
@@ -660,7 +661,7 @@ impl Builder<'_> {
             if let Some(Some(def)) = self.references.masks.get(id).cloned()
                 && !(self.budget.take_mask_layer() && self.take_content(&def.content))
             {
-                self.references.masks.insert(Arc::clone(id), None);
+                self.references.masks.insert(id.clone(), None);
             }
         }
     }
@@ -732,6 +733,7 @@ impl Builder<'_> {
         node: NodeId,
         names: &[&str],
     ) -> Option<Vec<(NodeId, &'b ElementData)>> {
+        let tree = doc.root(node);
         let mut chain: Vec<(NodeId, &ElementData)> = Vec::new();
         let mut next = Some(node);
         while let Some(node) = next.filter(|_| chain.len() < MAX_TEMPLATES) {
@@ -745,7 +747,7 @@ impl Builder<'_> {
             next = e
                 .svg_href()
                 .and_then(|href| href.trim().strip_prefix('#'))
-                .and_then(|id| self.budget.element_by_id(doc, id));
+                .and_then(|id| self.budget.element_by_id(doc, tree, id));
         }
         Some(chain)
     }

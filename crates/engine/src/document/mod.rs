@@ -280,6 +280,9 @@ impl Default for AnimationSetting {
     }
 }
 
+/// The states of form controls that selectors see.
+type ControlStates = Arc<std::collections::HashMap<NodeId, swb_css::ElementState>>;
+
 /// The state of one document. See the module documentation.
 pub struct DocumentState {
     pub(crate) dom: Document,
@@ -391,12 +394,17 @@ pub struct DocumentState {
     pub(crate) forms: Derived<Forms>,
     /// What scripts wrote to controls that have no state in `forms`.
     pub(crate) seeds: crate::forms::Seeds,
+    /// The work of the task for groups of radio buttons (see `MAX_RADIO_WORK`).
+    pub(crate) radio_work: usize,
     /// The custom validity messages of the controls and the cache of
     /// `pattern` matches (constraint validation).
     pub(crate) validity: crate::forms::ValidityCx,
     /// True if a script changed the state of a control: the element
     /// states of the controls (`:checked`, `:valid`, ...) are outdated.
     pub(crate) controls_stale: bool,
+    /// The states of the controls of the last tree outside the window's document that a
+    /// selector asked for: the generation of the DOM, the root and the states.
+    detached_states: Option<(u64, NodeId, ControlStates)>,
     /// The bytes of the values that scripts wrote to text fields and text
     /// areas (in the states and in the seeds); a budget of the document.
     pub(crate) control_bytes: usize,
@@ -712,8 +720,10 @@ impl DocumentState {
             title: Derived::new(String::new()),
             forms: Derived::new(Forms::default()),
             seeds: crate::forms::Seeds::default(),
+            radio_work: 0,
             validity: crate::forms::ValidityCx::default(),
             controls_stale: false,
+            detached_states: None,
             control_bytes: 0,
             indeterminate: std::collections::HashSet::new(),
             tree_order: Derived::new(TreeOrder::default()),
@@ -991,12 +1001,18 @@ impl swb_web::EngineHost for DocumentState {
         pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)
     }
 
-    fn element_states(&mut self, controls: bool) -> ElementStates {
-        if controls {
-            self.process_changes();
-            self.refresh_forms();
+    fn element_states(&mut self, controls_of: Option<NodeId>) -> ElementStates {
+        let Some(node) = controls_of else {
+            return self.states.clone();
+        };
+        self.process_changes();
+        self.refresh_forms();
+        let mut states = self.states.clone();
+        let root = self.dom.shadow_including_root(node);
+        if root != NodeId::DOCUMENT {
+            states.controls = self.detached_states(root);
         }
-        self.states.clone()
+        states
     }
 
     fn control_value(&mut self, node: NodeId) -> Option<String> {
@@ -1138,12 +1154,12 @@ impl swb_web::EngineHost for DocumentState {
         self.script_input_type_changed(node, old_value);
     }
 
-    fn control_files(&mut self, node: NodeId) -> Option<Rc<[swb_web::ChosenFile]>> {
+    fn control_files(&mut self, node: NodeId) -> Option<swb_web::ChosenFiles> {
         let files = || self.forms.value().files(node);
         self.is_file_input(node).then(files)
     }
 
-    fn set_control_files(&mut self, node: NodeId, files: Rc<[swb_web::ChosenFile]>) {
+    fn set_control_files(&mut self, node: NodeId, files: swb_web::ChosenFiles) {
         self.script_set_files(node, files);
     }
 
@@ -1177,6 +1193,10 @@ impl swb_web::EngineHost for DocumentState {
 
     fn set_option_initial_selected(&mut self, option: NodeId, selected: bool) {
         self.script_set_option_initial_selected(option, selected);
+    }
+
+    fn radio_attribute_changed(&mut self, node: NodeId, name: &str) {
+        self.script_radio_attribute_changed(node, name);
     }
 
     fn option_selected_attribute_changed(&mut self, option: NodeId) {
@@ -2246,6 +2266,7 @@ impl DocumentState {
     /// Processes the journal and brings the derived data up to date: the
     /// drain point after a task, a DOM change by the engine, or a parse.
     pub fn sync(&mut self) {
+        self.radio_work = 0;
         self.process_changes();
         self.refresh_forms();
     }
@@ -2257,6 +2278,7 @@ impl DocumentState {
         if !self.ensure_forms() && self.controls_stale {
             // A script changed a control without a change of the DOM.
             self.controls_stale = false;
+            self.detached_states = None;
             let states = Arc::new(self.forms.value().element_states(
                 &self.dom,
                 &self.indeterminate,
@@ -2265,6 +2287,22 @@ impl DocumentState {
             self.update_states(|s| s.controls = states);
             self.invalidate_layout();
         }
+    }
+
+    /// The states of the controls in the tree of `root`, which is not in the window's document,
+    /// for selectors.
+    fn detached_states(&mut self, root: NodeId) -> ControlStates {
+        let generation = self.dom.generation();
+        if let Some((time, tree, states)) = &self.detached_states
+            && (*time, *tree) == (generation, root)
+        {
+            return Arc::clone(states);
+        }
+        let forms = Forms::of_tree(&self.dom, root, &self.seeds, self.forms.value());
+        let states = forms.element_states(&self.dom, &self.indeterminate, &self.validity);
+        let states = Arc::new(states);
+        self.detached_states = Some((generation, root, Arc::clone(&states)));
+        states
     }
 
     /// Rebuilds the state of the form controls if the DOM changed since

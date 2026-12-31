@@ -8548,6 +8548,30 @@ impl MutationCallback {
 
 }
 
+/// The callback function type `FunctionStringCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FunctionStringCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl FunctionStringCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<FunctionStringCallback> {
+        Ok(FunctionStringCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, _realm: u32, this: swb_js::Value, data: String) -> b::Result<()> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = b::to_js::string(rt, &data)?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args)?;
+        let _ = result;
+        Ok(())
+    }
+
+}
+
 /// The callback function type `CustomElementConstructor`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CustomElementConstructor(pub swb_js::Gc<swb_js::Object>);

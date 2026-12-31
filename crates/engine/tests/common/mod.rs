@@ -12,6 +12,7 @@ pub(crate) mod live_site;
 pub(crate) mod media_probe;
 pub(crate) mod media_site;
 pub(crate) mod probe_rows;
+pub(crate) mod script_lines;
 #[cfg(feature = "webgl")]
 pub(crate) mod webgl_cases;
 

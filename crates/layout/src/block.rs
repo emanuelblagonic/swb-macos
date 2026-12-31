@@ -339,15 +339,17 @@ impl SizeLimits {
         edges: f32,
         keywords: Keywords,
     ) -> Self {
-        let (min, max) = (&style.min_width, &style.max_width);
-        SizeLimits::new(
-            keywords
-                .size(min, cb_width, style.box_sizing, edges)
-                .unwrap_or(0.0),
-            keywords
-                .max_size(max, cb_width, style.box_sizing, edges)
-                .unwrap_or(f32::INFINITY),
-        )
+        let max = keywords
+            .max_size(&style.max_width, cb_width, style.box_sizing, edges)
+            .unwrap_or(f32::INFINITY);
+        let min = keywords.min_width(style, cb_width, edges);
+        // `max-width` limits the automatic minimum.
+        let min = if style.min_width.is_auto() {
+            min.min(max)
+        } else {
+            min
+        };
+        SizeLimits::new(min, max)
     }
 
     /// True if the limits change no size.
@@ -1340,6 +1342,9 @@ fn compute_block_box<'a>(
             crate::intrinsic::block_content_sizes(ctx, base, contents, marker)
         })
     });
+    let automatic_min =
+        crate::intrinsic::block_automatic_min_width(ctx, base, contents, marker, cb.height);
+    let keywords = keywords.with_automatic_min(automatic_min);
     let (width, margin_left, _) =
         block_width_and_margins(style, cb, cb.width, &edges, ratio_width, keywords);
     let border_width = width + edges.sum().horizontal();
@@ -2060,6 +2065,8 @@ fn layout_independent_in(
         let keywords = Keywords::of_width(style, Some(fill), || {
             crate::intrinsic::content_sizes_in(ctx, ib, cb.height, None)
         });
+        let automatic_min = crate::intrinsic::automatic_min_width(ctx, ib, cb.height, None);
+        let keywords = keywords.with_automatic_min(automatic_min);
         let (w, ml, _) =
             block_width_and_margins(style, cb, available, &edges, ratio_width, keywords);
         (w, ml, None)
@@ -2361,7 +2368,9 @@ fn shrink_to_fit_width(
     let fill = fill_width(style, cb.width, available, edges);
     let sizes =
         |ctx: &mut LayoutContext<'_>| crate::intrinsic::content_sizes_in(ctx, ib, cb.height, None);
+    let automatic_min = crate::intrinsic::automatic_min_width(ctx, ib, cb.height, None);
     let keywords = Keywords::of_width(style, Some(fill), || sizes(ctx));
+    let keywords = keywords.with_automatic_min(automatic_min);
     let fit = |ctx: &mut LayoutContext<'_>| {
         let sizes = sizes(ctx);
         sizes.max.min(fill).max(sizes.min)

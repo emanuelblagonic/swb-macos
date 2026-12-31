@@ -18,7 +18,7 @@ fn is_form(dom: &Document, n: NodeId) -> bool {
 }
 
 /// The form owner of a listed element: the form that its `form` attribute
-/// names (in the same tree), else the form that the parser associated
+/// names (in the same tree, if the element is connected), else the form that the parser associated
 /// with it, else its nearest `form` ancestor (given by `ancestor`, so that
 /// a caller that walks a whole tree can track it).
 pub(crate) fn owner_with(
@@ -29,6 +29,7 @@ pub(crate) fn owner_with(
     let e = dom.element(node)?;
     if is_listed(e)
         && let Some(id) = e.attr("form")
+        && dom.is_connected(node)
     {
         return dom
             .get_element_by_id(dom.root(node), id)

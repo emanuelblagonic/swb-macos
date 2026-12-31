@@ -909,7 +909,8 @@ findings to the area where they belong.
   (M24 step 1c)
 - Size keywords (ADR 0202 made them act in all size properties and containers). What is left: a box with an
   `aspect-ratio` in a grid with a definite height and an `auto` row (Chrome 81 px, swb 70: Chrome lays the grid out more than once), and one in a
-  column whose width a `max-width` limits (Chrome gives it the height of the ratio, swb that of the content); `max-height: min-content` of tables and inline grids that stretch;
+  column whose width a `max-width` limits (Chrome gives it the height of the ratio, swb that of the content); a box with `aspect-ratio: 1` and
+  `max-height: 20px` around wider content in a flex container that fits its content (Chrome 20 x 20 px, swb as wide as the content); `max-height: min-content` of tables and inline grids that stretch;
   a form field with a percentage width and `min-width: min-content` in a row.
   `justify-self` and `justify-items` on blocks in block layout, which Chrome 159 follows (`justify-self: start` fits the content, `center` moves the
   box); the content sizes of a grid with a definite height, whose items have images with a percentage height (an `auto` row: Chrome gives the width
@@ -932,13 +933,10 @@ findings to the area where they belong.
   containers grow to their content since M28 step 4, ADR 0077)
 - Layout, `aspect-ratio` (M28 step 4, ADR 0077; the departures of
   `crates/engine/tests/aspect_ratio_controls.rs`):
-  `min-width: auto` of a box with a ratio and a definite height lets Chromium
-  grow the width to the min-content width (`minw-*`: blocks, flex and grid
-  containers, buttons, selects, check boxes; not with `overflow` other than
-  `visible`, not for text areas); swb keeps the width from the ratio, except in flex
-  items (ADR 0202). There, 12 of 520 cases differ from Chrome: wrapping containers that
-  shrink to fit, `max-height` in wrapping rows, `contain: inline-size`, and a percentage
-  height in an item that is itself a flex container. A ratio
+  the least width of a box whose width comes from its height (ADR 0202) differs from Chrome in 71 of
+  2,704 cases: wrapping containers that shrink to fit, `max-height` in wrapping rows, `contain: inline-size` (also on
+  selects and sliders), a percentage height in an item that is itself a flex container, `justify-self: stretch` on blocks, and
+  columns of a grid that Chrome sizes again after it knows the rows (120 px, swb 90). A ratio
   of 1e-9 (a height beyond the length limit): Chromium gives a height of 0 or
   the content height, swb 33,554,432 px; a width from a ratio of 1e-9 and a
   height keeps the content width in Chromium (8 px for a button). `<input
@@ -1936,6 +1934,12 @@ findings to the area where they belong.
 - Underline of large text: the underline and line-through of large text lie
   lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
   at y + 75). (M13 feature 2c)
+
+#### References of a tree (ADR 0204)
+
+- `marker`, `marker-start`, `marker-mid` and `marker-end` in inline SVG are missing (2 of the 87 cases in shadow trees, and in documents).
+- `url(https://host/page#id)` with the address of the page itself finds nothing; Chrome finds the element (charts of libraries that write the full address, pages
+  with `<base>`).
 
 #### SVG paint servers and masks (ADR 0194)
 
@@ -3327,13 +3331,11 @@ findings to the area where they belong.
   `input type=date/time/color/range/file`; button heights with
   `line-height`; `width: stretch` on inputs; `datalist` indicator widths.
   (M10 7b)
-- Engine, forms: an option that leaves a select whose state no read has
+- Engine, forms: the inputs that hold a file list of a script are known by their node alone, so an input that moves to the document of a frame does not follow
+  later changes of the list; an option that leaves a select whose state no read has
   built loses its implicit selectedness (Chromium keeps the first option
-  selected); a radio button removed and inserted again, with another one
-  checked in between, does not win as in Chromium; an ungrouped radio
-  checked by a script next to one checked by its attribute: Chromium keeps
-  both checked; a renamed checked radio stays checked (Chromium unchecks
-  it); a range value is not sanitized again when `min`, `max` or `step`
+  selected); a checked radio button that is removed, moved or joined by a newer one before anything read the states of its group does not count as beaten (7 of
+  the 162 answers in `crates/engine/tests/radio_groups.rs`); a range value is not sanitized again when `min`, `max` or `step`
   change; a disabled option on a select without a built state gives
   `selectedIndex` -1 (Chromium 0); `setAttribute('selected')` on a select
   that the user changed selects in swb (no per-option dirtiness). (M8 6c1
@@ -3804,7 +3806,7 @@ findings to the area where they belong.
   at their end tag. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- DOM members (ADR 0173), still missing. Forms: `DataTransfer.items.add()` of a file (upload widgets set `input.files` with it). Window and navigator: `visualViewport`,
+- DOM members (ADR 0173), still missing. Window and navigator: `visualViewport`,
   `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
   `resizeTo`, `stop`, `webkitRequestAnimationFrame`, `scheduler`,
   `navigator.permissions`, `locks`, `storage.persist`, `userAgentData`,
@@ -3854,8 +3856,9 @@ findings to the area where they belong.
   moves the focus ends a composition at its next step, not at the blur;
   `Selection.modify` does nothing in a text control; the address field of Linux shows no
   composition text; `PageUp` and `PageDown` do not move the caret;
-  `DataTransfer.items` is an empty array and `files` the empty `FileList`;
-  `FileList` has no files of an input; a copy writes the markup of the
+  `DataTransferItem.getAsFileSystemHandle` is absent, `webkitGetAsEntry()` gives `null`, and a
+  `DataTransfer` whose list is in an input keeps its files when the user picks others (Chrome
+  empties it); a copy writes the markup of the
   selection without computed styles; an input event's `dataTransfer` is
   not emptied after the event; a composition in a text control does not apply
   `maxlength` (Chromium keeps what fits). The cost of a motion step grows with the
@@ -5777,8 +5780,8 @@ findings to the area where they belong.
 
 - Editable content (ADR 0168), missing: a blinking caret (text
   fields lack it too), a second caret place at the end of a line that wraps,
-  drag and drop of text, `DataTransfer.items` and `files` (images that are
-  pasted), HTML on the clipboard after a copy, the underline of a composed text,
+  drag and drop of text and files, images that are pasted (`DataTransfer.files` has only what
+  scripts add), HTML on the clipboard after a copy, the underline of a composed text,
   compositions with
   their events in text fields (they get the result), `textInput` in text
   fields, spell checking, the commands of Chrome that no standard names
@@ -7064,6 +7067,8 @@ findings to the area where they belong.
   - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
     `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
     averages of 200 to 400; both pass alone.
+  - `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (the body ended early;
+    macOS, once next to two builds; 3 of 3 alone).
   - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; twice, macOS, all
     test binaries at once; 3 of 3 and 1 of 1 alone).
   - `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`
@@ -7478,6 +7483,11 @@ findings to the area where they belong.
     `handshakes` (`ws-cross-origin` without its `close`), `webgl.rs` `query_results_and_syncs_come_in_a_later_task` and
     `language_hostile.rs` `locale_compare_of_long_strings` (3.04 s) again; each passed 9 of 9 alone.
   - The same in the check of ADR 0201 (2026-12-31): `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
+  - The same in the check of ADR 0204 (2026-12-31): `query_results_and_syncs_come_in_a_later_task` and
+    `locale_compare_of_long_strings` again, `indexed_db.rs` `databases_stay_on_the_disk`, `media_controls_timers.rs`
+    `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does` (each 3 of 3 alone), `date_hostile.rs`
+    `long_strings_to_parse` (2 of 3 alone, the first beside a build), `voxel_game.rs`
+    `the_voxel_game_matches_chromium_on_llvmpipe` (155 of 161 frames; 2 of 2 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

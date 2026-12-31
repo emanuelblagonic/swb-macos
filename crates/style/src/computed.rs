@@ -3,6 +3,8 @@
 
 use std::sync::{Arc, LazyLock};
 
+use swb_dom::NodeId;
+
 use crate::custom::CustomProperties;
 
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
@@ -435,6 +437,36 @@ impl ComputedStyle {
             color: Rgba::WHITE,
             ..ComputedStyle::new_initial()
         })
+    }
+
+    /// Gives the references of the style to SVG elements that have no tree yet, those that
+    /// the element itself declares, the tree `tree` ([`TreeReference`]).
+    pub(crate) fn enter_tree(&mut self, tree: NodeId) {
+        for paint in [&mut self.fill, &mut self.stroke] {
+            if let SvgPaint::Url { url, .. } = paint {
+                url.enter(tree);
+            }
+        }
+        if let ClipPath::Url(url) = &mut self.clip_path {
+            url.enter(tree);
+        }
+        let new = |layer: &MaskImage| matches!(layer, MaskImage::Reference(m) if !m.has_tree());
+        if self.mask_image.iter().any(new) {
+            for layer in Arc::make_mut(&mut self.mask_image) {
+                if let MaskImage::Reference(mask) = layer {
+                    mask.enter(tree);
+                }
+            }
+        }
+    }
+
+    /// True if the style refers to SVG elements: it depends on the tree of the element.
+    pub(crate) fn has_references(&self) -> bool {
+        let paint = |paint: &SvgPaint| matches!(paint, SvgPaint::Url { .. });
+        paint(&self.fill)
+            || paint(&self.stroke)
+            || matches!(self.clip_path, ClipPath::Url(_))
+            || (self.mask_image.iter()).any(|layer| matches!(layer, MaskImage::Reference(_)))
     }
 
     /// True if `z-index` applies to the element: it is positioned, or it is

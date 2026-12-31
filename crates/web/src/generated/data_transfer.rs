@@ -21,8 +21,8 @@ pub trait DataTransferImpl: b::Host {
     /// The setter of `attribute DOMString effectAllowed`.
     fn set_effect_allowed(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
 
-    /// `readonly attribute FrozenArray<DOMString> items`.
-    fn items(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<String>>;
+    /// `readonly attribute DataTransferItemList items`.
+    fn items(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `readonly attribute FrozenArray<DOMString> types`.
     fn types(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<String>>;
@@ -41,6 +41,9 @@ pub trait DataTransferImpl: b::Host {
 
     /// `undefined setData(DOMString format, DOMString data)`.
     fn set_data(cx: &mut b::Cx<'_>, this: b::Platform, format: String, data: String) -> b::Result<()>;
+
+    /// `undefined setDragImage(Element image, long x, long y)`.
+    fn set_drag_image(cx: &mut b::Cx<'_>, this: b::Platform, image: b::NodeId, x: i32, y: i32) -> b::Result<()>;
 
 }
 
@@ -84,7 +87,7 @@ fn get_items<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nativ
     b::glue::run(rt, call, b::Context::Getter("DataTransfer", "items"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::DATA_TRANSFER)?;
         let result = <H as DataTransferImpl>::items(&mut b::Cx::new(rt, call, super::DATA_TRANSFER), this)?;
-        Ok(b::to_js::frozen_sequence(rt, call.realm(), &result, |rt, item0| b::to_js::string(rt, &item0.clone()))?)
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
     })
 }
 
@@ -145,6 +148,21 @@ fn op_set_data<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nat
     })
 }
 
+fn op_set_drag_image<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("DataTransfer", "setDragImage"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::DATA_TRANSFER)?;
+        b::glue::require_arguments(call, 3)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::node(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = b::convert::long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(1))?;
+        let v = rt.arg(call, 2);
+        let a2 = b::convert::long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(2))?;
+        <H as DataTransferImpl>::set_drag_image(&mut b::Cx::new(rt, call, super::DATA_TRANSFER), this, a0, a1, a2)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `DataTransfer` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: DataTransferImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -159,6 +177,7 @@ pub fn define<H: DataTransferImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_
     rt.define_method(realm, target, "clearData", 0, op_clear_data::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getData", 1, op_get_data::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setData", 2, op_set_data::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "setDragImage", 3, op_set_drag_image::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

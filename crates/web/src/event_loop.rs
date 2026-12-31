@@ -32,7 +32,7 @@ use swb_dom::NodeId;
 
 use swb_js::{Gc, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult};
 
-use crate::generated::types::BlobCallback;
+use crate::generated::types::{BlobCallback, FunctionStringCallback};
 use crate::state::{DocKey, state, state_mut};
 
 /// A task of the event loop.
@@ -63,9 +63,9 @@ pub(crate) enum Task {
     /// canvas and fire `webglcontextrestored` (WebGL 1 §5.15.3; `webgl/`).
     #[cfg(feature = "webgl")]
     WebGlContextRestore(crate::webgl::Owner),
-    /// Call the callback of a `toBlob()` (`canvas_blob.rs`): its id in
-    /// [`EventLoop::blobs`].
-    CanvasBlob(u64),
+    /// Settle a call that waits for its own task, such as `toBlob()`
+    /// ([`run_waiting`]): its id in [`EventLoop::waiting`].
+    Waiting(u64),
     /// Run the cleanup of a finalization registry.
     FinalizationCleanup,
     /// The time of an `AbortSignal.timeout()` signal is over (`abort.rs`).
@@ -200,7 +200,7 @@ impl Task {
             | Task::PerformanceBufferFull
             | Task::IntersectionObservers
             | Task::IdleTimeout(_)
-            | Task::CanvasBlob(_)
+            | Task::Waiting(_)
             | Task::FinalizationCleanup
             | Task::AbortTimeout(_)
             | Task::XhrTimeout(_)
@@ -410,27 +410,75 @@ pub(crate) struct EventLoop {
     /// The promises of evaluations that wait for their settlement.
     pub(crate) evaluations: Vec<(u64, Value)>,
     pub(crate) next_evaluation: u64,
-    /// The callbacks and blobs of the `toBlob()` calls that wait for their
-    /// task.
-    pub(crate) blobs: HashMap<u64, (BlobWait, Option<Gc<Object>>)>,
-    pub(crate) next_blob: u64,
+    /// The calls that wait for their task, with the results that they give.
+    waiting: HashMap<u64, (Waiting, Value)>,
+    next_waiting: u64,
 }
 
-/// What a `toBlob()` or `convertToBlob()` call waits to settle.
+/// What a call settles with its result in a later task.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum BlobWait {
+pub(crate) enum Waiting {
     /// The callback of `toBlob()`.
-    Callback(BlobCallback),
+    Blob(BlobCallback),
+    /// The callback of `DataTransferItem.getAsString()`.
+    Text(FunctionStringCallback),
     /// The pending promise of `convertToBlob()`.
     Promise(Gc<Object>),
 }
 
-impl BlobWait {
+impl Waiting {
     /// The object that the call holds.
-    pub(crate) fn object(self) -> Gc<Object> {
+    fn object(self) -> Gc<Object> {
         match self {
-            BlobWait::Callback(callback) => callback.0,
-            BlobWait::Promise(promise) => promise,
+            Waiting::Blob(callback) => callback.0,
+            Waiting::Text(callback) => callback.0,
+            Waiting::Promise(promise) => promise,
+        }
+    }
+}
+
+/// Queues the task that settles `waiting` with `result`, due at `due` (page time).
+pub(crate) fn queue_waiting(
+    rt: &mut Runtime,
+    due: f64,
+    waiting: Waiting,
+    result: Value,
+) -> VmResult<()> {
+    let event_loop = &mut state_mut(rt)?.event_loop;
+    let id = event_loop.next_waiting;
+    event_loop.next_waiting += 1;
+    event_loop.waiting.insert(id, (waiting, result));
+    event_loop.tasks.push(due, Task::Waiting(id));
+    Ok(())
+}
+
+/// The task of [`queue_waiting`]: calls the callback with the result, or resolves the
+/// promise. An exception is reported.
+pub(crate) fn run_waiting(rt: &mut Runtime, id: u64) -> Result<(), ScriptError> {
+    let Ok(state) = state_mut(rt) else {
+        return Ok(());
+    };
+    let Some((waiting, result)) = state.event_loop.waiting.remove(&id) else {
+        return Ok(());
+    };
+    crate::bindings::keep(rt, Value::Object(waiting.object()));
+    crate::bindings::keep(rt, result);
+    let (callback, name) = match waiting {
+        Waiting::Blob(callback) => (callback.0, "a toBlob callback"),
+        Waiting::Text(callback) => (callback.0, "a getAsString callback"),
+        Waiting::Promise(promise) => {
+            return rt
+                .resolve_pending_promise(promise, result)
+                .map_err(crate::runtime::task_error);
+        }
+    };
+    match rt.call_function(Value::Object(callback), Value::Undefined, &[result]) {
+        Ok(_) => Ok(()),
+        Err(error @ (ScriptError::Terminated(_) | ScriptError::Internal(_))) => Err(error),
+        Err(error) => {
+            let site = crate::errors::Site::named(name);
+            crate::errors::report_callback(rt, callback, &site, &error)
+                .map_err(crate::runtime::task_error)
         }
     }
 }
@@ -443,11 +491,9 @@ impl EventLoop {
         for (_, value) in &self.evaluations {
             tracer.value(*value);
         }
-        for (wait, blob) in self.blobs.values() {
-            tracer.object(wait.object());
-            if let Some(blob) = blob {
-                tracer.object(*blob);
-            }
+        for (waiting, result) in self.waiting.values() {
+            tracer.object(waiting.object());
+            tracer.value(*result);
         }
     }
 }

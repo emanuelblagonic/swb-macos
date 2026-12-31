@@ -5,6 +5,7 @@
 //! and <https://url.spec.whatwg.org/#concept-urlencoded-serializer>.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use encoding_rs::Encoding;
@@ -23,7 +24,7 @@ pub(crate) enum EntryValue {
     /// A string.
     Text(String),
     /// A file: an empty one without a name for a file input without a file.
-    File(ChosenFile),
+    File(Arc<ChosenFile>),
 }
 
 impl Entry {
@@ -33,6 +34,16 @@ impl Entry {
             name: name.to_owned(),
             value: EntryValue::Text(value.to_owned()),
         }
+    }
+
+    /// The bytes of the name and the value in a body; `with_data` if a file is there with its
+    /// data (`multipart/form-data`), not only with its name.
+    pub(crate) fn size(&self, with_data: bool) -> usize {
+        self.name.len()
+            + match &self.value {
+                EntryValue::File(file) if with_data => file.size(),
+                _ => self.value_string().len(),
+            }
     }
 
     /// The value as a string: a file's name for a file.
@@ -237,7 +248,7 @@ mod tests {
             Entry::text("a\"b", "line1\nline2"),
             Entry {
                 name: "f".to_owned(),
-                value: EntryValue::File(ChosenFile::default()),
+                value: EntryValue::File(Arc::default()),
             },
         ];
         let body = multipart(&entries, encoding_rs::UTF_8, "XYZ");

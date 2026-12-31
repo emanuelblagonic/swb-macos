@@ -12,6 +12,7 @@
 
 pub(crate) mod commands;
 pub(crate) mod data_transfer;
+mod transfer_items;
 pub(crate) mod user;
 
 use swb_dom::NodeId;

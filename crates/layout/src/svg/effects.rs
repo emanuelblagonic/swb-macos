@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use swb_dom::Document;
 use swb_style::smil::SmilDocument;
-use swb_style::{ClipPath, ComputedStyle, StyleMap};
+use swb_style::{ClipPath, ComputedStyle, StyleMap, TreeReference};
 
 use super::clip::{ClipDef, ClipRegion};
 use super::draw::{SvgMaskLayer, box_clip_region, box_mask_layer};
@@ -34,7 +34,7 @@ use crate::geom::Size;
 #[derive(Clone, Debug, Default)]
 pub struct BoxEffects {
     /// By the text of the `url()`; `None` for a reference without effect.
-    clips: BTreeMap<Arc<str>, Option<Arc<ClipDef>>>,
+    clips: BTreeMap<TreeReference, Option<Arc<ClipDef>>>,
     masks: References,
     /// The log has the warning about [`MAX_COPIES`]: one for all the passes.
     warned: Arc<AtomicBool>,
@@ -93,7 +93,7 @@ pub(crate) fn box_effects(
             && !effects.clips.contains_key(url)
         {
             let clip = builder.clip_reference(style);
-            effects.clips.insert(Arc::clone(url), clip);
+            effects.clips.insert(url.clone(), clip);
         }
         builder.read_masks(style);
     }
@@ -124,7 +124,12 @@ impl<'a> BoxEffectsPass<'a> {
 
     /// The layer `index` of the masks of a box with `style` and a border box of
     /// `size`: the `mask` element `id`.
-    pub fn mask(&self, id: &str, (style, index): (&ComputedStyle, usize), size: Size) -> BoxMask {
+    pub fn mask(
+        &self,
+        id: &TreeReference,
+        (style, index): (&ComputedStyle, usize),
+        size: Size,
+    ) -> BoxMask {
         let Some(Some(mask)) = self.effects.masks.masks.get(id) else {
             return BoxMask::Missing;
         };

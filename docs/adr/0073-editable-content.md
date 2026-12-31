@@ -279,7 +279,7 @@ The measured rules (`editing-clipboard.json`, 118 cases):
   keeps its data (a departure, backlog). `dropEffect` and `effectAllowed` are `none` and `uninitialized` (`none` for a
   constructed object, where only a drag could change it). One object holds at most 32 MiB of
   strings (`setData` past it does nothing), so a listener cannot make the page or the clipboard of
-  the window take 100 MB. `items` is an empty array and `files` the empty `FileList` (departures).
+  the window take 100 MB. `items` and `files` have what scripts add (since 2026-12-31).
 - The paste into a text control inserts the text; into a `plaintext-only` host the text; into rich
   content the markup, cleaned (below), else the text with a paragraph for each line.
 
@@ -373,7 +373,7 @@ own.
   joins the text around it, where the caret stands after a list command or an inserted object,
   and the elements of formatting that Chromium leaves around a removed style.
 
-Step 6 (`crates/automation/tests/data/editing-input-departures.json`, 55 rows with reasons):
+Step 6 (`crates/automation/tests/data/editing-input-departures.json`, 54 rows with reasons):
 
 - End of a line that wraps, places around a rule, an input, a button and after a table at the end,
   and the stop before a broken image in content that is not editable: other places than Chromium's.
@@ -384,8 +384,7 @@ Step 6 (`crates/automation/tests/data/editing-input-departures.json`, 55 rows wi
   cleaned by the lists (section 11): forms, buttons, unknown elements and styles go where Chromium
   keeps them; the markup of the `style` attribute is written again.
 - A pasted tab becomes a space in a host; a pasted line is not a text node of its own.
-- `DataTransfer.items` is an empty array (Chromium: a `DataTransferItemList`) and there is no
-  `setDragImage`.
+- `DataTransfer.files` of a paste has no images, and `setDragImage` does nothing: there is no drag and drop.
 - Text controls get only the result of a composition; some events at the end and at a loss of
   focus of a composition come in another order.
 - A press on a button removes the selection in swb (Chromium keeps it): `execCommand("cut")` from a

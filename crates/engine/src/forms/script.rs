@@ -12,10 +12,12 @@
 //! again keeps what it holds (the dirty value flag and the dirty
 //! checkedness flag of HTML are properties of the element).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use swb_dom::{Document, NodeId};
 
+use super::detached::Winners;
 use super::select::{detached_options, settle};
 use super::{ControlState, ControlType, Forms, InputType, in_window_document};
 
@@ -31,6 +33,9 @@ struct Seed {
     /// button that has another owner when the seed is applied was moved
     /// after the write, which makes it the newest of its new group.
     checked_owner: Option<NodeId>,
+    /// The time when a radio button in the document became the newest of its group without
+    /// a write of its checkedness: a new `checked`, `name`, `type` or `form` attribute.
+    newest: Option<u64>,
     /// The selection of a text field that is not in the document (UTF-16
     /// offsets, backward).
     selection: Option<(usize, usize, bool)>,
@@ -46,6 +51,7 @@ impl Seed {
     fn is_empty(&self) -> bool {
         self.value.is_none()
             && self.checked.is_none()
+            && self.newest.is_none()
             && self.selected.is_none()
             && self.selection.is_none()
     }
@@ -55,6 +61,11 @@ impl Seed {
 #[derive(Debug, Default)]
 pub(crate) struct Seeds {
     map: HashMap<NodeId, Seed>,
+    /// The radio button that a script checked last since the last rebuild, for each tree, form
+    /// owner and name.
+    last_checked: HashMap<(NodeId, Option<NodeId>, String), NodeId>,
+    /// The checked radio buttons of a tree outside the document, until a checkedness changes.
+    pub(super) winners: RefCell<Option<Winners>>,
     /// The bytes of the values in `map`.
     value_bytes: usize,
 }
@@ -81,6 +92,11 @@ impl Seeds {
     /// The checkedness that a script wrote to `node`.
     pub(crate) fn checked(&self, node: NodeId) -> Option<bool> {
         self.map.get(&node)?.checked.map(|(checked, _)| checked)
+    }
+
+    /// The form owner that `node` had when a script wrote its checkedness.
+    pub(super) fn checked_owner(&self, node: NodeId) -> Option<NodeId> {
+        self.map.get(&node)?.checked_owner
     }
 
     /// The selectedness that a script wrote to the option `node`.
@@ -128,6 +144,7 @@ impl Seeds {
 
     /// Drops the seed of `node`.
     fn remove(&mut self, node: NodeId) {
+        *self.winners.get_mut() = None;
         if let Some(seed) = self.map.remove(&node) {
             self.value_bytes = self
                 .value_bytes
@@ -138,6 +155,7 @@ impl Seeds {
     /// Drops the parts of the seed of `node` that a state took: the value
     /// if `value`, the checkedness if `checked`.
     fn consume(&mut self, node: NodeId, value: bool, checked: bool) {
+        *self.winners.get_mut() = None;
         let Some(seed) = self.map.get_mut(&node) else {
             return;
         };
@@ -149,6 +167,7 @@ impl Seeds {
         }
         if checked {
             seed.checked = None;
+            seed.newest = None;
         }
         if seed.is_empty() {
             self.map.remove(&node);
@@ -162,9 +181,35 @@ impl Seeds {
         stamp: u64,
         owner: Option<NodeId>,
     ) {
+        *self.winners.get_mut() = None;
         let seed = self.map.entry(node).or_default();
         seed.checked = Some((checked, stamp));
         seed.checked_owner = owner;
+    }
+
+    /// The radio button `node`, which is in the document, is the newest of its group if it is
+    /// checked.
+    pub(crate) fn set_newest(&mut self, node: NodeId, stamp: u64) {
+        self.map.entry(node).or_default().newest = Some(stamp);
+    }
+
+    /// The radio button `node` is checked now, in the group of `owner` and `name` in the tree
+    /// of `root`. Gives the button that was it since the last rebuild.
+    pub(crate) fn replace_last_checked(
+        &mut self,
+        node: NodeId,
+        root: NodeId,
+        owner: Option<NodeId>,
+        name: &str,
+    ) -> Option<NodeId> {
+        let key = (root, owner, name.to_owned());
+        let previous = self.last_checked.insert(key, node);
+        previous.filter(|&previous| previous != node)
+    }
+
+    /// The stamp of [`Seeds::set_newest`].
+    pub(super) fn newest(&self, node: NodeId) -> Option<u64> {
+        self.map.get(&node)?.newest
     }
 
     /// Sets the selectedness of the option `node` and its dirtiness flag.
@@ -210,6 +255,7 @@ impl Forms {
     /// the document become seeds, then the seeds are applied to the
     /// controls of `self`.
     pub(crate) fn merge_seeds(&mut self, old: &Forms, doc: &Document, seeds: &mut Seeds) {
+        seeds.last_checked.clear();
         self.orphans_to_seeds(old, doc, seeds);
         self.apply_seeds(doc, seeds);
     }
@@ -300,8 +346,11 @@ impl Forms {
                     // Another owner than at the write: the button moved, so
                     // it is the newest of its group.
                     let moved = seed.checked_owner != state.owner;
+                    let stamp = seed.newest.map_or(stamp, |newest| newest.max(stamp));
                     radios.push((if moved { 0 } else { stamp }, node));
                 }
+            } else if let (Some(stamp), true) = (seed.newest, state.checked) {
+                radios.push((stamp, node));
             }
             consumed.push((node, true, checkable));
         }

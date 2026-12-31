@@ -1,0 +1,15 @@
+detached = a=1&b=on&d=2&e=y&f=1&f=2&g=t1&h=F::application/octet-stream&m=in&_charset_=UTF-8&p=q&q=z&qd=ltr&t=&u=#000000&v=50&w=custom
+attached = a=1&b=on&d=2&e=y&f=1&f=2&g=t1&h=F::application/octet-stream&m=in&_charset_=UTF-8&q=z&qd=ltr&t=&u=#000000&v=50&w=custom
+after remove = a=changed&b=on&c=on&d=2&e=y&f=1&f=2&g=later&h=F::application/octet-stream&m=in&_charset_=UTF-8&p=q&q=z&qd=ltr&t=&u=#000000&v=50&w=custom
+changed detached = a=v&d=2&e=x&f=1&f=2&g=t1&h=F::application/octet-stream&m=in&_charset_=UTF-8&p=q&q=z&qd=ltr&t=5&u=#000000&v=50&w=custom
+in a div = ["a=1",1,false]
+fragment = a=1&s=q
+elements = [25,25,"1",2,false]
+submitter = a=1&b=on&d=2&e=y&f=1&f=2&g=t1&h=F::application/octet-stream&j=k&m=in&_charset_=UTF-8&p=q&q=z&qd=ltr&t=&u=#000000&v=50&w=custom
+submitter image = a=1&b=on&d=2&e=y&f=1&f=2&g=t1&h=F::application/octet-stream&m=in&_charset_=UTF-8&p=q&q=z&qd=ltr&s.x=0&s.y=0&t=&u=#000000&v=50&w=custom
+xml doc = ["a=1","b="]
+formdata event = ["a=ev&",1]
+table = ["",0]
+shadow = 
+radio detached = ["2","1","2"]
+control added = x=y&s=v

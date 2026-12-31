@@ -326,7 +326,10 @@ mod tests {
             ("many", &["a.txt", "b.txt"], "Choose files", "2 files"),
         ] {
             let node = doc.element_by_id(id).expect("the field");
-            let files = names.iter().map(|name| file(name)).collect();
+            let files = names
+                .iter()
+                .map(|name| std::sync::Arc::new(file(name)))
+                .collect();
             assert!(forms.set_files(&doc, node, files));
             let control = forms.layout_control(&doc, node, None).expect("a control");
             if FIELD_PARTS {

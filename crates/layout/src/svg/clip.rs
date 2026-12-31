@@ -300,8 +300,7 @@ impl Builder<'_> {
             ClipPathValue::Shape(shape) => return Some(Arc::new(ClipDef::basic(shape))),
             ClipPathValue::None => return None,
         };
-        let id = url.strip_prefix('#')?;
-        let node = self.budget.element_by_id(self.doc, id)?;
+        let node = self.budget.referenced(self.doc, url)?;
         self.clip_def(node)
     }
 

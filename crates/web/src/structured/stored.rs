@@ -15,7 +15,7 @@ use std::sync::Arc;
 use swb_idb::{Key as DbKey, KeyPath, KeyWriter, StoredValue, ValueOps};
 
 use super::{ErrorKind, Item, Key, Serialized, Val};
-use crate::file_api::{BlobBytes, BlobData, FileInfo};
+use crate::file_api::{BlobBytes, BlobData, EngineFile, FileInfo};
 
 /// The version of the format.
 const VERSION: u8 = 1;
@@ -451,6 +451,7 @@ impl<'a> Reader<'a> {
                         Some(FileInfo {
                             name: r.text()?,
                             last_modified: r.long()?.cast_signed(),
+                            chosen: EngineFile::default(),
                         })
                     })?,
                 }))
@@ -878,6 +879,7 @@ mod tests {
             blob(Some(FileInfo {
                 name: "ž.txt".to_owned(),
                 last_modified: -5,
+                chosen: EngineFile::default(),
             })),
         ];
         for kind in ERRORS {

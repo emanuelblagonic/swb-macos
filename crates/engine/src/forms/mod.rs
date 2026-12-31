@@ -22,6 +22,7 @@
 pub(crate) mod bars;
 mod custom;
 pub(crate) mod dates;
+mod detached;
 pub(crate) mod encode;
 pub(crate) mod files;
 pub(crate) mod numbers;
@@ -41,9 +42,10 @@ use swb_layout::Point;
 use swb_style::{DisabledElements, FIELD_PARTS};
 
 use crate::edit::TextEdit;
-use swb_web::ChosenFile;
+use swb_web::ChosenFiles;
 
 pub(crate) use custom::{custom_is_invalid, custom_validity};
+pub(crate) use detached::{detached_state, group, is_checked, is_newest};
 pub(crate) use script::{
     Seeds, option_is_disabled, options_of_detached, select_is_attached, select_of_option,
 };
@@ -337,7 +339,7 @@ pub(crate) struct ControlState {
     /// <https://html.spec.whatwg.org/multipage/input.html#concept-input-value-dirty-flag>
     pub(crate) dirty: bool,
     /// For a file input: the files that the user or a script chose.
-    pub(crate) files: Rc<[ChosenFile]>,
+    pub(crate) files: ChosenFiles,
     /// For a date or time field on macOS: the parts that the user is filling
     /// ([`dates::DateEntry::of`] gives the ones that count).
     pub(crate) date: Option<Box<dates::DateEntry>>,
@@ -408,7 +410,7 @@ impl Forms {
     /// The controls of `doc` with their default state.
     #[cfg(test)]
     pub(crate) fn new(doc: &Document) -> Forms {
-        Forms::new_with(doc, 0)
+        Forms::rebuild(&Forms::default(), doc, &Seeds::default())
     }
 
     /// The next value of the clock that orders the checkedness changes.
@@ -417,8 +419,10 @@ impl Forms {
         self.stamp
     }
 
-    /// [`Forms::new`] with the clock of the states before it.
-    fn new_with(doc: &Document, stamp: u64) -> Forms {
+    /// The controls of `doc` with their default state, without the groups of the radio
+    /// buttons, and the radio buttons with a `checked` attribute in tree order. `stamp`: the
+    /// clock of the states before it.
+    fn new_with(doc: &Document, stamp: u64) -> (Forms, Vec<NodeId>) {
         let ids = doc.element_ids();
         let disabled_elements = DisabledElements::new(doc);
         let mut forms = Forms {
@@ -455,8 +459,7 @@ impl Forms {
             }
             forms.controls.insert(node, state);
         }
-        forms.keep_last_checked(doc, &radios);
-        forms
+        (forms, radios)
     }
 
     /// The controls of `doc` after a change of the DOM, from the states
@@ -465,32 +468,33 @@ impl Forms {
     /// user changed (its dirty flag) keeps its value, checkedness or
     /// selected options; another one keeps its caret and selection if its
     /// value stays the same. Of the checked radio buttons of a group, the
-    /// last one in tree order stays checked.
+    /// newest one stays checked: the last one that was inserted, moved or
+    /// got the attribute ([`Seeds::set_newest`]).
     pub(crate) fn rebuild(old: &Forms, doc: &Document, seeds: &Seeds) -> Forms {
-        let mut forms = Forms::new_with(doc, old.stamp);
+        let (mut forms, by_attribute) = Forms::new_with(doc, old.stamp);
         forms.reveal_focus = old.reveal_focus;
         forms.take_files(&old.files);
         forms.take_custom_values(old);
-        if old.controls.is_empty() {
-            return forms;
-        }
         let mut radios_restored = false;
-        let mut restamp = Vec::new();
+        let mut newest = Vec::new();
         for (node, state) in &mut forms.controls {
+            let is_radio = state.ty == ControlType::Input(InputType::Radio);
             let Some(previous) = old.controls.get(node) else {
+                if is_radio && state.checked {
+                    newest.push(*node);
+                }
                 continue;
             };
             if previous.ty != state.ty {
-                if carry_type_change(doc, *node, state, previous) {
-                    // A button that became a radio button is inserted into
-                    // its group: the newest one.
-                    radios_restored = true;
-                    if state.ty == ControlType::Input(InputType::Radio) && state.checked {
-                        restamp.push(*node);
-                    }
+                radios_restored |= carry_type_change(doc, *node, state, previous);
+                // A button that became a radio button is inserted into its
+                // group: the newest one.
+                if is_radio && state.checked {
+                    newest.push(*node);
                 }
                 continue;
             }
+            state.checked_at = previous.checked_at;
             state.scroll = previous.scroll;
             state.interacted = previous.interacted;
             state.date.clone_from(&previous.date);
@@ -504,10 +508,8 @@ impl Forms {
                     state.user_edited = previous.user_edited;
                 }
                 if state.ty.is_checkable() {
-                    radios_restored |= state.ty == ControlType::Input(InputType::Radio)
-                        && previous.checked != state.checked;
+                    radios_restored |= is_radio && previous.checked != state.checked;
                     state.checked = previous.checked;
-                    state.checked_at = previous.checked_at;
                 }
             } else if state.ty.is_text() && previous.edit.text() == state.edit.text() {
                 state.edit = previous.edit.clone();
@@ -522,37 +524,57 @@ impl Forms {
             }
             // A checked radio button that moved to another form owner is
             // inserted into its new group: the newest (measured).
-            if state.ty == ControlType::Input(InputType::Radio)
-                && state.checked
-                && previous.owner != state.owner
-            {
-                radios_restored = true;
-                restamp.push(*node);
+            let moved = previous.owner != state.owner;
+            if is_radio && state.checked && (moved || seeds.newest(*node).is_some()) {
+                radios_restored |= moved;
+                newest.push(*node);
             }
         }
-        for node in restamp {
-            let stamp = forms.next_stamp();
-            if let Some(state) = forms.get_mut(node) {
-                state.checked_at = stamp;
-            }
-        }
-        if radios_restored {
-            let checked: Vec<NodeId> = doc
-                .shadow_including_descendants(NodeId::DOCUMENT)
+        forms.stamp_newest(newest, &by_attribute, seeds);
+        let checked: Vec<NodeId> = if radios_restored {
+            doc.shadow_including_descendants(NodeId::DOCUMENT)
                 .filter(|&n| {
                     forms
                         .get(n)
                         .is_some_and(|s| s.ty == ControlType::Input(InputType::Radio) && s.checked)
                 })
-                .collect();
-            forms.keep_last_checked(doc, &checked);
-        }
+                .collect()
+        } else {
+            by_attribute
+        };
+        forms.keep_last_checked(doc, &checked);
         forms
+    }
+
+    /// Gives the radio buttons `newest` their place among the checked ones: after all others,
+    /// first those without an entry in `seeds`, in tree order (`by_attribute`), then the
+    /// others in the order of their entries.
+    fn stamp_newest(&mut self, mut newest: Vec<NodeId>, by_attribute: &[NodeId], seeds: &Seeds) {
+        if newest.len() > 1 {
+            let rank: HashMap<NodeId, usize> = by_attribute.iter().copied().zip(1..).collect();
+            newest.sort_unstable_by_key(|node| {
+                let time = seeds.newest(*node).unwrap_or(0);
+                (time, rank.get(node).copied().unwrap_or(0), *node)
+            });
+        }
+        for node in newest {
+            let stamp = self.next_stamp();
+            if let Some(state) = self.get_mut(node) {
+                state.checked_at = stamp;
+            }
+        }
+    }
+
+    /// The number of controls with a state.
+    pub(crate) fn count(&self) -> usize {
+        self.controls.len()
     }
 
     /// Unchecks every radio button in `checked` (checked radio buttons in
     /// tree order) except the last one of each group: setting a radio
-    /// button's checkedness unchecks the others of its group.
+    /// button's checkedness unchecks the others of its group. Those are
+    /// dirty from then on: their attribute does not count any more
+    /// (measured).
     fn keep_last_checked(&mut self, doc: &Document, checked: &[NodeId]) {
         let mut last: HashMap<RadioKey<'_>, NodeId> = HashMap::new();
         for &node in checked {
@@ -576,16 +598,9 @@ impl Forms {
         for node in unchecked {
             if let Some(state) = self.get_mut(node) {
                 state.checked = false;
+                state.dirty = true;
             }
         }
-    }
-
-    /// A set of states with one control, for a control that is not in the
-    /// document.
-    pub(crate) fn single(node: NodeId, state: ControlState) -> Forms {
-        let mut forms = Forms::default();
-        forms.controls.insert(node, state);
-        forms
     }
 
     /// The state of control `node`.
@@ -1011,7 +1026,7 @@ impl Forms {
     ) -> Vec<NodeId> {
         let groups = self.radio_groups(doc);
         cx.begin_pass();
-        doc.shadow_including_descendants(NodeId::DOCUMENT)
+        doc.shadow_including_descendants(doc.shadow_including_root(form))
             .filter(|&n| {
                 self.is_invalid_custom(doc, n, form)
                     || self.owner(n) == Some(form)
@@ -1385,12 +1400,13 @@ fn form_owner(
     let is_form = |n: NodeId| doc.is_html_element(n, &local_name!("form"));
     if is_listed(e)
         && let Some(id) = e.attr("form")
+        && doc.is_connected(node)
     {
         let root = doc.root(node);
-        let found = if doc.shadow_host(root).is_some() {
-            doc.get_element_by_id(root, id)
-        } else {
+        let found = if root == NodeId::DOCUMENT {
             by_id(id)
+        } else {
+            doc.get_element_by_id(root, id)
         };
         return found.filter(|&f| is_form(f));
     }
@@ -1427,39 +1443,6 @@ fn is_barred(
         || matches!(ty, ControlType::Input(InputType::Hidden | InputType::Image))
         || (matches!(ty, ControlType::Input(_) | ControlType::TextArea) && e.has_attr("readonly"))
         || in_datalist(doc, node)
-}
-
-/// A control that is not in the document, with the state that the DOM and
-/// the writes of scripts (`seeds`, `files`) give it: for the constraint validation
-/// API. It has no form owner.
-pub(crate) fn detached_state(
-    doc: &Document,
-    node: NodeId,
-    ty: ControlType,
-    seeds: &Seeds,
-    files: Rc<[ChosenFile]>,
-) -> ControlState {
-    let disabled = swb_style::is_actually_disabled(doc, node);
-    let mut state = ControlState {
-        disabled,
-        files,
-        ..default_state(doc, node, ty, &DisabledElements::default())
-    };
-    if let Some(e) = doc.element(node) {
-        state.barred = is_barred(doc, node, e, ty, disabled);
-        if ty.is_text()
-            && let Some(value) = seeds.value(node)
-        {
-            state.edit.replace_text(&sanitize_value(e, ty, value));
-        }
-        if ty.is_checkable() {
-            state.checked = seeds.checked(node).unwrap_or(state.checked);
-        }
-    }
-    if ty == ControlType::Select {
-        state.options = options_of_detached(doc, node, seeds);
-    }
-    state
 }
 
 /// True if `node` has a `datalist` ancestor: such a control is barred

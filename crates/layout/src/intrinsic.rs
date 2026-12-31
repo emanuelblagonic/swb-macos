@@ -114,6 +114,70 @@ pub(crate) fn least_ratio_width(ctx: &mut LayoutContext<'_>, ib: &IndependentBox
     Some(sizes.min)
 }
 
+/// The automatic minimum width of `ib` in a containing block with the definite height
+/// `cb_height`, if it has one: its min-content width if its width comes from its height
+/// through a ratio, else 0. `stretched` is the content height that it stretches to, if that
+/// gives its width.
+pub(crate) fn automatic_min_width(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    cb_height: Option<f32>,
+    stretched: Option<f32>,
+) -> f32 {
+    let style = &ib.base.style;
+    // `overflow` does not apply to a select.
+    let grows = if crate::aspect::is_select(ib) {
+        crate::aspect::takes_width_from_height(style)
+    } else {
+        crate::aspect::grows_to_content_width(style)
+    };
+    if !crate::aspect::applies_to(ib)
+        || !grows
+        || crate::aspect::width_of_definite_height(style, cb_height, stretched).is_none()
+    {
+        return 0.0;
+    }
+    let least = with_height_base(ctx, cb_height, |ctx| {
+        with_stretch(ctx, stretched, |ctx| least_ratio_width(ctx, ib))
+    });
+    least.unwrap_or(0.0)
+}
+
+/// [`automatic_min_width`] of a box in `area`, in a containing block with the height
+/// `cb_height`.
+pub(crate) fn automatic_min_in(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    area: &crate::aspect::RatioArea,
+    cb_height: Option<f32>,
+) -> f32 {
+    let height = area.height().filter(|_| crate::aspect::grows_in(ib, area));
+    height.map_or(0.0, |height| {
+        automatic_min_width(ctx, ib, cb_height, Some(height))
+    })
+}
+
+/// [`automatic_min_width`] of a block box.
+pub(crate) fn block_automatic_min_width(
+    ctx: &mut LayoutContext<'_>,
+    base: &BoxBase,
+    contents: &BlockContainer,
+    marker: Option<&crate::box_tree::Marker>,
+    cb_height: Option<f32>,
+) -> f32 {
+    if !crate::aspect::grows_to_content_width(&base.style)
+        || crate::aspect::width_of_definite_height(&base.style, cb_height, None).is_none()
+    {
+        return 0.0;
+    }
+    if let Some(sizes) = contained_sizes(&base.style) {
+        return sizes.min;
+    }
+    with_height_base(ctx, cb_height, |ctx| {
+        block_own_sizes(ctx, base, contents, marker).min
+    })
+}
+
 /// [`independent_content_sizes`] of a box in a containing block with the definite height
 /// `cb_height`, if it has one. The box stretches to the content height `stretched`, if it does.
 pub(crate) fn content_sizes_in(
@@ -162,19 +226,20 @@ fn compute_independent_sizes(
     // `contain-intrinsic-inline-size` (measured in Chromium 148,
     // `containment-shrink-to-fit`). Replaced elements have their natural
     // size from the box tree.
-    if !matches!(ib.contents, IndependentContents::Replaced(_))
-        && let Some(sizes) = contained_sizes(&ib.base.style)
-    {
-        return sizes;
-    }
     // A block, flex or grid container with an aspect ratio and a definite
-    // height is as wide as the ratio makes it (CSS Sizing 4 §5.1; Chromium).
+    // height is as wide as the ratio makes it (CSS Sizing 4 §5.1; Chromium),
+    // also with containment.
     if !content_only
         && crate::aspect::applies_to(ib)
         && let base = ctx.intrinsic_height_base
         && let Some(w) = crate::aspect::width_of_definite_height(&ib.base.style, base, stretched)
     {
         return ContentSizes { min: w, max: w };
+    }
+    if !matches!(ib.contents, IndependentContents::Replaced(_))
+        && let Some(sizes) = contained_sizes(&ib.base.style)
+    {
+        return sizes;
     }
     match &ib.contents {
         IndependentContents::Flow(container) => {
@@ -317,21 +382,18 @@ impl FlexContribution {
 fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) -> FlexContribution {
     let style = &item.base.style;
     let mut content = None;
+    let automatic = own_automatic_min(ctx, item);
     let plain = match &item.contents {
         IndependentContents::Table(_)
         | IndependentContents::Replaced(_)
         | IndependentContents::Control(_) => independent_outer_sizes(ctx, item),
-        _ => outer_sizes(style, || {
+        _ => outer_sizes(style, automatic, || {
             let c = independent_content_sizes(ctx, item);
             content = Some(c);
             c
         }),
     };
     let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
-    let plain = match least_ratio_contribution(ctx, item, edge_sum) {
-        Some(least) => plain.max_with(ContentSizes::both(least)),
-        None => plain,
-    };
     // A `flex-basis` that does not depend on the container (not `auto`,
     // `content`, a keyword or a percentage).
     let FlexBasis::Size(basis) = &style.flex_basis else {
@@ -368,24 +430,6 @@ fn flex_item_contribution(ctx: &mut LayoutContext<'_>, item: &IndependentBox) ->
         clamped.max = raise(clamped.max, plain.max);
     }
     FlexContribution { plain, clamped }
-}
-
-/// The least contribution (margin box) of a flex item with a ratio and a width that is not
-/// a length to its row container: its automatic minimum width.
-fn least_ratio_contribution(
-    ctx: &mut LayoutContext<'_>,
-    item: &IndependentBox,
-    edge_sum: f32,
-) -> Option<f32> {
-    let style = &item.base.style;
-    if style.width.as_length_percentage().is_some() || !style.min_width.is_auto() {
-        return None;
-    }
-    let least = least_ratio_width(ctx, item)?;
-    let max = resolve_max_size(&style.max_width, None, style.box_sizing, edge_sum);
-    let max = max.unwrap_or(f32::INFINITY);
-    let least = crate::flex::automatic_min_main(style, true, || least, max, None);
-    Some(least + edge_sum + fixed_margins(style))
 }
 
 /// The basis limits of §9.9.3 for a contribution `c` (margin box) of an
@@ -435,6 +479,12 @@ fn flex_min_width(
     }
 }
 
+/// [`automatic_min_width`] of a box in the container whose content sizes are computed.
+fn own_automatic_min(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -> f32 {
+    let (base, stretched) = (ctx.intrinsic_height_base, ctx.intrinsic_stretch);
+    automatic_min_width(ctx, ib, base, stretched)
+}
+
 /// Margin-box sizes of an independent box, honoring a fixed `width`.
 pub(crate) fn independent_outer_sizes(
     ctx: &mut LayoutContext<'_>,
@@ -470,7 +520,15 @@ pub(crate) fn independent_outer_sizes(
         };
         return ContentSizes { min, max };
     }
-    let sizes = outer_sizes(style, || independent_content_sizes(ctx, ib));
+    let automatic = own_automatic_min(ctx, ib);
+    let sizes = outer_sizes(style, automatic, || {
+        let sizes = independent_content_sizes(ctx, ib);
+        if crate::aspect::applies_to(ib) {
+            crate::aspect::limited_sizes(style, ctx.intrinsic_height_base, sizes)
+        } else {
+            sizes
+        }
+    });
     let Some(width) = compressed_width(ib) else {
         return sizes;
     };
@@ -509,9 +567,15 @@ fn block_level_outer_sizes(ctx: &mut LayoutContext<'_>, b: &BlockLevelBox) -> Co
             base,
             contents,
             marker,
-        } => outer_sizes(&base.style, || {
-            block_content_sizes(ctx, base, contents, marker.as_ref())
-        }),
+        } => {
+            let base_height = ctx.intrinsic_height_base;
+            let marker = marker.as_ref();
+            let automatic = block_automatic_min_width(ctx, base, contents, marker, base_height);
+            outer_sizes(&base.style, automatic, || {
+                let sizes = block_content_sizes(ctx, base, contents, marker);
+                crate::aspect::limited_sizes(&base.style, base_height, sizes)
+            })
+        }
         BlockLevelBox::Independent(ib) | BlockLevelBox::Float(ib) => {
             independent_outer_sizes(ctx, ib)
         }
@@ -527,13 +591,23 @@ pub(crate) fn block_content_sizes(
     contents: &BlockContainer,
     marker: Option<&crate::box_tree::Marker>,
 ) -> ContentSizes {
-    if let Some(sizes) = contained_sizes(&base.style) {
-        return sizes;
-    }
     let height_base = ctx.intrinsic_height_base;
     if let Some(w) = crate::aspect::width_of_definite_height(&base.style, height_base, None) {
         return ContentSizes { min: w, max: w };
     }
+    if let Some(sizes) = contained_sizes(&base.style) {
+        return sizes;
+    }
+    block_own_sizes(ctx, base, contents, marker)
+}
+
+/// [`block_content_sizes`] of the content alone, not from the ratio of the box.
+fn block_own_sizes(
+    ctx: &mut LayoutContext<'_>,
+    base: &BoxBase,
+    contents: &BlockContainer,
+    marker: Option<&crate::box_tree::Marker>,
+) -> ContentSizes {
     ctx.content_sizes_of(base.id, |ctx, _, _| {
         // An anonymous block is not between a percentage height and its base.
         let saved = match base.node {
@@ -718,7 +792,11 @@ fn child_style(b: &BlockLevelBox) -> Option<&ComputedStyle> {
 /// Adds padding, border and fixed margins to content sizes; a fixed
 /// `width` replaces the content sizes, and a keyword gives both the same size of the
 /// content (`fit-content` each its own, and `stretch` is `auto`: the space is not known).
-fn outer_sizes(style: &ComputedStyle, content: impl FnOnce() -> ContentSizes) -> ContentSizes {
+fn outer_sizes(
+    style: &ComputedStyle,
+    automatic_min: f32,
+    content: impl FnOnce() -> ContentSizes,
+) -> ContentSizes {
     let edge_sum = BoxEdges::resolve(style, 0.0).sum().horizontal();
     let mut content = Some(content);
     let mut sizes = ContentSizes::default();
@@ -734,13 +812,21 @@ fn outer_sizes(style: &ComputedStyle, content: impl FnOnce() -> ContentSizes) ->
         None => definite_size(size, style.box_sizing, edge_sum).map(ContentSizes::both),
     };
     let inner = of_property(&style.width).unwrap_or(sizes);
-    let min = of_property(&style.min_width).unwrap_or_default();
     let max = match &style.max_width {
         MaxSize::None => None,
         MaxSize::Keyword(keyword) => of_property(&Size::Keyword(*keyword)),
         MaxSize::LengthPercentage(lp) => of_property(&Size::LengthPercentage(lp.clone())),
     };
     let max = max.unwrap_or(ContentSizes::both(f32::INFINITY));
+    let min = if style.min_width.is_auto() {
+        // `max-width` limits the automatic minimum.
+        ContentSizes {
+            min: max.min.min(automatic_min),
+            max: max.max.min(automatic_min),
+        }
+    } else {
+        of_property(&style.min_width).unwrap_or_default()
+    };
     ContentSizes {
         min: inner.min.min(max.min).max(min.min),
         max: inner.max.min(max.max).max(min.max),

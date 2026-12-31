@@ -29,41 +29,6 @@ use common::{CASE_PAGE, OnePage, answer, new_page, on_page_threads};
 /// A box is `X,Y WIDTHxHEIGHT`.
 const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
     (
-        "ctl-range-height",
-        0,
-        "0,0 129x50",
-        "0,0 100x50",
-        "swb takes the width of a slider from its height and the ratio; in Chromium it is not narrower than the slider without a ratio (129 px)",
-    ),
-    (
-        "ctl-range-inline",
-        0,
-        "13.34,0 129x40",
-        "13.34,0 80x40",
-        "swb takes the width of a slider from its height and the ratio; in Chromium it is not narrower than the slider without a ratio (129 px)",
-    ),
-    (
-        "ctl-range-abs",
-        0,
-        "0,0 129x50",
-        "0,0 100x50",
-        "swb takes the width of a slider from its height and the ratio; in Chromium it is not narrower than the slider without a ratio (129 px)",
-    ),
-    (
-        "ctl-file-height",
-        0,
-        "0,0 303x50",
-        "0,0 100x50",
-        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
-    ),
-    (
-        "ctl-file-inline",
-        0,
-        "13.34,0 303x40",
-        "13.34,0 80x40",
-        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
-    ),
-    (
         "ctl-select-auto",
         0,
         "0,0 29x19",
@@ -189,89 +154,26 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "0,0 10x33554432",
         "a ratio of 1e-9 gives a height beyond the maximum length: Chromium gives 0 or the content height, swb clamps to 33,554,432 px",
     ),
-    (
-        "btn-extreme-small-both",
-        0,
-        "0,0 8x10",
-        "0,0 0x10",
-        "a ratio of 1e-9 with a height gives a width of 0: Chromium keeps the min-content width of 8 px (`min-width: auto` of a box with a ratio and a definite height, CSS Sizing 4 5.1.1), swb does not (backlog, as `minw-block-wide`)",
-    ),
-    (
-        "minw-block-wide",
-        0,
-        "0,0 100x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-block-wide-text",
-        0,
-        "0,0 160x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-flex-wide",
-        0,
-        "0,0 100x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-grid-wide",
-        0,
-        "0,0 100x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-button-text",
-        0,
-        "0,0 160x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-button-wide-child",
-        0,
-        "0,0 100x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-select",
-        0,
-        "0,0 163x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-checkbox",
-        0,
-        "0,0 13x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-block-abs",
-        0,
-        "0,0 160x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
-    (
-        "minw-block-float",
-        0,
-        "0,0 160x50",
-        "0,0 5x50",
-        "`min-width: auto` of a box with a ratio and a definite height (CSS Sizing 4 5.1.1): Chromium grows the width to the min-content width, swb does not (backlog)",
-    ),
 ];
 
 /// The date and color fields where they are text fields, and the file field where it is one
 /// button (`swb_style::FIELD_PARTS` is off).
 #[cfg(not(target_os = "macos"))]
 const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
+    (
+        "ctl-file-height",
+        0,
+        "0,0 303x50",
+        "0,0 100x50",
+        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
+    ),
+    (
+        "ctl-file-inline",
+        0,
+        "13.34,0 303x40",
+        "13.34,0 85.38x40",
+        "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
+    ),
     (
         "ctl-file-auto",
         0,
@@ -435,24 +337,9 @@ const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
     ),
 ];
 
-/// The date fields where they have parts (ADR 0195).
+/// Where the fields have parts (ADR 0195), they have Chromium's sizes.
 #[cfg(target_os = "macos")]
-const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
-    (
-        "ctl-date-height",
-        0,
-        "0,0 133x50",
-        "0,0 100x50",
-        "swb takes the width of a date field from its height and the ratio; in Chromium it is not narrower than the field without a ratio (133 px)",
-    ),
-    (
-        "ctl-date-inline",
-        0,
-        "13.34,0 133x40",
-        "13.34,0 80x40",
-        "swb takes the width of a date field from its height and the ratio; in Chromium it is not narrower than the field without a ratio (133 px)",
-    ),
-];
+const FIELDS: &[(&str, usize, &str, &str, &str)] = &[];
 
 const PROBE: &str = "tools/probes/aspect-ratio-controls.json";
 

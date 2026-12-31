@@ -1117,9 +1117,11 @@ fn layout_absolute(
     let ratio_sizes = has_ratio
         .then(|| area.content_sizes(style, &box_edges))
         .flatten();
+    let automatic_min = crate::intrinsic::automatic_min_in(ctx, ib, &area, Some(cb.height));
     let mut sizes =
         || ratio_sizes.unwrap_or_else(|| content_sizes_in(ctx, ib, Some(cb.height), stretched_h));
-    let keywords = Keywords::of_width(style, Some(horizontal.available()), &mut sizes);
+    let keywords = Keywords::of_width(style, Some(horizontal.available()), &mut sizes)
+        .with_automatic_min(automatic_min);
     let x = if let Some((width, _)) = replaced {
         horizontal.solve(width, false)
     } else {

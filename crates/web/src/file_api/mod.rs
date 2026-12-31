@@ -55,18 +55,20 @@ mod reader;
 mod urls;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{BlobPropertyBag, EndingType, FilePropertyBag};
+use crate::host::ChosenFile;
 use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::{WebState, state};
 
 pub(crate) use file_list::{
-    drop_old_lists, empty_file_list, file_input_value, files_of_input, set_files_of_input,
+    drop_old_lists, file_input_value, file_list_of, files_of_input, replace_files,
+    set_files_of_input,
 };
 pub(crate) use form_data::{
     HOST_ENTRIES_BUDGET, is_form_data, multipart_body, new_form_data, parse_multipart,
@@ -311,6 +313,37 @@ impl PartialEq for BlobBytes {
 pub(crate) struct FileInfo {
     pub(crate) name: String,
     pub(crate) last_modified: i64,
+    /// The engine's file, while an input or a list has it.
+    pub(crate) chosen: EngineFile,
+}
+
+/// The file that the engine has for a `File` object. It is no part of the object: a copy has
+/// none, and all are equal.
+#[derive(Debug, Default)]
+pub(crate) struct EngineFile(Mutex<Weak<ChosenFile>>);
+
+impl EngineFile {
+    /// The file, made with `make` if nothing has it.
+    fn get_or_make(&self, make: impl FnOnce() -> Arc<ChosenFile>) -> Arc<ChosenFile> {
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        known.upgrade().unwrap_or_else(|| {
+            let file = make();
+            *known = Arc::downgrade(&file);
+            file
+        })
+    }
+}
+
+impl Clone for EngineFile {
+    fn clone(&self) -> Self {
+        EngineFile::default()
+    }
+}
+
+impl PartialEq for EngineFile {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// The data of a `Blob` or `File` object.
@@ -604,6 +637,7 @@ impl g::file::FileImpl for WebState {
             file: Some(FileInfo {
                 name: file_name,
                 last_modified: options.last_modified.unwrap_or_else(now_millis),
+                chosen: EngineFile::default(),
             }),
         };
         let handle = cx.rt.alloc_host_data(data)?;

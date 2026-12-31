@@ -1,0 +1,70 @@
+// The groups of radio buttons in forms and elements that a script builds, outside the document
+// and in it, run by `radio_groups.rs`. The answers of Chrome 159 are in `radio-groups.txt`.
+(() => {
+  const out = [];
+  let place;
+  const say = (name, f) => { document.body.replaceChildren(); let r; try { r = f(); } catch (e) { r = e.name; } out.push(place + name + ' = ' + r); };
+  const states = e => [...e.querySelectorAll('input')].map(i => +i.checked).join('');
+  const sent = f => new FormData(f).get('r');
+  const three = '<input type=radio name=r value=1><input type=radio name=r value=2><input type=radio name=q value=3>';
+  const checked = three.replaceAll('>', ' checked>');
+  for (place of ['', 'in page: ', 'read in page: ']) {
+    const make = (tag, html) => { const e = document.createElement(tag); e.innerHTML = html; if (place) document.body.append(e); if (place[0] === 'r') states(e); return e; };
+    const set = (f, i) => f.children[i].setAttribute('checked', '');
+    const drop = (f, i) => f.children[i].removeAttribute('checked');
+    say('form 2 then 1', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; return states(f) + ' ' + sent(f) });
+    say('form 1 then 2', () => { const f = make('form', three); f.children[0].checked = true; f.children[1].checked = true; return states(f) + ' ' + sent(f) });
+    say('form attrs', () => { const f = make('form', checked); return states(f) + ' ' + sent(f) });
+    say('form attrs then 1', () => { const f = make('form', checked); f.children[0].checked = true; return states(f) + ' ' + sent(f) });
+    say('form attrs then 2 then 1', () => { const f = make('form', checked); f.children[1].checked = true; f.children[0].checked = true; return states(f) + ' ' + sent(f) });
+    say('div 2 then 1', () => { const f = make('div', three); f.children[1].checked = true; f.children[0].checked = true; return states(f) });
+    say('div attrs', () => { const f = make('div', checked); return states(f) });
+    say('div attrs then 1', () => { const f = make('div', checked); f.children[0].checked = true; return states(f) });
+    say('div 2 then 1 then in', () => { const f = make('div', three); f.children[1].checked = true; f.children[0].checked = true; document.body.append(f); const r = states(f); f.remove(); return r + ' ' + states(f) });
+    say('form 2 then 1 then in', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; document.body.append(f); const r = states(f) + sent(f); f.remove(); return r + ' ' + states(f) });
+    say('form in div', () => { const f = make('div', '<form>' + three + '</form>' + three); const i = f.querySelectorAll('input'); i[1].checked = true; i[3].checked = true; i[0].checked = true; return states(f) });
+    say('template', () => { const t = make('template', three); const c = t.content; const i = c.querySelectorAll('input'); i[1].checked = true; i[0].checked = true; return states(c) });
+    say('template form', () => { const t = make('template', '<form>' + three + '</form>'); const c = t.content; const i = c.querySelectorAll('input'); i[1].checked = true; i[0].checked = true; return states(c) });
+    say('built', () => { const f = document.createElement('form'); for (let k = 0; k < 3; k++) { const i = document.createElement('input'); i.type = 'radio'; i.name = 'r'; i.checked = true; f.append(i); } return states(f) });
+    say('built checked after', () => { const f = document.createElement('form'); for (let k = 0; k < 3; k++) { const i = document.createElement('input'); i.type = 'radio'; i.name = 'r'; f.append(i); i.checked = true; } return states(f) });
+    say('built div', () => { const f = document.createElement('div'); for (let k = 0; k < 3; k++) { const i = document.createElement('input'); i.type = 'radio'; i.name = 'r'; f.append(i); i.checked = true; } return states(f) });
+    say('setAttribute', () => { const f = make('form', three); f.children[1].setAttribute('checked', ''); f.children[0].setAttribute('checked', ''); return states(f) });
+    say('attr after prop', () => { const f = make('form', three); f.children[0].checked = true; f.children[1].setAttribute('checked', ''); return states(f) + ' ' + sent(f) });
+    say('required', () => { const f = make('form', three); f.children[0].required = true; const a = f.children[1].validity.valueMissing; f.children[1].checked = true; return a + ' ' + f.children[1].validity.valueMissing + ' ' + f.children[0].validity.valueMissing + ' ' + f.checkValidity() });
+    say('elements r', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; return f.elements.r.value });
+    say('elements r set', () => { const f = make('form', three); f.elements.r.value = '2'; f.elements.r.value = '1'; return states(f) });
+    say('click', () => { const f = make('form', three); f.children[1].click(); f.children[0].click(); return states(f) });
+    say('click div', () => { const f = make('div', three); f.children[1].click(); f.children[0].click(); return states(f) });
+    say('uncheck', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; f.children[0].checked = false; return states(f) });
+    say('rename', () => { const f = make('form', three); f.children[2].checked = true; f.children[1].checked = true; f.children[2].name = 'r'; return states(f) + ' ' + sent(f) });
+    say('case name', () => { const f = make('form', '<input type=radio name=A><input type=radio name=a>'); f.children[0].checked = true; f.children[1].checked = true; return states(f) });
+    say('clone', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; const c = f.cloneNode(true); return states(c) });
+    say('cancel', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].addEventListener('click', e => { out.push(place + 'in cancel = ' + states(f)); e.preventDefault(); }); f.children[0].click(); return states(f) });
+    say('cancel none', () => { const f = make('form', three); f.children[0].addEventListener('click', e => e.preventDefault()); f.children[0].click(); return states(f) });
+    say('matches', () => { const f = make('form', checked); return [...f.children].map(i => +i.matches(':checked')).join('') + ' ' + f.querySelectorAll(':checked').length });
+    say('div required', () => { const f = make('div', three); f.children[0].required = true; const a = f.children[1].validity.valueMissing; f.children[1].checked = true; return a + ' ' + f.children[1].validity.valueMissing + ' ' + f.children[0].validity.valueMissing });
+    say('form valid', () => { const f = make('form', three); f.children[0].required = true; const a = f.checkValidity(); f.children[1].checked = true; return a + ' ' + f.checkValidity() + ' ' + f.children[0].checkValidity() });
+    say('reset', () => { const f = make('form', checked); f.children[0].checked = true; f.reset(); return states(f) });
+    say('remove one', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; f.children[0].remove(); return states(f) });
+    say('move', () => { const f = make('form', three), g = make('form', three); f.children[0].checked = true; g.children[1].checked = true; g.append(f.children[0]); return states(g) + ' ' + states(f) });
+    say('move first', () => { const f = make('form', three), g = make('form', three); f.children[0].checked = true; g.children[1].checked = true; g.prepend(f.children[0]); return states(g) + ' ' + states(f) });
+    say('type', () => { const f = make('form', '<input name=r type=checkbox checked><input name=r type=radio checked>'); f.children[0].type = 'radio'; return states(f) });
+    say('remove attr', () => { const f = make('form', checked); f.children[1].removeAttribute('checked'); return states(f) });
+    say('nested form', () => { const f = make('form', '<div>' + three + '</div><p>' + three + '</p>'); const i = f.querySelectorAll('input'); i[4].checked = true; i[0].checked = true; return states(f) });
+    say('shadow', () => { const f = make('form', three + '<div></div>'); const s = f.lastChild.attachShadow({ mode: 'open' }); s.innerHTML = three; f.children[0].checked = true; s.children[1].checked = true; return states(f) + ' ' + states(s) });
+    say('import', () => { const d = document.implementation.createHTMLDocument(''); d.body.innerHTML = '<form>' + three + '</form>'; const f = d.body.firstChild; f.children[1].checked = true; f.children[0].checked = true; return states(f) });
+    say('a loser of an attribute', () => { const f = make('form', three); set(f, 1); set(f, 0); drop(f, 1); set(f, 1); return states(f) });
+    say('a loser of a script', () => { const f = make('form', three); set(f, 1); f.children[0].checked = true; drop(f, 1); set(f, 1); return states(f) });
+    say('a loser of an attribute after a script', () => { const f = make('form', three); f.children[1].checked = true; f.children[0].checked = true; set(f, 1); return states(f) });
+    say('an attribute after a script', () => { const f = make('form', three); f.children[1].checked = true; set(f, 0); return states(f) });
+    say('the loser has no attribute', () => { const f = make('form', checked); drop(f, 0); return states(f) });
+    say('the attribute of the loser again', () => { const f = make('form', checked); drop(f, 1); drop(f, 0); set(f, 0); return states(f) });
+    say('the attribute there and back', () => { const f = make('form', three); set(f, 0); drop(f, 0); set(f, 1); const r = states(f); drop(f, 1); set(f, 0); return r + ' ' + states(f) });
+    say('another name', () => { const f = make('form', '<input type=radio name=a checked><input type=radio name=b checked>'); f.children[0].name = 'b'; return states(f) });
+    say('reset after attributes', () => { const f = make('form', three); set(f, 1); set(f, 0); f.reset(); return states(f) });
+    say('the winner has gone', () => { const f = make('form', checked); f.children[1].remove(); return states(f) });
+    say('the loser moves', () => { const f = make('form', checked), g = make('form', ''); g.append(f.children[0]); return states(f) + ' ' + states(g) });
+    say('a new one with the attribute', () => { const f = make('form', checked); f.insertAdjacentHTML('afterbegin', '<input type=radio name=r checked>'); return states(f) });
+  }
+  return out.join('\n');
+})()

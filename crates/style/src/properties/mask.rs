@@ -43,7 +43,7 @@ use crate::parse::image::{SpecifiedImage, looks_like_image, parse_image};
 use crate::parse::{ParseResult, ParserContext};
 use crate::values::{
     BackgroundBox, BackgroundRepeatKeyword, CompositeOperator, LengthContext, MAX_MASK_LAYERS,
-    MaskClip, MaskImage, MaskMode,
+    MaskClip, MaskImage, MaskMode, TreeReference,
 };
 
 /// The standard syntax or Chromium's legacy `-webkit-` syntax.
@@ -73,7 +73,9 @@ impl SpecifiedMaskImage {
         match self {
             SpecifiedMaskImage::None => MaskImage::None,
             SpecifiedMaskImage::Image(image) => MaskImage::Image(image.compute(lengths)),
-            SpecifiedMaskImage::Reference(id) => MaskImage::Reference(Arc::clone(id)),
+            SpecifiedMaskImage::Reference(id) => {
+                MaskImage::Reference(TreeReference::new(Arc::clone(id)))
+            }
             SpecifiedMaskImage::Failed => MaskImage::Failed,
             SpecifiedMaskImage::Unsupported => MaskImage::Unsupported,
         }

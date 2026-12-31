@@ -492,8 +492,10 @@ fn row_content_sizes(
     let ratio = ratio_width(item, container, axes, cb).or_else(|| {
         // Without a definite height, the limits of the height count.
         let has_ratio = crate::aspect::has_ratio(item.box_);
-        let limited =
-            has_ratio.then(|| crate::aspect::limited_width(item.style, &edges, cb, sizes.max));
+        let limited = has_ratio.then(|| {
+            let cb = (Some(cb.width), cb.height);
+            crate::aspect::limited_width(item.style, &edges, cb, sizes.max)
+        });
         limited.flatten().filter(|&width| width != sizes.max)
     });
     // The flex base size of an item with a ratio and a stretched height is from the ratio
@@ -652,9 +654,11 @@ fn column_cross_size(
     let available = axes
         .cross_available
         .map(|c| (c - item.cross_edges - item.cross_margins()).max(0.0));
+    let automatic_min = intrinsic::automatic_min_width(ctx, item.box_, cb.height, None);
     let keywords = Keywords::of_width(style, available, || {
         intrinsic::independent_content_sizes(ctx, item.box_)
     });
+    let keywords = keywords.with_automatic_min(automatic_min);
     let width = keywords
         .size(
             &style.width,
@@ -786,7 +790,13 @@ fn measure_cross_sizes(
             let edges = BoxEdges::resolve(item.style, cb.width);
             let ratio_width = (!column_cross_is_definite(item, container, axes))
                 .then(|| crate::replaced::column_flex_width(item.box_, item.target, cb, &edges))
-                .flatten();
+                .flatten()
+                .map(|width| {
+                    let height = Some(item.target);
+                    let least = intrinsic::automatic_min_width(ctx, item.box_, cb.height, height);
+                    let keywords = Keywords::fill_only(None).with_automatic_min(least);
+                    clamp_width(item.style, width, cb.width, item.cross_edges, keywords)
+                });
             let cross =
                 ratio_width.unwrap_or_else(|| column_cross_size(ctx, item, container, axes, cb));
             (cross, Some(item.target))

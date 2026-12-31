@@ -28,7 +28,7 @@
 //! - Replaced elements and tables have their own rules (`replaced.rs`,
 //!   `table/`).
 
-use swb_style::ComputedStyle;
+use swb_style::{ComputedStyle, Overflow};
 
 use crate::block::{BoxEdges, ContainingBlock, SizeLimits};
 use crate::box_tree::{IndependentBox, IndependentContents};
@@ -129,6 +129,37 @@ pub(crate) fn has_height_ratio(ib: &IndependentBox) -> bool {
     has_ratio(ib) || control_has_ratio(ib)
 }
 
+/// True if the content of a box with `style` is its automatic minimum width in case its
+/// width comes from its height through a ratio (CSS Sizing 4 §5.1.1,
+/// <https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum>; Chromium also with a
+/// `width` of a keyword).
+pub(crate) fn grows_to_content_width(style: &ComputedStyle) -> bool {
+    takes_width_from_height(style) && !crate::scroll::is_scroll_container(style)
+}
+
+/// True if `width` and `min-width` leave the width of a box with `style` to its height and
+/// its content.
+pub(crate) fn takes_width_from_height(style: &ComputedStyle) -> bool {
+    style.min_width.is_auto() && style.width.as_length_percentage().is_none()
+}
+
+/// True if the content of `ib` in `area` can be its automatic minimum width: not for a grid
+/// item that stretches with the alignment `normal`, and not for an absolutely positioned
+/// select or box with `overflow: clip` (measured in Chromium 159).
+pub(crate) fn grows_in(ib: &IndependentBox, area: &RatioArea) -> bool {
+    if area.limits_stretch {
+        !is_select(ib) && ib.base.style.overflow_x == Overflow::Visible
+    } else {
+        area.specified_height.is_some() || area.fill.1 != Fill::Normal
+    }
+}
+
+/// True if `ib` is a drop-down select.
+pub(crate) fn is_select(ib: &IndependentBox) -> bool {
+    matches!(&ib.contents, IndependentContents::Control(control)
+        if matches!(control.control.kind, ControlKind::Select))
+}
+
 /// The content width of a block-level box with an `auto` width: from its
 /// definite height through the ratio, or else from `tentative` (the width
 /// without the ratio: the available width or the shrink-to-fit width) with
@@ -188,7 +219,7 @@ impl RatioArea {
     /// The height of the box if it is definite before the width: specified, or stretched.
     /// The alignment `normal` stretches the height of a box with a ratio only if the box
     /// does not fill the width.
-    fn height(&self) -> Option<f32> {
+    pub(crate) fn height(&self) -> Option<f32> {
         let stretches = match self.fill.1 {
             Fill::No => false,
             Fill::Normal => self.fill.0 == Fill::No,
@@ -226,18 +257,42 @@ pub(crate) fn content_height(
 
 /// The content width of a box with a ratio, without a definite height, whose content is
 /// `width` wide: within the limits of its width and those of its height through the ratio.
+/// Without the width of the containing block, its percentages do not count.
 pub(crate) fn limited_width(
     style: &ComputedStyle,
     edges: &BoxEdges,
-    cb: ContainingBlock,
+    (cb_width, cb_height): (Option<f32>, Option<f32>),
     width: f32,
 ) -> Option<f32> {
     let ratio = Ratio::of(style, edges)?;
     let sum = edges.sum();
     let none = Keywords::default();
-    let widths = SizeLimits::of_width(style, Some(cb.width), sum.horizontal(), none);
+    let widths = SizeLimits::of_width(style, cb_width, sum.horizontal(), none);
+    let cb = ContainingBlock {
+        width: cb_width.unwrap_or(0.0),
+        height: cb_height,
+    };
     let heights = SizeLimits::of_height(style, cb, sum.vertical());
     Some(ratio.transfer(width, widths, heights))
+}
+
+/// [`limited_width`] of the content sizes `sizes` of a box in the container whose content
+/// sizes are computed; `sizes` without a ratio. `cb_height` is the height of the
+/// container, if it is definite.
+pub(crate) fn limited_sizes(
+    style: &ComputedStyle,
+    cb_height: Option<f32>,
+    sizes: ContentSizes,
+) -> ContentSizes {
+    if !style.width.is_auto() {
+        return sizes;
+    }
+    let edges = BoxEdges::resolve(style, 0.0);
+    let limit = |width| limited_width(style, &edges, (None, cb_height), width).unwrap_or(width);
+    ContentSizes {
+        min: limit(sizes.min),
+        max: limit(sizes.max),
+    }
 }
 
 /// The content width of a box with a ratio and an `auto` width in an area, for the caller to
@@ -701,5 +756,43 @@ mod tests {
             &["a", "b"],
         );
         assert_eq!(s, [(120.0, 60.0), (100.0, 50.0)]);
+    }
+
+    /// Chrome 159: a box that takes its width from its height is at least as wide as its
+    /// content, unless it scrolls or has a `min-width`.
+    #[test]
+    fn a_width_from_the_height_has_the_content_as_its_minimum() {
+        let content = "<div style='width: 90px; height: 5px'></div>";
+        let boxes = [
+            ("", "", (90.0, 20.0)),
+            ("", "float: left", (90.0, 20.0)),
+            ("", "display: inline-block", (90.0, 20.0)),
+            (
+                "display: flex; flex-direction: column; align-items: flex-start",
+                "",
+                (90.0, 20.0),
+            ),
+            ("display: grid; justify-items: start", "", (90.0, 20.0)),
+            ("position: relative", "position: absolute", (90.0, 20.0)),
+            ("", "max-width: 50px", (50.0, 20.0)),
+            ("", "min-width: 0", (20.0, 20.0)),
+            ("", "overflow: hidden", (20.0, 20.0)),
+            ("", "overflow: clip", (90.0, 20.0)),
+            ("", "width: min-content", (90.0, 20.0)),
+            ("", "padding: 0 5px; box-sizing: border-box", (100.0, 20.0)),
+            ("", "height: auto; width: 20px", (20.0, 20.0)),
+            (
+                "",
+                "float: left; height: auto; min-height: 20px",
+                (90.0, 90.0),
+            ),
+        ];
+        for (parent, style, size) in boxes {
+            let html = format!(
+                "<div style='width: 400px; {parent}'><div id=r \
+                 style='aspect-ratio: 1; height: 20px; {style}'>{content}</div></div>"
+            );
+            assert_eq!(sizes(&html, &["r"]), [size], "{parent} | {style}");
+        }
     }
 }

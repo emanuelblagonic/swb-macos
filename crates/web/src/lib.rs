@@ -221,18 +221,19 @@ pub use events::{
 pub use fetch::{Wait, WaitedFetch};
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{
-    AnimationCommand, AnimationInfo, AnimationState, CaretHit, ChosenFile, ControlSnapshot,
-    ControlValidity, ControlWrite, CssEffect, CueCause, CueClock, DialogKind, DomRect,
-    ElementVisibility, EndOfStreamKind, EngineHost, EventOrigins, FontFaceError, FontFaceInfo,
-    FontFaceStatus, FormDataEntry, FormDataValue, FrameHost, FullscreenFire, FullscreenRejection,
-    FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand,
-    MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget,
-    NavigationInfo, NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics,
-    OpenWindow, PlayRejection, PlayStart, PointerCaptureError, PointerLockCall, PointerLockFire,
-    PointerLockRejection, PointerLockSettle, RangeTextMode, RetiredFrame, ScriptFontFace,
-    ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest, SelectionKey, SelectionRange,
-    SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState, StepError,
-    SubmissionValue, SvgTimelineCommand, VectorDraw, VideoPixels, Viewport, WINDOW_BIT,
+    AnimationCommand, AnimationInfo, AnimationState, CaretHit, ChosenFile, ChosenFiles,
+    ControlSnapshot, ControlValidity, ControlWrite, CssEffect, CueCause, CueClock, DialogKind,
+    DomRect, ElementVisibility, EndOfStreamKind, EngineHost, EventOrigins, FontFaceError,
+    FontFaceInfo, FontFaceStatus, FormDataEntry, FormDataValue, FrameHost, FullscreenFire,
+    FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo,
+    LentDocuments, MAX_FILE_BYTES, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo,
+    MediaTask, MseError, MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox,
+    ObservedPosition, OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError,
+    PointerLockCall, PointerLockFire, PointerLockRejection, PointerLockSettle, RangeTextMode,
+    RetiredFrame, ScriptFontFace, ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest,
+    SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo,
+    SourceState, StepError, SubmissionValue, SvgTimelineCommand, VectorDraw, VideoPixels, Viewport,
+    WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

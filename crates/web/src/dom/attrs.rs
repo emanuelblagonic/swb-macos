@@ -249,6 +249,9 @@ pub(crate) fn set_attribute(
         selected_attribute_changed(rt, element, name)?;
     }
     crate::html::after_type_change(rt, element, type_change)?;
+    if !(had && &*name.local == "checked") {
+        radio_attribute_changed(rt, element, name)?;
+    }
     crate::events::handler_attribute_changed(rt, element, name, Some(value))?;
     if name.ns == ns!() && &*name.local == "hidden" {
         crate::html::focus::hidden_set(rt, element)?;
@@ -281,6 +284,20 @@ fn popover_attribute_changed(rt: &mut Runtime, element: NodeId, name: &QualName)
         "commandfor" => Ok(popover::target_attribute_changed(rt, element, Command)?),
         _ => Ok(()),
     }
+}
+
+/// Tells the engine about a change of the attributes that give a radio button its group or
+/// its checkedness.
+fn radio_attribute_changed(rt: &mut Runtime, element: NodeId, name: &QualName) -> VmResult<()> {
+    if name.ns == ns!() && matches!(&*name.local, "checked" | "form" | "name" | "type") {
+        let is_input = dom(rt)?
+            .element(element)
+            .is_some_and(|e| e.is_html() && &**e.local_name() == "input");
+        if is_input {
+            crate::state::engine_mut(rt)?.radio_attribute_changed(element, &name.local);
+        }
+    }
+    Ok(())
 }
 
 /// Tells the engine that the `selected` attribute of an `option` was
@@ -317,6 +334,7 @@ pub(crate) fn remove_attribute(
         {
             return Err(error);
         }
+        radio_attribute_changed(rt, element, name)?;
         crate::events::handler_attribute_changed(rt, element, name, None)?;
     }
     if let Some(old) = &old {

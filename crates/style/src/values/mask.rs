@@ -1,9 +1,7 @@
 //! Computed values of the mask properties (CSS Masking 1 §7,
 //! <https://www.w3.org/TR/css-masking-1/#positioned-masks>).
 
-use std::sync::Arc;
-
-use super::Image;
+use super::{Image, TreeReference};
 
 /// The number of mask layers that swb keeps and paints. The computed
 /// value of each mask property keeps at most this many entries: layer
@@ -22,10 +20,10 @@ pub enum MaskImage {
     None,
     /// An image.
     Image(Image),
-    /// A reference to an SVG `<mask>` element of the document: the `id` of
+    /// A reference to an SVG `<mask>` element: the `id` of
     /// `url(#id)`. A layer whose element does not exist or is no `<mask>`
     /// does not mask.
-    Reference(Arc<str>),
+    Reference(TreeReference),
     /// A reference that never renders: an empty URL. It paints as an
     /// image that failed to load: transparent black.
     Failed,

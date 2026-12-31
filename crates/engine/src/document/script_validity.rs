@@ -15,7 +15,7 @@ use swb_web::{ControlValidity, ControlWrite};
 
 use super::DocumentState;
 use crate::forms::{
-    ControlType, Forms, ValidityCx, custom_is_invalid, custom_validity, detached_state,
+    ControlType, Forms, InputType, ValidityCx, custom_is_invalid, custom_validity, detached_state,
     select_is_attached,
 };
 
@@ -38,6 +38,10 @@ impl DocumentState {
             // The control left the document since the last rebuild: the
             // rebuild keeps what it held as seeds.
             self.ensure_forms();
+        }
+        if ty == ControlType::Input(InputType::Radio) {
+            let forms = Forms::of_group(&self.dom, node, &self.seeds);
+            return Some(f(&forms, &self.dom, &self.validity));
         }
         let files = self.forms.value().files(node);
         let state = detached_state(&self.dom, node, ty, &self.seeds, files);

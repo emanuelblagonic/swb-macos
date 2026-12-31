@@ -6,7 +6,7 @@
 //! gets the pixels (JPEG within its loss; Chromium's WebP is lossy).
 //!
 //! `toBlob` encodes at the call and calls the callback in a later task of
-//! the event loop ([`Task::CanvasBlob`]), with `null` when there is no file.
+//! the event loop ([`queue_waiting`]), with `null` when there is no file.
 //! `convertToBlob()` of an `OffscreenCanvas` encodes at the call and settles
 //! its promise in such a task too (Chromium 148, measured: after a
 //! `setTimeout(0)`).
@@ -17,13 +17,13 @@ use std::sync::Arc;
 
 use swb_canvas::{Canvas, Pixmap};
 use swb_dom::NodeId;
-use swb_js::{Gc, Object, Runtime, ScriptError, Value};
+use swb_js::{Gc, Object, Runtime, Value};
 
 use crate::bindings::{self as b, Cx, Exception};
-use crate::event_loop::{BlobWait, Task, page_now};
+use crate::event_loop::{Waiting, page_now, queue_waiting};
 use crate::file_api::{BlobBytes, BlobData, new_blob_object};
 use crate::generated::types::{BlobCallback, ImageEncodeOptions};
-use crate::state::{dom, engine_mut, state_mut};
+use crate::state::{dom, engine_mut};
 
 /// The memory that the JPEG encoder holds besides the bitmap: the RGB copy
 /// (3 bytes) and the file (2 at most, measured on noise).
@@ -252,55 +252,20 @@ pub(crate) fn to_blob(
         )?),
         None => None,
     };
-    queue_blob(cx.rt, BlobWait::Callback(callback), blob)
+    queue_blob(cx.rt, Waiting::Blob(callback), blob)
 }
 
 /// Queues the task that settles `wait` with `blob`. Chromium encodes on another thread, so
 /// it runs after the timers and messages that are due at the call (measured: a
 /// `setTimeout(0)` and a message come first, a timer of 30 ms later).
-fn queue_blob(rt: &mut Runtime, wait: BlobWait, blob: Option<Gc<Object>>) -> b::Result<()> {
+fn queue_blob(rt: &mut Runtime, wait: Waiting, blob: Option<Gc<Object>>) -> b::Result<()> {
     let due = page_now(rt) + BLOB_DELAY_MS;
-    let state = state_mut(rt)?;
-    let id = state.event_loop.next_blob;
-    state.event_loop.next_blob += 1;
-    state.event_loop.blobs.insert(id, (wait, blob));
-    state.event_loop.tasks.push(due, Task::CanvasBlob(id));
-    Ok(())
-}
-
-/// The task of a `toBlob()` or `convertToBlob()` call: calls its callback with the blob or
-/// `null`, or resolves its promise with the blob. An exception is reported.
-pub(crate) fn run_blob(rt: &mut Runtime, id: u64) -> Result<(), ScriptError> {
-    let Ok(state) = state_mut(rt) else {
-        return Ok(());
-    };
-    let Some((wait, blob)) = state.event_loop.blobs.remove(&id) else {
-        return Ok(());
-    };
-    b::keep(rt, Value::Object(wait.object()));
-    if let Some(blob) = blob {
-        b::keep(rt, Value::Object(blob));
-    }
-    let callback = match wait {
-        BlobWait::Callback(callback) => callback,
-        BlobWait::Promise(promise) => {
-            let value = blob.map_or(Value::Undefined, Value::Object);
-            return rt
-                .resolve_pending_promise(promise, value)
-                .map_err(crate::runtime::task_error);
-        }
-    };
-    let argument: Value = blob.map_or(Value::Null, |blob: Gc<Object>| Value::Object(blob));
-    let result = rt.call_function(Value::Object(callback.0), Value::Undefined, &[argument]);
-    match result {
-        Ok(_) => Ok(()),
-        Err(error @ (ScriptError::Terminated(_) | ScriptError::Internal(_))) => Err(error),
-        Err(error) => {
-            let site = crate::errors::Site::named("a toBlob callback");
-            crate::errors::report_callback(rt, callback.0, &site, &error)
-                .map_err(crate::runtime::task_error)
-        }
-    }
+    Ok(queue_waiting(
+        rt,
+        due,
+        wait,
+        blob.map_or(Value::Null, Value::Object),
+    )?)
 }
 
 // ----- convertToBlob -----
@@ -382,6 +347,6 @@ fn subject_to_blob(
         },
     )?;
     let promise = rt.new_pending_promise(realm)?;
-    queue_blob(rt, BlobWait::Promise(promise), Some(blob))?;
+    queue_blob(rt, Waiting::Promise(promise), Some(blob))?;
     Ok(promise)
 }

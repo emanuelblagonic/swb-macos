@@ -136,22 +136,66 @@ fn loaded(html: String) -> Page {
     page
 }
 
+/// Makes the [`CHANGES`] one after the other in a page with `html`. `script` makes the
+/// script of a change, and `source` gives the HTML of the page after it.
+fn change(html: String, script: impl Fn(&str) -> String, source: impl Fn(&mut Page) -> String) {
+    swb_engine::set_restyle_check(true);
+    let mut page = loaded(html);
+    let mut last = page.screenshot(false).unwrap();
+    for change in CHANGES {
+        value(&mut page, &format!("{}; 0", script(change)));
+        let shot = page.screenshot(false).unwrap();
+        let new = loaded(source(&mut page)).screenshot(false).unwrap();
+        assert!(shot.data() == new.data(), "after `{change}`");
+        assert!(shot.data() != last.data(), "nothing new after `{change}`");
+        last = shot;
+    }
+}
+
 #[test]
 fn changes_of_definitions_show_like_in_a_new_page() {
     on_page_thread(|| {
-        swb_engine::set_restyle_check(true);
-        let mut page = loaded(DEFINITIONS.to_string());
-        let mut last = page.screenshot(false).unwrap();
-        for change in CHANGES {
-            value(&mut page, &format!("{change}; 0"));
-            let shot = page.screenshot(false).unwrap();
-            let html = answer(&mut page, "document.documentElement.outerHTML");
-            let html = html.as_str().unwrap();
-            let html = format!("<!DOCTYPE html>{html}");
-            let new = loaded(html).screenshot(false).unwrap();
-            assert!(shot.data() == new.data(), "after `{change}`");
-            assert!(shot.data() != last.data(), "nothing new after `{change}`");
-            last = shot;
-        }
+        let source = |page: &mut Page| {
+            let html = answer(page, "document.documentElement.outerHTML");
+            format!("<!DOCTYPE html>{}", html.as_str().unwrap())
+        };
+        change(DEFINITIONS.to_string(), str::to_owned, source);
+    });
+}
+
+/// The same definitions and shapes in a shadow tree. The document has other elements
+/// with the same `id`s.
+#[test]
+fn changes_in_a_shadow_tree_show_like_in_a_new_page() {
+    let page = |shadow: &str| {
+        let shadow = Value::from(shadow).to_string().replace("</", "<\\/");
+        format!(
+            "<!DOCTYPE html><style>body {{ margin: 0 }}</style><div id=host></div>\
+             <script>host.attachShadow({{ mode: 'open' }}).innerHTML = {shadow}</script>\
+             <svg width=0 height=0><linearGradient id=line><stop stop-color=orange /></linearGradient>\
+             <mask id=mask><rect width=9 height=9 fill=white /></mask><clipPath id=later>\
+             <path d='M0 0H9V9Z' /></clipPath><clipPath id=clip></clipPath></svg>"
+        )
+    };
+    let definitions = DEFINITIONS.trim_start_matches("<!DOCTYPE html>");
+    let script = |change: &str| {
+        format!(
+            "((root, id) => {{ const document = {{ body: root.querySelector('#body'), \
+             querySelector: s => root.querySelector(s), getElementById: id }}; \
+             ((line, ring, tile, mask, clip, c1, m1) => {{ {change} }})(...'line ring tile mask \
+             clip c1 m1'.split(' ').map(id)) }})(host.shadowRoot, id => \
+             host.shadowRoot.getElementById(id))"
+        )
+    };
+    on_page_thread(move || {
+        let source = |p: &mut Page| {
+            let html = answer(p, "host.shadowRoot.innerHTML");
+            page(html.as_str().unwrap())
+        };
+        change(
+            page(&format!("<div id=body>{definitions}</div>")),
+            script,
+            source,
+        );
     });
 }

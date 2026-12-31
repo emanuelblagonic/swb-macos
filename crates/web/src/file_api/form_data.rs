@@ -18,10 +18,14 @@
 //! algorithm"). Encoding checks the time every 256 entries and refuses a
 //! body larger than [`MAX_BODY_BYTES`].
 
+use std::sync::Arc;
+
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer};
 
 use super::file_list::{chosen_file, file_object};
-use super::{BlobBytes, BlobData, FileInfo, blob_of, blob_platform, new_blob_object, now_millis};
+use super::{
+    BlobBytes, BlobData, EngineFile, FileInfo, blob_of, blob_platform, new_blob_object, now_millis,
+};
 use crate::bindings::{self as b, Cx, Exception, NodeId, Platform};
 use crate::events::{DispatchTarget, EventInterface, TrustedEvent};
 use crate::generated as g;
@@ -134,6 +138,7 @@ fn file_entry(cx: &mut Cx<'_>, blob: Platform, filename: Option<String>) -> b::R
         file: Some(FileInfo {
             name,
             last_modified,
+            chosen: EngineFile::default(),
         }),
     };
     let realm = cx.realm();
@@ -407,10 +412,10 @@ fn host_entries_to_objects(
             FormDataValue::Text(text) => FormEntryValue::Text(text),
             FormDataValue::File(file) => {
                 let file = if file.name.is_empty() {
-                    ChosenFile {
+                    Arc::new(ChosenFile {
                         last_modified: now_millis(),
-                        ..file
-                    }
+                        ..(*file).clone()
+                    })
                 } else {
                     file
                 };
@@ -736,6 +741,7 @@ pub(crate) fn parse_multipart(
                     file: Some(FileInfo {
                         name: filename,
                         last_modified: now_millis(),
+                        chosen: EngineFile::default(),
                     }),
                 },
             )?),

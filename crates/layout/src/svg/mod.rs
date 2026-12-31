@@ -82,7 +82,7 @@ use swb_dom::{Document, ElementData, NodeId, ns};
 use swb_style::smil::SmilDocument;
 use swb_style::{
     ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, StyleMap, SvgPaint,
-    VectorEffect,
+    TreeReference, VectorEffect,
 };
 
 pub(crate) use clip::{ClipDef, SameClips};
@@ -700,9 +700,9 @@ pub(crate) struct SvgBudget {
     copies: Counter,
     /// The characters of `<text>` elements.
     text_chars: Counter,
-    /// The element for each `id` of the document, built when the first
-    /// reference needs it.
-    ids: Option<HashMap<Box<str>, NodeId>>,
+    /// The element for each `id` of a tree, by the root of the tree, built when
+    /// the first reference needs it.
+    ids: HashMap<NodeId, HashMap<Box<str>, NodeId>>,
     /// The clip paths built so far, by `clipPath` element (`None` if the
     /// element is not a valid clip path).
     clips: HashMap<NodeId, Option<Arc<ClipDef>>>,
@@ -762,7 +762,7 @@ impl Default for SvgBudget {
             mask_layers: Counter::new(MAX_MASK_LAYERS),
             copies: Counter::new(MAX_COPIES),
             text_chars: Counter::new(text::MAX_TEXT_CHARS),
-            ids: None,
+            ids: HashMap::new(),
             clips: HashMap::new(),
             clip_stack: Vec::new(),
             servers: HashMap::new(),
@@ -888,17 +888,24 @@ impl SvgBudget {
         ));
     }
 
-    /// The element with `id` in `doc`.
-    fn element_by_id(&mut self, doc: &Document, id: &str) -> Option<NodeId> {
+    /// The element with `id` in the tree of `doc` with the root `tree`: the document
+    /// or a shadow tree. Each tree is read once.
+    fn element_by_id(&mut self, doc: &Document, tree: NodeId, id: &str) -> Option<NodeId> {
         self.ids
-            .get_or_insert_with(|| {
-                doc.element_ids()
+            .entry(tree)
+            .or_insert_with(|| {
+                doc.element_ids_in(tree)
                     .into_iter()
                     .map(|(id, node)| (Box::from(id), node))
                     .collect()
             })
             .get(id)
             .copied()
+    }
+
+    /// The element that `url`, the text of a `url()`, refers to.
+    fn referenced(&mut self, doc: &Document, url: &TreeReference) -> Option<NodeId> {
+        self.element_by_id(doc, url.tree(), url.text().strip_prefix('#')?)
     }
 }
 

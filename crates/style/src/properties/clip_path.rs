@@ -27,7 +27,7 @@ use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::values::{
     BasicShape, CalcNode, ClipPath, CornerRadius, FillRule, GeometryBox, Inset, LengthContext,
     LengthPercentage, LengthUnit, MAX_RELATIVE_SHAPE_POINTS, MAX_SHAPE_POINTS, ShapeClip,
-    ShapePosition, ShapeRadius, SpecifiedLengthPercentage as Lp,
+    ShapePosition, ShapeRadius, SpecifiedLengthPercentage as Lp, TreeReference,
 };
 
 /// A specified `clip-path`.
@@ -288,7 +288,7 @@ impl SpecifiedClipPath {
     pub(crate) fn compute(&self, cx: &ComputeContext<'_>) -> ClipPath {
         match self {
             SpecifiedClipPath::None => ClipPath::None,
-            SpecifiedClipPath::Url(u) => ClipPath::Url(Arc::clone(u)),
+            SpecifiedClipPath::Url(u) => ClipPath::Url(TreeReference::new(Arc::clone(u))),
             SpecifiedClipPath::Shape(clip) => ClipPath::Shape(
                 clip.shared
                     .clone()
@@ -605,7 +605,7 @@ mod tests {
         assert_eq!(computed("none"), Some(ClipPath::None));
         assert_eq!(
             computed("url( '#a' )"),
-            Some(ClipPath::Url(Arc::from("#a")))
+            Some(ClipPath::Url(TreeReference::new(Arc::from("#a"))))
         );
         for bad in [
             "auto",

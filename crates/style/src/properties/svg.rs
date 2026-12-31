@@ -17,7 +17,7 @@ use crate::parse::ParseResult;
 use crate::parse::color::parse_color;
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{parse_non_negative_number, parse_number};
-use crate::values::{SpecifiedLengthPercentage as Lp, SvgPaint};
+use crate::values::{SpecifiedLengthPercentage as Lp, SvgPaint, TreeReference};
 
 /// The most entries of a `stroke-dasharray`. A longer list is invalid, so
 /// that a hostile page cannot make every element carry a huge list (real
@@ -32,7 +32,7 @@ pub(crate) fn parse_paint(p: &mut Parser<'_>) -> ParseResult<SvgPaint> {
         return Ok(SvgPaint::None);
     }
     if let Ok(url) = p.expect_url() {
-        let url: Arc<str> = Arc::from(url.trim());
+        let url = TreeReference::new(Arc::from(url.trim()));
         if p.is_exhausted() {
             return Ok(SvgPaint::Url {
                 url,
@@ -129,21 +129,21 @@ mod tests {
         assert_eq!(
             parse("url(#a)", parse_paint),
             Some(SvgPaint::Url {
-                url: Arc::from("#a"),
+                url: TreeReference::new(Arc::from("#a")),
                 fallback: None
             })
         );
         assert_eq!(
             parse("url(#a) none", parse_paint),
             Some(SvgPaint::Url {
-                url: Arc::from("#a"),
+                url: TreeReference::new(Arc::from("#a")),
                 fallback: None
             })
         );
         assert_eq!(
             parse("url('#a') blue", parse_paint),
             Some(SvgPaint::Url {
-                url: Arc::from("#a"),
+                url: TreeReference::new(Arc::from("#a")),
                 fallback: Some(Color::Rgba(Rgba::rgb(0, 0, 255)))
             })
         );

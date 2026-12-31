@@ -705,7 +705,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         },
         "clip-path" => match &s.clip_path {
             ClipPath::None => "none".to_owned(),
-            ClipPath::Url(u) => url(u),
+            ClipPath::Url(u) => url(u.text()),
             ClipPath::Shape(c) => super::shape::shape_clip(c),
         },
         "filter" => filter(s, &s.filter),
@@ -1156,7 +1156,7 @@ pub(super) fn composite(c: CompositeOperator) -> &'static str {
 pub(super) fn mask_image(m: &MaskImage) -> String {
     match m {
         MaskImage::Image(i) => image(i),
-        MaskImage::Reference(id) => url(&format!("#{id}")),
+        MaskImage::Reference(id) => url(&format!("#{}", id.text())),
         MaskImage::None | MaskImage::Failed | MaskImage::Unsupported => "none".to_owned(),
     }
 }
@@ -1341,8 +1341,8 @@ fn paint(p: &SvgPaint, s: &ComputedStyle) -> String {
         SvgPaint::None => "none".to_owned(),
         SvgPaint::Color(c) => c.resolved_text(s.color),
         SvgPaint::Url { url: u, fallback } => match fallback {
-            Some(c) => format!("{} {}", url(u), c.resolved_text(s.color)),
-            None => url(u),
+            Some(c) => format!("{} {}", url(u.text()), c.resolved_text(s.color)),
+            None => url(u.text()),
         },
     }
 }

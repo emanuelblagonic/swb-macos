@@ -8,6 +8,8 @@
 //! the method `dialog` makes no request: its callers close the dialog
 //! (`page/forms.rs`, and `crates/web/src/html/dialog.rs` with scripts).
 
+use std::sync::Arc;
+
 use crate::hit_test::LinkTarget;
 use encoding_rs::Encoding;
 use swb_dom::{Document, NodeId, is_html_whitespace};
@@ -163,6 +165,13 @@ pub(crate) fn form_submission_with(
         });
     }
     let enctype = attr("formenctype", "enctype").map(str::to_ascii_lowercase);
+    // The same files can be in many inputs, and the body has them each time.
+    let with_data = enctype.as_deref() == Some("multipart/form-data");
+    let size: usize = entries.iter().map(|e| e.size(with_data)).sum();
+    if size > MAX_BODY_BYTES {
+        log::warn!("form not submitted: its {size} bytes are too many");
+        return None;
+    }
     let post = encode_body(&entries, enctype.as_deref(), encoding);
     Some(FormRequest {
         url,
@@ -170,6 +179,9 @@ pub(crate) fn form_submission_with(
         target,
     })
 }
+
+/// The most bytes of the names and values of a `POST` submission.
+const MAX_BODY_BYTES: usize = 2 * swb_web::MAX_FILE_BYTES;
 
 /// The action URL: `action` parsed against the document's base URL, or
 /// the document URL if `action` is empty.
@@ -240,7 +252,8 @@ fn entry_list(
 ) -> Vec<Entry> {
     let (doc, forms) = (cx.doc, cx.forms);
     let mut entries = Vec::new();
-    for node in doc.shadow_including_descendants(NodeId::DOCUMENT) {
+    let root = doc.shadow_including_root(form);
+    for node in doc.shadow_including_descendants(root) {
         let Some(e) = doc.element(node) else {
             continue;
         };
@@ -316,15 +329,15 @@ fn control_entries(
             }
         }
         ControlType::Input(InputType::File) => {
-            let empty = [ChosenFile {
+            let empty = [Arc::new(ChosenFile {
                 content_type: "application/octet-stream".to_owned(),
                 ..ChosenFile::default()
-            }];
+            })];
             let files = Some(&*state.files).filter(|files| !files.is_empty());
             for file in files.unwrap_or(&empty) {
                 entries.push(Entry {
                     name: name.to_owned(),
-                    value: EntryValue::File(file.clone()),
+                    value: EntryValue::File(Arc::clone(file)),
                 });
             }
         }

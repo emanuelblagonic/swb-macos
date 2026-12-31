@@ -14,8 +14,6 @@
 //! selects rebuild `forms` first if the DOM changed (the options of a
 //! select are in `forms`).
 
-use std::rc::Rc;
-
 use swb_dom::{Document, NodeId};
 use swb_web::{ControlWrite, RangeTextMode, SelectionRange};
 
@@ -29,6 +27,12 @@ use crate::forms::{
 /// The bytes of values that scripts may write to text fields and text areas
 /// in one document (a row of the limits table in ADR 0028 section 16).
 pub(crate) const MAX_CONTROL_BYTES: usize = 32 << 20;
+
+/// The most nodes that one task looks at to find the other radio buttons of a group when a
+/// script checks or unchecks a button whose group is not known (about 0.3 s; a control in a
+/// rebuild of the states counts as four). After them, only the button that was checked last loses:
+/// a loop that makes buttons and checks each one would else need the square of their number.
+const MAX_RADIO_WORK: usize = 4_000_000;
 
 impl DocumentState {
     /// The control type of `node` as the DOM says now.
@@ -404,7 +408,7 @@ impl DocumentState {
     }
 
     /// Sets the files of a file input: `input.files`, and `input.value = ""`.
-    pub(crate) fn script_set_files(&mut self, node: NodeId, files: Rc<[swb_web::ChosenFile]>) {
+    pub(crate) fn script_set_files(&mut self, node: NodeId, files: swb_web::ChosenFiles) {
         if !self.is_file_input(node) {
             return;
         }
@@ -632,6 +636,9 @@ impl DocumentState {
         {
             return Some(state.checked);
         }
+        if ty == ControlType::Input(InputType::Radio) {
+            return Some(crate::forms::is_checked(&self.dom, &self.seeds, node));
+        }
         if let Some(checked) = self.seeds.checked(node) {
             return Some(checked);
         }
@@ -649,16 +656,30 @@ impl DocumentState {
             return false;
         };
         self.sync_type(node, ty);
+        let is_radio = ty == ControlType::Input(InputType::Radio);
+        if checked
+            && is_radio
+            && !select_is_attached(&self.dom, node)
+            && self.script_control_checked(node) == Some(false)
+        {
+            self.uncheck_others(node);
+        }
+        if is_radio
+            && !checked
+            && self.seeds.checked(node) == Some(true)
+            && self.radio_work < MAX_RADIO_WORK
+            // The others of its group lost to it, and stay unchecked.
+            && self.ensure_forms()
+        {
+            self.radio_work += self.forms.value().count().saturating_mul(4);
+        }
         // A radio button in the document that a script checks while the
         // states are outdated becomes a seed, as one outside the document:
         // the next rebuild applies it as the newest of its group. A loop
         // that appends and checks radio buttons then costs no rebuild per
         // write.
         let outdated = !self.forms.is_current(self.dom.generation());
-        let seed_radio = checked
-            && ty == ControlType::Input(InputType::Radio)
-            && select_is_attached(&self.dom, node)
-            && outdated;
+        let seed_radio = checked && is_radio && select_is_attached(&self.dom, node) && outdated;
         if ty.is_checkable() && !seed_radio && self.forms.value().typed_state(node, ty).is_some() {
             let forms = self.forms.value_mut();
             forms.set_checked(&self.dom, node, checked);
@@ -672,9 +693,105 @@ impl DocumentState {
             };
             let owner = crate::forms::current_owner(&self.dom, node);
             self.seeds.set_checked(node, checked, stamp, owner);
+            if seed_radio {
+                self.last_checked_loses(node);
+            }
         }
         self.controls_changed();
         true
+    }
+
+    /// The radio button `node` is checked now, and the states are outdated or do not have it.
+    /// The button of its group that was checked since the last rebuild loses to it: the
+    /// rebuild does not see that if a script changes the DOM again.
+    fn last_checked_loses(&mut self, node: NodeId) {
+        let name = |n: NodeId| self.dom.element(n)?.attr("name").filter(|n| !n.is_empty());
+        let Some(own) = name(node) else {
+            return;
+        };
+        let owner = crate::forms::current_owner(&self.dom, node);
+        let root = self.dom.root(node);
+        if let Some(previous) = self.seeds.replace_last_checked(node, root, owner, own)
+            && name(previous) == Some(own)
+            && self.script_type(previous) == Some(ControlType::Input(InputType::Radio))
+            && self.may_be_checked(previous)
+            && self.dom.root(previous) == root
+            && crate::forms::current_owner(&self.dom, previous) == owner
+        {
+            let stamp = self.forms.value_mut().next_stamp();
+            self.seeds.set_checked(previous, false, stamp, owner);
+        }
+    }
+
+    /// Unchecks the other radio buttons of the group of `node`: in its tree, with its form
+    /// owner and its name. After [`MAX_RADIO_WORK`] only the one that was checked last.
+    fn uncheck_others(&mut self, node: NodeId) {
+        self.last_checked_loses(node);
+        if self.radio_work >= MAX_RADIO_WORK {
+            return;
+        }
+        let owner = crate::forms::current_owner(&self.dom, node);
+        for other in crate::forms::group(&self.dom, node, owner, &mut self.radio_work) {
+            if other != node && self.may_be_checked(other) {
+                self.script_set_control_checked(other, false);
+            }
+        }
+    }
+
+    /// True if the radio button `node` is checked, or could be after the next rebuild of the
+    /// states.
+    fn may_be_checked(&self, node: NodeId) -> bool {
+        let attribute = || {
+            self.dom
+                .element(node)
+                .is_some_and(|e| e.has_attr("checked"))
+        };
+        let state = self
+            .forms
+            .value()
+            .get(node)
+            .filter(|_| select_is_attached(&self.dom, node));
+        match (self.seeds.checked(node), state) {
+            (Some(checked), _) => checked,
+            (None, Some(state)) => state.checked || (!state.dirty && attribute()),
+            (None, None) => attribute(),
+        }
+    }
+
+    /// The attribute `name` of the input `node` was added, changed or removed: a checked radio
+    /// button that gets another group, or that the `checked` attribute checks, is the newest
+    /// of its group (Chrome 159, `radio-groups.txt`).
+    pub(crate) fn script_radio_attribute_changed(&mut self, node: NodeId, name: &str) {
+        if self.script_type(node) != Some(ControlType::Input(InputType::Radio)) {
+            return;
+        }
+        let has = |name: &str| self.dom.element(node).is_some_and(|e| e.has_attr(name));
+        let attached = select_is_attached(&self.dom, node);
+        if name == "checked" && !has(name) {
+            // The button is not checked any more, and the others of its group lost to it. In
+            // the document they are dirty already if it was there at the last rebuild.
+            let owner = crate::forms::current_owner(&self.dom, node);
+            let is_new = !attached || self.forms.value().get(node).is_none();
+            if is_new
+                && (attached || owner.is_some())
+                && self.seeds.checked(node).is_none()
+                && crate::forms::is_newest(&self.dom, &self.seeds, node, owner)
+            {
+                self.uncheck_others(node);
+            }
+        } else if !self.may_be_checked(node)
+            || (name == "checked" && self.seeds.checked(node).is_some())
+        {
+            // The button is not checked, or it was before.
+        } else if attached {
+            // The next rebuild applies it.
+            let stamp = self.forms.value_mut().next_stamp();
+            self.seeds.set_newest(node, stamp);
+            self.last_checked_loses(node);
+            self.controls_changed();
+        } else if crate::forms::current_owner(&self.dom, node).is_some() {
+            self.uncheck_others(node);
+        }
     }
 
     /// Reads the options of a select with their selectedness, as the

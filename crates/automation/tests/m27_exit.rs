@@ -25,7 +25,7 @@
 //! | 3. `EventSource` and `BroadcastChannel` | met with departures: step 3 (ADR 0072 sections 8 to 10); `event_source_probe.rs` (18 cases), `broadcast_probe.rs` (19 cases); three departures (an `error` at the object of a removed frame, the geometry interfaces in the clone, a lone surrogate in a name) and the charset rule; six hostile cases; a closed stream that keeps its connection until the server sends is a backlog item |
 //! | 4. Editable content, the core | met with departures: step 4 (ADR 0073); `crates/engine/tests/editing.rs` with the probe files `editing-typing.json` (664 cases), `-hosts` (45), `-events` (18), `-focus` (10), `-design` (5); 69 departures with reasons; five hostile cases |
 //! | 5. `execCommand` | met with departures: step 5 (ADR 0073 sections 7 to 9); `editing-commands.json` (644 cases), `-queries` (129), `-format-events` (29), `-html` (37); 105 departure rows (67 of the commands, 8 of `insertHTML`, 30 of the queries); eight hostile cases |
-//! | 6. Motion, the clipboard and compositions | met with departures: step 6 (ADR 0073 sections 10 to 13); `editing-motion.json` (137 cases), `-clipboard` (118), `-compose` (46); 55 departures; the input method of the window has no window test (no input method on Xvfb); seven hostile cases |
+//! | 6. Motion, the clipboard and compositions | met with departures: step 6 (ADR 0073 sections 10 to 13); `editing-motion.json` (137 cases), `-clipboard` (118), `-compose` (46); 54 departures; the input method of the window has no window test (no input method on Xvfb); seven hostile cases |
 //! | 7. Exit | met: measured at `f8377da9` (`out/m27/exit/`): page fixtures 14 of 14 equal to the M26 exit; JavaScript fixtures 17 rows, equal or higher but for two that vary from run to run at the base too; hostile set: default build 979 cases, 935 ok, the known failure `nest-div-100000`, 43 skipped; media build 42 of 42; WebGL build 10 of 10 |
 //!
 //! # The tests of this file
@@ -583,12 +583,11 @@ mod item6_motion_clipboard_compositions {
     //! with 100,000 types, a paste of 10 MB of markup and of 50,000 nested elements, copy
     //! listeners that set 100 MB, a composition with 100,000 updates.
     //!
-    //! Departures: the 55 rows of `editing-input-departures.json` (case, query, swb's value,
+    //! Departures: the 54 rows of `editing-input-departures.json` (case, query, swb's value,
     //! reason; ADR 0073 "Departures from Chromium", step 6): the end of a line that wraps and some
     //! places in front of objects; `documentboundary` from outside a host; a double click in one
     //! inline element; the markup of a copy has no computed styles; a paste is cleaned by the
-    //! lists; a pasted tab; `DataTransfer.items` is an empty array; text controls get only the
-    //! result of a composition. Backlog line: "Editing (M27 step 6)".
+    //! lists; a pasted tab; text controls get only the result of a composition. Backlog line: "Editing (M27 step 6)".
     //!
     //! What no test checks: the input method of the window (winit's `Ime` events; no input method
     //! on Xvfb: the engine's composition steps are tested, the window path is not); the system
@@ -984,7 +983,7 @@ const BACKLOG: &[(&str, &str, &str)] = &[
     (
         "item 6",
         "Editing (M27 step 6): a press on a button",
-        "`DataTransfer.items` is an empty array",
+        "`PageUp` and `PageDown` do not move the caret",
     ),
     (
         "item 7",
@@ -1173,7 +1172,7 @@ mod guards {
         for (file, count) in [
             (super::HTML_DEPARTURES_JSON, 8),
             (super::QUERY_DEPARTURES_JSON, 30),
-            (super::INPUT_DEPARTURES_JSON, 55),
+            (super::INPUT_DEPARTURES_JSON, 54),
         ] {
             assert_eq!(rows(file).len(), count, "{file}");
         }

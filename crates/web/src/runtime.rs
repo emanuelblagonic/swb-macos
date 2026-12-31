@@ -1128,8 +1128,8 @@ impl ScriptRuntime {
             Task::WebGlContextRestore(owner) => self.task("the restore of a WebGL context", |rt| {
                 crate::webgl::restore_context(rt, owner).map_err(task_error)
             }),
-            Task::CanvasBlob(id) => self.task("a toBlob callback", |rt| {
-                with_listener_checkpoints(rt, |rt| crate::canvas_blob::run_blob(rt, id))
+            Task::Waiting(id) => self.task("a callback", |rt| {
+                with_listener_checkpoints(rt, |rt| crate::event_loop::run_waiting(rt, id))
             }),
             Task::IdleTimeout(handle) => self.task("an idle callback", |rt| {
                 crate::idle_callbacks::run(rt, handle, None)

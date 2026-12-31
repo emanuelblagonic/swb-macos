@@ -144,12 +144,6 @@
   "A press on a button removes the selection in swb (main); Chromium keeps it, so its `cut` finds it."
  ],
  [
-  "objects",
-  0,
-  "[\"none\",\"none\",[],0,0]\n[\"text/html\",\"text/uri-list\",\"foo/bar\",\"text/plain\"]\n[\"a2\",\"<b>b</b>\",\"http://x/\",\"http://x/\",\"c\",\"\",\"a2\"]\n[\"text/html\",\"text/uri-list\",\"foo/bar\"]\n[]\nnone none\nnone\nobject,,FileList,true,0,null,[object DataTransfer]\ndropEffect,effectAllowed,items,types,files,clearData,getData,setData,constructor clipboardData,constructor length,item,constructor\npaste,true,false,false,true,false,0\nnull\nTypeError: Failed to construct 'ClipboardEvent': 1 argument required, but only 0 present.\nTypeError: Failed to construct 'ClipboardEvent': Failed to read the 'clipboardData' property from 'ClipboardEventInit': Failed to convert value to 'DataTransfer'.\ntrue null\ntrue,true,true,true",
-  "`items` is an empty array, not a `DataTransferItemList`; `setDragImage` is absent."
- ],
- [
   "harmless-000",
   0,
   "<b style=\"font-weight: normal;\" id=\"docs-1\"><p dir=\"ltr\" style=\"line-height: 1.38; margin-top: 0pt;\"><span style=\"font-size: 11pt; color: rgb(0, 0, 0);\">a</span></p></b>",

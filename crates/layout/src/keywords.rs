@@ -22,6 +22,9 @@ pub(crate) struct Keywords {
     /// The size with which the margin box fills the containing block; `None` if the
     /// containing block has no definite size.
     fill: Option<f32>,
+    /// What `min-width: auto` stands for: more than 0 only for a box with a ratio
+    /// (`intrinsic::automatic_min_width`).
+    automatic_min: f32,
 }
 
 impl Keywords {
@@ -30,6 +33,7 @@ impl Keywords {
         Keywords {
             content: Some(content),
             fill,
+            automatic_min: 0.0,
         }
     }
 
@@ -38,7 +42,26 @@ impl Keywords {
         Keywords {
             content: None,
             fill,
+            automatic_min: 0.0,
         }
+    }
+
+    /// The same keywords with the automatic minimum width `width`.
+    pub(crate) fn with_automatic_min(self, width: f32) -> Self {
+        Keywords {
+            automatic_min: width,
+            ..self
+        }
+    }
+
+    /// The width that `min-width` gives a box with `style` whose horizontal padding and
+    /// border are `edges`; percentages refer to `basis`.
+    pub(crate) fn min_width(self, style: &ComputedStyle, basis: Option<f32>, edges: f32) -> f32 {
+        if style.min_width.is_auto() {
+            return self.automatic_min;
+        }
+        self.size(&style.min_width, basis, style.box_sizing, edges)
+            .unwrap_or(0.0)
     }
 
     /// The keywords of the widths of a box with `style`. `sizes` (its content sizes) runs
@@ -61,6 +84,7 @@ impl Keywords {
         Keywords {
             content: used.into_iter().any(is_of_content).then(sizes),
             fill,
+            automatic_min: 0.0,
         }
     }
 
@@ -74,6 +98,7 @@ impl Keywords {
         Keywords {
             content: None,
             fill: cb.height.map(|h| (h - margins() - edges).max(0.0)),
+            automatic_min: 0.0,
         }
     }
 
@@ -190,10 +215,7 @@ mod tests {
         assert_eq!(of(Some(200.0)), [30.0, 90.0, 90.0, 200.0].map(Some));
         assert_eq!(of(None), [Some(30.0), Some(90.0), Some(90.0), None]);
         // Without the content sizes, only `stretch` is known.
-        let unknown = Keywords {
-            content: None,
-            fill: Some(60.0),
-        };
+        let unknown = Keywords::fill_only(Some(60.0));
         assert_eq!(unknown.resolve(SizeKeyword::FitContent), None);
         assert_eq!(unknown.resolve(SizeKeyword::Stretch), Some(60.0));
     }

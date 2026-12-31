@@ -453,6 +453,9 @@ fn inline_size(
     let area = crate::aspect::applies_to(item.box_)
         .then(|| ratio_area(item, (area_width, area_height), available, container));
     let ratio_sizes = area.as_ref().and_then(|a| a.content_sizes(style, &edges));
+    let automatic_min = area.as_ref().map_or(0.0, |area| {
+        intrinsic::automatic_min_in(ctx, item.box_, area, area_height)
+    });
     let stretched =
         area_height.and_then(|h| stretched_height(item, (area_width, h), container, None));
     let mut sizes = || {
@@ -460,6 +463,7 @@ fn inline_size(
             .unwrap_or_else(|| intrinsic::content_sizes_in(ctx, item.box_, area_height, stretched))
     };
     let keywords = Keywords::of_width(style, Some(available), &mut sizes);
+    let keywords = keywords.with_automatic_min(automatic_min);
     if let IndependentContents::Replaced(r) = &item.box_.contents {
         if stretch {
             return clamp_width(style, available, area_width, h_edges, keywords);

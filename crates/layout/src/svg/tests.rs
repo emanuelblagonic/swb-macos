@@ -1501,6 +1501,14 @@ fn the_clip_path_of_a_box_is_in_the_space_of_its_border_box() {
     }
 }
 
+/// The mask of a box with one mask layer.
+fn mask_reference(style: &ComputedStyle) -> &TreeReference {
+    match &*style.mask_image {
+        [swb_style::MaskImage::Reference(mask)] => mask,
+        other => panic!("{other:?}"),
+    }
+}
+
 /// How many of `uses` drawings of the clip path or the mask `id` of a box fit into
 /// one pass. `definitions` is in an `<svg>`.
 fn fitting(definitions: &str, id: &str, uses: usize) -> usize {
@@ -1511,7 +1519,7 @@ fn fitting(definitions: &str, id: &str, uses: usize) -> usize {
     let size = Size::new(80.0, 40.0);
     with_effects(&html, |style, pass| {
         let fits = |_: &usize| {
-            let mask = pass.mask(id, (style, 0), size);
+            let mask = pass.mask(mask_reference(style), (style, 0), size);
             pass.clip(style, size).is_some() || matches!(mask, BoxMask::Layer(_))
         };
         (0..uses).filter(fits).count()
@@ -1562,7 +1570,7 @@ fn a_missing_mask_of_a_box_is_no_mask_past_the_limits() {
     for (id, layer) in [("m", true), ("none", false), ("c", false)] {
         let html = format!("{EFFECTS}<div style='mask:url(#{id})'>x</div>");
         let mask = with_effects(&html, |style, pass| {
-            pass.mask(id, (style, 0), Size::new(80.0, 40.0))
+            pass.mask(mask_reference(style), (style, 0), Size::new(80.0, 40.0))
         });
         let right = match mask {
             BoxMask::Layer(_) => layer,
