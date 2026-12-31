@@ -2,8 +2,8 @@
 //! `swb_css::Element`.
 
 use swb_css::{
-    CaseSensitivity, Element, ElementState, MatchingContext, QuirksMode, SelectorList, matches_any,
-    matches_with_scope,
+    CaseSensitivity, ClassName, Element, ElementState, MatchingContext, QuirksMode, SelectorList,
+    matches_any, matches_with_scope,
 };
 
 #[derive(Default)]
@@ -118,7 +118,7 @@ impl Element for El<'_> {
         self.attribute("id")
     }
 
-    fn has_class(&self, name: &str, case: CaseSensitivity) -> bool {
+    fn has_class(&self, name: &ClassName, case: CaseSensitivity) -> bool {
         self.attribute("class")
             .is_some_and(|classes| classes.split_ascii_whitespace().any(|c| case.eq(c, name)))
     }
@@ -739,7 +739,7 @@ impl Element for Keyed<'_> {
     fn id(&self) -> Option<&str> {
         self.0.id()
     }
-    fn has_class(&self, name: &str, case: CaseSensitivity) -> bool {
+    fn has_class(&self, name: &ClassName, case: CaseSensitivity) -> bool {
         self.0.has_class(name, case)
     }
     fn attribute(&self, local_name: &str) -> Option<&str> {

@@ -121,3 +121,4 @@ number that the original repository gives to one of its own.
 | 0194 | [Gradients, patterns and masks of inline SVG](0194-paint-servers-and-masks.md) | 2026-12-30 | accepted (continues ADR 0018 and ADR 0023) |
 | 0195 | [Number, date and color fields](0195-number-date-and-color-fields.md) | 2026-12-30 | accepted (continues ADR 0013) |
 | 0196 | [The memory of removed nodes comes back](0196-memory-of-removed-nodes.md) | 2026-12-30 | accepted (replaces "Node lifetime" of ADR 0028) |
+| 0197 | [Style invalidation follows shadow trees and exact keys](0197-precise-style-invalidation.md) | 2026-12-31 | accepted (continues ADR 0041 and ADR 0042) |

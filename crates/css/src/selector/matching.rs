@@ -37,8 +37,8 @@ use bitflags::bitflags;
 use log::debug;
 
 use super::{
-    AttrCase, AttrOperator, AttributeSelector, Combinator, Component, Direction, Nth, PseudoClass,
-    RelativeSelector, Selector, SelectorList, ShadowPseudo,
+    AttrCase, AttrOperator, AttributeSelector, ClassName, Combinator, Component, Direction, Nth,
+    PseudoClass, RelativeSelector, Selector, SelectorList, ShadowPseudo,
 };
 
 bitflags! {
@@ -157,8 +157,8 @@ pub trait Element: Sized + Clone {
     fn is_html_element(&self) -> bool;
     /// The `id` attribute.
     fn id(&self) -> Option<&str>;
-    /// True if the element's class list contains `name`.
-    fn has_class(&self, name: &str, case: CaseSensitivity) -> bool;
+    /// True if the element's class list contains `class`.
+    fn has_class(&self, class: &ClassName, case: CaseSensitivity) -> bool;
     /// The value of the attribute with this local name and no namespace.
     /// The name is lowercase for HTML elements.
     fn attribute(&self, local_name: &str) -> Option<&str>;

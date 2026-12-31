@@ -165,3 +165,30 @@ fn element_styles_follow_the_flat_tree() {
     doc.remove(host);
     assert!(element_style(&doc, CSS, x).is_none());
 }
+
+/// The walk of the document can end in a shadow tree and below a query
+/// container. The copies of `use` elements are in the document: its author
+/// rules apply to them, and the conditions of that container do not.
+#[test]
+fn use_copies_after_a_shadow_tree() {
+    let mut doc = parse_html(
+        "<!DOCTYPE html><svg><defs><rect id=r /></defs><use id=u href='#r' /></svg>\
+         <div id=c><div id=h></div></div>",
+    );
+    let host = node(&doc, "h");
+    shadow(&mut doc, host, "<p>x</p>");
+    let css = "svg { fill: red } rect { fill: lime } #c { container-type: inline-size } \
+               @container (width >= 0px) { rect { stroke: red } }";
+    let env = MediaEnvironment::default();
+    let mut sizes = ContainerSizes::new();
+    sizes.insert(node(&doc, "c"), 100.0, 100.0);
+    let states = ElementStates::default();
+    let map =
+        compute_styles_with_containers(&doc, &stylist(&doc, css), &env, &states, &base(), &sizes);
+    let instance = map.use_instance(None, node(&doc, "u")).expect("instance");
+    let r = node(&doc, "r");
+    let copy = map.style_in(Some(instance), r).expect("a style");
+    let original = map.get(r).expect("a style");
+    assert_eq!(copy.fill, original.fill);
+    assert_eq!(copy.stroke, original.stroke);
+}

@@ -5,7 +5,9 @@
 //! keeps its source until the newly selected one has loaded
 //! ([`Images::reselect`]).
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hasher};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -131,6 +133,8 @@ pub(crate) struct SheetSlot {
     /// The CSS text, once available. `None` while loading or after an
     /// error (`failed` tells which).
     css: Option<String>,
+    /// [`SheetSlot::text_key`] of `css`, once it was asked for.
+    text_key: OnceCell<u128>,
     /// The CSSOM sheet of `css` (an empty one after a failed load), made at
     /// its first use: a stylist build or a script.
     sheet: Option<SheetRef>,
@@ -180,6 +184,7 @@ impl SheetSlot {
             source: SheetSource::Inline,
             serial: 0,
             css: Some(css),
+            text_key: OnceCell::new(),
             sheet: None,
             base_url,
             media,
@@ -204,6 +209,7 @@ impl SheetSlot {
             source: SheetSource::Link(url.clone()),
             serial,
             css: None,
+            text_key: OnceCell::new(),
             sheet: None,
             base_url: url,
             media,
@@ -254,12 +260,20 @@ impl SheetSlot {
         self.css.as_deref()
     }
 
+    /// A number for the CSS text, the same for equal texts ([`text_key`]).
+    pub(crate) fn text_key(&self) -> u128 {
+        *self
+            .text_key
+            .get_or_init(|| text_key(self.css().unwrap_or("")))
+    }
+
     /// Sets the CSS text. The CSSOM sheet of the old text (if any) loses its
     /// owner; a new one is made from the text at its next use. `script` is
     /// true if a script made the text.
     pub(crate) fn set_css(&mut self, css: Option<String>, script: bool) {
         self.detach();
         self.css = css;
+        self.text_key = OnceCell::new();
         self.script_made = script;
         self.new_text = true;
         self.imports = SlotImports::default();
@@ -376,6 +390,20 @@ impl SheetSlot {
             }
         }
     }
+}
+
+/// A number for `text` that takes the place of the text in a comparison: 128
+/// bits of a hash (`SipHash` with fixed keys). Only a page that looks for two
+/// texts with the same number can find them, and it gets the wrong one of its
+/// own sheets.
+pub(crate) fn text_key(text: &str) -> u128 {
+    let half = |seed: u8| {
+        let mut hasher = DefaultHasher::new();
+        hasher.write_u8(seed);
+        hasher.write(text.as_bytes());
+        u128::from(hasher.finish())
+    };
+    half(0) << 64 | half(1)
 }
 
 impl Drop for SheetSlot {

@@ -33,16 +33,18 @@
 //! scoped stylist ([`Stylist::new_scoped`]: author rules only, its own layer
 //! tree, no `@font-face`), which the document's stylist holds
 //! ([`Stylist::add_scope`]); shadow roots with the same sheets share one
-//! ([`Stylist::set_root_scope`]). Each stylist sorts its rules into
+//! ([`Stylist::set_root_scopes`]). When the sheets of shadow trees change, the
+//! document's stylist stays: the engine drops the scoped stylists that no
+//! root has any more and adds the new ones (ADR 0197). Each stylist sorts its rules into
 //! [`RuleSet`]s: the rules of its own tree, those whose subject is the
 //! featureless host (`:host`, `:host()`, `:host-context()`), `::slotted()`
 //! rules and `::part()` rules. The document's stylist keeps no `:host` and
 //! `::slotted()` rules: they match nothing there.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
+use foldhash::{HashMap, HashMapExt, HashSet};
 use log::{debug, trace, warn};
 use swb_css::{
     BucketKey, ContainerCondition, CssRule, ElementState, FontFaceRule, HostRelation, ImportLayer,
@@ -63,7 +65,7 @@ use crate::invalidation::InvalidationIndex;
 use crate::layers::{LayerTree, UNLAYERED};
 use crate::parse::ParserContext;
 use crate::properties::{DeclarationBlock, is_supported};
-use crate::registered::{Registration, Registry};
+use crate::registered::{LastRegistry, Registration, Registry};
 use crate::style_map::PseudoKind;
 
 /// The most components of the resolved selectors of all nested rules of a stylist (CSS
@@ -178,11 +180,25 @@ struct RuleMap {
     classes: HashMap<Box<str>, Vec<u32>>,
     html_names: HashMap<Box<str>, Vec<u32>>,
     other_names: HashMap<Box<str>, Vec<u32>>,
+    /// By lowercase attribute name, for all elements (a superset for the
+    /// elements of other namespaces, whose names match as written).
+    attributes: HashMap<Box<str>, Vec<u32>>,
     universal: Vec<u32>,
     len: usize,
 }
 
 impl RuleMap {
+    /// Puts the rule `index` under each of `keys` (of which an element that
+    /// matches has one), or under those for all elements if there are none.
+    fn insert_all(&mut self, keys: &[BucketKey<'_>], index: u32, quirks: bool) {
+        if keys.is_empty() {
+            self.insert(BucketKey::Universal, index, quirks);
+        }
+        for &key in keys {
+            self.insert(key, index, quirks);
+        }
+    }
+
     fn insert(&mut self, key: BucketKey<'_>, index: u32, quirks: bool) {
         let fold = |s: &str| -> Box<str> {
             if quirks {
@@ -201,9 +217,11 @@ impl RuleMap {
                     .push(index);
                 self.other_names.entry(name.into()).or_default().push(index);
             }
-            // `bucket_key` gives no attribute keys; if one came, the rule
-            // would still be found among the universal rules.
-            BucketKey::Attribute { .. } | BucketKey::Universal => self.universal.push(index),
+            BucketKey::Attribute { lower_name, .. } => {
+                let rules = self.attributes.entry(lower_name.into()).or_default();
+                rules.push(index);
+            }
+            BucketKey::Universal => self.universal.push(index),
         }
         self.len += 1;
     }
@@ -238,7 +256,8 @@ impl RuleMap {
         self.len == 0
     }
 
-    /// Appends the indices of the rules that may match `el`.
+    /// Appends the indices of the rules that may match `el`; one with
+    /// several keys can come more than once.
     fn candidates(&self, el: &DomElement<'_>, quirks: bool, out: &mut Vec<u32>) {
         let data = el.data();
         let lower = |s: &str| -> String { s.to_ascii_lowercase() };
@@ -271,6 +290,12 @@ impl RuleMap {
             &self.other_names
         };
         out.extend(names.get(&**data.local_name()).into_iter().flatten());
+        if !self.attributes.is_empty() {
+            for name in crate::invalidation::attribute_names(data) {
+                let name = crate::invalidation::lowercase(name);
+                out.extend(self.attributes.get(&*name).into_iter().flatten());
+            }
+        }
         out.extend(&self.universal);
     }
 }
@@ -432,6 +457,8 @@ pub struct Stylist {
     registrations: Vec<(Registration, Option<u32>)>,
     /// [`Stylist::registry`] when no registration depends on `@media`.
     registry_cache: OnceLock<Option<Arc<Registry>>>,
+    /// See [`Stylist::share_registry`].
+    last_registry: LastRegistry,
     /// See [`Stylist::set_dark_canvas_text`].
     dark_canvas_text: bool,
     /// True for the stylist of a shadow tree's sheets ([`Stylist::new_scoped`]).
@@ -439,21 +466,36 @@ pub struct Stylist {
     /// The rules that match across a shadow boundary.
     shadow_maps: Option<Box<ShadowMaps>>,
     /// The stylists of the sheets of shadow trees (document stylist only):
-    /// one per distinct list of sheets (ADR 0036 section 5).
-    scopes: Vec<Stylist>,
+    /// one per distinct list of sheets (ADR 0036 section 5). `None` for one
+    /// that no root has any more ([`Stylist::retain_scopes`]).
+    scopes: Vec<Option<Scoped>>,
+    /// The indices of `scopes` that are `None`, for the next ones.
+    free_scopes: Vec<ScopeIndex>,
     /// The stylist of each shadow root that has sheets.
     scope_of_root: HashMap<swb_dom::NodeId, ScopeIndex>,
-    /// The pseudo-element targets that some scoped stylist has rules for
-    /// (bits by [`RuleTarget::index`]).
+    /// The pseudo-element targets that some scoped stylist has (or had)
+    /// rules for (bits by [`RuleTarget::index`]).
     scoped_targets: u16,
-    /// What the scoped stylists hold of the document's style memory.
-    scope_holds: Vec<Hold>,
     /// The dependencies of the selectors on the element states and the
     /// DOM (ADR 0041, ADR 0042), built at the first targeted restyle.
     invalidation_index: OnceLock<InvalidationIndex>,
+    /// The scoped stylists whose selectors are not in the built index yet.
+    unindexed_scopes: Vec<ScopeIndex>,
+    /// The number of rules in the built index whose scoped stylists are
+    /// gone: their entries restyle more than needed, until the index is
+    /// built again.
+    gone_rules: usize,
     /// The `@keyframes` rules in document order (ADR 0044, M13 feature
     /// 3a), with their keyframe sets once built.
     keyframes: Keyframes,
+}
+
+/// A scoped stylist inside the document's stylist.
+#[derive(Debug)]
+struct Scoped {
+    stylist: Stylist,
+    /// What it holds of the document's style memory.
+    _hold: Hold,
 }
 
 /// The `@keyframes` rules of a stylist and their resolved sets.
@@ -574,25 +616,27 @@ impl Stylist {
             font_faces_truncated: false,
             registrations: Vec::new(),
             registry_cache: OnceLock::new(),
+            last_registry: LastRegistry::default(),
             dark_canvas_text: false,
             scoped: true,
             shadow_maps: None,
             scopes: Vec::new(),
+            free_scopes: Vec::new(),
             scope_of_root: HashMap::new(),
             scoped_targets: 0,
-            scope_holds: Vec::new(),
             invalidation_index: OnceLock::new(),
+            unindexed_scopes: Vec::new(),
+            gone_rules: 0,
             keyframes: Keyframes::default(),
         }
     }
 
     /// Adds the stylist of a shadow tree's sheets ([`Stylist::new_scoped`])
-    /// and returns its index for [`Stylist::set_root_scope`]. `hold` is
+    /// and returns its index for [`Stylist::set_root_scopes`]. `hold` is
     /// what it holds of the document's style memory; it returns with the
     /// stylist.
     pub fn add_scope(&mut self, scope: Stylist, hold: Hold) -> u32 {
         debug_assert!(scope.scoped, "a scope is made with Stylist::new_scoped");
-        self.scope_holds.push(hold);
         self.state_dependencies |= scope.state_dependencies;
         for target in [
             PseudoKind::Before,
@@ -612,21 +656,104 @@ impl Stylist {
                 self.scoped_targets |= 1 << i;
             }
         }
-        let index = self.scopes.len() as u32;
-        self.scopes.push(scope);
+        let scoped = Some(Scoped {
+            stylist: scope,
+            _hold: hold,
+        });
+        let index = self.free_scopes.pop().unwrap_or(self.scopes.len() as u32);
+        match self.scopes.get_mut(index as usize) {
+            Some(slot) => *slot = scoped,
+            None => self.scopes.push(scoped),
+        }
+        self.unindexed_scopes.push(index);
         index
     }
 
-    /// Applies the scoped stylist `index` to the shadow root `root`.
-    pub fn set_root_scope(&mut self, root: swb_dom::NodeId, index: u32) {
-        if (index as usize) < self.scopes.len() {
-            self.scope_of_root.insert(root, index);
+    /// Drops the scoped stylists that are not in `used`, with what they hold
+    /// of the style memory, and returns the shadow roots that had them.
+    pub fn retain_scopes(&mut self, used: &[u32]) -> Vec<swb_dom::NodeId> {
+        let used: HashSet<ScopeIndex> = used.iter().copied().collect();
+        for (index, scope) in self.scopes.iter_mut().enumerate() {
+            let index = index as ScopeIndex;
+            if !used.contains(&index)
+                && let Some(gone) = scope.take()
+            {
+                self.gone_rules += gone.stylist.rules.len();
+                self.free_scopes.push(index);
+            }
         }
+        if self.gone_rules > self.all_rules().count() {
+            self.invalidation_index = OnceLock::new();
+            self.gone_rules = 0;
+        }
+        self.unindexed_scopes.retain(|index| used.contains(index));
+        let mut roots = Vec::new();
+        self.scope_of_root.retain(|&root, index| {
+            let stays = used.contains(index);
+            if !stays {
+                roots.push(root);
+            }
+            stays
+        });
+        roots
+    }
+
+    /// Gives each shadow root of `roots` the scoped stylist with the index
+    /// beside it, and every other root none; returns the roots for which
+    /// that is a change.
+    pub fn set_root_scopes(&mut self, roots: &[(swb_dom::NodeId, u32)]) -> Vec<swb_dom::NodeId> {
+        let new: HashMap<swb_dom::NodeId, ScopeIndex> = roots
+            .iter()
+            .copied()
+            .filter(|&(_, index)| self.scope(index).is_some())
+            .collect();
+        let mut changed: Vec<swb_dom::NodeId> = new
+            .iter()
+            .filter(|&(root, index)| self.scope_of_root.get(root) != Some(index))
+            .map(|(&root, _)| root)
+            .collect();
+        changed.extend(
+            self.scope_of_root
+                .keys()
+                .filter(|root| !new.contains_key(root)),
+        );
+        self.scope_of_root = new;
+        self.index_new_scopes();
+        changed
+    }
+
+    /// Adds the selectors of the scoped stylists that are new to the
+    /// invalidation index, if it was built.
+    fn index_new_scopes(&mut self) {
+        let new = std::mem::take(&mut self.unindexed_scopes);
+        let Some(index) = self.invalidation_index.get_mut() else {
+            return;
+        };
+        if new.is_empty() {
+            return;
+        }
+        let selectors = new
+            .iter()
+            .filter_map(|&i| self.scopes.get(i as usize)?.as_ref())
+            .flat_map(|scope| scope.stylist.rules.iter())
+            .map(|r| &r.selector);
+        index.extend(selectors, self.quirks);
+    }
+
+    /// The rules of the stylist and of its scoped stylists.
+    fn all_rules(&self) -> impl Iterator<Item = &Rule> {
+        let scoped = self.scoped_stylists().flat_map(|s| s.rules.iter());
+        self.rules.iter().chain(scoped)
+    }
+
+    /// The scoped stylists.
+    fn scoped_stylists(&self) -> impl Iterator<Item = &Stylist> {
+        self.scopes.iter().flatten().map(|scope| &scope.stylist)
     }
 
     /// The number of scoped stylists.
     pub fn scope_count(&self) -> usize {
-        self.scopes.len()
+        self.scoped_stylists().count()
     }
 
     /// True if an `@media` condition of the stylist's rules tests
@@ -659,13 +786,13 @@ impl Stylist {
 
     /// The scoped stylist `index`.
     pub(crate) fn scope(&self, index: ScopeIndex) -> Option<&Stylist> {
-        self.scopes.get(index as usize)
+        Some(&self.scopes.get(index as usize)?.as_ref()?.stylist)
     }
 
     /// True if styles may need the rules of shadow trees: some shadow root
     /// has sheets, or the document has `::part()` rules.
     pub(crate) fn has_shadow_rules(&self) -> bool {
-        !self.scopes.is_empty() || self.shadow_maps.is_some()
+        !self.scope_of_root.is_empty() || self.shadow_maps.is_some()
     }
 
     /// Adds an author stylesheet. Relative `url()` values resolve against
@@ -692,11 +819,7 @@ impl Stylist {
     /// first call.
     pub(crate) fn invalidation_index(&self) -> &InvalidationIndex {
         self.invalidation_index.get_or_init(|| {
-            let selectors = self
-                .rules
-                .iter()
-                .chain(self.scopes.iter().flat_map(|s| s.rules.iter()))
-                .map(|r| &r.selector);
+            let selectors = self.all_rules().map(|r| &r.selector);
             let started = std::time::Instant::now();
             let index = InvalidationIndex::new(selectors, self.quirks);
             log::debug!(
@@ -1109,20 +1232,22 @@ impl Stylist {
     pub fn has_container_dependence(&self) -> bool {
         !self.container_chains.is_empty()
             || self.container_units
-            || self.scopes.iter().any(Stylist::has_container_dependence)
+            || self
+                .scoped_stylists()
+                .any(Stylist::has_container_dependence)
     }
 
     /// True if some rule's declarations use container query units (also in
     /// a shadow tree's stylist).
     pub(crate) fn has_container_units(&self) -> bool {
-        self.container_units || self.scopes.iter().any(Stylist::has_container_units)
+        self.container_units || self.scoped_stylists().any(Stylist::has_container_units)
     }
 
     /// True if a rule for a pseudo-element sets a `transition-*` longhand
     /// (also in a shadow tree's stylist): only then can a pseudo-element
     /// have transitions.
     pub(crate) fn has_pseudo_transitions(&self) -> bool {
-        self.pseudo_transitions || self.scopes.iter().any(Stylist::has_pseudo_transitions)
+        self.pseudo_transitions || self.scoped_stylists().any(Stylist::has_pseudo_transitions)
     }
 
     /// Adds the registration of a valid `@property` rule. Rules in a
@@ -1135,6 +1260,12 @@ impl Stylist {
         if let Some(registration) = Registration::from_rule(rule) {
             self.registrations.push((registration, scope.media));
         }
+    }
+
+    /// Takes the registry of the document's last stylist, `last`, if its own
+    /// is equal. Call it before the first style computation.
+    pub fn share_registry(&mut self, last: &LastRegistry) {
+        self.last_registry = last.clone();
     }
 
     /// The registered custom properties for the evaluated `@media`
@@ -1151,7 +1282,7 @@ impl Stylist {
                 .filter(|(_, chain)| applies(*chain))
                 .map(|(r, _)| r);
             let registry = Registry::new(regs);
-            (!registry.is_empty()).then(|| Arc::new(registry))
+            (!registry.is_empty()).then(|| self.last_registry.same_or(registry))
         };
         if self.registrations.iter().all(|(_, chain)| chain.is_none()) {
             return self.registry_cache.get_or_init(|| build(&|_| true)).clone();
@@ -1237,15 +1368,14 @@ impl Stylist {
             let quirks = self.quirks;
             for &set in &sets {
                 let map = self.map_mut(set, target);
-                let key = match selector.bucket_key() {
-                    BucketKey::Class(first) => BucketKey::Class(map.rarest_class(
-                        first,
-                        selector.subject_classes(),
-                        quirks,
-                    )),
-                    key => key,
-                };
-                map.insert(key, index, quirks);
+                match selector.bucket_key() {
+                    BucketKey::Class(first) => {
+                        let classes = selector.subject_classes();
+                        let class = map.rarest_class(first, classes, quirks);
+                        map.insert(BucketKey::Class(class), index, quirks);
+                    }
+                    _ => map.insert_all(&selector.bucket_keys(), index, quirks),
+                }
             }
             self.state_dependencies |= selector.state_dependencies();
             self.container_units |= block.uses_container_units;
@@ -1380,9 +1510,9 @@ impl Stylist {
                 out.push(index);
             }
         }
-        // In quirks mode, two classes that differ only in case look up the
-        // same bucket.
-        if self.quirks {
+        // A rule can be under several keys of the element, and in quirks mode
+        // two classes that differ only in case look up the same bucket.
+        if out.len() > start + 1 {
             let mut found = out.split_off(start);
             found.sort_unstable();
             found.dedup();
@@ -1500,8 +1630,8 @@ impl Stylist {
             }
         }
         out.sort_unstable_by_key(|&i| self.rules[i as usize].cascade_key(layer_ranks));
-        // In quirks mode, two classes that differ only in case look up the
-        // same bucket.
+        // A rule can be under several keys of the element, and in quirks mode
+        // two classes that differ only in case look up the same bucket.
         out.dedup();
     }
 }
@@ -1527,6 +1657,28 @@ mod tests {
             assert_eq!(largest, Some(SMALL_BUCKET));
             assert_eq!(classes.values().map(Vec::len).sum::<usize>(), 1000);
         }
+    }
+
+    /// A stylist that registers the same properties has the registry of the
+    /// one before, so that equal styles count as equal.
+    #[test]
+    fn the_registry_stays_while_it_is_the_same() {
+        let last = LastRegistry::default();
+        let registry = |css: &str| {
+            let mut stylist = Stylist::new(swb_dom::QuirksMode::NoQuirks);
+            stylist.share_registry(&last);
+            let base = Url::parse("https://example.com/").expect("url");
+            stylist.add_author_sheet(&parse_stylesheet(css), &base);
+            let media = stylist.evaluate_media(&MediaEnvironment::default());
+            stylist.registry(&media)
+        };
+        let property = "@property --a { syntax: '<length>'; inherits: false; initial-value: 1px }";
+        let first = registry(property).expect("registry");
+        let screen = format!("p {{ top: 0 }} @media all {{ {property} }}");
+        let same = |css: &str| Arc::ptr_eq(&first, &registry(css).expect("registry"));
+        assert!(same(&screen));
+        assert!(!same(&property.replace("1px", "2px")));
+        assert!(registry("p { top: 0 }").is_none());
     }
 
     /// One rule for each selector of each nested rule and one for the declarations after them.

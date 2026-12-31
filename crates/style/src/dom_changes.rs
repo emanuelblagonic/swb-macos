@@ -10,8 +10,8 @@
 //! plan and clears the styles of the nodes that left the document or are
 //! no longer rendered.
 
-use std::collections::{HashMap, HashSet};
-
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
+use swb_css::ElementState;
 use swb_dom::{Change, Document, ElementData, LocalName, NodeId, local_name};
 
 use crate::cascade::targeted::FullReason;
@@ -71,6 +71,10 @@ pub struct DomChanges {
     /// later change of their attributes, or a node taken out of them, adds
     /// to the keys (the walk sees the document after the drain).
     removed_nodes: HashSet<NodeId>,
+    /// The nodes that left a parent which is outside the document at the
+    /// drain, by that parent: if its removal is recorded later (a child was
+    /// removed, and then its parent), they count as removed with it.
+    taken_out: HashMap<NodeId, Vec<NodeId>>,
     /// Every inserted or removed node, also outside the document: the
     /// roots of the walk that clears the styles of nodes that left.
     roots: Vec<NodeId>,
@@ -79,6 +83,16 @@ pub struct DomChanges {
     text_parents: HashSet<NodeId>,
     /// The elements that entered or left the top layer.
     top_layer: HashSet<NodeId>,
+    /// The hosts of the shadow trees whose style sheets changed.
+    sheets: HashSet<NodeId>,
+    /// The nodes with another parent in the flat tree, whose own insertion or
+    /// removal is not recorded (they are in `roots` too).
+    moved: Vec<NodeId>,
+    /// The hosts and slots whose flat children changed.
+    flat_parents: HashSet<NodeId>,
+    /// The elements whose states changed without an attribute: custom
+    /// elements that became defined, their custom states and their validity.
+    states: HashSet<NodeId>,
     /// The connected entries.
     entries: usize,
     /// The nodes of removed subtrees walked for their keys.
@@ -98,10 +112,15 @@ impl Default for DomChanges {
             removal_parents: HashSet::new(),
             removed_keys: ElementKeys::default(),
             removed_nodes: HashSet::new(),
+            taken_out: HashMap::new(),
             roots: Vec::new(),
             root_set: HashSet::new(),
             text_parents: HashSet::new(),
             top_layer: HashSet::new(),
+            sheets: HashSet::new(),
+            moved: Vec::new(),
+            flat_parents: HashSet::new(),
+            states: HashSet::new(),
             entries: 0,
             walked: 0,
             layout_free: true,
@@ -136,6 +155,9 @@ impl DomChanges {
             && self.roots.is_empty()
             && self.text_parents.is_empty()
             && self.top_layer.is_empty()
+            && self.sheets.is_empty()
+            && self.flat_parents.is_empty()
+            && self.states.is_empty()
     }
 
     /// The reason for a full restyle, if one is needed: [`FullReason::TooLarge`]
@@ -162,6 +184,50 @@ impl DomChanges {
             layout_free: false,
             ..DomChanges::default()
         };
+    }
+
+    /// Records that the style sheets of the shadow tree of `host` are other
+    /// ones than when the styles were computed. Its rules reach the host
+    /// (`:host`), the tree, the slotted nodes and the parts of the trees
+    /// inside it: what is below the host in the flat tree.
+    pub fn record_shadow_sheets(&mut self, host: NodeId) {
+        if self.full.is_none() {
+            self.sheets.insert(host);
+        }
+    }
+
+    /// Records changes of the flat tree that the journal does not hold.
+    pub fn record_flat(&mut self, changes: &swb_dom::FlatChanges) {
+        if self.full.is_some() || changes.is_empty() {
+            return;
+        }
+        let (Some(moved), Some(parents)) = (changes.moved.nodes(), changes.parents.nodes()) else {
+            self.set_full(FullReason::TooLarge);
+            return;
+        };
+        self.layout_free = false;
+        self.flat_parents.extend(parents);
+        for &node in moved {
+            self.moved.push(node);
+            if self.root_set.insert(node) {
+                self.roots.push(node);
+            }
+        }
+        if self.roots.len().max(self.moved.len()) > MAX_ROOTS {
+            self.set_full(FullReason::TooLarge);
+        }
+    }
+
+    /// Records the elements that became defined or undefined, or whose custom
+    /// states or validity changed ([`Document::take_defined_changed`]).
+    pub fn record_states(&mut self, changes: &swb_dom::NotedNodes) {
+        if self.full.is_some() {
+            return;
+        }
+        match changes.nodes() {
+            Some(nodes) => self.states.extend(nodes),
+            None => self.set_full(FullReason::TooLarge),
+        }
     }
 
     /// Records one journal entry of `doc` (in the document's state after
@@ -231,6 +297,8 @@ impl DomChanges {
             // keys of the removal too.
             if self.removed_nodes.contains(&parent) {
                 self.walk_removed(doc, removed);
+            } else if !removed.is_empty() {
+                self.taken_out.entry(parent).or_default().extend(removed);
             }
             return;
         }
@@ -263,10 +331,18 @@ impl DomChanges {
     /// the attribute changes recorded before it; [`Self::record_attribute`]
     /// adds those of the later ones (`removed_nodes`).
     fn walk_removed(&mut self, doc: &Document, removed: &[NodeId]) {
-        for &root in removed {
+        let mut roots = removed.to_vec();
+        while let Some(root) = roots.pop() {
             for n in doc.descendants(root) {
                 self.walked += 1;
+                if self.walked > MAX_WALKED {
+                    self.set_full(FullReason::TooLarge);
+                    return;
+                }
                 self.removed_nodes.insert(n);
+                if let Some(taken_out) = self.taken_out.remove(&n) {
+                    roots.extend(taken_out);
+                }
                 if let Some(data) = doc.element(n) {
                     self.removed_keys.add_element(data);
                 }
@@ -276,9 +352,6 @@ impl DomChanges {
                     add_old_keys(&mut self.removed_keys, changed);
                 }
             }
-        }
-        if self.walked > MAX_WALKED {
-            self.set_full(FullReason::TooLarge);
         }
     }
 
@@ -347,7 +420,7 @@ impl DomChanges {
         let limit = styled / 2;
         let mut count = 0usize;
         let mut seen = HashSet::new();
-        for &root in &self.added {
+        for &root in self.added.iter().chain(&self.moved) {
             if !seen.insert(root) || !connected(doc, root) {
                 continue;
             }
@@ -428,6 +501,62 @@ fn read_by_others(data: &ElementData, name: &str) -> Option<ReadByOthers> {
     }
 }
 
+/// Marks the nodes that moved in the flat tree only: they inherit from another
+/// element and other `::slotted()` rules match them, and so for all below
+/// them. No selector sees their siblings and ancestors change (they are
+/// those of the DOM tree).
+fn mark_flat_tree(planner: &mut Planner<'_>, changes: &DomChanges) {
+    let doc = planner.doc;
+    for &node in &changes.moved {
+        if planner.done() {
+            return;
+        }
+        if doc.element(node).is_some() && connected(doc, node) {
+            planner.root(node, &KeySet::any());
+            planner.mark_one(node);
+            planner.plan.inserted.insert(node);
+        }
+    }
+    for &parent in &changes.flat_parents {
+        if doc.element(parent).is_some() && connected(doc, parent) {
+            planner.mark_one(parent);
+        }
+    }
+}
+
+/// The states among [`DOM_STATES`] that a change of the element's own
+/// attributes can flip on it (`contenteditable` flips those of its subtree,
+/// see [`read_by_others`]): those of the elements that
+/// `DomElement::form_state` derives from their attributes, and
+/// `:focus-visible` of the focused element. Most elements have none: without
+/// this, each attribute change on a page would restyle what
+/// `:has(:focus-visible)` rules reach (ADR 0197).
+fn own_attribute_states(data: &ElementData, focused: bool) -> ElementState {
+    let mut states = ElementState::empty();
+    if focused {
+        states |= ElementState::FOCUS_VISIBLE;
+    }
+    let has_states = data.is_html()
+        && (data.is_form_associated()
+            || matches!(
+                &**data.local_name(),
+                "button"
+                    | "input"
+                    | "select"
+                    | "textarea"
+                    | "optgroup"
+                    | "option"
+                    | "fieldset"
+                    | "form"
+                    | "details"
+                    | "dialog"
+            ));
+    if has_states {
+        states |= DOM_STATES - ElementState::FOCUS_VISIBLE;
+    }
+    states
+}
+
 /// A key set of HTML element names.
 fn names(list: &[&str], quirks: bool) -> KeySet {
     let mut set = KeySet::default();
@@ -461,8 +590,19 @@ pub(crate) fn plan_dom(
     };
     marking.attributes(planner, changes, new, uses);
     marking.top_layer(planner, changes);
+    for &host in &changes.sheets {
+        if planner.done() {
+            break;
+        }
+        if connected(planner.doc, host) {
+            planner.mark_one(host);
+            planner.root(host, &KeySet::any());
+        }
+    }
+    marking.states(planner, changes);
+    mark_flat_tree(planner, changes);
     marking.parents(planner, changes);
-    if uses && !changes.parents.is_empty() {
+    if uses && !(changes.parents.is_empty() && changes.flat_parents.is_empty()) {
         planner.plan.uses = true;
     }
     marking.inserted(planner, changes);
@@ -549,9 +689,12 @@ impl Marking {
                     planner.plan.uses |= uses;
                 }
             }
-            self.lookup(planner, element, At::Element, |i, ids| {
-                i.states_of_changed(data, &keys, DOM_STATES, quirks, ids);
-            });
+            let states = own_attribute_states(data, new.focus == Some(element));
+            if !states.is_empty() {
+                self.lookup(planner, element, At::Element, |i, ids| {
+                    i.states_of_changed(data, &keys, states, quirks, ids);
+                });
+            }
             // An image whose dimension attributes come from this `source`.
             for (&img, &source) in new.dimension_sources.iter() {
                 if source == element {
@@ -601,12 +744,28 @@ impl Marking {
             self.lookup(planner, element, At::Element, |i, ids| {
                 i.states_of(
                     data,
-                    swb_css::ElementState::POPOVER_OPEN
-                        | swb_css::ElementState::MODAL
-                        | swb_css::ElementState::FULLSCREEN,
+                    ElementState::POPOVER_OPEN | ElementState::MODAL | ElementState::FULLSCREEN,
                     quirks,
                     ids,
                 );
+            });
+        }
+    }
+
+    /// Custom elements with other states: `:defined`, the custom states (which
+    /// the index has as `:defined`), and those of a form-associated element.
+    fn states(&mut self, planner: &mut Planner<'_>, changes: &DomChanges) {
+        let (doc, quirks) = (planner.doc, planner.quirks);
+        for &element in &changes.states {
+            if planner.done() {
+                return;
+            }
+            let Some(data) = doc.element(element).filter(|_| connected(doc, element)) else {
+                continue;
+            };
+            planner.mark_one(element);
+            self.lookup(planner, element, At::Element, |i, ids| {
+                i.states_of(data, DOM_STATES | ElementState::DEFINED, quirks, ids);
             });
         }
     }
@@ -701,7 +860,8 @@ impl Marking {
     }
 
     /// Removed subtrees: the children of their parents (the removed position
-    /// is gone) and the anchors from the parents up.
+    /// is gone) and the anchors from the parents up. A parent can be a shadow
+    /// root.
     fn removed(&mut self, planner: &mut Planner<'_>, changes: &DomChanges) {
         if !planner.index.has_presence() || changes.removal_parents.is_empty() {
             return;
@@ -718,7 +878,7 @@ impl Marking {
             if planner.done() {
                 return;
             }
-            if connected(doc, parent) && doc.element(parent).is_some() {
+            if connected(doc, parent) {
                 planner.apply(parent, &self.ids, At::RemovedChild);
             }
         }
@@ -728,7 +888,9 @@ impl Marking {
     /// hover, active or focus chain was inserted or removed, so the old
     /// chain is not the current one. The elements that left it are the
     /// removal parents and their ancestors; the current chains of those
-    /// elements changed too (an ancestor was inserted above them).
+    /// elements changed too (an ancestor was inserted above them). A node that
+    /// left a slot leaves the slot's flat ancestors too, and one that left a
+    /// shadow root the host and its flat ancestors.
     fn moved_chains(
         &mut self,
         planner: &mut Planner<'_>,
@@ -744,14 +906,16 @@ impl Marking {
         let starts: Vec<NodeId> = changes
             .removal_parents
             .iter()
+            .chain(&changes.flat_parents)
             .copied()
             .chain(current.into_iter().flatten())
             .filter(|&n| doc.get(n).is_some())
+            .map(|n| doc.shadow_host(n).unwrap_or(n))
             .collect();
         for start in starts {
             let ups: Vec<NodeId> = std::iter::once(start)
                 .chain(doc.flat_ancestors(start))
-                .chain(doc.ancestors(start))
+                .chain(doc.shadow_including_ancestors(start))
                 .collect();
             for n in ups {
                 if planner.done() {
@@ -774,9 +938,10 @@ impl Marking {
 /// True if an inserted or removed root is an inclusive ancestor (now) of
 /// the hovered, active or focused element of the old states: by the last
 /// change that moved an inclusive ancestor of it, one of the roots holds it
-/// now.
+/// now. Its flat ancestors can have changed with every slot that got or lost
+/// nodes (also one that moved: it leaves its tree first).
 fn chains_moved(doc: &Document, changes: &DomChanges, old: &ElementStates) -> bool {
-    if changes.root_set.is_empty() {
+    if changes.root_set.is_empty() && changes.flat_parents.is_empty() {
         return false;
     }
     [old.hover, old.active, old.focus]
@@ -784,6 +949,9 @@ fn chains_moved(doc: &Document, changes: &DomChanges, old: &ElementStates) -> bo
         .flatten()
         .filter(|&n| doc.get(n).is_some())
         .any(|n| {
+            if !changes.flat_parents.is_empty() {
+                return true;
+            }
             let mut current = Some(n);
             while let Some(c) = current {
                 if changes.root_set.contains(&c) {

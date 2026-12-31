@@ -354,11 +354,11 @@ fn script_moves_after_removals_equal_full_restyles() {
 }
 
 /// ADR 0042 section 4: a change of the `slot` attribute of a host's child,
-/// or of the `name` of a slot, changes the assigned nodes; the DOM notes a
-/// shadow change, and the styles are computed in full (with `::slotted()`
-/// rules that see the new assignment).
+/// or of the `name` of a slot, changes the assigned nodes; the DOM notes the
+/// nodes that moved in the flat tree, and they are restyled (with
+/// `::slotted()` rules that see the new assignment; ADR 0197).
 #[test]
-fn slot_changes_restyle_in_full() {
+fn slot_changes_restyle_the_moved_nodes() {
     common::on_page_thread(|| {
         let mut page = scripted_page(
             "<!doctype html><div id=h><span id=c slot=a>c</span></div>\
@@ -382,7 +382,11 @@ fn slot_changes_restyle_in_full() {
         assert_eq!(color(&mut page), "\"rgb(0, 0, 0)\"");
         let after = page.flush_counters();
         let dom = after.dom_restyles.since(&before.dom_restyles);
-        assert_eq!(dom.targeted + dom.nothing, 0, "{dom:?}");
-        assert!(after.style_runs >= before.style_runs + 2);
+        assert_eq!(
+            dom.targeted,
+            after.style_runs - before.style_runs,
+            "{dom:?}"
+        );
+        assert!(dom.targeted >= 2, "{dom:?}");
     });
 }

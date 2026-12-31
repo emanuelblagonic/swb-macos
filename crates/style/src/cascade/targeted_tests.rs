@@ -114,24 +114,54 @@ fn has_anchors() {
 
 #[test]
 fn shapes_without_analysis_restyle_everything() {
+    let mut doc = parse_html("<!DOCTYPE html><div id=o class=o><div id=h class=x></div></div>");
+    let host = node(&doc, "h");
+    let root = attach(&mut doc, host, "<span class=in>in</span>");
+    let mut st = stylist(&doc, "");
+    let mut scoped = Stylist::new_scoped(doc.quirks_mode);
+    let css = ":host-context(:is(.o:hover .x)) .in { color: red }";
+    scoped.add_author_sheet(&swb_css::parse_stylesheet(css), &base());
+    let memory = StyleMemory::default().reserve(1, "test").expect("fits");
+    let index = st.add_scope(scoped, memory);
+    st.set_root_scopes(&[(root, index)]);
+    let on = hover(Some(node(&doc, "o")));
+    let (result, _) = change_with(&doc, &st, &ContainerSizes::new(), &hover(None), &on);
+    assert_eq!(result, Restyle::Full(FullReason::Everything));
+}
+
+/// ADR 0197: `:nth-child(n of S)` reaches the siblings, and a dependency
+/// inside an argument of `:has()` the anchors around the element.
+#[test]
+fn nth_child_of_and_arguments_of_has() {
     let doc = parse_html(LIST);
-    let on = hover(Some(node(&doc, "s2")));
-    for css in [
-        ".b:nth-child(2 of .b:hover) { color: red }",
-        ".p:has(:is(.b:hover .x)) { color: red }",
+    let all = doc.descendants(NodeId::DOCUMENT).count();
+    for (css, id) in [
+        (".b:nth-child(1 of .b:hover) { color: red }", "s2"),
+        (
+            ".b:nth-last-child(1 of :not(:hover)) .c { color: red }",
+            "s3",
+        ),
+        (".p:has(:is(.p:hover .c)) { color: red }", "p"),
+        (".c:has(:is(.p:hover .c)) { color: red }", "p"),
+        (".c:has(:not(.p:hover *)) { color: red }", "p"),
+        (
+            ".a:has(~ :is(.b:hover > .c, .b:hover)) { color: red }",
+            "s2",
+        ),
+        (
+            ".a:has(~ :nth-child(3 of .b:hover)) ~ .b { color: red }",
+            "s2",
+        ),
     ] {
-        assert_eq!(
-            change(&doc, css, &hover(None), &on),
-            Restyle::Full(FullReason::Everything),
-            "{css}"
-        );
+        let restyled = hover_in_and_out(&doc, css, id);
+        assert!(restyled < all, "{css}: {restyled}");
     }
     // The flipped element must have the key of the entry.
     let off_key = change(
         &doc,
         "nav:nth-child(2 of nav:hover) { color: red }",
         &hover(None),
-        &on,
+        &hover(Some(node(&doc, "s2"))),
     );
     assert!(matches!(off_key, Restyle::Done { restyled: 0, .. }));
 }
@@ -455,7 +485,7 @@ fn shadow_trees() {
     let mut scoped = Stylist::new_scoped(doc.quirks_mode);
     scoped.add_author_sheet(&swb_css::parse_stylesheet(inner), &base());
     let index = st.add_scope(scoped, memory.reserve(1, "test").expect("fits"));
-    st.set_root_scope(root, index);
+    st.set_root_scopes(&[(root, index)]);
     let part = doc
         .descendants(root)
         .find(|&n| doc.element(n).is_some_and(|e| e.has_class("pt")))

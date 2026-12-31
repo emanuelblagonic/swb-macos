@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use swb_css::{
     ComponentValue, ContainerCondition, CssRule, Declaration, FontFaceRule, ImportLayer,
@@ -92,6 +93,11 @@ pub struct StyleSheet {
     /// True after a script changed the rules (an insertion, a deletion, a
     /// selector or a declaration of a rule).
     modified: bool,
+    /// A number that no other sheet has, and a new one after each change by
+    /// a script (also of the media or the disabled flag).
+    version: u64,
+    /// True if `version` is not the first one.
+    changed: bool,
     /// The memory of the document's style data, shared with the rules.
     memory: StyleMemory,
     /// The estimated bytes of the rules of a sheet that a script made,
@@ -114,6 +120,12 @@ struct Constructed {
     base_url: Url,
     /// The estimated bytes of the sheet object itself, if they fitted.
     _hold: Option<Hold>,
+}
+
+/// The next [`StyleSheet::version`].
+fn next_version() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// The estimated bytes of a constructed sheet without its rules (the sheet
@@ -314,6 +326,8 @@ impl StyleSheet {
             origin_clean: true,
             quirks,
             modified: false,
+            version: next_version(),
+            changed: false,
             memory: memory.clone(),
             hold: None,
             constructed,
@@ -371,7 +385,7 @@ impl StyleSheet {
         let (memory, old) = {
             let mut this = sheet.borrow_mut();
             this.hold = None;
-            this.modified = true;
+            this.rules_changed();
             (this.memory.clone(), std::mem::take(&mut this.rules))
         };
         for rule in old {
@@ -400,6 +414,26 @@ impl StyleSheet {
     /// differ from the parse of the text.
     pub fn is_modified(&self) -> bool {
         self.modified || self.has_modified_import()
+    }
+
+    /// Records that a script changed the sheet (its rules, its media or its
+    /// disabled flag).
+    pub fn note_change(&mut self) {
+        self.version = next_version();
+        self.changed = true;
+    }
+
+    /// Records that a script changed the rules.
+    fn rules_changed(&mut self) {
+        self.modified = true;
+        self.note_change();
+    }
+
+    /// The number of the sheet's state: no other sheet has the same one, and
+    /// the sheet gets a new one with each change by a script. The changes of
+    /// the sheets that it imports are in [`StyleSheet::imports_key`].
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     /// Benchmarks only (`restart_pipeline`): parses `css` again into the
@@ -492,7 +526,7 @@ impl StyleSheet {
         let rule = convert_inserted(parsed, &Weak::new(), &Rc::downgrade(sheet), &memory)?;
         let mut this = sheet.borrow_mut();
         this.rules.insert(at, rule);
-        this.modified = true;
+        this.rules_changed();
         Ok(index)
     }
 
@@ -507,7 +541,7 @@ impl StyleSheet {
             return Err(RuleError::Index { length });
         }
         let rule = this.rules.remove(at);
-        this.modified = true;
+        this.rules_changed();
         drop(this);
         rule.borrow_mut().sheet = Weak::new();
         Ok(rule)
@@ -861,7 +895,7 @@ pub fn set_selector_text(rule: &RuleRef, text: &str) -> bool {
 /// Records that a script changed `rule` (in its sheet, if it has one).
 pub fn mark_modified(rule: &RuleRef) {
     if let Some(sheet) = parent_sheet(rule) {
-        sheet.borrow_mut().modified = true;
+        sheet.borrow_mut().rules_changed();
     }
 }
 

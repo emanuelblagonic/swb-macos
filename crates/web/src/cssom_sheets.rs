@@ -7,7 +7,7 @@
 //! The objects are views of the shared model of `swb_style::cssom::sheet`,
 //! which is also what the engine builds the stylist from: a change by a
 //! script changes the rules that the next style flush uses, and the binding
-//! tells the engine ([`crate::EngineHost::style_sheets_changed`]) when the
+//! tells the engine ([`crate::EngineHost::style_sheet_changed`]) when the
 //! sheet belongs to the document.
 //!
 //! Identity: one wrapper per sheet and per rule while scripts can reach it.
@@ -321,17 +321,18 @@ fn owned_object(
     Ok(cx.rt.new_host_object(realm, class, data)?)
 }
 
-/// Tells the engine that `sheet` changed if it belongs to the document (also through
-/// `@import`) or is a constructed sheet (which the document or its shadow roots may have
-/// adopted).
+/// Records a change of `sheet` and tells the engine if it belongs to the document (also
+/// through `@import`) or is a constructed sheet (which the document or its shadow roots
+/// may have adopted).
 fn sheet_changed(rt: &mut Runtime, sheet: &SheetRef) -> b::Result<()> {
+    sheet.borrow_mut().note_change();
+    let root = model::root_sheet(sheet);
     let applies = {
-        let root = model::root_sheet(sheet);
         let sheet = root.borrow();
         sheet.owner.is_some() || sheet.is_constructed()
     };
     if applies {
-        engine_mut(rt)?.style_sheets_changed();
+        engine_mut(rt)?.style_sheet_changed(&root);
     }
     Ok(())
 }

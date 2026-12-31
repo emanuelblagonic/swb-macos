@@ -174,7 +174,7 @@ impl Document {
     fn internals_changed(&mut self, element: NodeId) {
         if self.is_connected(element) {
             self.generation += 1;
-            self.defined_changed = true;
+            self.defined_changed.note(element);
         }
     }
 }
@@ -194,10 +194,10 @@ mod tests {
         let x = doc.create_node(NodeData::Element(data)).unwrap();
         assert!(doc.change_internals(x, true, |i| i.states.push("a".to_owned())));
         assert!(doc.has_custom_state(x, "a") && !doc.has_custom_state(x, "b"));
-        assert!(!doc.take_defined_changed(), "it is not connected");
+        assert!(doc.take_defined_changed().is_empty(), "it is not connected");
         doc.append_child(NodeId::DOCUMENT, x).unwrap();
         doc.set_form_associated(x, true);
-        assert!(doc.take_defined_changed());
+        assert_eq!(doc.take_defined_changed().nodes(), Some(&[x][..]));
         assert!(!doc.change_internals(x, true, |i| i.message = "x".repeat(MAX_BYTES + 1)));
         assert_eq!(doc.internals(x).unwrap().message, "");
     }

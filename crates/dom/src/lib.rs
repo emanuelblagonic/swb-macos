@@ -21,6 +21,7 @@ mod iterator;
 mod journal;
 mod microsyntax;
 mod mutation;
+mod noted;
 mod parser;
 mod ranges;
 mod reclaim;
@@ -54,6 +55,7 @@ pub use microsyntax::{
     parse_integer, parse_non_negative_integer, parse_non_negative_u32,
 };
 pub use mutation::DomError;
+pub use noted::{FlatChanges, NotedNodes};
 pub use parser::{
     HtmlParser, MAX_TREE_DEPTH, ParseStep, TextPosition, WrittenStep, decode_html_bytes,
     parse_document, parse_fragment, parse_html, parse_html_bytes, parse_html_bytes_limited,

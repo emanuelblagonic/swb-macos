@@ -106,6 +106,7 @@ pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use properties::rare::{RareInherited, RareStyle, SnapType};
 pub use query::{Matcher, parse_selectors};
+pub use registered::LastRegistry;
 pub use set_keywords::SetKeywords;
 pub use style_map::{InstanceId, PseudoKind, StyleMap};
 pub use stylist::{SCOPE_BYTES, SCOPE_RULE_BYTES, Stylist};

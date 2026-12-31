@@ -388,10 +388,7 @@ impl ElementData {
 
     /// The tokens of the `class` attribute.
     pub fn classes(&self) -> impl Iterator<Item = &str> {
-        self.attr("class")
-            .unwrap_or("")
-            .split(is_html_whitespace)
-            .filter(|c| !c.is_empty())
+        self.attr("class").unwrap_or("").split_ascii_whitespace()
     }
 
     /// True if the `class` attribute contains `name` (case-sensitive).
@@ -746,10 +743,10 @@ pub struct Document {
     /// `None` until the first one: a fragment parse makes a new arena, and
     /// an empty set costs at its creation and drop.
     pub(crate) custom_names: Option<std::collections::HashSet<LocalName>>,
-    /// A connected element became defined or undefined since the last
+    /// The connected elements that became defined or undefined since the last
     /// [`Document::take_defined_changed`] (`:defined` may match differently;
     /// ADR 0035 "4a implementation notes").
-    pub(crate) defined_changed: bool,
+    pub(crate) defined_changed: crate::NotedNodes,
     /// True once the arena created an SVG animation element (`animate`,
     /// `set`, `animateTransform`, `animateMotion`): the engine then looks
     /// for SMIL timelines after the DOM changes of a task (ADR 0049).
@@ -862,7 +859,7 @@ impl Document {
             iterators: crate::iterator::NodeIterators::default(),
             ranges: None,
             custom_names: None,
-            defined_changed: false,
+            defined_changed: crate::NotedNodes::default(),
             smil_created: false,
             defined_names: None,
             is_values: None,

@@ -191,6 +191,10 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 - The memory of removed nodes comes back when no script reaches them and the engine does not need them (`dom/src/reclaim.rs`,
   `web/src/reach.rs`, `web/src/reclaim.rs`, `engine/src/document/reclaim.rs`): all systems, ADR 0196. In the original a node
   stays until its document goes, and a page that builds its content anew for hours comes to the limit of 1,048,576 nodes.
+- A change restyles less (`css/src/selector/reach.rs`, `style/src/invalidation.rs`, `dom/src/noted.rs`,
+  `engine/src/document/shadow_styles.rs`): all systems, ADR 0197. In the original a change in a shadow tree, a slot or a custom element
+  restyles the document, and rules like `:is(.a, .b)` or `:root:has(…) .x` restyle all that they could reach. On eight real pages the
+  styles take 43 % of the time together, and the whole work of the page 82 %.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -489,6 +493,10 @@ code or in the GPU process.
   columns of a table in it (before, it did or did not, depending on who asked first), and the place of a block or line is
   computed from the content before it, not from its position in the formatting context, which can round to another
   neighbour in the last bit.
+- The styles after a change are those of a full computation, as before, but fewer elements are computed (ADR 0197). Three cases were wrong
+  before and are right now: a child that a script removes before its parent loses a class that a `:has()` rule reads; the siblings (`+`, `~`)
+  of a removed child of a shadow root; and `:focus-within` and `:hover` above a node that leaves a shadow root. One case was wrong in the
+  full computation: on a page that ends with a shadow tree, the rules of the page did not apply to the copies of `<use>` elements.
 - A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
   (`net/src/loader.rs`, `Drop`).
 - The window reaches its page through `View` and `Host` (`swb/src/gui/`, ADR 0191). On Linux the page stays on the thread of the

@@ -482,7 +482,8 @@ item).
 an attach (`shadow_changed`), a manual `assign()` and a sheet change in a
 root invalidate all styles (`invalidate_styles`, `invalidate_style` for
 sheet changes, which also drop the scoped indexes). Per-element invalidation
-does not exist today and is not added.
+does not exist today and is not added. (Replaced by ADR 0197, 2026-12-31: only
+the trees and nodes that a change concerns are restyled.)
 
 ### 6. Constructable style sheets and `adoptedStyleSheets`
 
@@ -1265,7 +1266,8 @@ a shadow element's is its text.
 (`set_assigned`: insertions, removals, `slot` and `name` changes, `assign()`)
 sets the flag of `take_shadow_changed` and bumps the arena's generation, and
 the engine's drain invalidates all styles (`assign()` makes no journal entry
-and changed no generation before).
+and changed no generation before). (Since ADR 0197 the DOM notes the nodes,
+`take_flat_changes`, and the engine restyles those.)
 
 **Departures.** `nesting-depth` #1: 1,000 nested hosts exceed the 256 box
 levels (`MAX_BOX_DEPTH`, section 12); the content below is flattened into

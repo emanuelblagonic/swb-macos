@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: a change restyles only what its rules can reach
+
+- Measured first: on most of eight large pages the styles were the largest cost of the page, more than the scripts. They now take
+  4.7 s in place of 10.9 s together, and all work of the pages 29.1 s in place of 35.4 s (ADR 0197). A profile page
+  computes 2,444 elements after its changes in place of about 50,000.
+- No single cause stood out. Names of classes were compared as text again and again; a new shadow tree or a filled slot threw
+  away all styles; and one rule without a useful key made the keys of all others worthless.
+- Styles that are computed for fewer elements can be wrong without a sign, so most of the work was the check. Random pages with random
+  rules compare each result with a full computation (150,000 pages in the longest run), and so do random shadow trees that a script changes.
+  They found three faults that are older than this work and also in the original.
+- The random pages did not find what the real ones did. A build that compares each result, on 34 real pages, showed two more: on a page with
+  `@property` all styles counted as changed after each sheet that arrived, and on pages that end with a shadow tree the icons
+  made with `<use>` lost the rules of the page. The second is in the full computation, so no comparison of the two on simple pages could
+  show it.
+- The review found no wrong style, but three pages that could stop the browser: many rules whose `:has()` can stand on any element, a subtree
+  that is taken out again and again, and a slot with 100,000 nodes of fallback content. Each has a test with a time limit.
+- The full check on the Mac: 8,786 tests passed, 3 failed that are known to depend on the load; alone each passed 9 times
+  of 9. Linux: linted, not run.
+- Next: sheets that arrive one by one and query containers, which still compute all styles: about an eighth of the work
+  that is left on these pages. Then the JavaScript engine (docs/macos-port.md, "Next steps").
+
 ## 2026-12-30: the memory of removed nodes comes back
 
 - A node that left the document and that nothing reaches gives its memory back (ADR 0196). Before, an arena only grew, and after

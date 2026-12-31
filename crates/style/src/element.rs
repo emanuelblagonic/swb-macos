@@ -8,11 +8,11 @@
 //! except the states in [`CONTROL_STATES`], which the page passes in
 //! [`ElementStates::controls`] for the controls whose state it knows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use swb_css::{CaseSensitivity, Element, ElementState};
+use swb_css::{CaseSensitivity, ClassName, Element, ElementState};
 use swb_dom::{Document, ElementData, NodeData, NodeId, local_name};
 
 /// The form-control states that depend on the current state of a control
@@ -284,8 +284,10 @@ pub(crate) struct StateSet<'a> {
     disabled: DisabledElements,
     /// The class names of all elements, concatenated.
     classes: Vec<&'a str>,
-    /// For each node index, the range of its classes in `classes`.
-    class_ranges: Vec<(u32, u32)>,
+    /// For each node index, its classes in `classes`.
+    class_ranges: Vec<ClassRange>,
+    /// The class masks of the elements that a lazy set was asked for last.
+    class_masks: MaskCache,
     /// For each node index, whether the node is in an editing host
     /// (`isContentEditable`); empty if no element has a `contenteditable`
     /// attribute and the document is not in design mode. `None` for a lazy
@@ -295,6 +297,53 @@ pub(crate) struct StateSet<'a> {
     /// allocated at the first `:read-write` or `:read-only` match, so that
     /// a query over a deep tree walks each chain of ancestors once.
     editable_memo: RefCell<Vec<u8>>,
+}
+
+/// The classes of an element in the list of a full [`StateSet`].
+#[derive(Clone, Copy, Debug, Default)]
+struct ClassRange {
+    start: u32,
+    end: u32,
+    /// [`classes_mask`] of the element.
+    mask: u128,
+}
+
+/// The union of the [`swb_css::class_mask`]s of the classes of an element.
+fn classes_mask(data: &ElementData) -> u128 {
+    data.classes()
+        .fold(0, |mask, class| mask | swb_css::class_mask(class))
+}
+
+/// The number of elements that a [`MaskCache`] holds, a power of two: more than the elements on
+/// the way from an element to the root of most pages.
+const CACHED_MASKS: usize = 64;
+
+/// The [`classes_mask`] of the elements that were asked for last, each at one place that its
+/// index selects. A targeted restyle and a query of a script look at few elements, but at each
+/// (and at its ancestors) once per rule: without the cache, each look split the `class`
+/// attribute again. Allocated at the first look.
+#[derive(Clone, Debug, Default)]
+struct MaskCache(OnceCell<Box<[KnownMask; CACHED_MASKS]>>);
+
+/// An element and its mask.
+type KnownMask = Cell<Option<(NodeId, u128)>>;
+
+impl MaskCache {
+    /// The mask of the element `id` with `data`.
+    fn of(&self, id: NodeId, data: &ElementData) -> u128 {
+        let slots = self
+            .0
+            .get_or_init(|| Box::new([const { Cell::new(None) }; CACHED_MASKS]));
+        let slot = &slots[id.index() % CACHED_MASKS];
+        if let Some((known, mask)) = slot.get()
+            && known == id
+        {
+            return mask;
+        }
+        let mask = classes_mask(data);
+        slot.set(Some((id, mask)));
+        mask
+    }
 }
 
 /// Whether `node` is in an editing host: the state of the nearest
@@ -371,7 +420,7 @@ impl<'a> StateSet<'a> {
         let mut classes = Vec::new();
         let mut any_editable = false;
         let mut class_ranges = if tables {
-            vec![(0, 0); doc.len()]
+            vec![ClassRange::default(); doc.len()]
         } else {
             Vec::new()
         };
@@ -382,7 +431,11 @@ impl<'a> StateSet<'a> {
             any_editable |= e.has_attr("contenteditable");
             let start = classes.len() as u32;
             classes.extend(e.classes());
-            *range = (start, classes.len() as u32);
+            *range = ClassRange {
+                start,
+                end: classes.len() as u32,
+                mask: classes_mask(e),
+            };
         }
         StateSet {
             doc,
@@ -421,6 +474,7 @@ impl<'a> StateSet<'a> {
             },
             classes,
             class_ranges,
+            class_masks: MaskCache::default(),
             editable: tables.then(|| {
                 if any_editable || doc.design_mode() {
                     editing_hosts(doc)
@@ -456,10 +510,23 @@ impl<'a> StateSet<'a> {
         self.dimension_sources.get(&id).copied()
     }
 
-    /// The class names of an element, if precomputed.
-    fn classes_of(&self, id: NodeId) -> Option<&[&'a str]> {
-        let &(start, end) = self.class_ranges.get(id.index())?;
-        self.classes.get(start as usize..end as usize)
+    /// True if the element `id` with `data` has the class `class`.
+    fn has_class(
+        &self,
+        id: NodeId,
+        data: &ElementData,
+        class: &ClassName,
+        case: CaseSensitivity,
+    ) -> bool {
+        if let Some(range) = self.class_ranges.get(id.index()) {
+            return range.mask & class.mask() != 0
+                && self
+                    .classes
+                    .get(range.start as usize..range.end as usize)
+                    .is_some_and(|classes| classes.iter().any(|c| case.eq(c, class)));
+        }
+        self.class_masks.of(id, data) & class.mask() != 0
+            && data.classes().any(|c| case.eq(c, class))
     }
 
     /// True if the element is in an editing host (`isContentEditable`).
@@ -780,11 +847,8 @@ impl Element for DomElement<'_> {
         self.data.id()
     }
 
-    fn has_class(&self, name: &str, case: CaseSensitivity) -> bool {
-        match self.states.classes_of(self.id) {
-            Some(classes) => classes.iter().any(|c| case.eq(c, name)),
-            None => self.data.classes().any(|c| case.eq(c, name)),
-        }
+    fn has_class(&self, class: &ClassName, case: CaseSensitivity) -> bool {
+        self.states.has_class(self.id, self.data, class, case)
     }
 
     fn attribute(&self, local_name: &str) -> Option<&str> {

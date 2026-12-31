@@ -43,6 +43,7 @@ fn stylist(doc: &Document, css: &str, scopes: &[(NodeId, &str)]) -> Stylist {
     stylist.add_author_sheet(&swb_css::parse_stylesheet(css), &base());
     let memory = StyleMemory::default();
     let mut built: HashMap<&str, u32> = HashMap::new();
+    let mut roots = Vec::new();
     for &(root, css) in scopes {
         let index = *built.entry(css).or_insert_with(|| {
             let mut scoped = Stylist::new_scoped(doc.quirks_mode);
@@ -50,8 +51,9 @@ fn stylist(doc: &Document, css: &str, scopes: &[(NodeId, &str)]) -> Stylist {
             let hold = memory.reserve(1, "test").expect("fits");
             stylist.add_scope(scoped, hold)
         });
-        stylist.set_root_scope(root, index);
+        roots.push((root, index));
     }
+    stylist.set_root_scopes(&roots);
     stylist
 }
 

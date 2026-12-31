@@ -1,9 +1,9 @@
 //! The result of style computation for a document: one computed style per
 //! element, plus styles for generated pseudo-elements.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use swb_dom::NodeId;
 
 use crate::ComputedStyle;
@@ -420,7 +420,7 @@ impl StyleMap {
             return Some("the ordinals".to_owned());
         }
         if !self.same_instances(&other.instances, &other.root_uses) {
-            return Some("the use instances".to_owned());
+            return Some(self.instance_difference(other));
         }
         if !self.container_log.same_or_wider(&other.container_log) {
             return Some(format!(
@@ -432,6 +432,25 @@ impl StyleMap {
             return Some("the hidden contents flag".to_owned());
         }
         None
+    }
+
+    /// A description of the first difference of the `use` instances, for test
+    /// messages.
+    fn instance_difference(&self, other: &StyleMap) -> String {
+        let of = |map: &StyleMap| (map.instances.len(), map.root_uses.len());
+        if self.instances.len() != other.instances.len() || self.root_uses != other.root_uses {
+            return format!("the use instances: {:?} against {:?}", of(self), of(other));
+        }
+        for (index, (a, b)) in self.instances.iter().zip(&other.instances).enumerate() {
+            for node in a.styles.keys().chain(b.styles.keys()) {
+                let (x, y) = (a.styles.get(node), b.styles.get(node));
+                if x != y {
+                    let difference = style_difference(x, y);
+                    return format!("the use instance {index}, node {node:?}: {difference}");
+                }
+            }
+        }
+        "the use instances: their inner uses".to_owned()
     }
 
     /// True if both maps have the same `use` instances and styles
@@ -637,7 +656,16 @@ impl StyleMap {
 fn style_difference(a: Option<&Arc<ComputedStyle>>, b: Option<&Arc<ComputedStyle>>) -> String {
     match (a, b) {
         (Some(a), Some(b)) => {
-            let (a, b) = (format!("{a:?}"), format!("{b:?}"));
+            // The text of equal maps can differ (the order of their entries).
+            let same_custom = a.custom_properties == b.custom_properties;
+            let text = |style: &ComputedStyle| {
+                let mut style = style.clone();
+                if same_custom {
+                    style.custom_properties = None;
+                }
+                format!("{style:?}")
+            };
+            let (a, b) = (text(a), text(b));
             let start = a
                 .bytes()
                 .zip(b.bytes())

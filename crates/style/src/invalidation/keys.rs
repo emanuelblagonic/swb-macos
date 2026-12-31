@@ -3,8 +3,7 @@
 //! keys to the entries of the index (`ReachMap`) and the set of subject
 //! keys of a plan ([`KeySet`]).
 
-use std::collections::{HashMap, HashSet};
-
+use foldhash::{HashMap, HashSet};
 use swb_css::BucketKey;
 use swb_dom::{ElementData, LocalName};
 
@@ -155,7 +154,7 @@ pub(super) struct ReachMap {
 }
 
 /// `name` in ASCII lowercase (no copy if it is lowercase).
-pub(super) fn lowercase(name: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn lowercase(name: &str) -> std::borrow::Cow<'_, str> {
     if name.bytes().any(|b| b.is_ascii_uppercase()) {
         std::borrow::Cow::Owned(name.to_ascii_lowercase())
     } else {
@@ -175,7 +174,7 @@ pub(super) fn lower_name(data: &ElementData) -> std::borrow::Cow<'_, str> {
 
 /// The local names of the attributes of an element that have no namespace:
 /// those that attribute selectors match.
-pub(super) fn attribute_names(data: &ElementData) -> impl Iterator<Item = &str> {
+pub(crate) fn attribute_names(data: &ElementData) -> impl Iterator<Item = &str> {
     data.attributes()
         .iter()
         .filter(|a| a.name.ns == swb_dom::ns!())
@@ -391,6 +390,15 @@ impl KeySet {
                 self.other_attributes.insert(name.clone());
             }
             Key::Any => self.any = true,
+        }
+    }
+
+    /// Adds the keys of a subject or an anchor: every element if `keys` is
+    /// empty.
+    pub(super) fn add_all(&mut self, keys: &[Key], quirks: bool) {
+        self.any |= keys.is_empty();
+        for key in keys {
+            self.add(key, quirks);
         }
     }
 

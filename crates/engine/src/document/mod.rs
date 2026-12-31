@@ -478,6 +478,13 @@ pub struct DocumentState {
     /// The editor of editable content (ADR 0073).
     pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
+    /// The scoped stylists inside `stylist`, by the sheets that they are of.
+    shadow_scopes: shadow_styles::ShadowScopes,
+    /// The registered custom properties of the last stylist.
+    last_registry: swb_style::LastRegistry,
+    /// True if the sheets of shadow trees changed since `stylist` was made or
+    /// brought up to date ([`DocumentState::invalidate_shadow_sheets`]).
+    scopes_dirty: bool,
     /// The CSS animations of the document and its timeline (ADR 0044
     /// section 1). A cell: the style passes update the records while they
     /// read the stylist and the DOM.
@@ -731,6 +738,9 @@ impl DocumentState {
             shown_arrow: None,
             editor: crate::editing::Editor::default(),
             stylist: None,
+            shadow_scopes: shadow_styles::ShadowScopes::default(),
+            last_registry: swb_style::LastRegistry::default(),
+            scopes_dirty: false,
             animations: RefCell::new(init.animations.records()),
             animations_enabled: init.animations.enabled,
             animation_visibility: None,
@@ -1628,9 +1638,26 @@ impl swb_web::EngineHost for DocumentState {
         self.process_changes();
     }
 
-    fn style_sheets_changed(&mut self) {
+    fn style_sheet_changed(&mut self, sheet: &swb_style::cssom::sheet::SheetRef) {
         self.flushes.sheet_changes = self.flushes.sheet_changes.saturating_add(1);
-        self.invalidate_style();
+        let owner = sheet.borrow().owner;
+        match owner {
+            Some(owner) => self.invalidate_sheet_of(owner),
+            None => match self.adopted.use_of(sheet) {
+                adopted_sheets::AdoptedBy::Document => self.invalidate_style(),
+                adopted_sheets::AdoptedBy::Roots => self.invalidate_shadow_sheets(),
+                adopted_sheets::AdoptedBy::Nobody => {}
+            },
+        }
+    }
+
+    fn adopted_sheets_changed(&mut self, scope: NodeId) {
+        self.flushes.sheet_changes = self.flushes.sheet_changes.saturating_add(1);
+        if scope == NodeId::DOCUMENT {
+            self.invalidate_style();
+        } else {
+            self.invalidate_shadow_sheets();
+        }
     }
 
     fn import_rule_inserted(&mut self, sheet: &swb_style::cssom::sheet::SheetRef) {

@@ -163,7 +163,7 @@ impl Document {
 
     /// Sets the custom element state of an element, and its definition
     /// number if `definition` is given. A change of whether a connected
-    /// element is defined (`:defined`) sets the flag of
+    /// element is defined (`:defined`) is noted for
     /// [`take_defined_changed`](Self::take_defined_changed); the journal and
     /// the mutation sink do not see it.
     pub fn set_custom_element_state(
@@ -182,15 +182,16 @@ impl Document {
         }
         if changed && self.is_connected(element) {
             self.generation += 1;
-            self.defined_changed = true;
+            self.defined_changed.note(element);
         }
     }
 
-    /// True if a connected element became defined or undefined since the
-    /// last call, and clears the flag. It is no journal entry: a new
-    /// variant of [`Change`](crate::Change) made every recorded change
-    /// dearer (a measured 20 instructions for `appendChild` and `remove`).
-    pub fn take_defined_changed(&mut self) -> bool {
+    /// The connected elements that became defined or undefined, or whose
+    /// custom states or form states changed, since the last call. They are no
+    /// journal entries: a new variant of [`Change`](crate::Change) made every
+    /// recorded change dearer (a measured 20 instructions for `appendChild`
+    /// and `remove`).
+    pub fn take_defined_changed(&mut self) -> crate::NotedNodes {
         std::mem::take(&mut self.defined_changed)
     }
 
@@ -427,19 +428,19 @@ mod tests {
         // `failed` and `precustomized` are not defined either: no change.
         doc.set_custom_element_state(x, CustomElementState::Failed, Some(3));
         doc.set_custom_element_state(x, CustomElementState::Precustomized, None);
-        assert!(!doc.take_defined_changed());
+        assert!(doc.take_defined_changed().is_empty());
         let generation = doc.generation();
         doc.set_custom_element_state(x, CustomElementState::Custom, None);
         assert_eq!(doc.custom_element_state(x), (CustomElementState::Custom, 3));
-        assert!(doc.take_defined_changed());
-        assert!(!doc.take_defined_changed());
+        assert_eq!(doc.take_defined_changed().nodes(), Some(&[x][..]));
+        assert!(doc.take_defined_changed().is_empty());
         assert!(doc.generation() > generation);
         // A detached element: no change.
         let name = html5ever::QualName::new(None, html5ever::ns!(html), LocalName::from("x-b"));
         let d = doc.create_element(name, Vec::new()).unwrap();
         let _ = doc.take_journal();
         doc.set_custom_element_state(d, CustomElementState::Custom, None);
-        assert!(!doc.take_defined_changed());
+        assert!(doc.take_defined_changed().is_empty());
         assert!(doc.created_custom_name(&LocalName::from("x-b")));
         // A copy is a new element (DOM "clone a single node"): `undefined`,
         // without the definition.

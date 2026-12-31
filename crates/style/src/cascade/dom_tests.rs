@@ -286,6 +286,32 @@ fn removals_and_moves_leave_no_style_behind() {
     });
 }
 
+/// A child leaves its parent, and then the parent leaves the document, in one
+/// drain: the parent is outside the document when the first change is
+/// recorded.
+#[test]
+fn a_child_removed_before_its_parent() {
+    let html =
+        "<!DOCTYPE html><body><div id=o><div id=p><i id=q><b id=x class=x></b></i></div></div>";
+    for css in [
+        "#o:has(.x) { color: red }",
+        "#o:has([class]) { color: red }",
+    ] {
+        dom_change(html, css, |d| {
+            for id in ["x", "q", "p"] {
+                let n = node(d, id);
+                d.remove(n);
+            }
+        });
+        // The child goes elsewhere: outside what held it.
+        dom_change(html, css, |d| {
+            let (x, p, body) = (node(d, "x"), node(d, "p"), d.body().expect("body"));
+            d.append_child(body, x).expect("move");
+            d.remove(p);
+        });
+    }
+}
+
 #[test]
 fn class_and_id_changes_then_removal_in_a_later_drain() {
     // The styles still have the old `class` and `id` of an element whose
@@ -563,6 +589,53 @@ fn details_summary_follows_its_children() {
     });
 }
 
+/// The shapes of rules that restyled most of a real page at each change
+/// (ADR 0197): the subject or the anchor of a `:has()` has its keys in an
+/// argument, or only a poor one beside a better one.
+#[test]
+fn rules_of_real_pages_restyle_little() {
+    let items = "<li class='dir i'><a class=l><b>x</b></a></li>".repeat(200);
+    let html = format!(
+        "<!DOCTYPE html><html data-nav=shown><body><ul class=dir>{items}</ul>\
+         <section data-toaster><p id=t class='dir t'>x</p></section>\
+         <div class='group dir' id=g><i id=i></i><em class=shown>x</em></div></body></html>"
+    );
+    let rules = [
+        ":root[data-nav=hidden]:not(:has([data-nav] :focus-visible)) :is([data-toaster], .toasts) { top: 1px }",
+        ".shown:is(:where(.group):has(:focus-visible) *) { left: 1px }",
+        "[data-nav]:is(:hover, :has(:focus-visible)) :is(.a, .b) { left: 2px }",
+        ".dir.atm_x9:has(+ * .t) > :first-child > :first-child { left: 3px }",
+        ":is(.s:has(> *), :has(.s > *)) ~ :is(.q, .r) { left: 4px }",
+        ":is(.toasts, [data-toaster]):has(.t) > :is(.t, .u) { left: 5px }",
+        ".atm_x9 :is(.a .b, .c > .d):has(i) { left: 6px }",
+    ];
+    let edits: [fn(&mut Document); 4] = [
+        |d| {
+            let i = node(d, "i");
+            d.set_attr(i, "style", "top: 1px").expect("style");
+        },
+        |d| {
+            let i = node(d, "i");
+            d.set_attr(i, "class", "z").expect("class");
+        },
+        |d| {
+            let (g, new) = (node(d, "g"), element(d, "i", "z"));
+            d.append_child(g, new).expect("append");
+        },
+        |d| {
+            let i = node(d, "i");
+            d.remove(i);
+        },
+    ];
+    let all = rules.join("\n");
+    for css in rules.into_iter().chain([all.as_str()]) {
+        for edit in edits {
+            let (result, ..) = dom_change(&html, css, edit);
+            assert!(restyled(&result) <= 6, "{css}: {result:?}");
+        }
+    }
+}
+
 #[test]
 fn structure_changes_restyle_in_full() {
     let (result, ..) = dom_change(LIST, "", |d| {
@@ -664,6 +737,47 @@ fn hostile_deep_has() {
         rounds(&mut doc, css, 4, |d, i| {
             let class = if i % 2 == 0 { "y" } else { "" };
             d.set_attr(leaf, "class", class).expect("class");
+        });
+    });
+}
+
+/// Rules whose `:has()` anchor can be any element, tried at each sibling: the
+/// marking stops at its budget.
+#[test]
+fn hostile_many_anchors_without_a_key() {
+    let count = 30_000;
+    let html = format!("<!DOCTYPE html><ul>{}</ul>", "<li>x</li>".repeat(count));
+    let mut doc = parse_html(&html.replace("x</li></ul>", "<b id=b>x</b></li></ul>"));
+    let last = doc.parent(node(&doc, "b")).expect("li");
+    let mut css = String::new();
+    for i in 0..count {
+        let _ = writeln!(css, ":has(~ .x) .y{i} {{ top: 0 }}");
+    }
+    within(Duration::from_secs(20), "many anchors", || {
+        rounds(&mut doc, &css, 2, |d, i| {
+            let class = if i % 2 == 0 { "x" } else { "" };
+            d.set_attr(last, "class", class).expect("class");
+        });
+    });
+}
+
+/// A large subtree that a script takes out of a detached element again and
+/// again is not walked each time.
+#[test]
+fn hostile_removals_from_a_detached_parent() {
+    let html = format!("<div id=s>{}</div>", "<i></i>".repeat(100_000));
+    let mut doc = parse_html(&format!("<!DOCTYPE html><body>{html}"));
+    let (s, body) = (node(&doc, "s"), doc.body().expect("body"));
+    within(Duration::from_secs(12), "removals", || {
+        rounds(&mut doc, ".a:has(i) { color: red }", 1, |d, _| {
+            let parent = element(d, "div", "a");
+            for _ in 0..10_000 {
+                d.append_child(parent, s).expect("append");
+                d.remove(s);
+            }
+            d.append_child(parent, s).expect("append");
+            d.append_child(body, parent).expect("append");
+            d.remove(parent);
         });
     });
 }

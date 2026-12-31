@@ -14,10 +14,10 @@
 //! map as it was, and the caller restyles the whole document.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashSet, HashSetExt};
 use swb_css::MediaEnvironment;
 use swb_dom::{Document, FlatScopes, NodeId};
 use url::Url;
@@ -43,7 +43,7 @@ pub enum FullReason {
     /// focus-within changed, or the dimension sources of images changed.
     OtherStates,
     /// A changed element has a dependency that the analysis does not
-    /// handle (`:nth-child(of S)`, some `:has()` shapes).
+    /// handle (some shapes of `:host-context()`).
     Everything,
     /// The root element's font size changed (`rem`).
     RootFontSize,
@@ -703,8 +703,8 @@ impl Styler<'_> {
 
     /// Adds the nodes whose styles go after the DOM changes `dom` (ADR 0042
     /// section 3, "Removed styles"): in the current subtrees of the inserted
-    /// and removed roots, each node with a style that the walk did not
-    /// restyle. Such a node left the document or is below an element
+    /// and removed roots (with the shadow trees and the nodes in the slots of
+    /// them), each node with a style that the walk did not restyle. Such a node left the document or is below an element
     /// without a box. A restyled root's subtree was walked; a node that an
     /// earlier root's walk visited is skipped with its subtree. A cleared
     /// node that read a query container makes the pass fail.
@@ -727,6 +727,7 @@ impl Styler<'_> {
                     continue;
                 }
                 stack.extend(doc.children(n));
+                stack.extend(doc.assigned_nodes(n));
                 if let Some(shadow) = doc.shadow_root(n) {
                     stack.push(shadow);
                 }

@@ -226,18 +226,25 @@ impl Selector {
         })
     }
 
-    /// The key of the subject for style invalidation (ADR 0042, the
-    /// amendment of M20 step 7b): [`Selector::bucket_key`], else, for a
-    /// subject compound with no ID, class or type selector, the name of its
-    /// first attribute selector without `*|`.
-    pub fn invalidation_key(&self) -> BucketKey<'_> {
-        let key = self.bucket_key();
-        if key != BucketKey::Universal {
-            return key;
+    /// The keys for a rule lookup table: an element that matches the
+    /// selector has one of them; empty for any element. The one of
+    /// [`Selector::bucket_key`], else those of the subject's `:is()` or
+    /// `:where()`, else the name of its first attribute selector (the keys
+    /// of [`Selector::subject_keys`]).
+    pub fn bucket_keys(&self) -> BucketKeys<'_> {
+        match self.bucket_key() {
+            BucketKey::Universal => self.subject_keys(),
+            key => smallvec::smallvec![key],
         }
+    }
+
+    /// The keys of the subject for style invalidation (ADR 0042, the
+    /// amendment of M20 step 7b; ADR 0197): an element that matches the
+    /// selector has one of them; empty for any element.
+    pub fn subject_keys(&self) -> BucketKeys<'_> {
         self.subject_compound()
-            .and_then(compound_attribute_key)
-            .unwrap_or(BucketKey::Universal)
+            .map(reach::compound_keys)
+            .unwrap_or_default()
     }
 
     /// The compound whose element the keys describe: the subject
@@ -379,6 +386,9 @@ fn state_dependencies(components: &[Component]) -> ElementState {
         })
 }
 
+/// Keys of which an element has one; empty for any element.
+pub type BucketKeys<'a> = smallvec::SmallVec<[BucketKey<'a>; 2]>;
+
 /// A rule lookup key (see [`Selector::bucket_key`]), or a key of the
 /// ancestor Bloom filter (see [`Selector::ancestor_keys`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -395,10 +405,8 @@ pub enum BucketKey<'a> {
         lower_name: &'a str,
     },
     /// An attribute name: the element has an attribute without a namespace
-    /// of this name. Only the keys of the invalidation analysis
-    /// ([`Selector::invalidation_key`], [`DependencyView`]) are attribute
-    /// keys; [`Selector::bucket_key`] and [`Selector::ancestor_keys`] never
-    /// give one.
+    /// of this name. [`Selector::bucket_key`] and
+    /// [`Selector::ancestor_keys`] never give one.
     Attribute {
         /// The name as written. It applies to non-HTML elements.
         name: &'a str,
@@ -574,12 +582,57 @@ pub(crate) enum Component {
     Nesting,
     LocalName(LocalName),
     Id(Box<str>),
-    Class(Box<str>),
+    Class(ClassName),
     Attribute(Box<AttributeSelector>),
     PseudoClass(PseudoClass),
     /// A `::-webkit-` pseudo-element that matches nothing, in lowercase
     /// ([`PseudoElement::Vendor`]).
     VendorPseudo(Box<str>),
+}
+
+/// The name of a class selector.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassName {
+    name: Box<str>,
+    mask: u128,
+}
+
+impl ClassName {
+    pub(crate) fn new(name: Box<str>) -> Self {
+        let mask = class_mask(&name);
+        ClassName { name, mask }
+    }
+
+    /// The name, as written.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The [`class_mask`] of the name.
+    pub fn mask(&self) -> u128 {
+        self.mask
+    }
+}
+
+impl std::ops::Deref for ClassName {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.name
+    }
+}
+
+/// One of 128 bits for a class name, the same for names that differ only in
+/// ASCII case. An element without the bit in the union of the masks of its
+/// classes does not have the class: most class selectors that are tried on an
+/// element fail, and this decides almost all of them without a comparison of
+/// strings (ADR 0197).
+pub fn class_mask(name: &str) -> u128 {
+    // FNV-1a; the upper bits are the better mixed ones.
+    let hash = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b.to_ascii_lowercase())).wrapping_mul(0x0100_0193)
+    });
+    1 << (hash >> 25)
 }
 
 /// A type selector's name.

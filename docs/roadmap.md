@@ -1522,6 +1522,8 @@ findings to the area where they belong.
   and its subtree is walked for key checks (no cascade). (M20 step 7b)
 - The rule buckets (`RuleMap`) could bucket attribute-only subjects by
   attribute name too (fewer candidate rules per element). (M20 step 7b)
+- Anchors of `:has()` rules without any key are tried at each ancestor of each change (ADR 0197); a filter of the
+  classes in a subtree could skip them.
 - `AttributeKeys::new` runs for every element with an attribute change
   (also class toggles) and allocates each name. Make it lazy, or skip it
   when the index has no attribute buckets. (M20 step 7b)
@@ -3078,12 +3080,8 @@ findings to the area where they belong.
 
 #### Custom elements (M26 step 5)
 
-- `:state()` restyles the whole document on every `CustomStateSet` change and
-  every `setValidity` (`:state()` depends on the `DEFINED` key, and no
-  selector analysis tells which rules). Give `:state()` its own invalidation
-  key (the element, its siblings and descendants by the reach analysis, as for
-  attributes). A component that toggles a state on 10,000 elements per frame
-  restyles everything once per style read.
+- `:state()` and `:defined` share one invalidation key: a change of a custom
+  state restyles what `:defined` rules reach from the element too (ADR 0197).
 - The `disabled` attribute of a `fieldset` walks all its descendants, also
   when it has no form-associated element: track the controls of the document
   (`DocumentForms::all`) and walk only when one is below the fieldset.
@@ -6020,6 +6018,13 @@ findings to the area where they belong.
   ones). Find what GitHub's script changes and whether a narrower
   invalidation covers it (M24 timing run, `out/m24/timing/`). (M24 step
   4a)
+- A sheet of the document that arrives, changes or goes drops the stylist: all rules are entered again,
+  the index is built again and all styles are computed. On a forum's page that loads 31 sheets one by one
+  this is 1.2 of 5.4 s, on another page with 20 sheets 0.4 of 2.8 s. Keep the stylist and add the rules of the new sheet (the
+  source order needs the rank of the sheet; `@layer`, `@property`, `@keyframes` and `@font-face` need care), extend the
+  index, and restyle only the elements that match a new rule. (ADR 0197)
+- The copies of `<use>` elements have no query container: `@container` rules do not match in them and `cqw` is the viewport. They
+  should have the containers around the `<use>` element. (ADR 0197)
 - Dependency index cost: the dependency index takes 9.1 to 9.7 ms on
   GitHub's 27,793 rules after each stylist build (three during GitHub's
   load); a cache of each selector's dependencies with the parsed rule would
@@ -6040,7 +6045,8 @@ findings to the area where they belong.
   grid); per-element container reads would make the log exact without the
   fallback. (M20 step 7a already fixed the case where elements read query
   containers after DOM changes; check whether this fallback remains.) (M11
-  feature 5)
+  feature 5) It does: on an application of documents it is 19 full restyles in 9 s, 0.9 of 4.6 s, more than all
+  targeted ones; two other pages have 0.1 s (2026-12-31).
 - Full restyles that stay: GitHub's Tab steps (8 of 35 restyles) and two
   typing steps take a full restyle at the early check of the targeted
   restyle (adopted sheets out of date or image sources outdated) after a
@@ -7497,6 +7503,9 @@ findings to the area where they belong.
   - On the Mac, 6 test programs at once beside a build in another tree (the
     check of ADR 0195, 2026-12-30): `webgl.rs`
     `query_results_and_syncs_come_in_a_later_task` again.
+  - On the Mac, 6 test programs at once beside builds in another tree (the check of ADR 0197, 2026-12-31): `websocket_probe.rs`
+    `handshakes` (`ws-cross-origin` without its `close`), `webgl.rs` `query_results_and_syncs_come_in_a_later_task` and
+    `language_hostile.rs` `locale_compare_of_long_strings` (3.04 s) again; each passed 9 of 9 alone.
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

@@ -71,6 +71,8 @@ mod fullscreen_tests;
 mod kept_style_tests;
 #[cfg(test)]
 mod pseudo_content_tests;
+#[cfg(test)]
+mod random_tests;
 mod scoping;
 #[cfg(test)]
 mod scoping_tests;
@@ -99,9 +101,9 @@ use transition_styles::{ChangeSource, compute_with_animations};
 pub use transition_styles::{TransitionInputs, sweep_animations};
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use swb_css::{MatchingContext, MediaEnvironment, parse_style_attribute};
 use swb_dom::{Document, ElementData, FlatScopes, NodeId};
 use url::Url;

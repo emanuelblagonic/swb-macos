@@ -113,6 +113,26 @@ pub(super) struct LoadPlan {
     pub(super) images: Vec<NodeId>,
 }
 
+/// Whose style sheets a drain changed (ADR 0197).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SheetChanges {
+    /// The document's own sheets, or something that all sheets depend on.
+    pub(super) document: bool,
+    /// The sheets of shadow trees.
+    pub(super) shadow: bool,
+}
+
+impl SheetChanges {
+    /// A sheet of the tree scope `scope` changed (`None`: no sheet).
+    fn note(&mut self, scope: Option<NodeId>) {
+        match scope {
+            Some(NodeId::DOCUMENT) => self.document = true,
+            Some(_) => self.shadow = true,
+            None => {}
+        }
+    }
+}
+
 /// What the entries of one drain touched.
 #[derive(Default)]
 struct Batch {
@@ -268,7 +288,7 @@ impl DocumentState {
         }
         let journal = self.dom.take_journal();
         let defined_changed = self.dom.take_defined_changed();
-        let shadow_changed = self.dom.take_shadow_changed();
+        let flat_changed = self.dom.take_flat_changes();
         self.drained = Some(generation);
         if self.retired {
             // A document that left its frame starts nothing.
@@ -279,16 +299,15 @@ impl DocumentState {
         } else if !journal.is_empty() {
             self.apply_journal(&journal);
         }
-        // A connected element became defined or undefined (ADR 0035
-        // section 1): `:defined` may match differently, and no selector
-        // analysis tells which rules, so the styles are dirty.
-        if defined_changed {
-            self.invalidate_styles();
-        }
-        // A connected element got a shadow root, or a slot's assigned nodes
-        // changed (`assign()` makes no journal entry): the flat tree changed.
-        if shadow_changed {
-            self.invalidate_styles();
+        // Connected elements became defined or undefined (ADR 0035 section 1),
+        // a connected element got a shadow root, or the assigned nodes of a
+        // slot changed: the journal does not have these (ADR 0197).
+        if !defined_changed.is_empty() || !flat_changed.is_empty() {
+            if self.styles.is_some() || self.stale_styles.is_some() {
+                self.dom_changes.record_states(&defined_changed);
+                self.dom_changes.record_flat(&flat_changed);
+            }
+            self.invalidate_styles_for_dom();
         }
     }
 
@@ -638,10 +657,8 @@ impl DocumentState {
             .collect()
     }
 
-    /// Reconciles the elements that a drain touched, in tree order, then
-    /// starts their loads and invalidates.
-    fn finish_batch(&mut self, mut batch: Batch) {
-        self.note_smil_changes(&batch.smil, batch.smil_removed);
+    /// Takes the changes of the `<iframe>` elements out of `batch`, for the page.
+    fn note_frame_changes(&mut self, batch: &mut Batch) {
         let open: Vec<NodeId> = batch.open_frame_sets.keys().copied().collect();
         for node in open {
             let value = self.dom.element(node).and_then(|e| e.attr("sandbox"));
@@ -651,7 +668,30 @@ impl DocumentState {
         self.frame_changes.inserted.extend(frames.inserted);
         self.frame_changes.removed.extend(frames.removed);
         self.frame_changes.attributes.extend(frames.attributes);
-        let mut stylist_dirty = self.refresh_base_and_title(&batch);
+    }
+
+    /// Drops the sheets whose elements left the document, and notes them in
+    /// `changes`.
+    fn drop_removed_sheets(&mut self, changes: &mut SheetChanges) {
+        let dom = &self.dom;
+        self.sheets.retain(|s| {
+            let stays = in_document(dom, s.owner);
+            if !stays {
+                changes.note(Some(s.scope));
+            }
+            stays
+        });
+    }
+
+    /// Reconciles the elements that a drain touched, in tree order, then
+    /// starts their loads and invalidates.
+    fn finish_batch(&mut self, mut batch: Batch) {
+        self.note_smil_changes(&batch.smil, batch.smil_removed);
+        self.note_frame_changes(&mut batch);
+        let mut sheet_changes = SheetChanges {
+            document: self.refresh_base_and_title(&batch),
+            shadow: false,
+        };
         // Images have events also outside the document (`new Image()`).
         let images = self.images_among(&batch.candidates);
         batch.candidates.retain(|&n| in_document(&self.dom, n));
@@ -662,6 +702,8 @@ impl DocumentState {
         let mut placed = Vec::new();
         // The owners of the inline sheets that only got a new text.
         let mut placed_text = Vec::new();
+        // The scopes of the placed sheets.
+        let mut placed_scopes = SheetChanges::default();
         // A `style` element that left the document and came back in this
         // drain gets a new sheet object, as in Chromium (measured: the
         // rules that a script inserted are gone); a `link` keeps its sheet
@@ -686,7 +728,6 @@ impl DocumentState {
                     {
                         slot.set_css(None, false);
                     }
-                    let had = old.is_some();
                     // The parser's `modulepreload` links are the page's (it
                     // starts their module fetches); scripts' go through the
                     // node insertion bindings.
@@ -705,10 +746,14 @@ impl DocumentState {
                     }
                     let old_scope = old.as_ref().map(|s| s.scope);
                     let (slot, changed) = self.wanted_sheet(node, old, &mut plan);
-                    stylist_dirty |= changed || (had && slot.is_none());
+                    let scope = slot.as_ref().map(|_| sheet_scope(&self.dom, node));
+                    if changed || (old_scope.is_some() && old_scope != scope) {
+                        sheet_changes.note(old_scope);
+                        sheet_changes.note(scope);
+                    }
                     if let Some(mut slot) = slot {
-                        slot.scope = sheet_scope(&self.dom, node);
-                        stylist_dirty |= old_scope.is_some_and(|s| s != slot.scope);
+                        slot.scope = scope.unwrap_or(NodeId::DOCUMENT);
+                        placed_scopes.note(scope);
                         // A moved element is sorted below.
                         let at = index.unwrap_or(self.sheets.len());
                         self.sheets.insert(at, slot);
@@ -723,15 +768,12 @@ impl DocumentState {
         }
         // The text of inline sheets that were not reconciled above.
         for owner in batch.sheet_text {
-            stylist_dirty |= self.refresh_sheet_text(owner);
+            sheet_changes.note(self.refresh_sheet_text(owner));
             placed_text.push(owner);
         }
         if batch.removal {
             if batch.sheet_removed {
-                let before = self.sheets.len();
-                let dom = &self.dom;
-                self.sheets.retain(|s| in_document(dom, s.owner));
-                stylist_dirty |= self.sheets.len() != before;
+                self.drop_removed_sheets(&mut sheet_changes);
             }
             self.forget_removed(batch.removed);
         }
@@ -739,7 +781,9 @@ impl DocumentState {
             let dom = &self.dom;
             self.sheets
                 .sort_by(|a, b| tree_order_cmp(dom, a.owner, b.owner));
-            stylist_dirty = true;
+            // Only the placed sheets were out of order.
+            sheet_changes.document |= placed_scopes.document;
+            sheet_changes.shadow |= placed_scopes.shadow;
         }
         // Before the plan: a sheet of the same link takes the preload.
         for node in links {
@@ -757,7 +801,7 @@ impl DocumentState {
             self.lazy_loading_changed(node);
         }
         self.apply_media_batch(batch.media);
-        self.invalidate_for_batch(stylist_dirty, batch.in_document);
+        self.invalidate_for_batch(sheet_changes, batch.in_document);
     }
 
     /// Tells the media state what a drain changed: a `src` that was set
@@ -969,18 +1013,15 @@ impl DocumentState {
     /// Reads the text of the inline sheet of `owner` again after a write of
     /// its children or text: the sheet is a new one, also when the text is
     /// the same (Chromium, measured). Returns true if there is a sheet.
-    fn refresh_sheet_text(&mut self, owner: NodeId) -> bool {
+    fn refresh_sheet_text(&mut self, owner: NodeId) -> Option<NodeId> {
         let script = self.script_change();
-        let Some(slot) = self
+        let slot = self
             .sheets
             .of(owner)
-            .filter(|s| s.source == SheetSource::Inline)
-        else {
-            return false;
-        };
+            .filter(|s| s.source == SheetSource::Inline)?;
         let css = self.dom.text_content(owner);
         slot.set_css(Some(css), script);
-        true
+        Some(slot.scope)
     }
 
     /// Gives a `video` the poster that its `poster` attribute names. The

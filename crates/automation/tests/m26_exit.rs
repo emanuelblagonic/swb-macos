@@ -598,11 +598,11 @@ mod item6_custom_elements_forms {
     //! Departures: `dom_custom_built_ins.rs` makes 2 (`fencedframe` and `geolocation` are no
     //! element in swb); `dom_control_members.rs` makes 11 rows (the type of a button after
     //! a script removes its command: 9 rows; decimal steps of large numbers: 2 rows). Backlog
-    //! lines: "The control members (M26 step 5b", "`:state()` restyles the whole document", "Custom
+    //! lines: "The control members (M26 step 5b", "`:state()` and `:defined` share one", "Custom
     //! elements, missing (ADR 0035".
     //!
-    //! What no test checks: the cost of `:state()` (the backlog item names a restyle of the whole
-    //! document at each change); `formStateRestoreCallback` is never called.
+    //! What no test checks: the cost of `:state()` (the backlog item names what a change restyles
+    //! too much); `formStateRestoreCallback` is never called.
 
     use super::{BUILT_INS, CONTROLS, CONTROLS_PY, INTERNALS_PY, Named};
 
@@ -1648,8 +1648,8 @@ const BACKLOG: &[(&str, &str, &str)] = &[
     ("item 6", "The control members (M26 step 5b", ""),
     (
         "item 6",
-        "`:state()` restyles the whole document",
-        "own invalidation key",
+        "`:state()` and `:defined` share one invalidation key",
+        "ADR 0197",
     ),
     ("item 6", "Custom elements, missing (ADR 0035", "M26 step 5"),
     (

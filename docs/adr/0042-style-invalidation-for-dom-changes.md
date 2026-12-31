@@ -1,6 +1,7 @@
 # ADR 0042: Style invalidation for DOM changes
 
-- Status: accepted (2026-11-17). Amended by M20 step 7b (section "Amendment", 2026-12-15).
+- Status: accepted (2026-11-17). Amended by M20 step 7b (section "Amendment", 2026-12-15) and by ADR 0197 (2026-12-31): the
+  changes of shadow trees, slots and custom elements in sections 4 and 5 are targeted, and subjects and anchors have more keys.
 - Date: 2026-11-17
 
 ## Context
@@ -723,7 +724,7 @@ reads (`match_attribute`), so the key is a necessary condition of a match,
 as the other keys are. The key is used wherever sections 1 and 2 use element
 keys:
 
-- the subject key of the entries (`Selector::invalidation_key`; the rule
+- the subject key of the entries (`Selector::invalidation_key`, since ADR 0197 `subject_keys`; the rule
   buckets and the Bloom filter keep `bucket_key` and `ancestor_keys`, which
   give no attribute keys);
 - the element keys of each compound (`compound_keys`): the dependencies of

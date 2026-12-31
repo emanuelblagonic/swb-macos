@@ -20,10 +20,10 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt};
 use swb_css::{ComponentValue, Function, SimpleBlock, trim_whitespace};
 
 use crate::properties::{CssWideKeyword, CustomDeclaration};

@@ -12,9 +12,9 @@
 //! changes is in `dom_changes.rs`; the restyle itself is in
 //! `cascade/targeted.rs`.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use swb_css::{BucketKey, DependencyKey, ElementState, Selector, StateReach};
 use swb_dom::{Document, ElementData, NodeId};
 
@@ -23,7 +23,8 @@ use crate::element::{CONTROL_STATES, ElementStates};
 mod keys;
 
 pub(crate) use keys::{AttributeKeys, ElementKeys, Key, KeySet};
-use keys::{ReachMap, fold, lowercase, push_folded};
+use keys::{ReachMap, fold, push_folded};
+pub(crate) use keys::{attribute_names, lowercase};
 
 /// The state flags whose changes the targeted restyle handles: the five
 /// interactive ones, `:target` and the states of form controls.
@@ -72,8 +73,9 @@ pub(crate) const DOM_STATES: ElementState = ElementState::DISABLED
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Entry {
     reach: StateReach,
-    /// The subject key (shared by the entries of one selector).
-    subject: Arc<Key>,
+    /// The subject's keys, one of which it has; empty for any element
+    /// (shared by the entries of one selector).
+    subject: Arc<[Key]>,
     anchor: Option<(StateReach, Box<[Key]>)>,
 }
 
@@ -98,17 +100,31 @@ pub(crate) struct InvalidationIndex {
     presence: ReachMap,
     /// True if a presence entry has `:has()` anchors.
     presence_anchors: bool,
+    /// The entries with `:has()` anchors, by the keys of the anchors.
+    anchors: ReachMap,
 }
 
 impl InvalidationIndex {
     /// Builds the index of `selectors`.
     pub(crate) fn new<'a>(selectors: impl Iterator<Item = &'a Selector>, quirks: bool) -> Self {
         let mut index = InvalidationIndex::default();
+        index.extend(selectors, quirks);
+        index
+    }
+
+    /// Adds the dependencies of `selectors`.
+    pub(crate) fn extend<'a>(
+        &mut self,
+        selectors: impl Iterator<Item = &'a Selector>,
+        quirks: bool,
+    ) {
+        let index = self;
         for selector in selectors {
-            let subject = Arc::new(Key::of(selector.invalidation_key()));
+            let subject: Arc<[Key]> = selector.subject_keys().into_iter().map(Key::of).collect();
             // The entries without anchors of this selector differ only in
             // their reach: each is looked up once.
-            let mut plain: [Option<u32>; 9] = [None; 9];
+            let mut plain: [Option<u32>; StateReach::all().bits().count_ones() as usize] =
+                [None; StateReach::all().bits().count_ones() as usize];
             selector.for_each_dependency(|dependency| {
                 let anchored = dependency.anchor.is_some();
                 let slot = (!anchored)
@@ -127,6 +143,14 @@ impl InvalidationIndex {
                     };
                     let id = u32::try_from(index.entries.len()).unwrap_or(u32::MAX);
                     index.entries.push(entry);
+                    if let Some((_, keys)) = dependency.anchor {
+                        if keys.is_empty() {
+                            index.anchors.insert(BucketKey::Universal, id, quirks);
+                        }
+                        for &key in keys {
+                            index.anchors.insert(key, id, quirks);
+                        }
+                    }
                     if let Some(cell) = slot.and_then(|i| plain.get_mut(i)) {
                         *cell = Some(id);
                     }
@@ -170,7 +194,12 @@ impl InvalidationIndex {
             .states
             .values_mut()
             .chain(index.attributes.values_mut())
-            .chain([&mut index.empty, &mut index.structural, &mut index.presence])
+            .chain([
+                &mut index.empty,
+                &mut index.structural,
+                &mut index.presence,
+                &mut index.anchors,
+            ])
         {
             map.finish();
         }
@@ -178,7 +207,6 @@ impl InvalidationIndex {
             list.sort_unstable();
             list.dedup();
         }
-        index
     }
 
     /// The number of distinct entries.
@@ -270,6 +298,11 @@ impl InvalidationIndex {
     /// The structural entries for an element with `data`.
     pub(crate) fn structural(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
         self.structural.candidates(data, None, quirks, out);
+    }
+
+    /// The entries for which an element with `data` can be the `:has()` anchor.
+    fn anchored_at(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
+        self.anchors.candidates(data, None, quirks, out);
     }
 
     /// The presence entries for an inserted or removed element with `data`.
@@ -374,8 +407,8 @@ fn focus_hosts(doc: &Document, focus: Option<NodeId>) -> HashSet<NodeId> {
 
 /// The control states that differ between two maps, per element.
 fn control_flips(
-    a: &HashMap<NodeId, ElementState>,
-    b: &HashMap<NodeId, ElementState>,
+    a: &std::collections::HashMap<NodeId, ElementState>,
+    b: &std::collections::HashMap<NodeId, ElementState>,
     add: &mut dyn FnMut(NodeId, ElementState),
 ) {
     for (&node, &state) in a {
@@ -455,12 +488,14 @@ pub(crate) fn flipped(
 }
 
 /// The position reaches, in the order of the slots of [`Planner`].
-const POSITIONS: [StateReach; 5] = [
+const POSITIONS: [StateReach; 7] = [
     StateReach::SELF,
     StateReach::CHILDREN,
     StateReach::DESCENDANTS,
     StateReach::FOLLOWING_SIBLINGS,
     StateReach::FOLLOWING_SIBLING_DESCENDANTS,
+    StateReach::SIBLINGS,
+    StateReach::SIBLING_DESCENDANTS,
 ];
 
 /// The `:has()` anchor kinds, in the order of the slots of [`Planner`].
@@ -483,15 +518,15 @@ pub(crate) enum At {
     RemovedChild,
 }
 
-/// The anchors of one kind: the starts, and per position the keys of the
-/// anchors and of the subjects (of all entries together: a superset).
+/// The anchors of one kind: the starts, and the entries whose anchors are
+/// looked for from them (those of all starts together: a superset).
 #[derive(Debug, Default)]
 struct Anchors {
     /// The elements to start from; true if the change was below the start
     /// (the start is an anchor candidate itself, and its children are
     /// preceding siblings).
     starts: Vec<(NodeId, bool)>,
-    slots: [(KeySet, KeySet); 5],
+    entries: HashSet<u32>,
 }
 
 /// The key sets of a list of entries, for [`Planner::apply`]: the subject
@@ -499,7 +534,7 @@ struct Anchors {
 #[derive(Debug, Default)]
 struct Prepared {
     ids: Vec<u32>,
-    plain: [KeySet; 5],
+    plain: [KeySet; 7],
     subjects: KeySet,
     kinds: [bool; 3],
     everything: bool,
@@ -515,10 +550,16 @@ pub(crate) struct Planner<'a> {
     pub(crate) quirks: bool,
     pub(crate) plan: Plan,
     anchors: [Anchors; 3],
+    /// The parents whose element children all changed, with the subject keys
+    /// for the children and for their descendants (`:nth-child(n of S)`):
+    /// marked at the end, once per parent, because each child can change.
+    siblings: HashMap<NodeId, (KeySet, KeySet)>,
     work: usize,
     budget: usize,
     /// Scratch space for entry lists.
     pub(crate) scratch: Vec<u32>,
+    /// Scratch space for the entries of an anchor candidate.
+    candidates: Vec<u32>,
     /// The key sets of the last entry list: the children of one parent
     /// often have the same entries.
     last: Option<Prepared>,
@@ -538,9 +579,11 @@ impl<'a> Planner<'a> {
             quirks,
             plan: Plan::default(),
             anchors: Default::default(),
+            siblings: HashMap::new(),
             work: 0,
             budget,
             scratch: Vec::new(),
+            candidates: Vec::new(),
             last: None,
         }
     }
@@ -600,7 +643,7 @@ impl<'a> Planner<'a> {
         self.scratch = ids;
     }
 
-    /// The key sets of the entries `ids`; their anchor keys are added to
+    /// The key sets of the entries `ids`; those with anchors are added to
     /// the anchors of the plan.
     fn prepare(&mut self, ids: &[u32]) -> Prepared {
         let quirks = self.quirks;
@@ -620,30 +663,22 @@ impl<'a> Planner<'a> {
                 continue;
             };
             let subject = &*entry.subject;
-            prepared.subjects.add(subject, quirks);
+            prepared.subjects.add_all(subject, quirks);
             match &entry.anchor {
-                Some((kind, keys)) => {
+                Some((kind, _)) => {
                     let Some(k) = ANCHOR_KINDS.iter().position(|r| r == kind) else {
                         continue;
                     };
                     if let Some(used) = prepared.kinds.get_mut(k) {
                         *used = true;
                     }
-                    if let Some(anchors) = self.anchors.get_mut(k)
-                        && let Some((anchor_keys, subject_keys)) = anchors.slots.get_mut(slot)
-                    {
-                        if keys.is_empty() {
-                            anchor_keys.add(&Key::Any, quirks);
-                        }
-                        for key in keys {
-                            anchor_keys.add(key, quirks);
-                        }
-                        subject_keys.add(subject, quirks);
+                    if let Some(anchors) = self.anchors.get_mut(k) {
+                        anchors.entries.insert(id);
                     }
                 }
                 None => {
                     if let Some(set) = prepared.plain.get_mut(slot) {
-                        set.add(subject, quirks);
+                        set.add_all(subject, quirks);
                     }
                 }
             }
@@ -690,7 +725,16 @@ impl<'a> Planner<'a> {
             At::RemovedChild => {
                 // The removed element's position is gone: its following
                 // siblings are among all children of `node`.
-                let [_, _, _, following, following_descendants] = &prepared.plain;
+                let [
+                    _,
+                    _,
+                    _,
+                    following,
+                    following_descendants,
+                    siblings,
+                    sibling_descendants,
+                ] = &prepared.plain;
+                self.all_children(node, siblings, sibling_descendants);
                 if !following.is_empty() || !following_descendants.is_empty() {
                     let mut child = self.doc.first_element_child(node);
                     while let Some(c) = child {
@@ -736,19 +780,78 @@ impl<'a> Planner<'a> {
                     sibling = doc.next_sibling_element(s);
                 }
             }
+            StateReach::SIBLINGS | StateReach::SIBLING_DESCENDANTS => {
+                if let Some(parent) = doc.parent(node) {
+                    let none = KeySet::default();
+                    if reach == StateReach::SIBLINGS {
+                        self.all_children(parent, keys, &none);
+                    } else {
+                        self.all_children(parent, &none, keys);
+                    }
+                }
+            }
             _ => {}
         }
     }
 
-    /// Applies the slots of `anchors` to the candidate `n`.
+    /// Adds the keys for the element children of `parent` and for their
+    /// descendants to those that [`Planner::mark_siblings`] marks.
+    fn all_children(&mut self, parent: NodeId, children: &KeySet, descendants: &KeySet) {
+        if children.is_empty() && descendants.is_empty() {
+            return;
+        }
+        self.count(1);
+        let entry = self.siblings.entry(parent).or_default();
+        entry.0.merge(children);
+        entry.1.merge(descendants);
+    }
+
+    /// Marks the children of the parents that [`Planner::all_children`]
+    /// collected.
+    fn mark_siblings(&mut self) {
+        for (parent, (children, descendants)) in std::mem::take(&mut self.siblings) {
+            let mut child = self.doc.first_element_child(parent);
+            while let Some(c) = child {
+                if self.done() {
+                    return;
+                }
+                if !children.is_empty() {
+                    self.mark(c, &children);
+                }
+                if !descendants.is_empty() {
+                    self.root(c, &descendants);
+                }
+                child = self.doc.next_sibling_element(c);
+            }
+        }
+    }
+
+    /// Applies the entries of `anchors` that can have the candidate `n` as
+    /// their anchor: each entry with its own subject key. (The keys of all
+    /// anchors and all subjects together would restyle the whole page for
+    /// `:has(a) .b` and `.c:has(a) *`.)
     fn anchor_candidate(&mut self, anchors: &Anchors, n: NodeId) {
         let Some(data) = self.doc.element(n) else {
             return;
         };
-        self.count(1);
-        for (reach, (anchor_keys, subjects)) in POSITIONS.into_iter().zip(&anchors.slots) {
-            if !subjects.is_empty() && anchor_keys.matches(data, self.quirks) {
-                self.position(n, reach, subjects);
+        let mut ids = std::mem::take(&mut self.candidates);
+        ids.clear();
+        self.index.anchored_at(data, self.quirks, &mut ids);
+        self.count(1 + ids.len());
+        let mut subjects: [KeySet; 7] = Default::default();
+        for id in &ids {
+            if anchors.entries.contains(id)
+                && let Some(entry) = self.index.entries.get(*id as usize)
+                && let Some(slot) = POSITIONS.iter().position(|&r| r == entry.reach)
+                && let Some(set) = subjects.get_mut(slot)
+            {
+                set.add_all(&entry.subject, self.quirks);
+            }
+        }
+        self.candidates = ids;
+        for (reach, keys) in POSITIONS.into_iter().zip(&subjects) {
+            if !keys.is_empty() {
+                self.position(n, reach, keys);
             }
         }
     }
@@ -764,7 +867,7 @@ impl<'a> Planner<'a> {
     ) {
         let mut sibling = self.doc.prev_sibling_element(n);
         while let Some(s) = sibling {
-            if !visited.insert((s, Step::Sibling)) {
+            if self.done() || !visited.insert((s, Step::Sibling)) {
                 break;
             }
             self.anchor_candidate(anchors, s);
@@ -773,7 +876,7 @@ impl<'a> Planner<'a> {
     }
 
     /// Marks the `:has()` anchors and what their positions reach (ADR 0042
-    /// section 1): the keys of all changes together (a superset), so that
+    /// section 1): the entries of all changes together (a superset), so that
     /// each candidate is visited once per kind.
     fn mark_anchors(&mut self) {
         let doc = self.doc;
@@ -793,7 +896,7 @@ impl<'a> Planner<'a> {
                 if below && kind != StateReach::HAS_ANCESTORS {
                     let children: Vec<NodeId> = doc.element_children(start).collect();
                     for c in children {
-                        if visited.insert((c, Step::Sibling)) {
+                        if !self.done() && visited.insert((c, Step::Sibling)) {
                             self.anchor_candidate(&anchors, c);
                         }
                     }
@@ -806,7 +909,7 @@ impl<'a> Planner<'a> {
                         for step in [Step::Parent, Step::FlatParent] {
                             let mut current = step.next(doc, start);
                             while let Some(n) = current {
-                                if !visited.insert((n, step)) {
+                                if self.done() || !visited.insert((n, step)) {
                                     break;
                                 }
                                 self.anchor_candidate(&anchors, n);
@@ -823,7 +926,7 @@ impl<'a> Planner<'a> {
                         for step in [Step::Parent, Step::FlatParent] {
                             let mut current = Some(start);
                             while let Some(n) = current {
-                                if n != start && !visited.insert((n, step)) {
+                                if self.done() || (n != start && !visited.insert((n, step))) {
                                     break;
                                 }
                                 self.preceding_candidates(&anchors, n, &mut visited);
@@ -840,6 +943,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn finish(mut self) -> Plan {
         if !self.done() {
             self.mark_anchors();
+            self.mark_siblings();
         }
         let mut plan = self.plan;
         if !plan.everything && !plan.too_large {
@@ -863,7 +967,8 @@ impl Step {
     fn next(self, doc: &Document, node: NodeId) -> Option<NodeId> {
         let parent = match self {
             Step::Parent | Step::Sibling => doc.parent(node),
-            Step::FlatParent => doc.flat_parent(node),
+            // Of a shadow root: its host.
+            Step::FlatParent => doc.flat_parent(node).or_else(|| doc.shadow_host(node)),
         };
         parent.filter(|&p| doc.element(p).is_some())
     }

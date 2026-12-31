@@ -19,9 +19,10 @@
 //! and has no instance. The layout draws nothing for a `use` without an
 //! instance.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt};
 use swb_dom::{NodeId, ns};
 
 use super::Styler;
@@ -74,6 +75,11 @@ impl Styler<'_> {
         // The Bloom filter holds the ancestors of the element that the
         // main pass styles: it cannot serve an instance tree.
         let filter = self.filter.take();
+        // The copies are in the document, not in the shadow tree where that
+        // pass ended. No query container applies to them (departure: those
+        // around the `use` element should).
+        self.scope = NodeId::DOCUMENT;
+        self.containers.leave_all();
         while let Some(pending) = queue.pop_front() {
             if budget == 0 {
                 log::warn!(
@@ -92,7 +98,7 @@ impl Styler<'_> {
     fn expand_use(
         &mut self,
         map: &mut StyleMap,
-        ids: &HashMap<&str, NodeId>,
+        ids: &std::collections::HashMap<&str, NodeId>,
         pending: Pending,
         budget: &mut usize,
         queue: &mut VecDeque<Pending>,
@@ -135,7 +141,11 @@ impl Styler<'_> {
 
     /// The element that `use` element `node` references: an SVG element
     /// found by the fragment of a local `href`.
-    fn use_target(&self, node: NodeId, ids: &HashMap<&str, NodeId>) -> Option<NodeId> {
+    fn use_target(
+        &self,
+        node: NodeId,
+        ids: &std::collections::HashMap<&str, NodeId>,
+    ) -> Option<NodeId> {
         let href = self.doc.element(node)?.svg_href()?.trim();
         let id = href.strip_prefix('#')?;
         let target = *ids.get(id)?;

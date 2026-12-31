@@ -358,11 +358,16 @@ mod tests {
             .unwrap();
         let slot = element(&mut doc, "slot", &[]);
         doc.append_child(root, slot).unwrap();
-        assert!(doc.take_shadow_changed(), "the attach");
+        // The children of the host are in no slot.
+        let changes = doc.take_flat_changes();
+        assert_eq!(changes.parents.nodes(), Some(&[host][..]));
+        assert_eq!(changes.moved.nodes(), Some(&[light][..]));
         doc.assign_slot_manually(slot, &[light]);
-        assert!(doc.take_shadow_changed(), "assign()");
+        let changes = doc.take_flat_changes();
+        assert_eq!(changes.parents.nodes(), Some(&[slot][..]));
+        assert_eq!(changes.moved.nodes(), Some(&[light][..]));
         doc.assign_slot_manually(slot, &[light]);
-        assert!(!doc.take_shadow_changed(), "the same list");
+        assert!(doc.take_flat_changes().is_empty(), "the same list");
         // A detached host: nothing to restyle.
         let mut detached = parse_html("");
         let div = element(&mut detached, "div", &[]);
@@ -374,7 +379,7 @@ mod tests {
         let slot = element(&mut detached, "slot", &[]);
         detached.append_child(root, slot).unwrap();
         detached.assign_slot_manually(slot, &[child]);
-        assert!(!detached.take_shadow_changed());
+        assert!(detached.take_flat_changes().is_empty());
     }
 
     #[test]

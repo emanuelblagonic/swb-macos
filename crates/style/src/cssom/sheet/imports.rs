@@ -169,8 +169,8 @@ impl StyleSheet {
     }
 
     /// Two sheets of the same text that no script changed have the same rules if this is
-    /// the same: it tells which imported sheets have loaded, and their texts. `None`
-    /// without `@import` rules.
+    /// the same: it tells which imported sheets have loaded, their texts, and the
+    /// changes that scripts made in them. `None` without `@import` rules.
     pub fn imports_key(&self) -> Option<u64> {
         self.imports_others().then(|| {
             let mut hasher = DefaultHasher::new();
@@ -190,6 +190,7 @@ impl StyleSheet {
                 ImportedSheet::Sheet(sheet) => {
                     let sheet = sheet.borrow();
                     sheet.imported.as_ref().map(|i| i.key).hash(hasher);
+                    sheet.changed.then_some(sheet.version).hash(hasher);
                     sheet.hash_imports(hasher);
                 }
             }

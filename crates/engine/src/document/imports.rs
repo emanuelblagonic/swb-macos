@@ -427,6 +427,6 @@ impl DocumentState {
             let ended = slot.imports.take_end();
             self.imports_ended(owner, ended);
         }
-        self.invalidate_style();
+        self.invalidate_sheet_of(owner);
     }
 }

@@ -18,8 +18,8 @@ use smallvec::SmallVec;
 
 use super::matching::split_compound;
 use super::{
-    BucketKey, Combinator, Component, ElementState, PseudoClass, Selector, ShadowPseudo,
-    compound_attribute_key,
+    BucketKey, BucketKeys as Keys, Combinator, Component, ElementState, PseudoClass, Selector,
+    SelectorList, ShadowPseudo, compound_attribute_key,
 };
 
 bitflags! {
@@ -46,6 +46,11 @@ bitflags! {
         const HAS_PRECEDING_SIBLINGS_OF_ANCESTORS = 1 << 7;
         /// A shape that the analysis does not handle: any element.
         const EVERYTHING = 1 << 8;
+        /// All element children of E's parent, E among them (`:nth-child(n
+        /// of S)`: the index of each depends on all).
+        const SIBLINGS = 1 << 9;
+        /// The flat descendants of the elements of `SIBLINGS`.
+        const SIBLING_DESCENDANTS = 1 << 10;
     }
 }
 
@@ -92,7 +97,7 @@ struct Anchor<'a> {
 /// One dependency of a selector: a change of `key` on an element E that has
 /// one of `element_keys` (any element if empty) can change the match of
 /// the elements at `reach` from E (or, with an anchor, from each anchor)
-/// that have `subject_key`. For the tests only: production code reads
+/// that have one of `subject_keys`. For the tests only: production code reads
 /// [`DependencyView`].
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -105,9 +110,8 @@ struct Dependency<'a> {
     anchor: Option<Anchor<'a>>,
     /// E has one of these keys; empty means any element.
     element_keys: Vec<BucketKey<'a>>,
-    /// The key of the selector's subject ([`BucketKey::Universal`] for
-    /// none).
-    subject_key: BucketKey<'a>,
+    /// The keys of the selector's subject (empty for any element).
+    subject_keys: Vec<BucketKey<'a>>,
 }
 
 /// A dependency as [`Selector::for_each_dependency`] lends it: the keys
@@ -124,9 +128,6 @@ pub struct DependencyView<'s, 'a> {
     pub element_keys: &'s [BucketKey<'a>],
 }
 
-/// Keys shared by the occurrences of one compound.
-type Keys<'a> = SmallVec<[BucketKey<'a>; 2]>;
-
 /// An occurrence: the dependency, its reach (relative to the subject of the
 /// components it was found in), the keys of E and the anchor (kind and
 /// keys).
@@ -138,12 +139,15 @@ struct Occurrence<'a> {
     anchor: Option<(StateReach, Keys<'a>)>,
 }
 
-/// The reaches that combinator positions give (the first five flags).
+/// The reaches that start at E: those of combinator positions (the first
+/// five flags) and those of `:nth-child(n of S)`.
 const POSITIONS: StateReach = StateReach::SELF
     .union(StateReach::CHILDREN)
     .union(StateReach::DESCENDANTS)
     .union(StateReach::FOLLOWING_SIBLINGS)
-    .union(StateReach::FOLLOWING_SIBLING_DESCENDANTS);
+    .union(StateReach::FOLLOWING_SIBLING_DESCENDANTS)
+    .union(StateReach::SIBLINGS)
+    .union(StateReach::SIBLING_DESCENDANTS);
 
 impl Selector {
     /// All dependencies of the selector (ADR 0042 section 1), one per
@@ -152,7 +156,7 @@ impl Selector {
     #[cfg(test)]
     fn dependencies(&self) -> Vec<Dependency<'_>> {
         let mut out: Vec<Dependency<'_>> = Vec::new();
-        let subject_key = self.invalidation_key();
+        let subject_keys = self.subject_keys().to_vec();
         self.for_each_dependency(|d| {
             let dependency = Dependency {
                 key: d.key,
@@ -162,7 +166,7 @@ impl Selector {
                     keys: keys.to_vec(),
                 }),
                 element_keys: d.element_keys.to_vec(),
-                subject_key,
+                subject_keys: subject_keys.clone(),
             };
             if !out.contains(&dependency) {
                 out.push(dependency);
@@ -171,8 +175,8 @@ impl Selector {
         out
     }
 
-    /// Calls `f` with each dependency of the selector (the subject key is
-    /// [`Selector::invalidation_key`]); the same one can come more than once.
+    /// Calls `f` with each dependency of the selector (the subject's keys are
+    /// [`Selector::subject_keys`]); the same one can come more than once.
     /// Without the allocations of [`Selector::dependencies`], for indexes of
     /// many selectors.
     pub fn for_each_dependency<'a>(&'a self, mut f: impl FnMut(DependencyView<'_, 'a>)) {
@@ -207,7 +211,10 @@ impl Selector {
             for flag in occurrence.reach.iter() {
                 // An inserted or removed element restyles its own subtree
                 // anyway: only the presence dependencies that reach outside
-                // it count.
+                // it count. Those at all siblings come from an
+                // `:nth-child(n of S)` whose element has the same parent as
+                // the inserted or removed element: its structural dependency
+                // covers them.
                 if occurrence.key == DependencyKey::Presence
                     && occurrence.anchor.is_none()
                     && !matches!(
@@ -273,10 +280,16 @@ fn then_one(first: StateReach, second: StateReach) -> StateReach {
     match first {
         // Siblings of a child are children; everything else below a child
         // is below E.
-        R::CHILDREN if second == R::FOLLOWING_SIBLINGS => R::CHILDREN,
+        R::CHILDREN if second == R::FOLLOWING_SIBLINGS || second == R::SIBLINGS => R::CHILDREN,
         R::CHILDREN | R::DESCENDANTS => R::DESCENDANTS,
         R::FOLLOWING_SIBLINGS if second == R::FOLLOWING_SIBLINGS => R::FOLLOWING_SIBLINGS,
-        _ => R::FOLLOWING_SIBLING_DESCENDANTS,
+        R::FOLLOWING_SIBLINGS if second == R::SIBLINGS => R::SIBLINGS,
+        R::FOLLOWING_SIBLINGS if second == R::SIBLING_DESCENDANTS => R::SIBLING_DESCENDANTS,
+        R::FOLLOWING_SIBLINGS | R::FOLLOWING_SIBLING_DESCENDANTS => {
+            R::FOLLOWING_SIBLING_DESCENDANTS
+        }
+        R::SIBLINGS if second == R::FOLLOWING_SIBLINGS || second == R::SIBLINGS => R::SIBLINGS,
+        _ => R::SIBLING_DESCENDANTS,
     }
 }
 
@@ -300,19 +313,24 @@ fn compose(occurrence: Occurrence<'_>, second: StateReach) -> Occurrence<'_> {
     }
 }
 
+/// The most keys of a compound: more of them say as little as none.
+const MAX_KEYS: usize = 32;
+
 /// The keys that an element matching `compound` has one of (empty: any):
-/// the first ID, else the first class, else the type, as
-/// [`Selector::bucket_key`]; else, for an `:is()` or `:where()` whose
-/// arguments all have subject keys ([`Selector::invalidation_key`]), those
-/// keys; else the name of the first attribute selector (ADR 0042, the
-/// amendment of M20 step 7b).
-fn compound_keys(compound: &[Component]) -> Keys<'_> {
-    let mut class = None;
+/// the first ID, else the longest class name (a page can put a short one like
+/// `dir` on every element, `.dir.x1` and `.dir.x2`; the element has all the
+/// classes, so each of them is a key), else the type; else, for an `:is()` or
+/// `:where()` whose arguments all have keys ([`Selector::subject_keys`]),
+/// those keys; else the name of the first attribute selector (ADR 0042, the
+/// amendment of M20 step 7b; ADR 0197). The depth of the recursion is that of
+/// the selector, which the parser bounds.
+pub(super) fn compound_keys(compound: &[Component]) -> Keys<'_> {
+    let mut class: Option<&str> = None;
     let mut local_name = None;
     for component in compound {
         match component {
             Component::Id(id) => return smallvec::smallvec![BucketKey::Id(id)],
-            Component::Class(c) if class.is_none() => class = Some(&**c),
+            Component::Class(c) if class.is_none_or(|k| k.len() < c.len()) => class = Some(c),
             Component::LocalName(name) if local_name.is_none() => {
                 local_name = Some(BucketKey::LocalName {
                     name: &name.name,
@@ -331,13 +349,31 @@ fn compound_keys(compound: &[Component]) -> Keys<'_> {
     for component in compound {
         if let Component::PseudoClass(PseudoClass::Is(list) | PseudoClass::Where(list)) = component
         {
-            let keys: Keys<'_> = list.iter().map(Selector::invalidation_key).collect();
-            if !keys.is_empty() && !keys.contains(&BucketKey::Universal) {
+            let keys = keys_of_list(list);
+            if !keys.is_empty() {
                 return keys;
             }
         }
     }
     compound_attribute_key(compound).into_iter().collect()
+}
+
+/// The subject keys of all selectors of `list` together; empty if one of
+/// them has none, or for more than [`MAX_KEYS`].
+fn keys_of_list(list: &SelectorList) -> Keys<'_> {
+    let mut all = Keys::new();
+    for selector in list {
+        let keys = selector.subject_keys();
+        if keys.is_empty() || all.len() + keys.len() > MAX_KEYS {
+            return Keys::new();
+        }
+        for key in keys {
+            if !all.contains(&key) {
+                all.push(key);
+            }
+        }
+    }
+    all
 }
 
 /// Appends the occurrences in the right-to-left `components`, with reaches
@@ -348,7 +384,11 @@ fn occurrences<'a>(components: &'a [Component], out: &mut Vec<Occurrence<'a>>) {
     loop {
         let here = position(&combinators);
         let keys: Keys<'a> = compound_keys(compound);
-        plain(out, DependencyKey::Presence, here, keys.clone());
+        // An element inserted or removed above the element Y of the next
+        // compound brings or takes Y with it: Y's own dependency covers it.
+        if !combinators.last().is_some_and(|&c| is_down(c)) {
+            plain(out, DependencyKey::Presence, here, keys.clone());
+        }
         // An element inserted or removed between this compound's element
         // and the next sibling changes `+`, whatever it matches.
         if combinators.last() == Some(&Combinator::NextSibling) {
@@ -449,17 +489,16 @@ fn pseudo_class<'a>(
         }
         PseudoClass::NthChild(nth) | PseudoClass::NthLastChild(nth) => {
             plain(out, DependencyKey::Structural, here, keys.clone());
-            // A change in a sibling changes the index of E's siblings in
-            // both directions.
+            // An element that starts or stops to match S changes the index
+            // of its siblings in both directions.
             for selector in nth.of.iter().flatten() {
                 let mut inner = Vec::new();
                 occurrences(&selector.components, &mut inner);
-                out.extend(inner.into_iter().map(|o| Occurrence {
-                    key: o.key,
-                    reach: StateReach::EVERYTHING,
-                    keys: o.keys,
-                    anchor: None,
-                }));
+                out.extend(
+                    inner
+                        .into_iter()
+                        .map(|o| compose(compose(o, StateReach::SIBLINGS), here)),
+                );
             }
         }
         PseudoClass::Is(list) | PseudoClass::Where(list) | PseudoClass::Not(list) => {
@@ -502,8 +541,8 @@ fn pseudo_class<'a>(
 }
 
 /// The occurrences of an argument selector, whose subject matches the
-/// compound's element: at the argument's subject, E is that element, so the
-/// compound's keys apply too.
+/// compound's element: at the argument's subject, E (or the anchor of a
+/// `:has()` there) is that element, so the compound's keys apply too.
 fn argument<'a>(
     selector: &'a Selector,
     here: StateReach,
@@ -513,13 +552,17 @@ fn argument<'a>(
     let mut inner = Vec::new();
     occurrences(&selector.components, &mut inner);
     for o in inner {
-        let keys = if o.reach == StateReach::SELF && o.anchor.is_none() && o.keys.is_empty() {
-            keys.clone()
-        } else {
-            o.keys.clone()
-        };
-        let o = compose(o, here);
-        out.push(Occurrence { keys, ..o });
+        let mut o = o;
+        if o.reach == StateReach::SELF {
+            let at_subject = match &mut o.anchor {
+                Some((_, anchor_keys)) => anchor_keys,
+                None => &mut o.keys,
+            };
+            if at_subject.is_empty() {
+                at_subject.clone_from(keys);
+            }
+        }
+        out.push(compose(o, here));
     }
 }
 
@@ -530,7 +573,8 @@ fn argument<'a>(
 /// compound of the relative selector it matches; so a dependency directly
 /// in a compound has anchors among E's ancestors or among the preceding
 /// siblings of E's inclusive ancestors. A dependency inside an argument at
-/// another position can be outside the anchor's subtree: everything.
+/// another position (`:has(:is(.e .y))`) can also be on the anchor or above
+/// it: [`anchors_from`] gives those anchors.
 fn has<'a>(
     leading: Combinator,
     components: &'a [Component],
@@ -565,9 +609,16 @@ fn has<'a>(
     }
     let (mut compound, mut rest) = split_compound(components);
     let mut subject = true;
+    // The combinator to the right of the compound.
+    let mut right = None;
     loop {
         let mut inner = Vec::new();
         occurrences(compound, &mut inner);
+        // As in `occurrences`: the next compound's element comes with this
+        // one.
+        if right.is_some_and(is_down) {
+            inner.retain(|o| o.key != DependencyKey::Presence || o.reach != StateReach::SELF);
+        }
         let kind = if is_down(leading) {
             StateReach::HAS_ANCESTORS
         } else if subject && all_siblings {
@@ -576,30 +627,74 @@ fn has<'a>(
             StateReach::HAS_PRECEDING_SIBLINGS_OF_ANCESTORS
         };
         for o in inner {
-            if o.reach == StateReach::SELF && o.anchor.is_none() {
-                out.push(Occurrence {
-                    key: o.key,
-                    reach: here,
-                    keys: o.keys,
-                    anchor: Some((kind, keys.clone())),
-                });
-            } else {
+            if o.anchor.is_some() {
                 out.push(Occurrence {
                     key: o.key,
                     reach: StateReach::EVERYTHING,
                     keys: o.keys,
                     anchor: None,
                 });
+                continue;
             }
+            let kind = if o.reach == StateReach::SELF {
+                kind
+            } else {
+                let reach = then(anchors_from(o.reach, is_down(leading)), here);
+                if !reach.is_empty() {
+                    plain(out, o.key, reach, o.keys.clone());
+                }
+                if is_down(leading) {
+                    StateReach::HAS_ANCESTORS
+                } else {
+                    StateReach::HAS_PRECEDING_SIBLINGS_OF_ANCESTORS
+                }
+            };
+            out.push(Occurrence {
+                key: o.key,
+                reach: here,
+                keys: o.keys,
+                anchor: Some((kind, keys.clone())),
+            });
         }
         subject = false;
         match rest.split_first() {
-            Some((Component::Combinator(_), after)) => {
+            Some((Component::Combinator(c), after)) => {
+                right = Some(*c);
                 (compound, rest) = split_compound(after);
             }
             _ => break,
         }
     }
+}
+
+/// The anchors of a `:has()` that are not among E's ancestors (or, for a
+/// sibling step first, among the preceding siblings of E and of its
+/// ancestors), relative to E, when the element Y of the chain is at `reach`
+/// from E. With a step down first (`down`), the anchor is a proper ancestor
+/// of Y; else it is a preceding sibling of Y or of an ancestor of Y.
+fn anchors_from(reach: StateReach, down: bool) -> StateReach {
+    use StateReach as R;
+    let mut out = R::empty();
+    for flag in reach.iter() {
+        out |= match (flag, down) {
+            (R::CHILDREN, true) => R::SELF,
+            (R::DESCENDANTS, true) => R::SELF | R::DESCENDANTS,
+            (R::FOLLOWING_SIBLING_DESCENDANTS, true) => {
+                R::FOLLOWING_SIBLINGS | R::FOLLOWING_SIBLING_DESCENDANTS
+            }
+            (R::SIBLING_DESCENDANTS, _) => R::SIBLINGS | R::SIBLING_DESCENDANTS,
+            // The parent of a sibling of E is E's parent.
+            (R::SELF, _) | (R::FOLLOWING_SIBLINGS | R::SIBLINGS, true) => R::empty(),
+            // A sibling step first.
+            (R::CHILDREN | R::DESCENDANTS | R::SIBLINGS, false) => flag,
+            (R::FOLLOWING_SIBLINGS, false) => R::SELF | R::FOLLOWING_SIBLINGS,
+            (R::FOLLOWING_SIBLING_DESCENDANTS, false) => {
+                R::SELF | R::FOLLOWING_SIBLINGS | R::FOLLOWING_SIBLING_DESCENDANTS
+            }
+            _ => R::EVERYTHING,
+        };
+    }
+    out
 }
 
 #[cfg(test)]
@@ -619,8 +714,16 @@ mod tests {
         }
     }
 
+    /// The keys of a subject: `*` for none, more than one with commas.
+    fn subject(keys: &[BucketKey<'_>]) -> String {
+        if keys.is_empty() {
+            return "*".to_owned();
+        }
+        keys.iter().map(key).collect::<Vec<_>>().join(",")
+    }
+
     /// The dependencies of the first selector of `css` on `on`, as (reach,
-    /// element keys, subject key) with keys written as `#id`, `.class`,
+    /// element keys, subject keys) with keys written as `#id`, `.class`,
     /// `name` or `*`; an anchored dependency's reach is written as the
     /// anchor kind for a reach of the anchor itself, else as its reach
     /// after the anchor (see `anchored`).
@@ -639,7 +742,7 @@ mod tests {
                 (
                     reach,
                     d.element_keys.iter().map(key).collect(),
-                    key(&d.subject_key),
+                    subject(&d.subject_keys),
                 )
             })
             .collect()
@@ -663,7 +766,7 @@ mod tests {
                     a.kind,
                     a.keys.iter().map(key).collect(),
                     d.reach,
-                    key(&d.subject_key),
+                    subject(&d.subject_keys),
                 ))
             })
             .collect()
@@ -735,7 +838,7 @@ mod tests {
         // Two levels deep.
         assert_eq!(
             deps(":is(:where(.a:hover + .b) + .c)"),
-            one(R::FOLLOWING_SIBLINGS, &[".a"], "*")
+            one(R::FOLLOWING_SIBLINGS, &[".a"], ".c")
         );
         // The keys of the arguments of `:is()`.
         assert_eq!(
@@ -744,7 +847,7 @@ mod tests {
         );
         assert_eq!(
             deps(":is(.l1, div):hover"),
-            one(R::SELF, &[".l1", "div"], "*")
+            one(R::SELF, &[".l1", "div"], ".l1,div")
         );
         assert_eq!(deps(":is(.l1, *):hover"), one(R::SELF, &[], "*"));
     }
@@ -768,7 +871,39 @@ mod tests {
             deps(".a:has(~ .c .b:hover)"),
             one(R::HAS_PRECEDING_SIBLINGS_OF_ANCESTORS, &[".b"], ".a")
         );
-        assert_eq!(deps(":is(.a:has(:hover))"), one(R::HAS_ANCESTORS, &[], "*"));
+        assert_eq!(
+            deps(":is(.a:has(:hover))"),
+            one(R::HAS_ANCESTORS, &[], ".a")
+        );
+        // The keys of the compound are those of an anchor in an argument.
+        assert_eq!(
+            anchored(
+                ".a:not(.c .b:has(:hover)):is(:focus, :has(:hover)) .d",
+                DependencyKey::State(ElementState::HOVER)
+            ),
+            vec![
+                (
+                    R::HAS_ANCESTORS,
+                    vec![".b".to_owned()],
+                    R::DESCENDANTS,
+                    ".d".to_owned()
+                ),
+                (
+                    R::HAS_ANCESTORS,
+                    vec![".a".to_owned()],
+                    R::DESCENDANTS,
+                    ".d".to_owned()
+                ),
+            ]
+        );
+        // The anchor above the argument's subject has other keys.
+        assert_eq!(
+            anchored(
+                ".a:is(:has(:hover) .b)",
+                DependencyKey::State(ElementState::HOVER)
+            ),
+            vec![(R::HAS_ANCESTORS, vec![], R::DESCENDANTS, ".a".to_owned())]
+        );
         // ADR 0042: a dependency in any compound of the relative selector
         // has its anchors among E's ancestors (a down step first)...
         assert_eq!(
@@ -819,21 +954,100 @@ mod tests {
                 ".d".to_owned()
             )]
         );
-        // A dependency inside an argument with a combinator can be above
-        // the anchor: not analysed.
-        assert_eq!(
-            deps(".a:has(:is(.c:hover .b))"),
-            one(R::EVERYTHING, &[".c"], ".a")
-        );
+    }
+
+    /// The reaches of the hover dependencies of `css`: those without an
+    /// anchor (together) and the anchor kinds.
+    fn hover_reaches(css: &str) -> (R, R) {
+        let list = SelectorList::parse_str(css).expect("valid selector");
+        let (mut plain, mut kinds) = (R::empty(), R::empty());
+        for d in list.selectors()[0].dependencies() {
+            if d.key == DependencyKey::State(ElementState::HOVER) {
+                match d.anchor {
+                    Some(a) => kinds |= a.kind,
+                    None => plain |= d.reach,
+                }
+            }
+        }
+        (plain, kinds)
+    }
+
+    /// A dependency inside an argument with a combinator can be on the
+    /// anchor, above it or beside it.
+    #[test]
+    fn has_with_a_position_inside_an_argument() {
+        let all = R::SELF | R::DESCENDANTS;
+        for (css, plain) in [
+            (".a:has(:is(.c:hover .b))", all),
+            (".a:has(:not(.c:hover *))", all),
+            (".a:has(:is(.c:hover > .b))", R::SELF),
+            (".a:has(:is(.c:hover + .b))", R::empty()),
+            (
+                ".a:has(:is(.c:hover ~ .d .b))",
+                R::FOLLOWING_SIBLINGS | R::FOLLOWING_SIBLING_DESCENDANTS,
+            ),
+            (".a:has(:nth-child(2 of .c:hover))", R::empty()),
+            (".a:has(:is(.c:hover > .b)) .z", R::DESCENDANTS),
+        ] {
+            assert_eq!(hover_reaches(css), (plain, R::HAS_ANCESTORS), "{css}");
+        }
+        for (css, plain) in [
+            (".a:has(+ :is(.c:hover .b))", R::DESCENDANTS),
+            (".a:has(+ :is(.c:hover > .b))", R::CHILDREN),
+            (
+                ".a:has(~ :is(.c:hover + .b))",
+                R::SELF | R::FOLLOWING_SIBLINGS,
+            ),
+            (
+                ".a:has(~ .z :is(.c:hover ~ .d .b))",
+                all.difference(R::DESCENDANTS)
+                    | R::FOLLOWING_SIBLINGS
+                    | R::FOLLOWING_SIBLING_DESCENDANTS,
+            ),
+            (".a:has(+ :nth-child(2 of .c:hover))", R::SIBLINGS),
+        ] {
+            assert_eq!(
+                hover_reaches(css),
+                (plain, R::HAS_PRECEDING_SIBLINGS_OF_ANCESTORS),
+                "{css}"
+            );
+        }
     }
 
     #[test]
-    fn nth_child_of_a_state_is_everything() {
+    fn nth_child_of_a_state_reaches_all_siblings() {
         assert_eq!(
             deps("li:nth-child(2 of .x:hover)"),
-            one(R::EVERYTHING, &[".x"], "li")
+            one(R::SIBLINGS, &[".x"], "li")
         );
         assert_eq!(deps("li:nth-child(2 of .x)"), vec![]);
+        assert_eq!(
+            deps(".x:nth-last-child(2 of :hover) .y"),
+            one(R::SIBLING_DESCENDANTS, &[], ".y")
+        );
+        assert_eq!(
+            deps(".x:nth-child(2 of :hover .z) > .y"),
+            one(R::DESCENDANTS, &[], ".y")
+        );
+        assert_eq!(
+            deps(".x:nth-child(2 of :hover > .z) + .y"),
+            one(R::CHILDREN, &[], ".y")
+        );
+        assert_eq!(
+            deps(".x:nth-child(2 of :hover ~ .z) ~ .y"),
+            one(R::SIBLINGS, &[], ".y")
+        );
+        // An inserted element counts through the structural dependency.
+        let presence = deps_on(".x:nth-child(2 of .z)", DependencyKey::Presence);
+        assert_eq!(presence, vec![]);
+        assert_eq!(
+            deps_on(".x:nth-child(2 of .z)", DependencyKey::Structural),
+            one(R::SELF, &[".x"], ".x")
+        );
+        assert_eq!(
+            deps_on(".x:nth-child(2 of .z ~ .w p)", DependencyKey::Presence),
+            one(R::FOLLOWING_SIBLING_DESCENDANTS, &[".z"], ".x")
+        );
     }
 
     #[test]
@@ -964,22 +1178,24 @@ mod tests {
         );
         // The keys of the compounds of a relative selector, and the subject
         // key after the anchors (the shape of M20 step 7: the anchor
-        // compound has no key, the others have attribute keys).
+        // compound has no key, the others have attribute keys). An inserted
+        // or removed `[role]` brings or takes the `.h` below it with it.
         assert_eq!(
             deps_on(
                 ":has(> [role=dialog]:not([aria-hidden=true]) .h) [dialog]",
                 DependencyKey::Presence
             ),
+            one(R::DESCENDANTS, &[".h"], "[dialog]")
+        );
+        // Not the elements beside it.
+        assert_eq!(
+            deps_on(":has([role] + .g > .h) [dialog]", DependencyKey::Presence),
             vec![
+                (R::DESCENDANTS, vec![], "[dialog]".to_owned()),
                 (R::DESCENDANTS, vec![".h".to_owned()], "[dialog]".to_owned()),
                 (
                     R::DESCENDANTS,
                     vec!["[role]".to_owned()],
-                    "[dialog]".to_owned()
-                ),
-                (
-                    R::DESCENDANTS,
-                    vec!["[aria-hidden]".to_owned()],
                     "[dialog]".to_owned()
                 ),
             ]
@@ -994,22 +1210,44 @@ mod tests {
                 ".y".to_owned()
             )]
         );
-        // The name as written and in lowercase; the rule buckets keep no
-        // attribute key.
+        // The name as written and in lowercase, also for the rule buckets.
         let list = SelectorList::parse_str("[DIALOG]").expect("valid");
         let selector = &list.selectors()[0];
         let key = BucketKey::Attribute {
             name: "DIALOG",
             lower_name: "dialog",
         };
-        assert_eq!(selector.invalidation_key(), key);
+        assert_eq!(selector.subject_keys()[..], [key]);
+        assert_eq!(selector.bucket_keys()[..], [key]);
         assert_eq!(selector.bucket_key(), BucketKey::Universal);
         assert!(
             selector
                 .dependencies()
                 .iter()
-                .all(|d| d.element_keys == [key] && d.subject_key == key)
+                .all(|d| d.element_keys == [key] && d.subject_keys == [key])
         );
+    }
+
+    /// The keys of a subject (ADR 0197): the longest class, or those of all
+    /// arguments of an `:is()`.
+    #[test]
+    fn subject_keys() {
+        let of = |css: &str| {
+            let list = SelectorList::parse_str(css).expect("valid selector");
+            subject(&list.selectors()[0].subject_keys())
+        };
+        assert_eq!(of(".dir.x-large.y"), ".x-large");
+        assert_eq!(
+            of(":is(.a, #b, p) :where(.c .d, #e, :is(p, [x]))"),
+            ".d,#e,p,[x]"
+        );
+        assert_eq!(of(":is(.a, .a.b, .c)"), ".a,.c");
+        assert_eq!(of(".g:is(.a, .b)"), ".g");
+        // An argument without a key, and `:not()`.
+        assert_eq!(of(":is(.a, :hover)[x]"), "[x]");
+        assert_eq!(of(":is(.a, :host):not(.b)"), "*");
+        let many: Vec<String> = (0..=MAX_KEYS).map(|i| format!(".c{i}")).collect();
+        assert_eq!(of(&format!(":is({})", many.join(","))), "*");
     }
 
     #[test]

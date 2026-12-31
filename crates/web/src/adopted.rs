@@ -142,7 +142,7 @@ pub(crate) fn set(cx: &mut Cx<'_>, scope: NodeId, value: Value) -> b::Result<()>
             }
         }
     }
-    changed(cx.rt)?;
+    changed(cx.rt, scope)?;
     result
 }
 
@@ -172,7 +172,7 @@ fn record(rt: &mut Runtime, scope: NodeId) -> b::Result<Record> {
     if let Some(record) = state(rt)?.doc.adopted.records.get(&scope).copied() {
         if record.adoptions != adoptions {
             truncate(rt, scope, record.target, 0)?;
-            changed(rt)?;
+            changed(rt, scope)?;
             if let Some(record) = state_mut(rt)?.doc.adopted.records.get_mut(&scope) {
                 record.adoptions = adoptions;
             }
@@ -310,9 +310,9 @@ fn length_of(rt: &mut Runtime, target: Gc<Object>) -> b::Result<usize> {
     Ok(rt.number_of(length)? as usize)
 }
 
-/// The rendering changes with the list.
-fn changed(rt: &mut Runtime) -> b::Result<()> {
-    engine_mut(rt)?.style_sheets_changed();
+/// The rendering changes with the list of `scope`.
+fn changed(rt: &mut Runtime, scope: NodeId) -> b::Result<()> {
+    engine_mut(rt)?.adopted_sheets_changed(scope);
     Ok(())
 }
 
@@ -418,7 +418,7 @@ fn trap_delete_property(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeR
                     return Ok(false);
                 }
                 truncate(rt, scope, target, index)?;
-                changed(rt)?;
+                changed(rt, scope)?;
                 Ok(true)
             }
             Key::Other(key) => Ok(rt.delete_key(target, key)?),
@@ -451,7 +451,7 @@ fn set_length(
     }
     if length < old {
         truncate(rt, scope, target, length)?;
-        changed(rt)?;
+        changed(rt, scope)?;
     }
     Ok(true)
 }
@@ -472,7 +472,7 @@ fn set_indexed(
     let sheet = crate::cssom_sheets::constructed_sheet(rt, value).map_err(b::Exception::nested)?;
     let sheet = check(rt, scope, index, sheet)?;
     put(rt, scope, target, index, value, sheet)?;
-    changed(rt)?;
+    changed(rt, scope)?;
     Ok(true)
 }
 

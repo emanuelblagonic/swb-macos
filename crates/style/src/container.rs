@@ -160,27 +160,37 @@ impl ContainerLog {
     /// The sizes are not compared: the pass ran with sizes that the old log
     /// holds, so the results equal.
     pub(crate) fn holds_reads_of(&self, other: &ContainerLog) -> bool {
+        self.holds_reads(other, Arc::ptr_eq)
+    }
+
+    /// [`ContainerLog::holds_reads_of`] with the comparison `same` of two
+    /// conditions.
+    fn holds_reads(
+        &self,
+        other: &ContainerLog,
+        same: fn(&Arc<ContainerCondition>, &Arc<ContainerCondition>) -> bool,
+    ) -> bool {
         other.entries.iter().all(|(node, b)| {
             self.entries.get(node).is_some_and(|a| {
                 (a.units || !b.units)
                     && a.axes == b.axes
                     && a.fonts == b.fonts
-                    && b.conditions.iter().all(|(c, r)| {
-                        a.conditions
-                            .iter()
-                            .any(|(x, s)| Arc::ptr_eq(x, c) && s == r)
-                    })
+                    && b.conditions
+                        .iter()
+                        .all(|(c, r)| a.conditions.iter().any(|(x, s)| same(x, c) && s == r))
             })
         })
     }
 
     /// True if this log has all the reads of `other` with the same sizes: what
     /// a targeted restyle may leave against a full one (see
-    /// [`ContainerLog::holds_reads_of`]). For the tests that compare them.
+    /// [`ContainerLog::holds_reads_of`]). For the tests that compare them;
+    /// the full restyle may have a stylist of its own, so the conditions are
+    /// compared by value.
     pub(crate) fn same_or_wider(&self, other: &ContainerLog) -> bool {
         self.root_font_size == other.root_font_size
             && self.viewport == other.viewport
-            && self.holds_reads_of(other)
+            && self.holds_reads(other, |a, b| a == b)
             && other
                 .entries
                 .iter()
@@ -315,6 +325,11 @@ impl<'a> Containers<'a> {
         if self.stack.last().is_some_and(|e| e.node == node) {
             self.stack.pop();
         }
+    }
+
+    /// Leaves all query containers, for elements outside the walk's path.
+    pub(crate) fn leave_all(&mut self) {
+        self.stack.clear();
     }
 
     /// The nearest query container (the top of the stack), for the style

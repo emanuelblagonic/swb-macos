@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use swb_css::{
     ComponentValue, Declaration, Parser, PropertyRule, parse_component_values,
@@ -571,9 +571,29 @@ impl Registration {
 
 /// The registrations that apply to a document: the last valid rule of a
 /// name wins.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Registry {
     by_name: HashMap<Arc<str>, Registration>,
+}
+
+/// The last registry of a document's stylists. The custom properties of two
+/// elements are equal only if both have the same registry object
+/// ([`CustomProperties`](crate::custom::CustomProperties)), so a new stylist
+/// (a sheet arrived) takes the object of the one before if it registers the
+/// same: otherwise the styles of all elements would count as changed.
+#[derive(Clone, Debug, Default)]
+pub struct LastRegistry(Arc<Mutex<Option<Arc<Registry>>>>);
+
+impl LastRegistry {
+    /// The last registry if it is equal to `registry`; else `registry`,
+    /// which is the last one from now on.
+    pub(crate) fn same_or(&self, registry: Registry) -> Arc<Registry> {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match &*last {
+            Some(last) if **last == registry => Arc::clone(last),
+            _ => Arc::clone(last.insert(Arc::new(registry))),
+        }
+    }
 }
 
 impl Registry {

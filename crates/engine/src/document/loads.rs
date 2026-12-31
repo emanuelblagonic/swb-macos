@@ -126,7 +126,7 @@ impl DocumentState {
                         );
                         sheet.failed = true;
                         self.sheet_event(owner, false);
-                        self.invalidate_style();
+                        self.invalidate_sheet_of(owner);
                         return;
                     }
                 }
@@ -157,7 +157,7 @@ impl DocumentState {
                 self.sheet_event(owner, false);
             }
         }
-        self.invalidate_style();
+        self.invalidate_sheet_of(owner);
     }
 
     /// The text of the style sheet in `response`, and its encoding: `fallback` if nothing

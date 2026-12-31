@@ -118,9 +118,9 @@ fn a_full_arena_refuses_a_root() {
 fn connected_through_hosts() {
     let mut doc = crate::parse_html("<div id=o><div id=h>light</div></div>");
     let (o, h) = (id(&doc, "o"), id(&doc, "h"));
-    let _ = doc.take_shadow_changed();
+    let _ = doc.take_flat_changes();
     let root = doc.attach_shadow(h, open(), false).expect("root");
-    assert!(doc.take_shadow_changed(), "a connected host restyles");
+    assert_eq!(doc.take_flat_changes().parents.nodes(), Some(&[h][..]));
     let inner = element(&mut doc, "div");
     doc.set_attr(inner, "id", "in").expect("id");
     doc.append_child(root, inner).expect("append");
@@ -138,10 +138,34 @@ fn connected_through_hosts() {
     assert!(doc.is_connected(inner));
     // A detached host: its tree is not connected, and no restyle.
     let d = element(&mut doc, "div");
-    let _ = doc.take_shadow_changed();
+    let _ = doc.take_flat_changes();
     doc.attach_shadow(d, open(), false).expect("root");
-    assert!(!doc.take_shadow_changed());
+    assert!(doc.take_flat_changes().is_empty());
     assert!(!doc.is_connected(doc.shadow_root(d).expect("root")));
+}
+
+/// The fallback content of a slot that a script fills and empties again and
+/// again is noted until the list is full, not each time.
+#[test]
+fn much_fallback_content() {
+    let mut doc = crate::parse_html("<div id=h></div>");
+    let h = id(&doc, "h");
+    let root = doc.attach_shadow(h, open(), false).expect("root");
+    let slot = element(&mut doc, "slot");
+    doc.append_child(root, slot).expect("append");
+    for _ in 0..100_000 {
+        let child = element(&mut doc, "i");
+        doc.append_child(slot, child).expect("append");
+    }
+    let _ = doc.take_flat_changes();
+    let light = element(&mut doc, "b");
+    let started = std::time::Instant::now();
+    for _ in 0..50_000 {
+        doc.append_child(h, light).expect("append");
+        doc.remove(light);
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert!(doc.take_flat_changes().moved.nodes().is_none());
 }
 
 /// `r.appendChild(host)` and `r.appendChild(ancestor of host)` are

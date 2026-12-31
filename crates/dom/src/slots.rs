@@ -396,11 +396,16 @@ impl Document {
         let Some(state) = self.shadow.as_mut() else {
             return;
         };
-        state.assigned.entry(slot).or_default().push(node);
+        let list = state.assigned.entry(slot).or_default();
+        let fallback = list.is_empty();
+        list.push(node);
         state.assigned_slot.insert(node, slot);
         state.work += 1;
         if let Some(e) = self.element_mut(slot) {
             e.flags |= flags::SLOT;
+        }
+        if fallback {
+            self.note_flat_changes(slot, Vec::new(), true);
         }
         self.signal_slot(slot);
     }
@@ -433,7 +438,36 @@ impl Document {
         if empty && let Some(e) = self.element_mut(slot) {
             e.flags &= !flags::SLOT;
         }
+        self.note_flat_changes(slot, Vec::new(), empty);
         self.signal_slot(slot);
+    }
+
+    /// Notes for [`Document::take_flat_changes`] that the flat children of
+    /// `slot` changed: `moved` went to it or left it, and its fallback content
+    /// appeared or went if `fallback` (all in the document's state after the
+    /// change).
+    fn note_flat_changes(&mut self, slot: NodeId, mut moved: Vec<NodeId>, fallback: bool) {
+        // The nodes of a slot that left its tree are in no slot, or in another
+        // one now: their host says whether they are in the document.
+        let slot_connected = self.may_be_connected(slot);
+        let host = || moved.iter().find_map(|&n| self.parent(n));
+        if !slot_connected && !host().is_some_and(|host| self.may_be_connected(host)) {
+            return;
+        }
+        // Not more than the list takes: a script can fill and empty a slot
+        // with much fallback content again and again.
+        let room = self.shadow_state().changed.moved.room();
+        if fallback && slot_connected {
+            moved.extend(self.children(slot).take(room + 1));
+        }
+        // `assign()` makes no journal entry: the generation tells the engine
+        // to look.
+        self.generation += 1;
+        let changed = &mut self.shadow_state().changed;
+        changed.parents.note(slot);
+        for node in moved {
+            changed.moved.note(node);
+        }
     }
 
     /// Sets the assigned nodes of `slot` (DOM "assign slottables", the end):
@@ -452,13 +486,25 @@ impl Document {
         }
         let old = state.assigned.remove(&slot).unwrap_or_default();
         state.work += old.len() + nodes.len();
+        let in_slot = |of: &HashMap<NodeId, NodeId>, n: &NodeId| of.get(n) == Some(&slot);
+        let (stay, mut moved): (Vec<NodeId>, Vec<NodeId>) =
+            nodes.iter().partition(|n| in_slot(&state.assigned_slot, n));
         for node in old.as_slice() {
-            if state.assigned_slot.get(node) == Some(&slot) {
+            if in_slot(&state.assigned_slot, node) {
                 state.assigned_slot.remove(node);
             }
         }
         for &node in &nodes {
             state.assigned_slot.insert(node, slot);
+        }
+        let (stayed, left): (Vec<NodeId>, Vec<NodeId>) = old
+            .as_slice()
+            .iter()
+            .partition(|n| in_slot(&state.assigned_slot, n));
+        moved.extend(left);
+        if stay != stayed {
+            // Another order.
+            moved.extend(stay);
         }
         let filled = !nodes.is_empty();
         if filled {
@@ -472,14 +518,8 @@ impl Document {
             }
         }
         // The flat tree changed: the engine restyles (ADR 0036 section 5,
-        // "Invalidation"; `assign()` makes no journal entry, so the
-        // generation tells the engine's drain to look).
-        if self.may_be_connected(slot)
-            && let Some(state) = self.shadow.as_mut()
-        {
-            state.changed = true;
-            self.generation += 1;
-        }
+        // "Invalidation").
+        self.note_flat_changes(slot, moved, filled == old.is_empty());
         self.signal_slot(slot);
     }
 

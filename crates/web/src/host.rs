@@ -2627,11 +2627,15 @@ pub trait EngineHost: Any {
     /// script just removed or rewrote has lost its owner (`ownerNode`).
     fn settle_style_sheets(&mut self) {}
 
-    /// A script changed a style sheet of the document (its rules, a rule,
-    /// its media or its disabled flag), or the adopted style sheets of the
-    /// document or of a shadow root: the rule index is built again at the
-    /// next style flush.
-    fn style_sheets_changed(&mut self) {}
+    /// A script changed `sheet` (its rules, a rule, its media or its disabled
+    /// flag, or a sheet that it imports): a sheet of an element, or a
+    /// constructed one. The rules of the scopes that it applies to are
+    /// collected again at the next style flush.
+    fn style_sheet_changed(&mut self, _sheet: &SheetRef) {}
+
+    /// A script changed the adopted style sheets of `scope`: the document or a
+    /// shadow root ([`EngineHost::adopted_sheets`]).
+    fn adopted_sheets_changed(&mut self, _scope: NodeId) {}
 
     /// A script inserted an `@import` rule into `sheet`: a sheet of the document, one that
     /// it imports, or one that belongs to no document (any more).
@@ -2648,7 +2652,7 @@ pub trait EngineHost: Any {
     /// (`adoptedStyleSheets` of the document, `NodeId::DOCUMENT`, or of a
     /// shadow root whose node document it is; ADR 0036 section 6), in the
     /// order of the array; the bindings change it with each change of the
-    /// array and then call [`EngineHost::style_sheets_changed`]. `None` for
+    /// array and then call [`EngineHost::adopted_sheets_changed`]. `None` for
     /// another scope or a host that applies no style (the default).
     fn adopted_sheets(&mut self, scope: NodeId) -> Option<&mut Vec<SheetRef>> {
         let _ = scope;

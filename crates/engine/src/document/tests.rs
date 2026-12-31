@@ -1341,8 +1341,8 @@ fn attach(doc: &mut DocumentState, id: &str, markup: &str) -> NodeId {
 
 /// ADR 0036 section 5: the sheets of a shadow tree apply to it; roots with
 /// equal lists of sheets share one scoped stylist; a change of a sheet in a
-/// root (its text, a script's `insertRule`, a `<style>` added) drops the
-/// stylists.
+/// root (its text, a script's `insertRule`, a `<style>` added) replaces the
+/// stylist of that root.
 #[test]
 fn shadow_sheets_share_scoped_stylists() {
     let mut doc = walked(
@@ -1384,7 +1384,7 @@ fn shadow_sheets_share_scoped_stylists() {
     let text_c = doc.dom().children(style_c).next().unwrap();
     doc.change_dom(|dom| dom.set_data(text_c, "span{color:rgb(0,0,255)}"))
         .unwrap();
-    assert!(doc.stylist.is_none());
+    assert!(!doc.stylist_is_current());
     doc.update_style();
     assert_eq!(scopes(&doc), 2);
     assert_eq!(color(&doc, rc), swb_style::Rgba::rgb(0, 0, 255));
@@ -1409,7 +1409,7 @@ fn shadow_sheets_share_scoped_stylists() {
     // A `<style>` removed from a root: the root has no stylist.
     let style_b = doc.dom().children(rb).next().unwrap();
     doc.change_dom(|dom| dom.remove(style_b));
-    assert!(doc.stylist.is_none());
+    assert!(!doc.stylist_is_current());
     doc.update_style();
     assert_eq!(color(&doc, rb), black);
 }

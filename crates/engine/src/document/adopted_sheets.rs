@@ -36,6 +36,16 @@ pub(crate) struct AdoptedSheets {
     checked: Option<u64>,
 }
 
+/// Which lists have a sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AdoptedBy {
+    /// The document's list, and maybe those of shadow roots.
+    Document,
+    /// Only lists of shadow roots.
+    Roots,
+    Nobody,
+}
+
 /// The list of a shadow root.
 #[derive(Debug)]
 struct RootSheets {
@@ -71,6 +81,18 @@ impl AdoptedSheets {
             entry.sheets.clear();
         }
         Some(&mut entry.sheets)
+    }
+
+    /// Who adopted `sheet`.
+    pub(super) fn use_of(&self, sheet: &SheetRef) -> AdoptedBy {
+        let has = |list: &[SheetRef]| list.iter().any(|s| Rc::ptr_eq(s, sheet));
+        if has(&self.document) {
+            AdoptedBy::Document
+        } else if self.roots.values().any(|root| has(&root.sheets)) {
+            AdoptedBy::Roots
+        } else {
+            AdoptedBy::Nobody
+        }
     }
 
     /// True if a stylist that the last [`AdoptedSheets::root_sheets`] fed

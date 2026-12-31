@@ -10,32 +10,54 @@
 //! it has the same text and base URL; a sheet that a script changed, and an
 //! adopted sheet, is only the same as itself.
 //!
-//! The scoped stylists are built with the document's stylist and dropped
-//! with it (`invalidate_style`). Their estimated bytes count in the
-//! document's style memory (ADR 0028 section 16, ADR 0036 section 12), as
-//! do the parsed sheets of shadow trees (`SheetSlot::sheet`): past the
-//! budget, sheets are not parsed and stylists not built, with one warning.
+//! The scoped stylists live inside the document's stylist. A change of the
+//! document's sheets drops all; a change that is confined to the sheets of
+//! shadow trees keeps the stylist and the scoped stylists whose sheets are
+//! the same (ADR 0197): [`ShadowScopes`] finds them by their sheets. Their
+//! estimated bytes count in the document's style memory (ADR 0028 section
+//! 16, ADR 0036 section 12), as do the parsed sheets of shadow trees
+//! (`SheetSlot::sheet`): past the budget, sheets are not parsed and stylists
+//! not built, with one warning.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use swb_css::MediaEnvironment;
 use swb_dom::NodeId;
-use swb_net::Url;
 use swb_style::Stylist;
 use swb_style::cssom::sheet::SheetRef;
 
 use super::DocumentState;
+use crate::resources::text_key;
 
-/// What makes two sheets of shadow trees give the same rules.
+/// What makes two sheets of shadow trees give the same rules, now or at a
+/// later look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum SheetKey<'a> {
-    /// A sheet whose rules are the parse of its text: the text and the base
-    /// URL of its `url()` values, and what it imports.
-    Text(&'a str, &'a Url, Option<u64>),
-    /// A sheet that a script changed, or an adopted sheet: its identity.
-    Object(usize),
+enum SheetKey {
+    /// A sheet whose rules are the parse of its text: the text, the base URL
+    /// of its `url()` values ([`text_key`] of both), and what it imports.
+    Text(u128, u128, Option<u64>),
+    /// A sheet that a script changed, or an adopted sheet: the number of its
+    /// state ([`swb_style::cssom::sheet::StyleSheet::version`]), and what it
+    /// imports.
+    Object(u64, Option<u64>),
 }
+
+/// The scoped stylists of the document's stylist, by the list of sheets that
+/// each is of: their index, or `None` for a list without rules.
+#[derive(Debug, Default)]
+pub(super) struct ShadowScopes(HashMap<Vec<SheetKey>, Option<u32>>);
+
+impl ShadowScopes {
+    /// True if a shadow tree has sheets.
+    #[cfg(debug_assertions)]
+    pub(super) fn any(&self) -> bool {
+        !self.0.is_empty()
+    }
+}
+
+/// The estimated bytes of a scoped stylist do not fit in the document's style
+/// memory.
+struct NoMemory;
 
 /// A sheet that applies to a shadow root.
 #[derive(Clone, Debug)]
@@ -47,68 +69,81 @@ enum ScopeSheet {
 }
 
 impl DocumentState {
-    /// Adds the scoped stylists of the sheets at `slots` (all of shadow
-    /// trees, in tree order) and of the roots' adopted sheets that apply
-    /// (`adopted`, from `AdoptedSheets::root_sheets`) to `stylist` and
-    /// assigns them to their roots.
-    pub(super) fn add_shadow_scopes(
+    /// Gives each shadow root of the document that has sheets that apply its
+    /// scoped stylist in `stylist` (the sheets of its tree's elements in tree
+    /// order, then the adopted ones), and returns the roots whose scoped
+    /// stylist is another one than before. A scoped stylist of the same sheets
+    /// is used again, also from before the change; those that no root has any
+    /// more go.
+    pub(super) fn assign_shadow_scopes(
         &mut self,
         stylist: &mut Stylist,
-        slots: &[usize],
-        adopted: Vec<(NodeId, Vec<SheetRef>)>,
         env: &MediaEnvironment,
-    ) {
-        // The applying sheets of each root, and the roots of each distinct
-        // list of sheets (keyed by the list).
-        let mut lists: Vec<(Vec<ScopeSheet>, Vec<NodeId>)> = Vec::new();
-        {
-            let mut roots: Vec<(NodeId, Vec<ScopeSheet>)> = Vec::new();
-            let mut root_index: HashMap<NodeId, usize> = HashMap::new();
-            let mut list_of = |root: NodeId, roots: &mut Vec<(NodeId, Vec<ScopeSheet>)>| {
-                *root_index.entry(root).or_insert_with(|| {
-                    roots.push((root, Vec::new()));
-                    roots.len() - 1
-                })
+    ) -> Vec<NodeId> {
+        // The distinct lists of sheets, and the roots of each.
+        let mut lists: Vec<(Vec<SheetKey>, Vec<ScopeSheet>, Vec<NodeId>)> = Vec::new();
+        let mut by_key: HashMap<Vec<SheetKey>, usize> = HashMap::new();
+        for (root, sheets) in self.shadow_sheets(env) {
+            let key: Vec<SheetKey> = sheets.iter().filter_map(|s| self.sheet_key(s)).collect();
+            if let Some((_, _, roots)) = by_key.get(&key).and_then(|&i| lists.get_mut(i)) {
+                roots.push(root);
+            } else {
+                by_key.insert(key.clone(), lists.len());
+                lists.push((key, sheets, vec![root]));
+            }
+        }
+        // What nothing uses any more goes first: its bytes are free then.
+        self.shadow_scopes
+            .0
+            .retain(|key, _| by_key.contains_key(key));
+        let used: Vec<u32> = self.shadow_scopes.0.values().copied().flatten().collect();
+        let mut changed = stylist.retain_scopes(&used);
+        let mut assigned: Vec<(NodeId, u32)> = Vec::new();
+        for (key, sheets, roots) in lists {
+            let index = match self.shadow_scopes.0.get(&key) {
+                Some(index) => *index,
+                None => match self.build_scope(stylist, &sheets, env) {
+                    Ok(index) => {
+                        self.shadow_scopes.0.insert(key, index);
+                        index
+                    }
+                    // Not kept: the next change may find the memory.
+                    Err(NoMemory) => None,
+                },
             };
-            for &index in slots {
-                let Some(slot) = self.sheets.get(index) else {
-                    continue;
-                };
-                if !self.shadow_sheet_applies(index, env) {
-                    continue;
-                }
-                let i = list_of(slot.scope, &mut roots);
-                if let Some((_, list)) = roots.get_mut(i) {
-                    list.push(ScopeSheet::Slot(index));
-                }
-            }
-            // A root's adopted sheets come after its elements' sheets.
-            for (root, sheets) in adopted {
-                let i = list_of(root, &mut roots);
-                if let Some((_, list)) = roots.get_mut(i) {
-                    list.extend(sheets.into_iter().map(ScopeSheet::Adopted));
-                }
-            }
-            let mut by_key: HashMap<Vec<SheetKey<'_>>, usize> = HashMap::new();
-            for (root, list) in roots {
-                let key: Vec<SheetKey<'_>> =
-                    list.iter().filter_map(|s| self.sheet_key(s)).collect();
-                let i = *by_key.entry(key).or_insert_with(|| {
-                    lists.push((list, Vec::new()));
-                    lists.len() - 1
-                });
-                if let Some((_, roots)) = lists.get_mut(i) {
-                    roots.push(root);
-                }
+            if let Some(index) = index {
+                assigned.extend(roots.into_iter().map(|root| (root, index)));
             }
         }
-        for (list, roots) in lists {
-            if let Some(index) = self.build_scope(stylist, &list, env) {
-                for root in roots {
-                    stylist.set_root_scope(root, index);
-                }
+        changed.extend(stylist.set_root_scopes(&assigned));
+        changed
+    }
+
+    /// The shadow roots of the document that have sheets that apply in `env`,
+    /// with those sheets.
+    fn shadow_sheets(&mut self, env: &MediaEnvironment) -> Vec<(NodeId, Vec<ScopeSheet>)> {
+        let adopted = self.adopted.root_sheets(&self.dom, env);
+        let mut roots: Vec<(NodeId, Vec<ScopeSheet>)> = Vec::new();
+        let mut root_index: HashMap<NodeId, usize> = HashMap::new();
+        let mut add = |root: NodeId, sheets: &mut dyn Iterator<Item = ScopeSheet>| {
+            let i = *root_index.entry(root).or_insert_with(|| {
+                roots.push((root, Vec::new()));
+                roots.len() - 1
+            });
+            if let Some((_, list)) = roots.get_mut(i) {
+                list.extend(sheets);
+            }
+        };
+        for (index, slot) in self.sheets.iter().enumerate() {
+            if slot.scope != NodeId::DOCUMENT && self.shadow_sheet_applies(index, env) {
+                add(slot.scope, &mut std::iter::once(ScopeSheet::Slot(index)));
             }
         }
+        // A root's adopted sheets come after its elements' sheets.
+        for (root, sheets) in adopted {
+            add(root, &mut sheets.into_iter().map(ScopeSheet::Adopted));
+        }
+        roots
     }
 
     /// True if the sheet at `index` applies: not disabled, and its media
@@ -134,35 +169,36 @@ impl DocumentState {
     }
 
     /// The key of `sheet` (see [`SheetKey`]).
-    fn sheet_key(&self, sheet: &ScopeSheet) -> Option<SheetKey<'_>> {
+    fn sheet_key(&self, sheet: &ScopeSheet) -> Option<SheetKey> {
+        let object = |sheet: &SheetRef| {
+            let sheet = sheet.borrow();
+            SheetKey::Object(sheet.version(), sheet.imports_key())
+        };
         let index = match sheet {
             ScopeSheet::Slot(index) => *index,
-            ScopeSheet::Adopted(sheet) => {
-                return Some(SheetKey::Object(Rc::as_ptr(sheet) as usize));
-            }
+            ScopeSheet::Adopted(sheet) => return Some(object(sheet)),
         };
         let slot = self.sheets.get(index)?;
         // A sheet that was not made yet has no imports.
         let mut imports = None;
         if let Some(sheet) = slot.existing_sheet() {
             if sheet.borrow().is_modified() {
-                return Some(SheetKey::Object(Rc::as_ptr(sheet) as usize));
+                return Some(object(sheet));
             }
             imports = sheet.borrow().imports_key();
         }
-        let css = slot.css().unwrap_or("");
-        Some(SheetKey::Text(css, &slot.base_url, imports))
+        let base = text_key(slot.base_url.as_str());
+        Some(SheetKey::Text(slot.text_key(), base, imports))
     }
 
     /// Builds the scoped stylist of the sheets of `list` and adds it to
-    /// `stylist`; `None` if it has no rules or its estimated bytes do not
-    /// fit in the document's style memory.
+    /// `stylist`; `None` if it has no rules.
     fn build_scope(
         &mut self,
         stylist: &mut Stylist,
         list: &[ScopeSheet],
         env: &MediaEnvironment,
-    ) -> Option<u32> {
+    ) -> Result<Option<u32>, NoMemory> {
         let mut scoped = Stylist::new_scoped(self.dom.quirks_mode);
         for entry in list {
             match entry {
@@ -187,13 +223,14 @@ impl DocumentState {
             }
         }
         if scoped.is_empty() {
-            return None;
+            return Ok(None);
         }
         let bytes = swb_style::SCOPE_BYTES
             .saturating_add(scoped.len().saturating_mul(swb_style::SCOPE_RULE_BYTES));
         let hold = self
             .style_memory
-            .reserve(bytes, "the style rules of a shadow tree")?;
-        Some(stylist.add_scope(scoped, hold))
+            .reserve(bytes, "the style rules of a shadow tree")
+            .ok_or(NoMemory)?;
+        Ok(Some(stylist.add_scope(scoped, hold)))
     }
 }

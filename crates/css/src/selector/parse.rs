@@ -9,9 +9,9 @@
 
 use super::nesting::imply_nesting;
 use super::{
-    AttrCase, AttrOperator, AttributeSelector, Combinator, Component, Direction, LocalName, Nth,
-    PseudoClass, PseudoElement, RelativeSelector, STATE_PSEUDO_CLASSES, Selector, SelectorList,
-    ShadowPseudo, VENDOR_PREFIX,
+    AttrCase, AttrOperator, AttributeSelector, ClassName, Combinator, Component, Direction,
+    LocalName, Nth, PseudoClass, PseudoElement, RelativeSelector, STATE_PSEUDO_CLASSES, Selector,
+    SelectorList, ShadowPseudo, VENDOR_PREFIX,
 };
 use crate::cursor::{ParseError, Parser};
 use crate::parser::MAX_NESTING_DEPTH;
@@ -438,7 +438,9 @@ fn parse_compound(
             ComponentValue::Hash { value, is_id: true } => out.push(Component::Id(value.clone())),
             ComponentValue::Hash { is_id: false, .. } => return Err(ParseError::Invalid),
             ComponentValue::Delim('.') => match p.next_including_whitespace() {
-                Some(ComponentValue::Ident(name)) => out.push(Component::Class(name.clone())),
+                Some(ComponentValue::Ident(name)) => {
+                    out.push(Component::Class(ClassName::new(name.clone())));
+                }
                 _ => return Err(ParseError::Unexpected),
             },
             ComponentValue::Delim('&') => out.push(Component::Nesting),

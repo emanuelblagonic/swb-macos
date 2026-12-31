@@ -109,11 +109,8 @@ pub(crate) struct ShadowState {
     /// The nodes that the assignment steps visited since the last
     /// [`Document::take_shadow_work`].
     pub(crate) work: usize,
-    /// The flat tree of the window's document changed without a journal
-    /// entry (a shadow root was attached to a connected host, or the
-    /// assigned nodes of a connected slot changed) since the last
-    /// [`Document::take_shadow_changed`].
-    pub(crate) changed: bool,
+    /// The changes since the last [`Document::take_flat_changes`].
+    pub(crate) changed: crate::FlatChanges,
     /// The cell that asks the script runtime for attention
     /// ([`Document::set_shadow_attention`]).
     pub(crate) attention: Option<Rc<Cell<bool>>>,
@@ -141,7 +138,7 @@ impl Document {
     /// disable-shadow flag of the custom element definition that the
     /// registry of the host's document has for the host's name (the
     /// bindings look it up). No journal entry and no mutation record; a
-    /// connected host sets the flag of [`Document::take_shadow_changed`].
+    /// connected host is noted for [`Document::take_flat_changes`].
     /// <https://dom.spec.whatwg.org/#concept-attach-a-shadow-root>
     ///
     /// # Errors
@@ -199,7 +196,13 @@ impl Document {
         self.shadow_state().roots.insert(host, root);
         self.generation += 1;
         if self.may_be_connected(host) {
-            self.shadow_state().changed = true;
+            // No slot has them yet.
+            let children: Vec<NodeId> = self.children(host).collect();
+            let changed = &mut self.shadow_state().changed;
+            changed.parents.note(host);
+            for child in children {
+                changed.moved.note(child);
+            }
         }
         root
     }
@@ -222,14 +225,15 @@ impl Document {
         )
     }
 
-    /// True if a shadow root was attached to a connected host, or the
-    /// assigned nodes of a connected slot changed (the flat tree changed),
-    /// since the last call, and clears the flag (the engine restyles; no
-    /// journal entry, as for [`Document::take_defined_changed`]).
-    pub fn take_shadow_changed(&mut self) -> bool {
+    /// The changes of the flat tree in the document since the last call that
+    /// the journal does not hold (as for [`Document::take_defined_changed`]):
+    /// a shadow root was attached to a connected host, or the assigned nodes
+    /// of a slot changed.
+    pub fn take_flat_changes(&mut self) -> crate::FlatChanges {
         self.shadow
             .as_mut()
-            .is_some_and(|s| std::mem::take(&mut s.changed))
+            .map(|s| std::mem::take(&mut s.changed))
+            .unwrap_or_default()
     }
 
     /// The shadow root of `host`, if it is a shadow host (also a closed

@@ -40,9 +40,9 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
+use foldhash::{HashMap, HashMapExt};
 use swb_css::ComponentValue;
 use swb_dom::NodeId;
 

@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 bitflags.workspace = true
+foldhash.workspace = true
 log.workspace = true
 smallvec.workspace = true
 svgtypes.workspace = true
