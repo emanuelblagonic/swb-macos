@@ -1423,6 +1423,10 @@ impl<'a> Styler<'a> {
                     owner.map(|o| (o, fixup)),
                 );
                 self.animations = saved;
+                if boxed {
+                    // The only fixup that they need: a border without a style has no width.
+                    fix_border_widths(&mut pseudo);
+                }
                 // Also the backdrop of an element outside the top layer, for
                 // `getComputedStyle` (measured: `position: absolute` and
                 // `display: block`, case `backdrop-popover`).

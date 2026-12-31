@@ -391,6 +391,17 @@ fn form_controls() {
     ));
 }
 
+/// The text of a long value or label is in a box that clips it.
+#[test]
+fn long_texts_of_controls() {
+    assert_paint_only(page!(
+        "input,select{display:block;width:60px;height:60px;color:#333} \
+         input:hover,select:hover{color:#c00}",
+        "<select><option>a label that is longer than the select</select>\
+         <input value='a value that is longer than the field'>"
+    ));
+}
+
 #[test]
 fn placeholder_text_lays_out() {
     // The text of a `::placeholder` derives from the pseudo-element: the

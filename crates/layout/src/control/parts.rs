@@ -23,7 +23,8 @@ use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    Appearance, ComputedStyle, Direction, Display, Overflow, Position, PseudoKind, Rgba, TextAlign,
+    Appearance, ClipPath, ComputedStyle, Direction, Display, OutlineStyle, Overflow, Position,
+    PseudoKind, Rgba, TextAlign, TextDecorationLine,
 };
 
 use super::{Control, ControlBox, ControlContents, ControlKind, Inner, options_width, strut};
@@ -93,8 +94,8 @@ pub(crate) struct PartStyles {
     spin: Option<Arc<ComputedStyle>>,
     wrapper: Option<Arc<ComputedStyle>>,
     swatch: Option<Arc<ComputedStyle>>,
-    /// With arrows: the style of the box that clips the text next to them.
-    area: Option<Arc<ComputedStyle>>,
+    /// The style of the box of `::placeholder`, if it does more than hold the text.
+    placeholder: Option<Arc<ComputedStyle>>,
 }
 
 impl PartStyles {
@@ -110,6 +111,10 @@ impl PartStyles {
             style.filter(|s| s.display != Display::None).cloned()
         };
         let mut parts = PartStyles::default();
+        if control.placeholder {
+            let style = ctx.styles.pseudo(node, PseudoKind::Placeholder);
+            parts.placeholder = style.and_then(|s| placeholder_style(s));
+        }
         match control.kind {
             ControlKind::Date => parts.icon = part(PseudoKind::PickerIndicator),
             ControlKind::Color(_) => {
@@ -124,7 +129,6 @@ impl PartStyles {
             {
                 parts.spin =
                     part(PseudoKind::SpinButton).filter(|s| s.appearance != Appearance::None);
-                parts.area = parts.spin.is_some().then(|| area_style(style));
             }
             _ => {}
         }
@@ -138,9 +142,12 @@ impl PartStyles {
             spin,
             wrapper,
             swatch,
-            // It follows the style of the control.
-            area: _,
+            placeholder,
         } = self;
+        // The style of the placeholder is a copy for each layout.
+        if *placeholder != old.placeholder {
+            return false;
+        }
         let pairs = [
             (icon, &old.icon),
             (spin, &old.spin),
@@ -258,29 +265,101 @@ fn area_style(style: &ComputedStyle) -> Arc<ComputedStyle> {
     Arc::new(area)
 }
 
-/// Clips the text `children` of a number field with arrows at its end, `width` px from
-/// its start. `height` is that of the content box, in the padding `padding`.
-pub(super) fn clip_text(
+/// The style of the box around a placeholder with the style `style`; `None` if the
+/// box would neither show nor move anything.
+///
+/// The placeholder is a block in the field, as wide as the text can be. Its opacity,
+/// transforms, filter, background, border, padding, shadow, outline and text decoration
+/// apply as on each box (measured in Chrome 159). Departure: its size, margins and position
+/// do not.
+fn placeholder_style(style: &ComputedStyle) -> Option<Arc<ComputedStyle>> {
+    let padding = [
+        &style.padding_top,
+        &style.padding_right,
+        &style.padding_bottom,
+        &style.padding_left,
+    ];
+    let border = style.border_top_width
+        + style.border_right_width
+        + style.border_bottom_width
+        + style.border_left_width;
+    let is_seen = style.opacity < 1.0
+        || !style.transform.is_empty()
+        || style.translate.is_some()
+        || style.rotate.is_some()
+        || style.scale.is_some()
+        || style.has_filter_effect()
+        || crate::has_background(style)
+        || !style.box_shadow.is_empty()
+        || (style.outline_style != OutlineStyle::None && style.outline_width > 0.0)
+        || style.clip_path != ClipPath::None
+        || style.text_decoration_line != TextDecorationLine::default()
+        || border > 0.0
+        || padding.iter().any(|p| p.resolve(100.0) != 0.0);
+    is_seen.then(|| {
+        let mut boxed = style.clone();
+        boxed.display = Display::Block;
+        boxed.position = Position::Static;
+        Arc::new(boxed)
+    })
+}
+
+/// The padding and the border of the box of the placeholder, in a field with room for a
+/// text `width` px wide.
+pub(super) fn placeholder_edges(parts: &PartStyles, width: f32) -> Option<BoxEdges> {
+    let style = parts.placeholder.as_ref()?;
+    Some(BoxEdges::resolve(style, width))
+}
+
+/// Puts the lines `inner` of a placeholder into its box, `width` px wide with `edges`.
+pub(super) fn placeholder_box(
+    base: &BoxBase,
     parts: &PartStyles,
+    inner: &mut Inner,
+    width: f32,
+    edges: &BoxEdges,
+) {
+    let Some(style) = &parts.placeholder else {
+        return;
+    };
+    let sum = edges.sum();
+    inner.height += sum.vertical();
+    inner.width += sum.horizontal();
+    for baseline in [&mut inner.baseline, &mut inner.last_baseline] {
+        *baseline = baseline.map(|b| b + sum.top);
+    }
+    let base = BoxBase {
+        node: base.node,
+        pseudo: Some(PseudoKind::Placeholder),
+        style: Arc::clone(style),
+        id: base.id,
+    };
+    let rect = Rect::new(0.0, 0.0, width, inner.height);
+    let lines = std::mem::take(&mut inner.fragments);
+    let fragment = finish_fragment(&base, rect, edges, lines, Baselines::default());
+    inner.fragments.push(Fragment::Box(fragment));
+}
+
+/// Clips the text `children` of a field or a select at the edges of its content box, from
+/// `start` on and `width` px wide: a long text does not go under what a page or the
+/// field shows in the padding and under the arrows (measured in Chrome 159). `height` is that
+/// of the content box, in the padding `padding`.
+pub(super) fn clip_text(
+    style: &ComputedStyle,
     mut children: Vec<Fragment>,
-    (width, height): (f32, f32),
+    (start, width, height): (f32, f32, f32),
     padding: &Edges,
 ) -> Vec<Fragment> {
-    let Some(style) = parts.area.as_ref().filter(|_| !children.is_empty()) else {
+    if children.is_empty() {
         return children;
-    };
-    // Above, below and before it, the box of the field clips.
-    let rect = Rect::new(
-        -padding.left,
-        -padding.top,
-        width + padding.left,
-        height + padding.vertical(),
-    );
+    }
+    // Above and below, the box of the field clips.
+    let rect = Rect::new(start, -padding.top, width, height + padding.vertical());
     for child in &mut children {
-        child.move_by(padding.left, padding.top);
+        child.move_by(-start, padding.top);
     }
     let area = finish_fragment(
-        &anonymous(style),
+        &anonymous(&area_style(style)),
         rect,
         &BoxEdges::default(),
         children,

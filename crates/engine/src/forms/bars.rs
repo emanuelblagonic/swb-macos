@@ -36,6 +36,7 @@ pub(crate) fn control(doc: &Document, node: NodeId) -> Option<Control> {
         caret: None,
         focus: None,
         scroll: Point::default(),
+        uncut: false,
         checked: false,
         disabled: false,
         content_fit: None,

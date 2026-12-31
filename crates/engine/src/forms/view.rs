@@ -60,6 +60,7 @@ impl Forms {
             caret: None,
             focus: None,
             scroll: Point::default(),
+            uncut: false,
             checked: state.checked,
             disabled: state.disabled,
             content_fit: None,
@@ -202,6 +203,7 @@ fn text_view(
     } else {
         value.clone_into(&mut control.text);
     }
+    control.uncut = focused || (!control.placeholder && e.has_attr("readonly"));
     if !focused {
         return;
     }

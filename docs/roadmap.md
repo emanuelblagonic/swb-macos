@@ -3420,6 +3420,11 @@ findings to the area where they belong.
   again, and select option labels are measured again on every layout (cache
   their widths); the native look is decided from computed values (an author
   value equal to the default keeps the native look). (M2)
+- Forms, the rest of the text fields against Chrome 159 (2026-12-31): the size, margins and position of `::placeholder` do
+  not apply; a long text in a field with `dir=rtl` shows its start on the left (Chrome: its start on the right); a script that sets
+  `scrollLeft` of a field changes nothing, and `scrollWidth` is the width of the padding box; a search
+  field with `appearance: none` keeps no room for its button; `getComputedStyle(select).lineHeight` is the
+  specified one on macOS (Chrome: `normal`).
 
 #### Frames, windows and navigation
 

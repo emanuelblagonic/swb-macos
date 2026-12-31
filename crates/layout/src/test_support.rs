@@ -241,6 +241,7 @@ impl FormControls for TestControls<'_> {
             caret: None,
             focus: None,
             scroll: Point::default(),
+            uncut: false,
             checked: e.has_attr("checked"),
             disabled: e.has_attr("disabled"),
             spin: false,

@@ -497,6 +497,12 @@ code or in the GPU process.
   before and are right now: a child that a script removes before its parent loses a class that a `:has()` rule reads; the siblings (`+`, `~`)
   of a removed child of a shadow root; and `:focus-within` and `:hover` above a node that leaves a shadow root. One case was wrong in the
   full computation: on a page that ends with a shadow tree, the rules of the page did not apply to the copies of `<use>` elements.
+- The text of fields and selects ends at the content box, `text-overflow: ellipsis` cuts it, and `::placeholder` has a box to which opacity,
+  transforms, background, border, padding, shadow, outline and text decoration apply (`layout/src/control/parts.rs`).
+- A text field and a select have the height of a line of their first font, also when the text has characters of another font (Chinese, emoji)
+  or the field shows a placeholder with another font, line height or padding;
+  the placeholder is on the baseline of the value. A line height that is not greater than the font size (`line-height: 1`) does
+  not apply to a text field (`layout/src/control.rs`, measured in Chrome 159). Only on macOS: a select takes a line height only with `appearance: none`.
 - A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
   (`net/src/loader.rs`, `Drop`).
 - The window reaches its page through `View` and `Host` (`swb/src/gui/`, ADR 0191). On Linux the page stays on the thread of the

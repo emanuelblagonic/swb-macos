@@ -55,12 +55,13 @@
 //! its text (the bottom of the content box for an empty `<button>`); a
 //! text area has none (it is a scroll container).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
     Appearance, BackgroundBox, BorderStyle, BoxSizing, ComputedStyle, Display, FieldSizing,
-    LineHeight, PseudoKind, Rgba, WhiteSpace,
+    LineHeight, Overflow, PseudoKind, Rgba, TextOverflow, WhiteSpace,
 };
 
 use crate::LayoutContext;
@@ -210,6 +211,9 @@ pub struct Control {
     /// The scroll offset of the text (from the previous layout, see
     /// [`ControlContent::scroll`]).
     pub scroll: Point,
+    /// True if `text-overflow: ellipsis` does not cut the text: a field with the focus or
+    /// a read-only one (measured in Chrome 159).
+    pub uncut: bool,
     /// True for a checked checkbox or radio button.
     pub checked: bool,
     /// True if the control is disabled.
@@ -432,7 +436,29 @@ fn text_style(
         ControlKind::TextArea { .. } => style.white_space,
         _ => WhiteSpace::Pre,
     };
+    let in_field = matches!(control.kind, ControlKind::TextField { .. });
+    if in_field && control.placeholder || ignores_line_height(control.kind, style) {
+        text.line_height = LineHeight::Normal;
+    }
+    if style.text_overflow == TextOverflow::Ellipsis
+        && !control.uncut
+        && !matches!(control.kind, ControlKind::TextArea { .. })
+    {
+        text.text_overflow = TextOverflow::Ellipsis;
+        text.overflow_x = Overflow::Clip;
+    }
     Arc::new(text)
+}
+
+/// True if a control has the normal line height although its style has another one: a
+/// text field whose line height, in whole px, is not greater than the font size (measured in
+/// Chrome 159 with ten line heights in four fonts).
+fn ignores_line_height(kind: ControlKind, style: &ComputedStyle) -> bool {
+    matches!(kind, ControlKind::TextField { .. })
+        && style
+            .line_height
+            .resolve(style.font_size)
+            .is_some_and(|line| line.floor() <= style.font_size)
 }
 
 /// The min-content and max-content widths of a control's content box.
@@ -506,6 +532,8 @@ fn fitted_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, control: &Co
     } else {
         control.control.content_fit.unwrap_or(0.0)
     };
+    let around = parts::placeholder_edges(&control.parts, 0.0).unwrap_or_default();
+    let text = text + around.sum().horizontal();
     let pad = select_padding(ctx, style);
     match control.control.kind {
         ControlKind::TextField { .. } => text.max(1.0) + buttons,
@@ -535,7 +563,7 @@ struct Inner {
     /// The baseline of the first line.
     baseline: Option<f32>,
     /// The baseline of the last line: the same, except for the content of a
-    /// `<button>` (see [`layout_inner`]).
+    /// `<button>` (see [`layout_content`]).
     last_baseline: Option<f32>,
     /// The caret, if the control has one.
     caret: Option<Rect>,
@@ -592,7 +620,7 @@ pub(crate) fn layout(
     let is_container = container.is_some();
     let gap = select_line_gap(ctx, style, kind);
     let (inner, height) = container.unwrap_or_else(|| {
-        let mut inner = layout_inner(ctx, base.node, control, style, text_width);
+        let mut inner = layout_inner(ctx, base, control, text_width);
         inner.height = (inner.height - gap).max(0.0);
         let least = control.parts.height().max(inner.height);
         let height = content_height.unwrap_or_else(|| {
@@ -627,12 +655,15 @@ pub(crate) fn layout(
     for child in &mut children {
         child.move_by(dx, dy);
     }
-    children = parts::clip_text(
-        &control.parts,
-        children,
-        (text_width, height),
-        &edges.padding,
-    );
+    let clips = match kind {
+        ControlKind::TextField { .. } => inner.width > text_width || scroll.x > 0.0,
+        ControlKind::Select => inner.width > text_width,
+        _ => false,
+    };
+    if clips {
+        let area = (x, text_width, height);
+        children = parts::clip_text(style, children, area, &edges.padding);
+    }
     children.extend(parts::boxes(
         base,
         control,
@@ -671,6 +702,64 @@ pub(crate) fn layout(
     fragment
 }
 
+/// Puts the text `inner` of a control, `width` px wide, on the line that the control has
+/// whatever the text's own line is (measured in Chrome 159):
+///
+/// - A text field and a select have the line of their first font, also if the text has
+///   characters of another one. The placeholder of a text field is on the same
+///   baseline, whatever its font, padding and border are. With
+///   `field-sizing: content` a text field is at least as high as its text or the box of its placeholder.
+/// - A select has the normal line height on macOS, unless its `appearance` is `none`.
+fn place_on_line(
+    ctx: &mut LayoutContext<'_>,
+    style: &ComputedStyle,
+    control: &ControlBox,
+    width: f32,
+    inner: &mut Inner,
+) {
+    let kind = control.control.kind;
+    let in_field = matches!(kind, ControlKind::TextField { .. });
+    if !in_field && kind != ControlKind::Select {
+        return;
+    }
+    let mut line = Cow::Borrowed(style);
+    if !in_field && has_mac_line(ctx, style) || ignores_line_height(kind, style) {
+        line.to_mut().line_height = LineHeight::Normal;
+    }
+    let (above, below, ascent, descent) = strut(ctx, &line);
+    let grows = in_field && fits_content(style, control) && inner.height > above + below;
+    let baseline = if grows {
+        inner.baseline.unwrap_or(above)
+    } else {
+        let dy = above - inner.baseline.unwrap_or(above);
+        for fragment in &mut inner.fragments {
+            fragment.move_by(0.0, dy);
+        }
+        for rect in [&mut inner.caret, &mut inner.focus].into_iter().flatten() {
+            rect.y += dy;
+        }
+        inner.height = above + below;
+        (inner.baseline, inner.last_baseline) = (Some(above), Some(above));
+        above
+    };
+    // The caret of an empty field is that of the value.
+    if in_field && control.control.placeholder {
+        let caret = Rect::new(
+            empty_line_x(style, width),
+            baseline - ascent,
+            1.0,
+            ascent + descent,
+        );
+        inner.caret = inner.caret.map(|_| caret);
+        inner.focus = inner.focus.map(|_| caret);
+    }
+}
+
+/// True if a select has the line height `normal` whatever its style says.
+fn has_mac_line(ctx: &LayoutContext<'_>, style: &ComputedStyle) -> bool {
+    ctx.fonts.mac_rules() && style.appearance != Appearance::None
+}
+
 /// The content-box height of a control without a specified height, for
 /// content `inner_height` px high.
 fn intrinsic_height(
@@ -704,7 +793,7 @@ fn intrinsic_height(
 fn select_line_gap(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, kind: ControlKind) -> f32 {
     if !ctx.fonts.mac_rules()
         || kind != ControlKind::Select
-        || style.line_height != LineHeight::Normal
+        || (style.line_height != LineHeight::Normal && !has_mac_line(ctx, style))
     {
         return 0.0;
     }
@@ -737,8 +826,24 @@ fn content_position(
     }
 }
 
-/// Lays out the content of a control in an area `width` px wide.
+/// Lays out the content of a control in an area `width` px wide, with the box of the
+/// placeholder.
 fn layout_inner(
+    ctx: &mut LayoutContext<'_>,
+    base: &BoxBase,
+    control: &ControlBox,
+    width: f32,
+) -> Inner {
+    let around = parts::placeholder_edges(&control.parts, width).unwrap_or_default();
+    let line_width = (width - around.sum().horizontal()).max(0.0);
+    let mut inner = layout_content(ctx, base.node, control, &base.style, line_width);
+    parts::placeholder_box(base, &control.parts, &mut inner, width, &around);
+    place_on_line(ctx, &base.style, control, width, &mut inner);
+    inner
+}
+
+/// Lays out the text or the boxes of a control in an area `width` px wide.
+fn layout_content(
     ctx: &mut LayoutContext<'_>,
     node: Option<NodeId>,
     control: &ControlBox,

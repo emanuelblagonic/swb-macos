@@ -4,6 +4,15 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: the text of fields
+
+- The search field of a large site showed two texts on each other: its placeholder has `opacity: 0`, and `::placeholder` took only a color and a font. It is a
+  box now, to which background, border, padding, opacity, transforms and shadows apply.
+- A long text in a field ran over the icon at its right. It ends at the content box now, with an ellipsis if the style asks for one.
+- Sizes measured in Chrome 159 show one rule that explains many cases: the height of a text field and of a select is that of one line of the first
+  font, and nothing in the text or the placeholder changes it. A line height that is not greater than the font size does not apply to a text field at all.
+- What is left is in the backlog ("Forms, the rest of the text fields").
+
 ## 2026-12-31: a change restyles only what its rules can reach
 
 - Measured first: on most of eight large pages the styles were the largest cost of the page, more than the scripts. They now take

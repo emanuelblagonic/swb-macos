@@ -1310,3 +1310,186 @@ fn dialog_forms_close_their_dialog() {
         }
     }
 }
+
+/// The ink (pixels that are not white) in columns `from..to` (CSS px from the left edge) of the
+/// element `id`, inside its border.
+fn ink(page: &mut Page, id: &str, from: f32, to: f32) -> usize {
+    let r = rect(page, id);
+    let pixmap = page.screenshot(false).unwrap();
+    let columns = (r.x + from) as u32..(r.x + to) as u32;
+    let rows = (r.y + 3.0) as u32..(r.y + r.height - 3.0) as u32;
+    let pixels = columns.flat_map(|x| rows.clone().map(move |y| (x, y)));
+    let white = |(x, y): &(u32, u32)| {
+        let p = pixmap.pixel(*x, *y).unwrap();
+        (p.red(), p.green(), p.blue()) == (255, 255, 255)
+    };
+    pixels.filter(|p| !white(p)).count()
+}
+
+/// `::placeholder` has a box in the field: what applies to a box as a whole applies to it
+/// (measured in Chrome 159).
+#[test]
+fn the_box_of_a_placeholder() {
+    let (mut page, _) = open(&format!(
+        "{BODY}<style>input, textarea {{ display: block; width: 200px; height: 30px; padding: 0 4px;
+           border: 1px solid; margin: 4px; font: 16px Arial; box-sizing: border-box }}
+         .none::placeholder {{ opacity: 0 }} .half::placeholder {{ opacity: 0.5; background: lime }}
+         .moved::placeholder {{ transform: translateX(100px) }}
+         .padded::placeholder {{ padding-left: 60px }}
+         .line::placeholder {{ text-decoration: underline; color: transparent;
+           text-decoration-color: red }}</style>
+         <input id=plain placeholder=text><input id=none class=none placeholder=text>
+         <textarea id=area class=none placeholder=text></textarea>
+         <input id=half class=half placeholder=text><input id=moved class=moved placeholder=text>
+         <input id=padded class=padded placeholder=text><input id=line class=line placeholder=text>
+         <input id=value class='none half' value=text>"
+    ));
+    assert!(ink(&mut page, "plain", 4.0, 60.0) > 50);
+    assert_eq!(ink(&mut page, "none", 2.0, 190.0), 0);
+    assert_eq!(ink(&mut page, "area", 2.0, 180.0), 0);
+    let r = rect(&mut page, "half");
+    let pixmap = page.screenshot(false).unwrap();
+    let middle = pixmap.pixel((r.x + 150.0) as u32, (r.y + 15.0) as u32);
+    let middle = middle.map(|p| (p.red(), p.green(), p.blue())).unwrap();
+    assert!(matches!(middle, (127..=128, 255, 127..=128)), "{middle:?}");
+    assert_eq!(ink(&mut page, "moved", 2.0, 100.0), 0);
+    assert!(ink(&mut page, "moved", 100.0, 150.0) > 50);
+    assert_eq!(ink(&mut page, "padded", 2.0, 60.0), 0);
+    assert!(ink(&mut page, "padded", 60.0, 110.0) > 50);
+    assert!((15..80).contains(&ink(&mut page, "line", 2.0, 190.0)));
+    // The style of the placeholder is not that of a value.
+    assert!(ink(&mut page, "value", 4.0, 60.0) > 50);
+    assert_eq!(ink(&mut page, "value", 100.0, 190.0), 0);
+}
+
+/// The placeholder is on the line of the value, whatever its own line, font, padding and border
+/// are; a line height that is not greater than the font size does not apply to a text field
+/// (measured in Chrome 159).
+#[test]
+fn the_line_of_a_text_field() {
+    let (mut page, _) = open(&format!(
+        "{BODY}<style>input {{ display: block; width: 200px; padding: 0 4px; border: 1px solid;
+           margin: 4px; font: 20px/30px Arial; box-sizing: border-box }}
+         .pad::placeholder {{ padding: 10px 0 20px; border-top: 4px solid }}
+         .big::placeholder {{ font-size: 40px }} .line::placeholder {{ line-height: 90px }}
+         .fit {{ field-sizing: content; width: auto }} .wide::placeholder {{ padding: 0 20px }}
+         </style>
+         <input id=value value=text><input id=hint placeholder=text>
+         <input id=pad class=pad placeholder=text><input id=big class=big placeholder=text>
+         <input id=line class=line placeholder=text><input id=fit class=fit placeholder=text>
+         <input id=fit-wide class='fit wide' placeholder=text>
+         <input id=fit-pad class='fit pad' placeholder=text>
+         <input id=normal value=text style='line-height: normal'>
+         <input id=one value=text style='line-height: 1'>
+         <input id=small value=text style='line-height: 5px'>
+         <input id=more value=text style='line-height: 21px'>"
+    ));
+    for id in ["value", "hint", "pad", "big", "line", "fit", "fit-wide"] {
+        assert_eq!(rect(&mut page, id).height, 32.0, "{id}");
+    }
+    let normal = rect(&mut page, "normal").height;
+    assert!(normal > 23.0, "{normal}");
+    for id in ["one", "small"] {
+        assert_eq!(rect(&mut page, id).height, normal, "{id}");
+    }
+    assert_eq!(rect(&mut page, "more").height, 23.0);
+    let width = rect(&mut page, "fit").width;
+    assert_eq!(rect(&mut page, "fit-wide").width, width + 40.0);
+    assert_eq!(rect(&mut page, "fit-pad").height, normal + 34.0);
+    // The baseline of each text, from the top of its field.
+    let baseline = |page: &mut Page, id: &str| {
+        let top = rect(page, id).y;
+        let node = node(page, id);
+        let mut baseline = None;
+        page.fragments().unwrap().walk(|f, offset| {
+            if let FragmentRef::Text(t) = f
+                && t.node == node
+            {
+                baseline = Some(offset.y + t.rect.y + t.baseline - top);
+            }
+        });
+        baseline.unwrap()
+    };
+    let value = baseline(&mut page, "value");
+    for id in ["hint", "pad", "big", "line"] {
+        assert_eq!(baseline(&mut page, id), value, "{id}");
+    }
+    // The caret of an empty field is that of the value.
+    let caret = |page: &mut Page, id: &str| {
+        click(page, id);
+        page.update_layout();
+        let node = node(page, id);
+        let top = rect(page, id).y;
+        let mut caret = None;
+        page.fragments().unwrap().walk(|f, offset| {
+            if let FragmentRef::Box(b) = f
+                && b.node == Some(node)
+                && let BoxContent::Control(c) = &b.content
+            {
+                let top = top - b.border_rect.y - offset.y;
+                caret = c.caret.map(|c| (c.y - top, c.height));
+            }
+        });
+        caret.unwrap()
+    };
+    let value = caret(&mut page, "value");
+    for id in ["hint", "pad", "big", "line"] {
+        assert_eq!(caret(&mut page, id), value, "{id}");
+    }
+}
+
+/// A long text of a field ends at the edge of the content box, not in the padding, where pages
+/// put icons; `text-overflow: ellipsis` cuts it, but not in a field with the focus or a
+/// read-only one (measured in Chrome 159).
+#[test]
+fn a_long_text_stays_in_the_content_box() {
+    let text = "a very long text that does not fit";
+    let (mut page, _) = open(&format!(
+        "{BODY}<style>input, select {{ display: block; width: 200px; height: 30px; padding: 0 40px;
+           border: 1px solid; margin: 4px; font: 16px Arial; box-sizing: border-box;
+           appearance: none }} .e {{ text-overflow: ellipsis }}</style>
+         <input id=value value='{text}'><input id=hint placeholder='{text}'>
+         <select id=select><option>{text}</select><input id=short value=short>
+         <input id=cut class=e value='{text}'><input id=cut-hint class=e placeholder='{text}'>
+         <select id=cut-select class=e><option>{text}</select>
+         <input id=cut-button type=button class=e value='{text}'>
+         <input id=fixed class=e readonly value='{text}'>"
+    ));
+    for id in [
+        "value",
+        "hint",
+        "select",
+        "short",
+        "cut",
+        "cut-hint",
+        "cut-select",
+        "fixed",
+    ] {
+        assert_eq!(ink(&mut page, id, 161.0, 198.0), 0, "{id}");
+        assert!(ink(&mut page, id, 41.0, 100.0) > 100, "{id}");
+    }
+    let cut = |page: &mut Page, id: &str| {
+        page.update_layout();
+        let node = node(page, id);
+        let mut cut = false;
+        page.fragments().unwrap().walk(|f, _| {
+            if let FragmentRef::Text(t) = f {
+                cut |= t.node == node && t.text.contains('…');
+            }
+        });
+        cut
+    };
+    for id in ["cut", "cut-hint", "cut-select", "cut-button"] {
+        assert!(cut(&mut page, id), "{id}");
+    }
+    for id in ["value", "hint", "select", "fixed"] {
+        assert!(!cut(&mut page, id), "{id}");
+    }
+    click(&mut page, "cut");
+    assert!(!cut(&mut page, "cut"));
+    // Scrolled to its end, the text ends before the padding on the left too.
+    key(&mut page, &Key::End);
+    assert_eq!(ink(&mut page, "cut", 3.0, 39.0), 0);
+    click(&mut page, "cut-hint");
+    assert!(!cut(&mut page, "cut-hint") && cut(&mut page, "cut"));
+}

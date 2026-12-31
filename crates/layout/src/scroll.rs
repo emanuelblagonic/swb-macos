@@ -406,15 +406,22 @@ fn with_descendants(b: &BoxFragment, mut extent: Extent) -> Rect {
     };
     let own = Rect::new(0.0, 0.0, b.border_rect.width, b.border_rect.height);
     let perspective = child_perspective(b, own);
+    let mut add = |child: &Fragment, origin| {
+        add_contribution(child, origin, contains, None, perspective, &mut extent);
+    };
     for child in b.children.iter() {
-        add_contribution(
-            child,
-            Point::default(),
-            contains,
-            None,
-            perspective,
-            &mut extent,
-        );
+        // The box that clips the text of a field (`control::parts::clip_text`) does not
+        // limit what the field scrolls to.
+        match (&b.content, child) {
+            (BoxContent::Control(_), Fragment::Box(area))
+                if area.node.is_none() && area.style.clips_x() =>
+            {
+                for text in area.children.iter() {
+                    add(text, area.border_rect.origin());
+                }
+            }
+            _ => add(child, Point::default()),
+        }
     }
     Rect::new(
         padding_box.x,
