@@ -220,3 +220,68 @@ def multi_column_extreme_sizes() -> Page:
     )
     nested = f"<div style='columns:2;column-gap:1e30px'>{inner}</div>"
     return page("sizes", "".join(f"<div style='{s}'>{inner}{nested}</div>" for s in styles))
+
+
+COLUMNS_10000 = (
+    ".c{columns:10000;column-gap:0;column-fill:auto;height:200px;column-rule:1px dotted}"
+)
+
+# A box as high as 10,000 columns of 200 px, and a box of the same pieces.
+LONG = "<div class=c style='width:{width}px'><div style='height:2000000px;{style}'></div></div>"
+
+
+@case(
+    "A box with a gradient, a border image, a radius, outer and inner shadows and an outline in "
+    "10,000 columns, some 1 px wide and some wider than the viewport: each piece is painted by "
+    "itself, its shadows with a clip; a script logs `columns paint ok` (M29 step 2, ADR 0079)",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    expect_log="columns paint ok",
+    swb_args=JS,
+)
+def multi_column_painted_box() -> Page:
+    style = (
+        "background:linear-gradient(45deg,red,blue) 0 0/50% 50%;border:3px dashed;"
+        "border-radius:20px;box-shadow:0 0 30px black,inset 0 0 30px black;outline:2px solid;"
+        "border-image:linear-gradient(red,blue) 3 round"
+    )
+    body = "".join(LONG.format(width=w, style=style) for w in (10_000, 100_000))
+    return page("paint", body, COLUMNS_10000)
+
+
+@case(
+    "A transform, an opacity, a filter, a blend mode, a mask, a `clip-path` and an "
+    "`overflow: hidden` with a radius, each on a box in 10,000 columns: a group for each piece; "
+    "a script logs `columns groups ok` (M29 step 2, ADR 0079)",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    expect_log="columns groups ok",
+    swb_args=JS,
+)
+def multi_column_grouped_pieces() -> Page:
+    styles = (
+        "transform:rotate(3deg)",
+        "transform:perspective(100px) rotateY(30deg)",
+        "opacity:.5",
+        "filter:blur(20px)",
+        "mix-blend-mode:difference",
+        "mask-image:linear-gradient(red,transparent)",
+        "clip-path:circle(50%)",
+        "overflow:hidden;border-radius:30px",
+    )
+    body = "".join(LONG.format(width=20_000, style=f"background:teal;{style}") for style in styles)
+    return page("groups", body, COLUMNS_10000)
+
+
+@case(
+    "100,000 outer and inner shadows, half with a negative spread, on a box in 10,000 columns: "
+    "each piece looks only at the shadows that paint (MAX_SHADOWS); a script logs "
+    "`columns shadows ok` (M29 step 2, review)",
+    time_limit_s=15,
+    expect_log="columns shadows ok",
+    swb_args=JS,
+)
+def multi_column_100000_shadows() -> Page:
+    shadows = ",".join(["1px 1px 2px -1px red", "inset 1px 1px red"] * 50_000)
+    body = LONG.format(width=20_000, style=f"background:teal;box-shadow:{shadows}")
+    return page("shadows", body, COLUMNS_10000)

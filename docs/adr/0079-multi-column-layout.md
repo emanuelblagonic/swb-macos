@@ -1,9 +1,9 @@
 # ADR 0079: Multi-column layout
 
-- Status: accepted (M29 step 1: the properties, the layout and the limits; step 2 adds paint and
-  the readers of the layout)
+- Status: accepted (M29 step 1: the properties, the layout and the limits; step 2: paint and the
+  readers of the layout)
 - Date: 2026-12-31
-- Applies to: `crates/style`, `crates/layout`
+- Applies to: `crates/style`, `crates/layout`, `crates/paint`, `crates/engine`, `crates/web`
 - Amends: ADR 0010, 0015, 0016 and 0017 (they exclude fragmentation), ADR 0077 (`break-*`,
   `orphans` and `widows` had no effect), and ADR 0067 (the keyword table loses four rows)
 
@@ -68,6 +68,38 @@ on Linux, and the tests hold them.
     the `/ <height>` of CSS Multicol 2, because Chromium 148 does: the page gets its columns, and
     swb drops the height (`column-height` is not supported).
 
+## Paint (M29 step 2)
+
+Measured in Chromium 148 (`tools/probes/multi-column-paint.json`). The fork's model (Chrome 159)
+paints the whole box and cuts it; Chromium 148 paints most decorations for each piece.
+
+| Decoration | Painted as |
+|------------|------------|
+| background images, gradients, percentage sizes | placed in the whole box, inside the borders that the piece has; painted in each piece |
+| borders, outline, border image | each piece for itself; no border at a break |
+| radii | resolved for the piece's own rectangle; square at a break |
+| outer shadows | as of a box without the break edges; with a negative spread they have an edge there, moved in by the spread and out by the blur and the offset |
+| inner shadows | each piece, with the break edges moved out by the blur and the offset |
+| `clip-path` | the reference box has the size of the whole box, at the top of each piece |
+| transforms, filters, blend modes, `overflow` clips | each piece for itself |
+
+The column rules are border sides of the computed style in the rectangles of the layout, above the
+background and below the content of the container. A change of their color or style is a
+paint-only change. Damage, the paint-only path and the scroll that moves pixels need no special
+case: a piece is a fragment, and the rules are display items.
+
+## The readers of the layout (M29 step 2)
+
+- `getClientRects()`, `getBoundingClientRect()` and `Range` rectangles give each piece.
+- `client*`, `scroll*`, the used sizes of `getComputedStyle()` and `ResizeObserver` see the
+  whole box. `offset*` are of the union of the pieces.
+- `IntersectionObserver` takes the place of the first piece and the whole size, with the
+  transforms of that piece.
+- Caret keys keep their goal x relative to the column. A column is a new line also inside one
+  paragraph.
+- Hit tests, links, hover, the selection by mouse, scroll snap and scrolling into view read the
+  fragments and need no change.
+
 ## Limits
 
 The constants are in `columns/mod.rs`. Behind a limit the content stays in its column.
@@ -116,11 +148,28 @@ A page of 1000 references takes about 4000 steps.
   is inside the columns: columns can be lower than such a box (`abs-balance`, `abs-badge`).
 - An inline box around blocks has no empty pieces at its ends.
 - An empty table cell is as long as its row where `break-inside: avoid` made the row longer.
-- `getClientRects()` of a transformed box gives each piece as swb paints it.
+- `getClientRects()` of a box with `rotate` or `scale` gives each piece as swb and Chromium paint
+  it: about its own origin. Chromium 148 reports one origin for all pieces.
 - In columns in columns, the outer columns can end at another height (5 px in one case).
 - A column without width, and the columns to the left of a right-to-left container, are not
   scrollable overflow.
 - `columns: 2 / 10px` has no height, and `columns: 2 / auto` keeps `/ auto` in the declared text.
+
+Paint and the readers (`DEPARTURES` and `DARK_SHADES` in
+`crates/engine/tests/multi_column_paint.rs`; swb's answers are in
+`tests/data/multi-column-paint-swb.json`):
+
+- A mask on a box in several columns: Chromium 148 paints none; swb masks each piece.
+- `opacity` on such a box: Chromium 148 applies it to the background and to the children each for
+  itself; swb to the group.
+- A sticky box that is cut: Chromium 148 moves all pieces by the offset of the first; swb places
+  each piece.
+- Also without columns: the dash and dot patterns, the dark side of `groove`, `ridge`, `inset` and
+  `outset`, the place of a `fieldset` legend and `overflow-clip-margin`.
+
+Two more differences without columns show in pages with columns too; the case pages avoid them
+(backlog): no `Range` rectangle for a line break at the start or end of a text node, and no line
+break at the end of `Selection.toString()`.
 
 ## Not done
 

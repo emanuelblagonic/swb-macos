@@ -1266,7 +1266,10 @@ runtime (ADR 0028 section 15).
   piece in that column; there is no box for a column. `BoxFragment::slice`
   gives the place of a piece in the whole box: code that reads one
   fragment of a node as its box must ask it. `BoxFragment::column_rules`
-  are the lines between the columns. The cuts read what blocks record
+  are the lines between the columns; paint draws them after the background
+  (`display_list/builder/columns.rs`, which also has the decorations of a
+  piece). Scripts read the whole box from the slice
+  (`engine/document/geometry.rs`). The cuts read what blocks record
   while `LayoutContext::columns` is set (line boxes, the rule for the
   height); no other formatting context knows about columns.
   `LayoutContext::column_budget` bounds the work of a layout pass.

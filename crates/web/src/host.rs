@@ -2500,6 +2500,14 @@ pub trait EngineHost: Any {
         Vec::new()
     }
 
+    /// The whole box of `element` in viewport coordinates, with its
+    /// transforms, if it continues in several columns; `None` for other
+    /// elements. Flushes style and layout.
+    fn column_box_rect(&mut self, element: NodeId) -> Option<DomRect> {
+        let _ = element;
+        None
+    }
+
     /// `offsetParent` and the `offset*` values of `element`.
     fn offset_metrics(&mut self, element: NodeId) -> OffsetMetrics {
         let _ = element;

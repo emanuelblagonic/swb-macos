@@ -96,10 +96,19 @@ pub(crate) struct BoxGeometry {
     first: Rect,
     /// The union of the border boxes of all its box fragments.
     union: Rect,
-    /// The borders of the first fragment (top, right, bottom, left).
+    /// The size of the border box: that of the first fragment, or of the
+    /// whole box if it continues in several columns (`client*`, the
+    /// observers and `getComputedStyle` see one high box, as in Chromium
+    /// 148).
+    size: Size,
+    /// The borders of the first fragment (top, right, bottom, left), of the
+    /// whole box for one in several columns.
     border: [f32; 4],
-    /// The paddings of the first fragment.
+    /// The paddings, as `border`.
     padding: [f32; 4],
+    /// The fragments of a box that continues in several columns (empty for
+    /// other boxes).
+    pieces: Arc<Vec<FragmentAt>>,
     /// True if the first fragment is a part of an inline box (not an
     /// atomic inline).
     inline: bool,
@@ -122,6 +131,10 @@ pub(crate) struct RectIndex {
     scroll: Point,
     offsets: HashMap<NodeId, Point>,
     rects: HashMap<NodeId, Vec<Rect>>,
+    /// For each element that continues in several columns: its whole box as
+    /// its first piece paints it (the piece's place with the height of the
+    /// box, then the piece's transforms).
+    wholes: HashMap<NodeId, Rect>,
     /// The text fragments of each text node at the same state, built at the
     /// first `Range.getClientRects` ([`DocumentState::script_range_rects`]).
     texts: Option<HashMap<NodeId, Vec<TextPiece>>>,
@@ -262,11 +275,13 @@ impl DocumentState {
             i.serial == serial && i.scroll == self.scroll && &i.offsets == self.scrollers.offsets()
         });
         if !current && let Some(tree) = &self.fragments {
+            let (rects, wholes) = index_rects(tree, self.scrollers.offsets(), self.scroll);
             self.client_rects = Some(RectIndex {
                 serial,
                 scroll: self.scroll,
                 offsets: self.scrollers.offsets().clone(),
-                rects: index_rects(tree, self.scrollers.offsets(), self.scroll),
+                rects,
+                wholes,
                 texts: None,
             });
         }
@@ -530,6 +545,22 @@ impl DocumentState {
             .collect()
     }
 
+    /// The whole box of `node` in viewport coordinates, if it continues in
+    /// several columns: what `IntersectionObserver` takes for it.
+    pub(crate) fn script_column_box_rect(&mut self, node: NodeId) -> Option<DomRect> {
+        if !self.geometry_flush(node) {
+            return None;
+        }
+        self.update_rect_index();
+        let r = *self.client_rects.as_ref()?.wholes.get(&node)?;
+        Some(DomRect {
+            x: f64::from(r.x) - f64::from(self.scroll.x),
+            y: f64::from(r.y) - f64::from(self.scroll.y),
+            width: f64::from(r.width),
+            height: f64::from(r.height),
+        })
+    }
+
     /// True if the document is in quirks mode.
     fn quirks(&self) -> bool {
         self.dom.quirks_mode == QuirksMode::Quirks
@@ -791,8 +822,8 @@ impl DocumentState {
         let [top, right, bottom, left] = g.border.map(unit);
         let size = viewport.unwrap_or_else(|| {
             Size::new(
-                unit(g.first.width) - left - right,
-                unit(g.first.height) - top - bottom,
+                unit(g.size.width) - left - right,
+                unit(g.size.height) - top - bottom,
             )
         });
         [
@@ -823,13 +854,8 @@ impl DocumentState {
             b.scroll_size
         } else {
             match self.box_geometry(node) {
-                Some(g) if !g.inline => match &g.at {
-                    Some((children, index)) => match children.get(*index) {
-                        Some(Fragment::Box(b)) => scrolling_area(b),
-                        _ => Size::default(),
-                    },
-                    None => Size::default(),
-                },
+                Some(g) if !g.pieces.is_empty() && !g.inline => sliced_scrolling_area(g),
+                Some(g) if !g.inline => fragment_at(&g.at).map(scrolling_area).unwrap_or_default(),
                 _ => Size::default(),
             }
         };
@@ -994,8 +1020,8 @@ impl DocumentState {
         let [pt, pr, pb, pl] = g.padding.map(|v| f64::from(unit(v)));
         let [rbt, rbr, rbb, rbl] = g.border;
         let [rpt, rpr, rpb, rpl] = g.padding;
-        let content_width = f64::from(unit((g.first.width - rbl - rbr - rpl - rpr).max(0.0)));
-        let content_height = f64::from(unit((g.first.height - rbt - rbb - rpt - rpb).max(0.0)));
+        let content_width = f64::from(unit((g.size.width - rbl - rbr - rpl - rpr).max(0.0)));
+        let content_height = f64::from(unit((g.size.height - rbt - rbb - rpt - rpb).max(0.0)));
         Some(ObservedBox {
             border_size: (
                 content_width + bl + br + pl + pr,
@@ -1029,8 +1055,8 @@ impl DocumentState {
         let g = self.box_geometry(node)?;
         let [top, right, bottom, left] = g.border;
         let [pt, pr, pb, pl] = g.padding;
-        let width = unit(g.first.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
-        let height = unit(g.first.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
+        let width = unit(g.size.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
+        let height = unit(g.size.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
         Some((f64::from(width.max(0.0)), f64::from(height.max(0.0))))
     }
 
@@ -1167,28 +1193,67 @@ fn index_geometry(tree: &swb_layout::FragmentTree) -> GeometryIndex {
     index
 }
 
+/// The box fragment at `at`.
+fn fragment_at(at: &FragmentAt) -> Option<&BoxFragment> {
+    let (children, index) = at.as_ref()?;
+    match children.get(*index) {
+        Some(Fragment::Box(b)) => Some(b),
+        _ => None,
+    }
+}
+
+/// The scrolling area of a box that continues in several columns and does
+/// not scroll: that of the whole box as if its pieces were below each
+/// other (Chromium 148).
+fn sliced_scrolling_area(g: &BoxGeometry) -> Size {
+    let [top, right, bottom, left] = g.border;
+    let mut area = Size::new(g.size.width - left - right, g.size.height - top - bottom);
+    for b in g.pieces.iter().filter_map(fragment_at) {
+        let Some(slice) = b.slice() else { continue };
+        let own = scrolling_area(b);
+        // Where the padding box of the piece is in that of the whole box.
+        let start = slice.offset() - top + b.border.top;
+        area.width = area.width.max(own.width);
+        area.height = area.height.max(start + own.height);
+    }
+    area
+}
+
+/// The geometry of the element whose first box fragment is `b` at `rect`.
+fn first_geometry(b: &BoxFragment, rect: Rect, at: FragmentAt) -> BoxGeometry {
+    let (mut border, mut padding) = (b.border, b.padding);
+    let mut size = Size::new(rect.width, rect.height);
+    if let Some(slice) = b.slice() {
+        (border, padding) = slice.whole_edges(&b.border, &b.padding);
+        size.height = slice.total();
+    }
+    let sides = |e: swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
+    BoxGeometry {
+        first: rect,
+        union: rect,
+        size,
+        border: sides(border),
+        padding: sides(padding),
+        pieces: Arc::default(),
+        inline: b.is_inline,
+        at,
+    }
+}
+
 /// Adds box `b` (whose parent's border box is at `origin`) and its
 /// descendants to `index`. The depth of the fragment tree is bounded by
 /// layout's box depth limit.
 fn add_box(b: &BoxFragment, origin: Point, at: FragmentAt, index: &mut GeometryIndex) {
     let rect = b.border_rect.translate(origin);
     if let (Some(node), None) = (b.node, b.pseudo) {
-        index
+        let g = index
             .entry(node)
             .and_modify(|g| g.union = g.union.union(&rect))
-            .or_insert_with(|| BoxGeometry {
-                first: rect,
-                union: rect,
-                border: [b.border.top, b.border.right, b.border.bottom, b.border.left],
-                padding: [
-                    b.padding.top,
-                    b.padding.right,
-                    b.padding.bottom,
-                    b.padding.left,
-                ],
-                inline: b.is_inline,
-                at,
-            });
+            .or_insert_with(|| first_geometry(b, rect, at.clone()));
+        if b.slice().is_some() {
+            // Not shared while the index is built: no copy.
+            Arc::make_mut(&mut g.pieces).push(at);
+        }
     }
     // The content of a closed `details` counts (see `index_rects`).
     for list in std::iter::once(&b.children).chain(b.hidden.iter()) {
@@ -1208,8 +1273,9 @@ fn index_rects(
     tree: &swb_layout::FragmentTree,
     offsets: &dyn swb_layout::ScrollOffsets,
     scroll: Point,
-) -> HashMap<NodeId, Vec<Rect>> {
+) -> (HashMap<NodeId, Vec<Rect>>, HashMap<NodeId, Rect>) {
     let mut rects: HashMap<NodeId, Vec<Rect>> = HashMap::new();
+    let mut wholes = HashMap::new();
     tree.walk_painted_with_hidden(offsets, scroll, |fragment, layout_rect, matrix| {
         let FragmentRef::Box(b) = fragment else {
             return;
@@ -1219,6 +1285,16 @@ fn index_rects(
         };
         let rect = map_rect(matrix, snap_box(b, layout_rect, tree.scale));
         rects.entry(node).or_default().push(clamp(rect));
+        if let Some(slice) = b.slice()
+            && slice.index == 0
+        {
+            let whole = Rect {
+                height: slice.total(),
+                ..layout_rect
+            };
+            let whole = map_rect(matrix, snap_box(b, whole, tree.scale));
+            wholes.insert(node, clamp(whole));
+        }
         if let BoxContent::Svg(svg) = &b.content {
             let content = b
                 .content_rect()
@@ -1230,7 +1306,7 @@ fn index_rects(
             }
         }
     });
-    rects
+    (rects, wholes)
 }
 
 /// The fragments of each text node as painted (see [`index_rects`]); the

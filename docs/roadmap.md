@@ -1252,6 +1252,16 @@ findings to the area where they belong.
   drops the height; `columns: 2 / auto` keeps `/ auto` in the declared text). Chromium 148 has
   them. (M29 step 1)
 - Multi-column layout: the pseudo-element `::column` (Chromium 148 has it). (M29 step 1)
+- Multi-column paint and readers, differences from Chromium 148 (`DEPARTURES` of
+  `crates/engine/tests/multi_column_paint.rs`): a mask on a box in several columns (Chromium paints
+  none), `opacity` on such a box (Chromium applies it to the background and the children each for
+  itself), a cut sticky box, and the rectangles of a rotated or scaled box in columns. (M29 step 2)
+- Also without columns, found by the same cases: the dark side of the 3D border styles is lighter
+  than Chromium's; `Range.getClientRects()` has no rectangle for a line break at the start or end of
+  a text node; `Selection.toString()` drops the line break at the end of a selection that ends at
+  the start of a paragraph or line; `overflow-clip-margin` has no effect; the legend of a
+  `fieldset` is inside the border. (M29 step 2)
+- Find in page: swb has none, so there is none that scrolls to a column. (M29 step 2)
 - `box-decoration-break: clone`: each piece of a box in several columns or lines with its own
   borders and paddings (Chromium 148 has it). (M29 step 1)
 - Multi-column layout: `scrollWidth` leaves out a column without width and the columns to the left

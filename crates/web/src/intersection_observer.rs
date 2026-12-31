@@ -15,7 +15,7 @@
 //! Chromium 148: `raf1`, `ro`, `io`; `timeout0` before them).
 //!
 //! The geometry comes from the engine through [`crate::EngineHost`]
-//! (`client_rects`, `observed_box`). Measured in Chromium (`tools/probes/
+//! (`client_rects`, `column_box_rect`, `observed_box`). Measured in Chromium (`tools/probes/
 //! web-intersection-observer.json`): the root of an element root is its padding
 //! box; a target that is not in the containing block chain of an explicit root,
 //! or that has no box, gets an entry with all rectangles 0 (also
@@ -670,9 +670,14 @@ impl Update {
         if rects.is_empty() {
             return Ok(not_intersecting(zero));
         }
-        let bounding = bounding_client_rect(rt, target)?;
+        let mut bounding = bounding_client_rect(rt, target)?;
         // The containing block chain from the target up to the root.
         let own = engine_mut(rt)?.observed_box(target);
+        // A box in several columns counts as one high box in its first
+        // column, with the transforms of that piece (Chromium 148).
+        if let Some(whole) = engine_mut(rt)?.column_box_rect(target) {
+            bounding = whole;
+        }
         let mut mode = own.map_or(ObservedPosition::Static, |b| b.position);
         let document_element = crate::state::dom(rt)?.document_element();
         let body = crate::state::dom(rt)?.body();

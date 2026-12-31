@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: M29 step 2: columns painted and read
+
+- Boxes that continue in several columns are painted as Chromium 148 paints
+  them. It paints borders, radii, shadows, outlines and groups for each
+  piece, not the whole box and then cut, as the fork assumes. Backgrounds are
+  placed in the whole box, inside the borders that the piece has.
+- The rules between the columns are drawn from the rectangles that the layout
+  keeps: a change of their color or style needs no layout.
+- Scripts and observers see the whole box where they do in Chromium; the
+  caret keys keep their place in the column. ADR 0079 has the table of the
+  readers. The frame damage, the paint-only path and the scroll that moves
+  pixels needed no code; their tests have sessions with columns now.
+- 112 cases in `tools/probes/multi-column-paint.json`. The cases that stay
+  different (masks, `opacity` and sticky boxes that are cut, dash patterns)
+  run too: the test has swb's answer for each.
+- The review found one error (`IntersectionObserver` ignored a transform on a
+  cut box) and that a shadow with a negative spread has an edge at a break.
+- Find in page is not in swb, so there was nothing to adapt.
+- Next: step 3 (accuracy of the layout), then the end of the milestone.
+
 ## 2026-12-31: M29 step 1: the layout of columns, and the end of Chromium
 
 - The properties and the layout of multi-column containers, from the fork

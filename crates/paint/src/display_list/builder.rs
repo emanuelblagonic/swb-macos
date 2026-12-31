@@ -35,6 +35,7 @@ use crate::scroll_indicator::element_scroll_indicators;
 use crate::{background, box_shadow, control, corner_shape, media};
 
 mod background_layers;
+mod columns;
 mod groups;
 mod layers;
 mod planes;
@@ -871,7 +872,8 @@ impl Builder<'_> {
             | BoxContent::Frame(_)
             | BoxContent::Placeholder(_) => {}
         }
-        let radii = resolve_radii(style, border_rect);
+        columns::position_in_box(&mut areas, b, border_rect);
+        let radii = columns::box_radii(b, border_rect);
         // The root's background (or the body's, if it was propagated)
         // paints the canvas instead.
         let paints_canvas =
@@ -879,14 +881,23 @@ impl Builder<'_> {
         // Controls with the native look draw their own background and
         // border.
         let native = matches!(&b.content, BoxContent::Control(c) if c.native);
-        self.outer_shadows(b, border_rect, radii, native);
+        self.fragment_outer_shadows(b, border_rect, radii, native);
         if !paints_canvas && !native {
             self.box_background(b, origin, &areas, radii);
         }
-        self.inner_shadows(b, border_rect, radii, native);
+        self.fragment_inner_shadows(b, border_rect, radii, native);
         if paint_border && !native {
             self.border(b, border_rect, radii);
         }
+        self.column_rules(b, rect.origin());
+        self.box_content(b, origin);
+    }
+
+    /// The content of a control with the native look and of a replaced
+    /// element.
+    fn box_content(&mut self, b: &BoxFragment, origin: Point) {
+        let style = &b.style;
+        let rect = b.border_rect.translate(origin);
         if let BoxContent::Control(c) = &b.content {
             self.list.extend(control::native_look(c, style, rect));
         }
@@ -1202,7 +1213,8 @@ impl Builder<'_> {
         let s = &b.style;
         let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
         if s.rare().border_image_source.is_some()
-            && let Some(image) = BorderImage::new(s, rect, widths, |i| self.images.size(i))
+            && let Some(image) =
+                BorderImage::new(s, rect, columns::image_widths(b), |i| self.images.size(i))
         {
             self.list.push(DisplayItem::BorderImage {
                 image: Arc::new(image),
@@ -1493,7 +1505,7 @@ fn padding_radii(b: &BoxFragment, origin: Point) -> Option<Radii> {
     if !(style.clips_x() && style.clips_y()) {
         return None;
     }
-    let outer = resolve_radii(style, b.border_rect.translate(origin));
+    let outer = columns::box_radii(b, b.border_rect.translate(origin));
     let e = &b.border;
     let inner = [
         (
@@ -1537,7 +1549,7 @@ fn content_radii(b: &BoxFragment, origin: Point, content: Rect) -> Option<Radii>
     let radii = if padding_box == content {
         padding
     } else {
-        background::inner_radii(resolve_radii(&b.style, border), border, content)
+        background::inner_radii(columns::box_radii(b, border), border, content)
     };
     Some(radii).filter(|r| rounded_clip(content, r).is_some())
 }
@@ -1622,18 +1634,27 @@ pub(crate) fn outline_radii(radii: Radii, spread: f32) -> Radii {
 /// overlapping radii (CSS Backgrounds 3 §4.5,
 /// <https://www.w3.org/TR/css-backgrounds-3/#corner-overlap>).
 pub(crate) fn resolve_radii(style: &ComputedStyle, rect: Rect) -> Radii {
+    scale_radii(style_radii(style, rect), rect)
+}
+
+/// The radii of `border-*-radius` against the box `rect`, not yet scaled.
+fn style_radii(style: &ComputedStyle, rect: Rect) -> Radii {
     let r = |c: &swb_style::CornerRadius| {
         (
             c.horizontal.resolve(rect.width).max(0.0),
             c.vertical.resolve(rect.height).max(0.0),
         )
     };
-    let mut radii = [
+    [
         r(&style.border_top_left_radius),
         r(&style.border_top_right_radius),
         r(&style.border_bottom_right_radius),
         r(&style.border_bottom_left_radius),
-    ];
+    ]
+}
+
+/// Scales `radii` down so that the curves of the box `rect` do not overlap.
+fn scale_radii(mut radii: Radii, rect: Rect) -> Radii {
     let sums = [
         (radii[0].0 + radii[1].0, rect.width),
         (radii[1].1 + radii[2].1, rect.height),

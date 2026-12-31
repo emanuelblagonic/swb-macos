@@ -146,7 +146,7 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "transform-rotate",
         "x",
         "40 -10 20 100 | 150 -40 20 100",
-        "each piece turns about its own origin; Chromium's rectangles are those of the whole box",
+        "each piece turns about its own origin, as swb and Chromium paint it; Chromium's rectangles use one origin for all pieces",
     ),
     (
         "transform-scale",
