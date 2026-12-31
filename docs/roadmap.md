@@ -2758,7 +2758,8 @@ findings to the area where they belong.
 - The second parse at a first call parses the nested functions again. Skip
   their bodies with facts that the first parse records (spans, captured
   names, flags) (ADR 0054; 1.FM +11 %, GitHub +5 % load time). (M20
-  step 3)
+  step 3) Measured on eight large pages (2026-12-31): 56 % of the text that second parses read is that of
+  nested functions (GitHub 69 %, Stripe 35 %), and the parses are 9 % of the time of the scripts.
 - `js`: the global object is a dictionary after `init_global`. Global reads
   stay cached, but `window.x` and `globalThis.x` reads are not (dictionary
   receivers never are). If pages read `window.foo` in hot loops, an entry
@@ -6023,11 +6024,8 @@ findings to the area where they belong.
   ones). Find what GitHub's script changes and whether a narrower
   invalidation covers it (M24 timing run, `out/m24/timing/`). (M24 step
   4a)
-- A sheet of the document that arrives, changes or goes drops the stylist: all rules are entered again,
-  the index is built again and all styles are computed. On a forum's page that loads 31 sheets one by one
-  this is 1.2 of 5.4 s, on another page with 20 sheets 0.4 of 2.8 s. Keep the stylist and add the rules of the new sheet (the
-  source order needs the rank of the sheet; `@layer`, `@property`, `@keyframes` and `@font-face` need care), extend the
-  index, and restyle only the elements that match a new rule. (ADR 0197)
+- A scoped stylist (a shadow tree) is built again for each change of its sheets, and a new order of the cascade layers, other registered
+  properties still restyle the document (ADR 0198). None of them cost much on the pages that were measured.
 - The copies of `<use>` elements have no query container: `@container` rules do not match in them and `cqw` is the viewport. They
   should have the containers around the `<use>` element. (ADR 0197)
 - Dependency index cost: the dependency index takes 9.1 to 9.7 ms on
@@ -6044,14 +6042,6 @@ findings to the area where they belong.
 - `Styler::new` evaluates all `@media` lists on each targeted restyle (0.12
   ms of a 1.2 ms GitHub pass); a cache per environment would remove it. (M11
   feature 5)
-- Query containers in targeted restyle: a restyled element that reads a
-  query container makes the whole document restyle (ADR 0041 section 4; 0.9
-  % of the restyles of the GitHub owner trace, 3.5 to 4 % of a dense hover
-  grid); per-element container reads would make the log exact without the
-  fallback. (M20 step 7a already fixed the case where elements read query
-  containers after DOM changes; check whether this fallback remains.) (M11
-  feature 5) It does: on an application of documents it is 19 full restyles in 9 s, 0.9 of 4.6 s, more than all
-  targeted ones; two other pages have 0.1 s (2026-12-31).
 - Full restyles that stay: GitHub's Tab steps (8 of 35 restyles) and two
   typing steps take a full restyle at the early check of the targeted
   restyle (adopted sheets out of date or image sources outdated) after a

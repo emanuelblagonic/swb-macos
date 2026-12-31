@@ -463,7 +463,8 @@ impl DocumentState {
             sheets_dropped |= sheet.stop_loading();
         }
         if sheets_dropped {
-            self.invalidate_style();
+            self.invalidate_document_sheets();
+            self.invalidate_shadow_sheets();
         }
         self.cancel_font_loads(fonts);
         self.invalidate_layout();

@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use foldhash::{HashMap, HashSet, HashSetExt};
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use swb_css::MediaEnvironment;
 use swb_dom::{Document, FlatScopes, NodeId};
 use url::Url;
@@ -26,13 +26,13 @@ use super::Styler;
 use super::use_instances::is_svg_use;
 use crate::ComputedStyle;
 use crate::animation::DocumentAnimations;
-use crate::container::ContainerSizes;
+use crate::container::{ContainerLog, ContainerSizes, container_changed};
 use crate::dom_changes::{DomChanges, plan_dom};
 use crate::element::{DomElement, ElementStates, StateSet};
 use crate::invalidation::{KeySet, Plan, Planner, TARGETED_STATES, flipped};
 use crate::paint::{PaintDelta, paint_change};
 use crate::style_map::{PseudoKind, PseudoStyles, StyleMap, image_urls_of};
-use crate::stylist::Stylist;
+use crate::stylist::{ChangedRules, RuleChanges, Stylist};
 use crate::values::{Content, ContentItem, Display};
 
 /// Why a state change needs a restyle of the whole document (ADR 0041
@@ -47,9 +47,6 @@ pub enum FullReason {
     Everything,
     /// The root element's font size changed (`rem`).
     RootFontSize,
-    /// A restyled element read a query container, or a query container
-    /// changed.
-    Containers,
     /// Counter values may change while pseudo-elements hold counter text,
     /// or the counter text reached its limit.
     Counters,
@@ -59,6 +56,9 @@ pub enum FullReason {
     /// The document element or the `body` element was inserted or removed
     /// (ADR 0042 section 5).
     Structure,
+    /// The rules of the document's sheets changed in a way that can reach any
+    /// element (ADR 0198).
+    Rules,
 }
 
 /// A style that a restyle replaced: the style of one element or of one
@@ -193,14 +193,12 @@ pub fn restyle_animated(
     if let Some(reason) = dom.full_reason() {
         return Restyle::Full(reason);
     }
-    if changed.is_empty() && dom.is_empty() && marked.is_empty() {
+    // The containers whose sizes are not those that their readers got (a
+    // layout gave them others): the readers are restyled.
+    let resized = map.container_log().outdated(sizes);
+    if changed.is_empty() && dom.is_empty() && marked.is_empty() && resized.is_empty() {
+        refresh_container_sizes(map, sizes);
         return unchanged;
-    }
-    // The sizes must be ones that the log holds: after the bound of the
-    // container passes (ADR 0038 section 4) a query result can be out of
-    // date, and only a full restyle evaluates it again with `sizes`.
-    if !map.container_log().holds(sizes) {
-        return Restyle::Full(FullReason::Containers);
     }
     if !dom.is_empty() && dom.too_many_added(doc, map.styled_count()) {
         return Restyle::Full(FullReason::TooLarge);
@@ -225,6 +223,13 @@ pub fn restyle_animated(
             planner.mark_one(node);
         }
     }
+    mark_readers(&mut planner, map, &resized);
+    // The tables of a full state set cost a pass over the document; the
+    // lazy set answers the few elements of a targeted restyle without it.
+    let states = StateSet::lazy(doc, new);
+    if !dom.rules().is_empty() && !planner.done() {
+        mark_rules(&mut planner, dom.rules(), &states, map);
+    }
     let plan = planner.finish();
     if plan.everything {
         return Restyle::Full(FullReason::Everything);
@@ -233,11 +238,12 @@ pub fn restyle_animated(
         return Restyle::Full(FullReason::TooLarge);
     }
     if plan.is_empty() && dom.is_empty() {
+        // (No element reads the containers of `resized` any more: what the log has
+        // of them is out of date.)
+        map.container_log_mut().forget(&resized);
+        refresh_container_sizes(map, sizes);
         return unchanged;
     }
-    // The tables of a full state set cost a pass over the document; the
-    // lazy set answers the few elements of a targeted restyle without it.
-    let states = StateSet::lazy(doc, new);
     let mut styler = Styler::new(doc, &states, stylist, env, base_url, true, sizes, None);
     styler.animations = animations.map(|a| (a, true));
     styler.change = transitions.map(|t| super::ChangeSource {
@@ -248,21 +254,10 @@ pub fn restyle_animated(
         all: !t.inherited_only,
         parent_changed: false,
     });
-    let changes = styler
-        .run_targeted(map, &plan)
-        .and_then(|changes| styler.collect_stale(map, dom, changes));
-    // The restyled elements may read containers: the log that the map keeps
-    // must hold every read of the walk (else a later size change of the
-    // container would not restyle the reader).
-    let changes = changes.and_then(|changes| {
-        if styler.containers.reads_are_in(map.container_log()) {
-            Ok(changes)
-        } else {
-            Err(FullReason::Containers)
-        }
-    });
-    match changes {
-        Ok(changes) => {
+    match styler.run_targeted(map, &plan) {
+        Ok(mut changes) => {
+            styler.collect_stale(map, dom, &mut changes);
+            changes.containers.extend(resized);
             let outcome = styler.finish_targeted(&changes, &plan, map, sizes);
             if let Some(animations) = animations {
                 super::sweep_animations(map, animations);
@@ -270,6 +265,89 @@ pub fn restyle_animated(
             outcome
         }
         Err(reason) => Restyle::Full(reason),
+    }
+}
+
+/// Marks the elements that a changed rule matches (now: a rule that matched an
+/// element before a change of the DOM or the states is in the invalidation
+/// index), and those that name changed keyframes. The copies of `use` elements
+/// are made again, because their ancestors are others than those of the
+/// originals.
+fn mark_rules(
+    planner: &mut Planner<'_>,
+    changes: &RuleChanges,
+    states: &StateSet<'_>,
+    map: &StyleMap,
+) {
+    let doc = planner.doc;
+    planner.plan.uses |= map.has_use_elements();
+    let rules = ChangedRules::new(changes, planner.quirks);
+    if !rules.each_match(doc, states, map, |node| planner.mark_one(node)) {
+        planner.plan.too_large = true;
+        return;
+    }
+    if !changes.has_keyframes() {
+        return;
+    }
+    // Also in shadow trees, whose names can be those of the document's rules.
+    let mut stack: Vec<NodeId> = doc.document_element().into_iter().collect();
+    while let Some(node) = stack.pop() {
+        let Some(style) = map.get(node) else {
+            continue;
+        };
+        let pseudos = map.pseudo_styles_of(node).into_iter().flatten().flatten();
+        if std::iter::once(style)
+            .chain(pseudos)
+            .any(|style| changes.has_keyframes_of(style))
+        {
+            planner.mark_one(node);
+        }
+        stack.extend(doc.flat_element_children(node));
+    }
+}
+
+/// Marks the elements whose styles read one of the containers `resized`: those
+/// of the readers that are below one or are one (its pseudo-elements read it).
+fn mark_readers(planner: &mut Planner<'_>, map: &StyleMap, resized: &HashSet<NodeId>) {
+    if resized.is_empty() {
+        return;
+    }
+    let doc = planner.doc;
+    // Whether each node seen so far is one of `resized` or below one; `None` if it is
+    // not in the flat tree of the document.
+    let mut below: HashMap<NodeId, Option<bool>> = HashMap::new();
+    let mut path = Vec::new();
+    for &reader in map.container_readers() {
+        if planner.done() {
+            return;
+        }
+        // (A reader that a script removed has a style until the walk ends.)
+        if doc.element(reader).is_none() {
+            continue;
+        }
+        path.clear();
+        let mut found = None;
+        let mut at = Some(reader);
+        while let Some(node) = at {
+            if let Some(&known) = below.get(&node) {
+                found = known;
+                break;
+            }
+            path.push(node);
+            if node == NodeId::DOCUMENT {
+                found = Some(false);
+                break;
+            }
+            at = doc.flat_parent(node);
+        }
+        planner.count(path.len());
+        for &node in path.iter().rev() {
+            found = found.map(|found| found || resized.contains(&node));
+            below.insert(node, found);
+        }
+        if found == Some(true) {
+            planner.mark_one(reader);
+        }
     }
 }
 
@@ -286,6 +364,9 @@ struct Visit {
     /// True if the parent's style or the box it passes on changed: the
     /// element is restyled.
     parent_changed: bool,
+    /// True below an element that changed as a query container
+    /// ([`container_changed`]): the element is restyled.
+    container_changed: bool,
     /// True inside an inserted subtree (ADR 0042): a moved element with an
     /// old style counts as appearing for the counter pass.
     inserted: bool,
@@ -315,6 +396,9 @@ struct Changes {
     /// The restyled elements whose styles or pseudo-element styles read a
     /// query container (a condition or a container unit).
     readers: Vec<NodeId>,
+    /// The query containers all of whose readers were restyled: their entries
+    /// in the log are those of the walk.
+    containers: HashSet<NodeId>,
     /// The restyled elements and those that lost their styles.
     touched: Vec<NodeId>,
     /// The restyled elements (they have a style after the pass).
@@ -458,6 +542,8 @@ struct Descend {
     old_layout_parent: Option<Display>,
     children_changed: bool,
     active: Option<Rc<KeySet>>,
+    /// True if the element or one above it changed as a query container.
+    container_changed: bool,
     /// True if the element was pushed on the query container stack.
     pushed: bool,
     /// True inside an inserted subtree.
@@ -488,6 +574,7 @@ impl Styler<'_> {
             depth: 0,
             scope: NodeId::DOCUMENT,
             parent_changed: false,
+            container_changed: false,
             inserted: false,
             active: None,
         }];
@@ -512,7 +599,8 @@ impl Styler<'_> {
             else {
                 continue;
             };
-            let all = descend.children_changed || descend.active.is_some();
+            let all =
+                descend.children_changed || descend.container_changed || descend.active.is_some();
             children.clear();
             children.extend(self.doc.flat_element_children(node).filter(|c| {
                 all || plan.below.contains(c)
@@ -541,6 +629,7 @@ impl Styler<'_> {
                     depth: visit.depth + 1,
                     scope: child_scope,
                     parent_changed: descend.children_changed,
+                    container_changed: descend.container_changed,
                     inserted: descend.inserted,
                     active: descend.active.clone(),
                 });
@@ -568,6 +657,7 @@ impl Styler<'_> {
         let inserted = visit.inserted || plan.inserted.contains(&node);
         let old = map.get(node).cloned();
         let restyle = visit.parent_changed
+            || visit.container_changed
             || plan.marked.contains(&node)
             || active
                 .as_ref()
@@ -604,12 +694,16 @@ impl Styler<'_> {
             if restyle {
                 changes.pseudo_nodes.push(node);
                 if old.as_ref().is_some_and(|o| o.display != Display::None) {
-                    self.clear_subtree(map, node, changes)?;
+                    self.clear_subtree(map, node, changes);
                 }
             }
             return Ok(None);
         }
         let pushed = self.containers.push(node, &style);
+        let changed_container = changed && container_changed(old.as_deref(), &style);
+        if changed_container {
+            changes.containers.insert(node);
+        }
         let layout_parent = if style.display == Display::Contents {
             visit.layout_parent
         } else {
@@ -640,6 +734,7 @@ impl Styler<'_> {
             layout_parent,
             old_layout_parent,
             active,
+            container_changed: visit.container_changed || changed_container,
             pushed,
             inserted,
         }))
@@ -664,8 +759,6 @@ impl Styler<'_> {
             self.cx.custom_pool.seed(custom);
         }
         let new = self.style_element(el, &visit.parent, visit.layout_parent, is_root);
-        // A read of a container is in the walk's log; `restyle_animated`
-        // checks that the old log holds it (ADR 0041, amendment of M20 step 7).
         if self.containers.take_read() {
             changes.readers.push(node);
         }
@@ -673,9 +766,6 @@ impl Styler<'_> {
         changes.touched.push(node);
         changes.styled.insert(node);
         let Some(old) = old else {
-            if new.is_query_container() {
-                return Err(FullReason::Containers);
-            }
             changes.counter_inputs |= is_counter_input(&new);
             changes.elements.push((node, Arc::clone(&new)));
             return Ok((new, true));
@@ -690,9 +780,6 @@ impl Styler<'_> {
         {
             return Err(FullReason::RootFontSize);
         }
-        if old.is_query_container() || new.is_query_container() {
-            return Err(FullReason::Containers);
-        }
         changes.counter_inputs |= counter_inputs_differ(Some(old), Some(&new));
         changes.elements.push((node, Arc::clone(&new)));
         changes
@@ -706,14 +793,8 @@ impl Styler<'_> {
     /// and removed roots (with the shadow trees and the nodes in the slots of
     /// them), each node with a style that the walk did not restyle. Such a node left the document or is below an element
     /// without a box. A restyled root's subtree was walked; a node that an
-    /// earlier root's walk visited is skipped with its subtree. A cleared
-    /// node that read a query container makes the pass fail.
-    fn collect_stale(
-        &self,
-        map: &StyleMap,
-        dom: &DomChanges,
-        mut changes: Changes,
-    ) -> Result<Changes, FullReason> {
+    /// earlier root's walk visited is skipped with its subtree.
+    fn collect_stale(&self, map: &StyleMap, dom: &DomChanges, changes: &mut Changes) {
         let doc = self.doc;
         let mut visited: HashSet<NodeId> = HashSet::new();
         let mut stack = Vec::new();
@@ -737,9 +818,6 @@ impl Styler<'_> {
                 let Some(old) = map.get(n) else {
                     continue;
                 };
-                if map.is_container_reader(n) {
-                    return Err(FullReason::Containers);
-                }
                 changes.counter_inputs |= is_counter_input(old)
                     || [PseudoKind::Before, PseudoKind::After, PseudoKind::Marker]
                         .into_iter()
@@ -749,31 +827,20 @@ impl Styler<'_> {
                 changes.stale.push(n);
             }
         }
-        Ok(changes)
     }
 
     /// Notes the descendants of `node`, which became `display: none`, as
-    /// losing their styles. A descendant that read a query container makes
-    /// the pass fail.
-    fn clear_subtree(
-        &self,
-        map: &StyleMap,
-        node: NodeId,
-        changes: &mut Changes,
-    ) -> Result<(), FullReason> {
+    /// losing their styles.
+    fn clear_subtree(&self, map: &StyleMap, node: NodeId, changes: &mut Changes) {
         changes.cleared.push(node);
         let mut stack: Vec<NodeId> = self.doc.flat_element_children(node).collect();
         while let Some(n) = stack.pop() {
             if map.get(n).is_none() {
                 continue;
             }
-            if map.is_container_reader(n) {
-                return Err(FullReason::Containers);
-            }
             changes.touched.push(n);
             stack.extend(self.doc.flat_element_children(n));
         }
-        Ok(())
     }
 
     /// Applies the changes of the walk to `map`, runs the counter pass and
@@ -856,10 +923,13 @@ impl Styler<'_> {
             changed |= instances_changed;
             structural |= instances_changed;
         }
+        for &node in &changes.touched {
+            map.remove_container_reader(node);
+        }
         for &node in &changes.readers {
             map.add_container_reader(node);
         }
-        refresh_container_sizes(map, sizes);
+        renew_container_log(map, self.containers.log(), &changes.containers, sizes);
         if changed {
             map.recompute_hidden_contents();
         }
@@ -1044,8 +1114,28 @@ fn svg_content_hazard(doc: &Document, node: NodeId) -> bool {
     false
 }
 
-/// Sets the size of each container of the log to its current size: what a
-/// full restyle records now.
+/// Brings the container log of `map` up to date: the reads `walk` of the
+/// restyled elements ([`ContainerLog::renew`]), and the current size of each
+/// container, which a full restyle records now.
+fn renew_container_log(
+    map: &mut StyleMap,
+    walk: &ContainerLog,
+    renewed: &HashSet<NodeId>,
+    sizes: &ContainerSizes,
+) {
+    if map.container_log().is_empty() && walk.is_empty() {
+        return;
+    }
+    let mut log = std::mem::take(map.container_log_mut());
+    log.renew(walk, renewed, |node| {
+        map.get(node).is_some_and(|s| s.is_query_container())
+    });
+    map.set_container_log(log);
+    refresh_container_sizes(map, sizes);
+}
+
+/// Gives the container log the sizes `sizes`, which no value depends on where a
+/// size is another one: what a full restyle records.
 fn refresh_container_sizes(map: &mut StyleMap, sizes: &ContainerSizes) {
     if map.container_log().is_empty() {
         return;

@@ -284,22 +284,68 @@ fn query_containers() {
     let on = |id: &str| hover(Some(node(&doc, id)));
     // The reader of the container.
     let (result, _) = change_with(&doc, &st, &sizes, &hover(None), &on("x"));
-    assert_eq!(result, Restyle::Full(FullReason::Containers));
+    assert!(restyled(&result) > 0);
     // Outside the container: targeted; the log keeps its entries.
     let (result, _) = change_with(&doc, &st, &sizes, &hover(None), &on("y"));
     assert!(restyled(&result) > 0);
-    // The container itself changes.
-    let css = ".c { container-type: inline-size } .c:hover { color: red }";
+    // The container itself changes, in a way that its readers do not see.
+    let css = ".c { container-type: inline-size } .c:hover { background: red }";
     let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("c"));
-    assert_eq!(result, Restyle::Full(FullReason::Containers));
+    // The element and its child, which could inherit something.
+    assert_eq!(restyled(&result), 2);
 }
 
-/// An element that read a container is restyled by the targeted pass when its
-/// reads are in the log (the reads of the full pass before); one that reads
-/// something that the log lacks makes the pass fall back (ADR 0041, amendment
-/// of M20 step 7).
+/// A change of an element as a query container restyles what is below it, also
+/// the elements that read no container before.
 #[test]
-fn a_reader_that_reads_what_the_log_holds() {
+fn an_element_changes_as_a_query_container() {
+    let doc = parse_html(
+        "<!DOCTYPE html><div id=o class=o><div id=c class=c><p><b id=x class=x>x</b></p></div>\
+         </div><p id=y class=y>y</p>",
+    );
+    let mut sizes = ContainerSizes::new();
+    sizes.insert(node(&doc, "o"), 200.0, 100.0);
+    sizes.insert(node(&doc, "c"), 500.0, 100.0);
+    let on = |id: &str| hover(Some(node(&doc, id)));
+    for change in [
+        "container-type: inline-size",
+        "container-type: size",
+        "container-type: normal",
+        "container-name: n",
+        "container-name: m",
+        "display: inline",
+        "display: none",
+        "font-size: 40px",
+        "line-height: 40px",
+    ] {
+        for before in ["", "container: n / inline-size", "container: n / size"] {
+            for query in [
+                "(width > 300px)",
+                "(width > 10em)",
+                "(height > 5lh)",
+                "n",
+                "n (width > 1px)",
+            ] {
+                let css = format!(
+                    ".o {{ container: m / inline-size }} .c {{ {before} }} \
+                     .c:hover {{ {change} }} .x {{ margin-left: 10cqw }} \
+                     @container {query} {{ .x, .y {{ color: red }} }}"
+                );
+                let st = stylist(&doc, &css);
+                for (old, new) in [(hover(None), on("c")), (on("c"), hover(None))] {
+                    let (result, _) = change_with(&doc, &st, &sizes, &old, &new);
+                    // `.y` is outside and stays.
+                    assert!(restyled(&result) <= 4, "{css}: {result:?}");
+                }
+            }
+        }
+    }
+}
+
+/// An element that read a container is restyled by the targeted pass, whether
+/// or not the log has its reads (the reads of the full pass before).
+#[test]
+fn a_reader_reads_the_same_or_more() {
     let doc = parse_html(
         "<!DOCTYPE html><div id=c class=c><p id=x class=x>x</p><p id=z class=x>z</p></div>",
     );
@@ -322,17 +368,16 @@ fn a_reader_that_reads_what_the_log_holds() {
                @container (width > 300px) { .z { color: red } } \
                @container (width > 100px) { .x:hover { margin-left: 3px } }";
     let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
-    assert_eq!(result, Restyle::Full(FullReason::Containers));
+    assert!(restyled(&result) > 0, "{result:?}");
     // Units that the old pass did not read.
     let css = ".c { container-type: inline-size } .x:hover { width: 10cqw }";
     let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
-    assert_eq!(result, Restyle::Full(FullReason::Containers));
+    assert!(restyled(&result) > 0, "{result:?}");
 }
 
-/// Styles left at the bound of the container passes: the log does not hold
-/// the sizes of the last layout, so even a change outside the container
-/// restyles in full (a targeted pass would record the new sizes and keep
-/// the out-of-date query result of `.x`).
+/// A layout gave the container another size (a container pass of the engine,
+/// or styles left at the bound of the passes): the elements that read it are
+/// restyled with every other change, and only they.
 #[test]
 fn container_sizes_that_the_log_does_not_hold() {
     let doc = parse_html(
@@ -357,8 +402,13 @@ fn container_sizes_that_the_log_does_not_hold() {
         sizes: &sizes,
     };
     let result = restyle_states(&inputs, &hover(None), &new, &mut map);
-    assert_eq!(result, Restyle::Full(FullReason::Containers));
-    // With sizes that the log holds, the same change is targeted.
+    assert_eq!(restyled(&result), 2);
+    let full = compute_styles_with_containers(&doc, &st, &env, &new, &base(), &sizes);
+    assert_eq!(map.first_difference(&full), None);
+    // Nothing is left for the next restyle.
+    let result = restyle_states(&inputs, &new, &new, &mut map);
+    assert_eq!(restyled(&result), 0);
+    // With sizes that the log holds, only the change is restyled.
     let mut map =
         compute_styles_with_containers(&doc, &st, &env, &hover(None), &base(), &old_sizes);
     let mut sizes = ContainerSizes::new();
@@ -371,7 +421,7 @@ fn container_sizes_that_the_log_does_not_hold() {
         sizes: &sizes,
     };
     let result = restyle_states(&inputs, &hover(None), &new, &mut map);
-    assert!(restyled(&result) > 0);
+    assert_eq!(restyled(&result), 1);
 }
 
 #[test]

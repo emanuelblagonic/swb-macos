@@ -132,6 +132,29 @@ impl LayerTree {
         }
     }
 
+    /// Replaces all declarations by `events` (the sheets are other ones or in
+    /// another order). The nodes stay.
+    pub(crate) fn declare_again(&mut self, events: impl Iterator<Item = (u32, Option<u32>)>) {
+        self.clear_cache();
+        self.events.clear();
+        self.chains.clear();
+        self.chain_set.clear();
+        for (node, media) in events {
+            self.declare(node, media);
+        }
+    }
+
+    /// True if the tree was full: layers are missing.
+    pub(crate) fn is_limited(&self) -> bool {
+        self.warned
+    }
+
+    /// The layers that a matching declaration names (and those that they are
+    /// in), from the lowest to the highest rank.
+    pub(crate) fn order(&self, media: &[bool]) -> Vec<u32> {
+        self.traversal(media)
+    }
+
     fn clear_cache(&mut self) {
         *self.cache.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
     }
@@ -159,9 +182,19 @@ impl LayerTree {
     }
 
     fn compute_ranks(&self, media: &[bool]) -> Vec<u32> {
+        let mut ranks = vec![0; self.parents.len()];
+        for (rank, node) in (0..).zip(self.traversal(media)) {
+            ranks[node as usize] = rank;
+        }
+        ranks
+    }
+
+    /// The declared layers, each after its sublayers, in the order of their
+    /// first declaration.
+    fn traversal(&self, media: &[bool]) -> Vec<u32> {
         let count = self.parents.len();
         if count == 1 {
-            return vec![0];
+            return vec![UNLAYERED];
         }
         // The children of each node in the order of their first matching
         // declaration. A declaration of a nested layer declares its
@@ -187,8 +220,7 @@ impl LayerTree {
         // Post-order traversal: the children, then the node itself. An
         // explicit stack, because dotted names make the tree as deep as
         // the input is long.
-        let mut ranks = vec![0; count];
-        let mut next = 0;
+        let mut order = Vec::new();
         let mut stack: Vec<(u32, usize)> = vec![(UNLAYERED, 0)];
         while let Some(top) = stack.last_mut() {
             let (node, index) = *top;
@@ -196,12 +228,11 @@ impl LayerTree {
                 top.1 += 1;
                 stack.push((child, 0));
             } else {
-                ranks[node as usize] = next;
-                next += 1;
+                order.push(node);
                 stack.pop();
             }
         }
-        ranks
+        order
     }
 }
 

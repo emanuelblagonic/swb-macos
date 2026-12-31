@@ -230,7 +230,11 @@ Rules:
   can affect. Changes that the journal does not hold (another slot, a
   custom element that became defined) come as lists of nodes
   (`dom/src/noted.rs`), and a changed sheet of a shadow tree as the trees
-  whose scoped stylist is another one (ADR 0197). A targeted restyle (states, DOM changes and animation ticks,
+  whose scoped stylist is another one (ADR 0197). A sheet of the document that comes, goes or changes
+  keeps the rules of the others: the stylist has a part for each sheet (`style/src/stylist/parts.rs`),
+  `engine/src/document/document_styles.rs` gives it the new list
+  (`Stylist::update_sheets`, `style/src/stylist/update.rs`), and the restyle marks the elements that a rule which came or
+  went matches. A query container whose new size or style changes what its readers got marks those (ADR 0198). A targeted restyle (states, DOM changes and animation ticks,
   ADR 0044 section 9 and 17) also reports whether every changed style
   differs from its old one in *paint properties* only
   (`style/src/paint.rs`, `Restyle::Done::paint`). The layout then stays:
@@ -1029,8 +1033,8 @@ engine notes who started each load (`document/resource_entries.rs`), the
 bindings the calls of scripts, and `web/src/performance/resource.rs` makes
 the entries.
 
-Caches: the stylist keeps each sheet parsed (`SheetSlot::parsed`), so a
-rebuild of the stylist after a change builds only the rule index again
+Caches: the document keeps each sheet parsed (`SheetSlot::parsed`), and the
+stylist the rules of the sheets that did not change (ADR 0198)
 (the benchmark's `restart_pipeline` drops the parses too). Derived data
 records the DOM generation it was built for (`document/derived.rs`,
 `Derived<T>`): the base URL and the title (kept current by the drain; a

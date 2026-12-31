@@ -20,6 +20,7 @@ use crate::invalidation::{
     At, AttributeKeys, CHAIN_STATES, DOM_STATES, ElementKeys, InvalidationIndex, Key, KeySet,
     Planner,
 };
+use crate::stylist::RuleChanges;
 
 /// More connected entries than this since the styles: a full restyle
 /// (ADR 0042 section 5; the click steps of the fixtures have at most 493).
@@ -85,6 +86,8 @@ pub struct DomChanges {
     top_layer: HashSet<NodeId>,
     /// The hosts of the shadow trees whose style sheets changed.
     sheets: HashSet<NodeId>,
+    /// The changes of the rules of the document's sheets (ADR 0198).
+    rules: RuleChanges,
     /// The nodes with another parent in the flat tree, whose own insertion or
     /// removal is not recorded (they are in `roots` too).
     moved: Vec<NodeId>,
@@ -118,6 +121,7 @@ impl Default for DomChanges {
             text_parents: HashSet::new(),
             top_layer: HashSet::new(),
             sheets: HashSet::new(),
+            rules: RuleChanges::default(),
             moved: Vec::new(),
             flat_parents: HashSet::new(),
             states: HashSet::new(),
@@ -156,6 +160,7 @@ impl DomChanges {
             && self.text_parents.is_empty()
             && self.top_layer.is_empty()
             && self.sheets.is_empty()
+            && self.rules.is_empty()
             && self.flat_parents.is_empty()
             && self.states.is_empty()
     }
@@ -194,6 +199,29 @@ impl DomChanges {
         if self.full.is_none() {
             self.sheets.insert(host);
         }
+    }
+
+    /// Records that rules of the document's sheets came or went.
+    pub fn record_rules(&mut self, changes: RuleChanges) {
+        if self.full.is_some() {
+            return;
+        }
+        self.rules.add(changes);
+        if self.rules.is_everything() {
+            self.set_full(FullReason::Rules);
+        }
+    }
+
+    /// Records that the document's stylist was built again.
+    pub fn record_new_stylist(&mut self) {
+        if self.full.is_none() {
+            self.set_full(FullReason::Rules);
+        }
+    }
+
+    /// The changes of the rules of the document's sheets.
+    pub(crate) fn rules(&self) -> &RuleChanges {
+        &self.rules
     }
 
     /// Records changes of the flat tree that the journal does not hold.

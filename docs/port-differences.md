@@ -195,6 +195,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   `engine/src/document/shadow_styles.rs`): all systems, ADR 0197. In the original a change in a shadow tree, a slot or a custom element
   restyles the document, and rules like `:is(.a, .b)` or `:root:has(…) .x` restyle all that they could reach. On eight real pages the
   styles take 43 % of the time together, and the whole work of the page 82 %.
+- A sheet that arrives, changes or goes restyles the elements that its rules match, and a query container that changes those that
+  read it (`style/src/stylist/`, `engine/src/document/document_styles.rs`): all systems, ADR 0198. In the original both restyle the
+  document, and the first builds all rules again.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -497,6 +500,8 @@ code or in the GPU process.
   before and are right now: a child that a script removes before its parent loses a class that a `:has()` rule reads; the siblings (`+`, `~`)
   of a removed child of a shadow root; and `:focus-within` and `:hover` above a node that leaves a shadow root. One case was wrong in the
   full computation: on a page that ends with a shadow tree, the rules of the page did not apply to the copies of `<use>` elements.
+- A running transition goes on when a script removes the rule with `transition`, and `transition: none` ends it, also if other elements
+  have the same rules (ADR 0198). Before, such an element took the style of a sibling and showed the end value at once.
 - The text of fields and selects ends at the content box, `text-overflow: ellipsis` cuts it, and `::placeholder` has a box to which opacity,
   transforms, background, border, padding, shadow, outline and text decoration apply (`layout/src/control/parts.rs`).
 - A text field and a select have the height of a line of their first font, also when the text has characters of another font (Chinese, emoji)

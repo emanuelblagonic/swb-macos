@@ -1,6 +1,7 @@
 # ADR 0038: Container queries
 
-- Status: accepted
+- Status: accepted. Amended by ADR 0198 (2026-12-31): a pass after a layout restyles the elements that read a container with another
+  result, not the document.
 - Date: 2026-11-14
 
 ## Context

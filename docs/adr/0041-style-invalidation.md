@@ -1,6 +1,7 @@
 # ADR 0041: Style invalidation for element states
 
-- Status: accepted (2026-11-15)
+- Status: accepted (2026-11-15). Amended by ADR 0198 (2026-12-31): a query container that changes restyles its readers, not the document,
+  and the container log may have more than the styles read.
 - Date: 2026-11-15
 
 ## Context

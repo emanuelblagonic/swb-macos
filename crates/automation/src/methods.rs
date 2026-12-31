@@ -413,13 +413,13 @@ fn info(page: &mut Page) -> Value {
         "javascript": page.javascript(),
         "documentJavascript": page.document_has_scripting(),
         "frames": page.frame_count(),
-        "flushes": flushes_json(page.flush_counters()),
+        "flushes": flushes_json(&page.flush_counters()),
     })
 }
 
 /// The style and layout runs of the document (ADR 0028 section 9): counts
 /// and milliseconds, all runs and those that script queries forced.
-fn flushes_json(c: FlushCounters) -> Value {
+fn flushes_json(c: &FlushCounters) -> Value {
     let ms = |d: Duration| (d.as_secs_f64() * 1e6).round() / 1e3;
     json!({
         "style": c.style_runs,

@@ -239,10 +239,15 @@ impl StyleMap {
         self.container_readers.insert(node);
     }
 
-    /// True if the style of `node` or of its pseudo-elements read a query
+    /// Forgets that the style of `node` read a query container.
+    pub(crate) fn remove_container_reader(&mut self, node: NodeId) {
+        self.container_readers.remove(&node);
+    }
+
+    /// The elements whose styles or pseudo-element styles read a query
     /// container.
-    pub(crate) fn is_container_reader(&self, node: NodeId) -> bool {
-        !self.container_readers.is_empty() && self.container_readers.contains(&node)
+    pub(crate) fn container_readers(&self) -> &HashSet<NodeId> {
+        &self.container_readers
     }
 
     /// Records what `counters::resolve` did: it wrote counter text, and it

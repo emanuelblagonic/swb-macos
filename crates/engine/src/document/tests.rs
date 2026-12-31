@@ -238,7 +238,7 @@ fn inserted_and_removed_sheets() {
     assert_eq!(loads(&doc, "style"), ["style https://a.test/dir/a.css"]);
     assert_eq!(doc.sheets.len(), 2);
     assert_eq!(doc.sheets.get(0).unwrap().owner, link);
-    assert!(doc.stylist.is_none(), "a new sheet marks the stylist dirty");
+    assert!(doc.sheets_dirty, "a new sheet marks the stylist dirty");
     // A moved link keeps its sheet and does not load again.
     doc.change_dom(|dom| dom.append_child(head, link)).unwrap();
     assert_eq!(doc.sheets.get(1).unwrap().owner, link);
@@ -286,12 +286,13 @@ fn style_text_changes_reparse_only_that_sheet() {
     let text = doc.dom().children(element(&doc, "b")).next().unwrap();
     doc.change_dom(|dom| dom.set_data(text, "p{margin:1px}"))
         .unwrap();
-    assert!(doc.stylist.is_none());
+    assert!(doc.sheets_dirty);
     assert_eq!(doc.sheets.get(1).unwrap().css(), Some("p{margin:1px}"));
     // The old sheet left its owner (a script that holds it sees that).
     assert_eq!(old.borrow().owner, None);
     doc.update_style();
-    // The stylist was built again from the kept parse of the first sheet.
+    assert!(!doc.sheets_dirty);
+    // The stylist took the change with the kept parse of the first sheet.
     assert_eq!(rules(&doc, 0), a);
     assert!(rules(&doc, 1).is_some_and(|r| Some(r) != b));
 }

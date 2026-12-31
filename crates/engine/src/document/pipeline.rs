@@ -18,11 +18,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use swb_css::{MediaEnvironment, MediaQueryList};
+use swb_css::MediaEnvironment;
 use swb_layout::{BoxContent, FragmentRef, LayoutInput, LayoutMemory, Point};
 use swb_net::Url;
 use swb_paint::{DisplayList, NoHighlights, Pixmap, RasterParams, Scrolling};
-use swb_style::Stylist;
 use swb_text::FontContext;
 
 use super::changes::SheetChanges;
@@ -87,6 +86,8 @@ enum RestylePath {
     State,
     /// DOM changes, and the state changes since the styles (ADR 0042).
     Dom,
+    /// The sizes that a layout gave the query containers (ADR 0198).
+    Containers,
 }
 
 impl RestylePath {
@@ -95,6 +96,7 @@ impl RestylePath {
         match self {
             RestylePath::State => "a state change",
             RestylePath::Dom => "DOM changes",
+            RestylePath::Containers => "a container pass",
         }
     }
 }
@@ -123,7 +125,8 @@ pub(crate) enum Rendering {
 
 impl DocumentState {
     /// Drops the stylist, the styles and everything after them (the
-    /// stylist is dirty). The parsed sheets stay.
+    /// stylist is dirty). The parsed sheets stay. When only sheets changed, see
+    /// [`DocumentState::invalidate_document_sheets`].
     pub(crate) fn invalidate_style(&mut self) {
         self.stylist = None;
         self.web_fonts.env = None;
@@ -151,7 +154,7 @@ impl DocumentState {
         if scope.is_some_and(|scope| scope != swb_dom::NodeId::DOCUMENT) {
             self.invalidate_shadow_sheets();
         } else {
-            self.invalidate_style();
+            self.invalidate_document_sheets();
         }
     }
 
@@ -181,15 +184,24 @@ impl DocumentState {
         }
     }
 
-    /// Invalidates what the DOM changes of one drain affect: everything
-    /// from the stylist on if a sheet changed (`sheets`), else the styles for
-    /// a targeted restyle if a change is in the document.
+    /// Invalidates what the DOM changes of one drain affect: the rules of the
+    /// sheets that changed (`sheets`), and the styles for a targeted restyle if
+    /// a change is in the document.
     pub(super) fn invalidate_for_batch(&mut self, sheets: SheetChanges, in_document: bool) {
-        if sheets.document {
+        if sheets.base_url {
             self.invalidate_style();
-        } else if sheets.shadow {
+            return;
+        }
+        if sheets.document {
+            self.invalidate_document_sheets();
+        }
+        if sheets.shadow {
             self.invalidate_shadow_sheets();
-        } else if in_document {
+        }
+        if sheets.document || sheets.shadow {
+            return;
+        }
+        if in_document {
             self.invalidate_styles_for_dom();
         } else if self.styles.is_some() {
             // Changes outside the document only, with current styles: nothing
@@ -321,6 +333,7 @@ impl DocumentState {
         match path {
             RestylePath::State => &mut self.flushes.state_restyles,
             RestylePath::Dom => &mut self.flushes.dom_restyles,
+            RestylePath::Containers => &mut self.flushes.container_restyles,
         }
     }
 
@@ -369,14 +382,14 @@ impl DocumentState {
         marked.extend(std::mem::take(&mut self.owed_marks));
         let none = swb_style::DomChanges::default();
         let dom = match path {
-            RestylePath::State => &none,
+            RestylePath::State | RestylePath::Containers => &none,
             RestylePath::Dom => &self.dom_changes,
         };
         // A restyle for the animation ticks alone is a style change event
         // only for the elements whose parent's style changed in it (ADR 0044
         // sections 3 and 20): the animated elements themselves start no
         // transition.
-        let event = path == RestylePath::Dom
+        let event = path != RestylePath::State
             || !self.style_states.changes(&self.states).is_empty()
             || !self.queried_styles.is_empty();
         let transitions = Some(swb_style::TransitionInputs {
@@ -516,8 +529,8 @@ impl DocumentState {
 
     /// The engine's check mode (debug builds, tests only): after a targeted
     /// restyle, a full restyle must give the same result (ADR 0041 section
-    /// 6). If shadow trees have sheets, the full restyle has a new stylist
-    /// (ADR 0197).
+    /// 6). If sheets changed since the stylist was built, or shadow trees have
+    /// sheets, the full restyle has a new stylist (ADR 0197, ADR 0198).
     #[cfg(debug_assertions)]
     fn check_targeted_restyle(&mut self, map: &swb_style::StyleMap) {
         if !super::restyle_check::enabled() {
@@ -525,14 +538,16 @@ impl DocumentState {
         }
         let env = self.media_environment();
         let mut new = None;
-        if self.shadow_scopes.any()
+        if (self.shadow_scopes.any() || self.flushes.sheet_updates > 0)
             && let Some(kept) = self.stylist.take()
         {
             let scopes = std::mem::take(&mut self.shadow_scopes);
+            let sheets = std::mem::take(&mut self.styled_sheets);
             let flushes = self.flushes;
             self.ensure_stylist(&env);
             new = self.stylist.replace(kept);
             self.shadow_scopes = scopes;
+            self.styled_sheets = sheets;
             self.flushes = flushes;
         }
         let Some(kept) = &self.stylist else {
@@ -856,9 +871,9 @@ impl DocumentState {
         let laid_out = self.lay_out_with_fonts(fonts);
         // Container queries (ADR 0038 section 4): a layout that gives the
         // query containers sizes that change a query result or a unit
-        // makes the styles and the layout run again, at most
-        // `MAX_CONTAINER_PASSES` times. Each pass is a whole restyle and
-        // layout; a page whose styles read no container never loops.
+        // makes the styles of the elements that read those containers and the
+        // layout run again, at most `MAX_CONTAINER_PASSES` times; a page whose
+        // styles read no container never loops.
         let mut passes = 0;
         while laid_out && self.fragments.is_some() && self.containers_changed() {
             if passes == MAX_CONTAINER_PASSES {
@@ -872,15 +887,7 @@ impl DocumentState {
             }
             passes += 1;
             self.flushes.container_passes = self.flushes.container_passes.saturating_add(1);
-            let Some(old) = self.styles.take() else {
-                break;
-            };
-            self.compute_styles_from(Some(&old));
-            if self
-                .styles
-                .as_ref()
-                .is_some_and(|new| new.same_styles(&old))
-            {
+            if !self.restyle_container_readers() {
                 break;
             }
             self.invalidate_layout();
@@ -910,6 +917,27 @@ impl DocumentState {
             // scroll already.
             self.pending_scroll = None;
         }
+    }
+
+    /// The style run of a container pass: the elements whose styles read a
+    /// query container whose size changes them, or the whole document if the
+    /// targeted restyle cannot handle it. Returns true if a style changed.
+    fn restyle_container_readers(&mut self) -> bool {
+        let Some(mut map) = self.styles.take() else {
+            return false;
+        };
+        if let Some(layout) = self.run_targeted(&mut map, RestylePath::Containers) {
+            self.styles = Some(map);
+            if self.frame && self.update_canvas_text() {
+                self.compute_styles();
+                return true;
+            }
+            return !matches!(layout, LayoutAfter::Keep);
+        }
+        self.compute_styles_from(Some(&map));
+        self.styles
+            .as_ref()
+            .is_some_and(|new| !new.same_styles(&map))
     }
 
     /// Lays out the document, up to [`MAX_LAYOUT_PASSES`] times while web
@@ -1230,24 +1258,41 @@ impl DocumentState {
 
     /// True if the stylist has the rules of the current sheets.
     pub(super) fn stylist_is_current(&mut self) -> bool {
-        self.stylist.is_some() && !self.scopes_dirty && !self.adopted.out_of_date(&self.dom)
+        self.stylist.is_some()
+            && !self.sheets_dirty
+            && !self.scopes_dirty
+            && !self.adopted.out_of_date(&self.dom)
     }
 
-    /// Builds the stylist if it is dirty, from the parsed sheets (a sheet
-    /// is parsed once, at its first use). If only the sheets of shadow trees
-    /// changed, the scoped stylists of the others stay, and `dom_changes`
-    /// gets the hosts whose sheets are other ones.
+    /// Brings the stylist up to date if it is dirty, from the parsed sheets (a
+    /// sheet is parsed once, at its first use). The rules and the scoped
+    /// stylists of the sheets that did not change stay, and `dom_changes` gets
+    /// the rules that did and the hosts whose sheets are other ones.
     pub(super) fn ensure_stylist(&mut self, env: &MediaEnvironment) {
         if self.stylist_is_current() {
             return;
         }
         let started = Instant::now();
-        if let Some(mut stylist) = self.stylist.take() {
+        let mut kept = self.stylist.take();
+        if self.sheets_dirty
+            && let Some(stylist) = &mut kept
+        {
+            if self.update_document_stylist(stylist, env) {
+                self.sheets_dirty = false;
+                self.flushes.sheet_updates = self.flushes.sheet_updates.saturating_add(1);
+            } else {
+                log::debug!("style: the sheets of the document changed: a new stylist");
+                kept = None;
+                self.web_fonts.env = None;
+                self.dom_changes.record_new_stylist();
+            }
+        }
+        if let Some(mut stylist) = kept {
             let changed = self.assign_shadow_scopes(&mut stylist, env);
             self.stylist = Some(stylist);
             self.scopes_dirty = false;
             log::debug!(
-                "style: the sheets of {} shadow trees changed: {:?}",
+                "style: the stylist is up to date ({} shadow trees changed): {:?}",
                 changed.len(),
                 started.elapsed()
             );
@@ -1259,53 +1304,8 @@ impl DocumentState {
             self.flushes.stylist(started.elapsed());
             return;
         }
-        let mut stylist = Stylist::new(self.dom.quirks_mode);
-        stylist.set_animations(self.animations_enabled);
-        stylist.share_registry(&self.last_registry);
-        for index in 0..self.sheets.len() {
-            // The sheets of shadow trees go to their trees' stylists.
-            if self
-                .sheets
-                .get(index)
-                .is_some_and(|slot| slot.scope != swb_dom::NodeId::DOCUMENT)
-            {
-                continue;
-            }
-            // A sheet that was not made and does not apply (its `media`
-            // attribute does not match) stays unparsed, as before the CSSOM
-            // (a script that reads it makes it). A disabled sheet exists
-            // already: `disabled` is a property of the sheet object.
-            if let Some(slot) = self.sheets.get(index)
-                && !slot.has_sheet()
-                && slot
-                    .media
-                    .as_deref()
-                    .is_some_and(|m| !MediaQueryList::parse_str(m).matches(env))
-            {
-                continue;
-            }
-            if self.sheets.get(index).is_none_or(|s| !s.is_settled()) {
-                continue;
-            }
-            let Some(sheet) = self.cssom_sheet(index) else {
-                continue;
-            };
-            let sheet = sheet.borrow();
-            if sheet.disabled || !sheet.media.matches(env) {
-                continue;
-            }
-            if let Some(slot) = self.sheets.get(index) {
-                stylist.add_cssom_sheet(&sheet, &slot.base_url);
-            }
-        }
-        // The document's adopted sheets come after its other sheets and
-        // join their layer order (measured in feature 1 and 5c-2).
-        for sheet in self.adopted.document_sheets(env) {
-            let sheet = sheet.borrow();
-            if let Some(base) = sheet.constructed_base_url() {
-                stylist.add_cssom_sheet(&sheet, base);
-            }
-        }
+        let mut stylist = self.build_document_stylist(env);
+        self.sheets_dirty = false;
         self.shadow_scopes = super::shadow_styles::ShadowScopes::default();
         self.assign_shadow_scopes(&mut stylist, env);
         self.scopes_dirty = false;

@@ -28,9 +28,9 @@
 //! whether units read its size. The engine compares it with the sizes of
 //! the next layout ([`ContainerLog::holds`]).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
+use foldhash::{HashMap, HashMapExt, HashSet};
 use swb_css::{ComponentValue, ContainerCondition, ContainerSize, MediaEnvironment};
 use swb_dom::NodeId;
 
@@ -127,20 +127,76 @@ impl ContainerLog {
     /// new layout: for each container whose size changed, no unit read its
     /// size and every logged condition gives the same result.
     pub fn holds(&self, sizes: &ContainerSizes) -> bool {
-        self.entries.iter().all(|(&node, entry)| {
-            let new = sizes.get(node);
-            if new == entry.size {
-                return true;
-            }
-            if entry.units {
-                return false;
-            }
-            let size = self.container_size(new, entry);
-            entry
+        self.entries
+            .iter()
+            .all(|(&node, entry)| self.entry_holds(node, entry, sizes))
+    }
+
+    /// [`ContainerLog::holds`] for the container `node`.
+    fn entry_holds(&self, node: NodeId, entry: &LogEntry, sizes: &ContainerSizes) -> bool {
+        let new = sizes.get(node);
+        if new == entry.size {
+            return true;
+        }
+        if entry.units {
+            return false;
+        }
+        let size = self.container_size(new, entry);
+        entry
+            .conditions
+            .iter()
+            .all(|(condition, result)| condition.evaluate(&size) == *result)
+    }
+
+    /// The logged containers for which [`ContainerLog::holds`] is not true
+    /// with `sizes`: what their readers got is out of date.
+    pub(crate) fn outdated(&self, sizes: &ContainerSizes) -> HashSet<NodeId> {
+        self.entries
+            .iter()
+            .filter(|&(&node, entry)| !self.entry_holds(node, entry, sizes))
+            .map(|(&node, _)| node)
+            .collect()
+    }
+
+    /// Takes out the entries of `containers`, which no element reads any more.
+    pub(crate) fn forget(&mut self, containers: &HashSet<NodeId>) {
+        self.entries.retain(|node, _| !containers.contains(node));
+    }
+
+    /// Brings the log up to date after a targeted restyle whose walk read
+    /// `walk`. The entries of the containers of `renewed` go first: all
+    /// their readers were restyled, so `walk` has all their reads. So do
+    /// those of the nodes for which `is_container` is false now. The other
+    /// entries get the new reads and keep what may no longer be read (a later
+    /// size change then restyles more readers than needed).
+    pub(crate) fn renew(
+        &mut self,
+        walk: &ContainerLog,
+        renewed: &HashSet<NodeId>,
+        is_container: impl Fn(NodeId) -> bool,
+    ) {
+        self.entries
+            .retain(|node, _| !renewed.contains(node) && is_container(*node));
+        for (&node, read) in &walk.entries {
+            let Some(entry) = self.entries.get_mut(&node) else {
+                self.entries.insert(node, read.clone());
+                continue;
+            };
+            entry.units |= read.units;
+            let known: HashSet<(*const ContainerCondition, bool)> = entry
                 .conditions
                 .iter()
-                .all(|(condition, result)| condition.evaluate(&size) == *result)
-        })
+                .map(|(c, result)| (Arc::as_ptr(c), *result))
+                .collect();
+            for read in &read.conditions {
+                // (Equal ones can come from a stylist that was built again.)
+                if !known.contains(&(Arc::as_ptr(&read.0), read.1))
+                    && !entry.conditions.contains(read)
+                {
+                    entry.conditions.push(read.clone());
+                }
+            }
+        }
     }
 
     /// Sets the size of each logged container to `size(container)`: what a
@@ -153,23 +209,9 @@ impl ContainerLog {
 
     /// True if this log records every read of `other` (the container, a
     /// unit read if `other` has one, and each condition with its result),
-    /// and perhaps more. A targeted restyle (ADR 0041, amendment of M20 step
-    /// 7) restyles elements that read containers: the log that the map
-    /// keeps must hold what they read, and may hold what they no longer
-    /// read (a later size change then restyles in full, which is right).
-    /// The sizes are not compared: the pass ran with sizes that the old log
-    /// holds, so the results equal.
-    pub(crate) fn holds_reads_of(&self, other: &ContainerLog) -> bool {
-        self.holds_reads(other, Arc::ptr_eq)
-    }
-
-    /// [`ContainerLog::holds_reads_of`] with the comparison `same` of two
-    /// conditions.
-    fn holds_reads(
-        &self,
-        other: &ContainerLog,
-        same: fn(&Arc<ContainerCondition>, &Arc<ContainerCondition>) -> bool,
-    ) -> bool {
+    /// and perhaps more. The sizes are not compared. The conditions are
+    /// compared by value: the logs may be those of two stylists.
+    fn holds_reads_of(&self, other: &ContainerLog) -> bool {
         other.entries.iter().all(|(node, b)| {
             self.entries.get(node).is_some_and(|a| {
                 (a.units || !b.units)
@@ -177,20 +219,18 @@ impl ContainerLog {
                     && a.fonts == b.fonts
                     && b.conditions
                         .iter()
-                        .all(|(c, r)| a.conditions.iter().any(|(x, s)| same(x, c) && s == r))
+                        .all(|(c, r)| a.conditions.iter().any(|(x, s)| x == c && s == r))
             })
         })
     }
 
     /// True if this log has all the reads of `other` with the same sizes: what
-    /// a targeted restyle may leave against a full one (see
-    /// [`ContainerLog::holds_reads_of`]). For the tests that compare them;
-    /// the full restyle may have a stylist of its own, so the conditions are
-    /// compared by value.
+    /// a targeted restyle may leave against a full one. For the tests that
+    /// compare them.
     pub(crate) fn same_or_wider(&self, other: &ContainerLog) -> bool {
         self.root_font_size == other.root_font_size
             && self.viewport == other.viewport
-            && self.holds_reads(other, |a, b| a == b)
+            && self.holds_reads_of(other)
             && other
                 .entries
                 .iter()
@@ -226,6 +266,25 @@ impl Fonts {
                 .resolve(style.font_size)
                 .unwrap_or(style.font_size * 1.2),
         }
+    }
+}
+
+/// True if the change of an element's style from `old` (`None` for an element
+/// that had none) to `new` changes what the elements below read of it as a
+/// query container: whether it is one, its names, its axes, whether its box
+/// has a size for queries, and the font of its `em` and `lh`.
+pub(crate) fn container_changed(old: Option<&ComputedStyle>, new: &ComputedStyle) -> bool {
+    let old = old.filter(|old| old.is_query_container());
+    let new = Some(new).filter(|new| new.is_query_container());
+    match (old, new) {
+        (None, None) => false,
+        (Some(old), Some(new)) => {
+            old.size_container_axes() != new.size_container_axes()
+                || old.container_name != new.container_name
+                || old.size_containment_applies() != new.size_containment_applies()
+                || Fonts::of(old) != Fonts::of(new)
+        }
+        _ => true,
     }
 }
 
@@ -301,6 +360,18 @@ impl<'a> Containers<'a> {
         std::mem::take(&mut self.read)
     }
 
+    /// True if something read a query container since the last
+    /// [`Containers::take_read`].
+    pub(crate) fn has_read(&self) -> bool {
+        self.read
+    }
+
+    /// Notes a read that the log has already (of a style from the sharing
+    /// cache).
+    pub(crate) fn note_read(&mut self) {
+        self.read = true;
+    }
+
     /// Sets the root font size (for `rem` in queries) once the root is
     /// styled.
     pub(crate) fn set_root_font_size(&mut self, size: f32) {
@@ -338,9 +409,9 @@ impl<'a> Containers<'a> {
         self.stack.last().map(|e| e.node)
     }
 
-    /// True if `log` records every read of this walk so far.
-    pub(crate) fn reads_are_in(&self, log: &ContainerLog) -> bool {
-        log.holds_reads_of(&self.log)
+    /// What the walk read so far.
+    pub(crate) fn log(&self) -> &ContainerLog {
+        &self.log
     }
 
     /// Takes the log of the walk.
@@ -609,13 +680,13 @@ mod tests {
             !one.holds_reads_of(&both),
             "a condition and the units are missing"
         );
-        // A condition with the other result, or an equal condition that is
-        // another object (conditions compare by address), is not held.
+        // A condition with the other result is not held; an equal condition of
+        // another stylist is.
         let flipped = log_of(a, size, &[(&narrow, true)], false);
         assert!(!both.holds_reads_of(&flipped));
         let copy = Arc::new(ContainerCondition::parse_str("(width < 100px)").unwrap());
         let other_object = log_of(a, size, &[(&copy, false)], false);
-        assert!(!both.holds_reads_of(&other_object));
+        assert!(both.holds_reads_of(&other_object));
         // A unit read is held only by a log with a unit read.
         let units = log_of(a, size, &[], true);
         assert!(both.holds_reads_of(&units));

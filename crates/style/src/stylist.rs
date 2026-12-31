@@ -41,6 +41,9 @@
 //! rules and `::part()` rules. The document's stylist keeps no `:host` and
 //! `::slotted()` rules: they match nothing there.
 
+mod parts;
+mod update;
+
 use std::borrow::Cow;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
@@ -67,6 +70,10 @@ use crate::parse::ParserContext;
 use crate::properties::{DeclarationBlock, is_supported};
 use crate::registered::{LastRegistry, Registration, Registry};
 use crate::style_map::PseudoKind;
+use parts::Part;
+pub use parts::SheetPart;
+pub(crate) use update::ChangedRules;
+pub use update::{RuleChanges, SheetsUpdate};
 
 /// The most components of the resolved selectors of all nested rules of a stylist (CSS
 /// Nesting): each `&` stands for the selectors of the parent rule, so that a short sheet can
@@ -154,9 +161,31 @@ pub(crate) struct Rule {
     /// element have `content: normal` and no box, and the cascade skips
     /// them (ADR 0007, "The `content` flag").
     pub(crate) sets_content: bool,
+    /// True if a declaration of the rule sets a `transition-*` longhand.
+    sets_transitions: bool,
 }
 
+/// The `@media` chain of a rule that is gone ([`Stylist::remove_rule`]): no
+/// environment matches it.
+const GONE: u32 = u32::MAX;
+
 impl Rule {
+    /// Sets the place of the rule in the source order.
+    fn set_order(&mut self, order: u32) {
+        self.sort_key = (self.sort_key & !u64::from(u32::MAX)) | u64::from(order);
+    }
+
+    /// True if both rules match the same elements and give them the same
+    /// declarations with the same precedence, but for the source order.
+    fn is_same(&self, other: &Rule) -> bool {
+        self.layer == other.layer
+            && self.media == other.media
+            && self.container == other.container
+            && self.origin == other.origin
+            && (Arc::ptr_eq(&self.block, &other.block) || self.block == other.block)
+            && self.selector == other.selector
+    }
+
     /// The full cascade sort key of normal declarations: origin, layer rank
     /// (`ranks` from [`Stylist::layer_ranks`]), specificity, source order.
     fn cascade_key(&self, ranks: &[u32]) -> (CascadeOrigin, u32, u64) {
@@ -188,6 +217,17 @@ struct RuleMap {
 }
 
 impl RuleMap {
+    /// Puts the rule `index` under the keys of the subject of `selector`.
+    fn insert_selector(&mut self, selector: &Selector, index: u32, quirks: bool) {
+        match selector.bucket_key() {
+            BucketKey::Class(first) => {
+                let class = self.rarest_class(first, selector.subject_classes(), quirks);
+                self.insert(BucketKey::Class(class), index, quirks);
+            }
+            _ => self.insert_all(&selector.bucket_keys(), index, quirks),
+        }
+    }
+
     /// Puts the rule `index` under each of `keys` (of which an element that
     /// matches has one), or under those for all elements if there are none.
     fn insert_all(&mut self, keys: &[BucketKey<'_>], index: u32, quirks: bool) {
@@ -418,7 +458,24 @@ pub struct Stylist {
     nested_components: usize,
     /// True once the stylist has warned about nested rules that it ignores.
     nested_warned: bool,
+    /// The rules, in the order in which they were added. One of a sheet that
+    /// is gone stays, in the `@media` chain [`GONE`].
     rules: Vec<Rule>,
+    /// The number of rules that are gone.
+    gone: usize,
+    /// The length of the text of their selectors and of all `@media` and
+    /// `@container` conditions, which stay: about their memory.
+    kept_text: usize,
+    /// What the stylist has of each sheet, in cascade order: first the
+    /// user-agent sheets (one part, not in a scoped stylist).
+    parts: Vec<Part>,
+    /// The part of the sheet that is being added.
+    part: Part,
+    /// The number of the next part.
+    next_part: u32,
+    /// `Some` while the rules of a sheet are only collected, to compare them
+    /// with those that its part has ([`SheetsUpdate::replace`]).
+    collected: Option<Vec<Rule>>,
     element_rules: RuleMap,
     before_rules: RuleMap,
     after_rules: RuleMap,
@@ -434,9 +491,14 @@ pub struct Stylist {
     /// Chains of media query lists (nested `@media`); each rule refers to
     /// one chain.
     media_chains: Vec<Vec<u32>>,
+    /// The chains by their parent chain and the text of their last list: equal
+    /// `@media` rules share one, in all sheets.
+    media_index: HashMap<(Option<u32>, String), u32>,
     /// Chains of `@container` conditions (nested `@container`); each rule
     /// inside `@container` refers to one chain (ADR 0038).
     container_chains: Vec<Arc<[Arc<ContainerCondition>]>>,
+    /// As [`Stylist::media_index`], of the `@container` chains.
+    container_index: HashMap<(Option<u32>, String), u32>,
     /// True if some rule's declarations use container query units.
     container_units: bool,
     /// True if a rule for a pseudo-element sets a `transition-*` longhand.
@@ -446,15 +508,10 @@ pub struct Stylist {
     next_order: u32,
     /// The element states that any selector depends on.
     state_dependencies: ElementState,
-    /// The valid `@font-face` rules in document order, with their media
-    /// chain.
-    font_faces: Vec<(FontFace, Option<u32>)>,
+    /// The number of `@font-face` rules of all parts.
+    font_faces: usize,
     /// True if `@font-face` rules beyond [`MAX_FONT_FACES`] were ignored.
     font_faces_truncated: bool,
-    /// The valid `@property` rules in document order, with their media
-    /// chain (ADR 0038, section "7b"). Rules of shadow trees' sheets and
-    /// inside `@container` do not register.
-    registrations: Vec<(Registration, Option<u32>)>,
     /// [`Stylist::registry`] when no registration depends on `@media`.
     registry_cache: OnceLock<Option<Arc<Registry>>>,
     /// See [`Stylist::share_registry`].
@@ -485,8 +542,7 @@ pub struct Stylist {
     /// gone: their entries restyle more than needed, until the index is
     /// built again.
     gone_rules: usize,
-    /// The `@keyframes` rules in document order (ADR 0044, M13 feature
-    /// 3a), with their keyframe sets once built.
+    /// The lookup of the `@keyframes` rules (ADR 0044, M13 feature 3a).
     keyframes: Keyframes,
 }
 
@@ -498,21 +554,22 @@ struct Scoped {
     _hold: Hold,
 }
 
-/// The `@keyframes` rules of a stylist and their resolved sets.
+/// The index of a part and the index of a `@keyframes` rule in it.
+type RulePlace = (usize, usize);
+
+/// The `@keyframes` rules of a stylist by name and their resolved sets.
 #[derive(Debug, Default)]
 struct Keyframes {
-    /// The rules in document order.
-    rules: Vec<KeyframesEntry>,
-    /// The rules of each name, in document order; built at the first
-    /// lookup.
-    by_name: OnceLock<HashMap<Arc<str>, Vec<usize>>>,
-    /// The resolved set of each rule that a lookup chose (by index into
-    /// `rules`); built at the first lookup of the rule.
-    sets: Mutex<HashMap<usize, Arc<KeyframeSet>>>,
+    /// The rules of each name, in document order, as the index of the part and
+    /// the index in it; built at the first lookup.
+    by_name: OnceLock<HashMap<Arc<str>, Vec<RulePlace>>>,
+    /// The resolved set of each rule that a lookup chose (by its part and the
+    /// index in it); built at the first lookup of the rule.
+    sets: Mutex<HashMap<(SheetPart, usize), Arc<KeyframeSet>>>,
 }
 
 /// One `@keyframes` rule and where it is.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct KeyframesEntry {
     rule: Arc<swb_css::KeyframesRule>,
     /// The context to parse its declarations with (the sheet's base URL).
@@ -582,6 +639,7 @@ impl Stylist {
             Scope::default(),
             None,
         );
+        stylist.close_part(None);
         stylist
     }
 
@@ -594,6 +652,12 @@ impl Stylist {
             quirks: quirks == swb_dom::QuirksMode::Quirks,
             animations: true,
             rules: Vec::new(),
+            gone: 0,
+            kept_text: 0,
+            parts: Vec::new(),
+            part: Part::default(),
+            next_part: 0,
+            collected: None,
             element_rules: RuleMap::default(),
             before_rules: RuleMap::default(),
             after_rules: RuleMap::default(),
@@ -604,7 +668,9 @@ impl Stylist {
             no_rules: RuleMap::default(),
             media_lists: Vec::new(),
             media_chains: Vec::new(),
+            media_index: HashMap::new(),
             container_chains: Vec::new(),
+            container_index: HashMap::new(),
             container_units: false,
             pseudo_transitions: false,
             nested_components: 0,
@@ -612,9 +678,8 @@ impl Stylist {
             layers: LayerTree::default(),
             next_order: 0,
             state_dependencies: ElementState::empty(),
-            font_faces: Vec::new(),
+            font_faces: 0,
             font_faces_truncated: false,
-            registrations: Vec::new(),
             registry_cache: OnceLock::new(),
             last_registry: LastRegistry::default(),
             dark_canvas_text: false,
@@ -797,7 +862,7 @@ impl Stylist {
 
     /// Adds an author stylesheet. Relative `url()` values resolve against
     /// `base_url`. Sheets must be added in document order.
-    pub fn add_author_sheet(&mut self, sheet: &Stylesheet, base_url: &Url) {
+    pub fn add_author_sheet(&mut self, sheet: &Stylesheet, base_url: &Url) -> SheetPart {
         let cx = ParserContext::author(Some(Arc::new(base_url.clone())), self.quirks);
         self.add_rules(
             &sheet.rules,
@@ -806,6 +871,7 @@ impl Stylist {
             Scope::default(),
             None,
         );
+        self.close_part(cx.base_url)
     }
 
     /// The element states that some selector depends on. When other
@@ -960,7 +1026,9 @@ impl Stylist {
         if self.nested_components > MAX_NESTED_COMPONENTS {
             return false;
         }
-        self.nested_components += list.total_components();
+        let components = list.total_components();
+        self.nested_components += components;
+        self.part.nested_components += components;
         let fits = self.nested_components <= MAX_NESTED_COMPONENTS;
         if !fits {
             self.warn_nested("too many selectors; the nested rules from here on are ignored");
@@ -984,7 +1052,7 @@ impl Stylist {
         }?;
         // Layers inside `@container` are declared whatever the condition:
         // a condition of each element cannot order the layers.
-        self.layers.declare(node, scope.media);
+        self.declare_layer(node, scope.media);
         Some(node)
     }
 
@@ -992,8 +1060,16 @@ impl Stylist {
     fn declare_layers(&mut self, names: &[LayerName], scope: Scope) {
         for name in names {
             if let Some(node) = self.layers.node(scope.layer, name) {
-                self.layers.declare(node, scope.media);
+                self.declare_layer(node, scope.media);
             }
+        }
+    }
+
+    /// Declares the layer `node` at this place of the sheet.
+    fn declare_layer(&mut self, node: u32, media: Option<u32>) {
+        self.layers.declare(node, media);
+        if self.part.layers.last() != Some(&(node, media)) {
+            self.part.layers.push((node, media));
         }
     }
 
@@ -1030,10 +1106,12 @@ impl Stylist {
     /// 10): the declaration blocks that an earlier build parsed are reused,
     /// so a rebuild after a change of the rules parses nothing again but
     /// the changed rules. Relative `url()` values resolve against
-    /// `base_url`. Sheets must be added in document order.
-    pub fn add_cssom_sheet(&mut self, sheet: &StyleSheet, base_url: &Url) {
+    /// `base_url`. Sheets must be added in document order; later changes go
+    /// through [`Stylist::update_sheets`], which names the sheet by the result.
+    pub fn add_cssom_sheet(&mut self, sheet: &StyleSheet, base_url: &Url) -> SheetPart {
         let cx = ParserContext::author(Some(Arc::new(base_url.clone())), self.quirks);
         self.add_cssom_rules(sheet.rules(), &cx, Scope::default(), None);
+        self.close_part(cx.base_url)
     }
 
     fn add_cssom_rules(
@@ -1121,7 +1199,7 @@ impl Stylist {
         cx: &ParserContext,
         scope: Scope,
     ) {
-        self.keyframes.rules.push(KeyframesEntry {
+        self.part.keyframes.push(KeyframesEntry {
             rule: Arc::clone(rule),
             cx: cx.clone(),
             layer: scope.layer,
@@ -1142,14 +1220,17 @@ impl Stylist {
     ) -> Option<Arc<KeyframeSet>> {
         let k = &self.keyframes;
         let by_name = k.by_name.get_or_init(|| {
-            let mut map: HashMap<Arc<str>, Vec<usize>> = HashMap::new();
-            for (i, entry) in k.rules.iter().enumerate() {
-                map.entry(Arc::from(entry.rule.name.as_str()))
-                    .or_default()
-                    .push(i);
+            let mut map: HashMap<Arc<str>, Vec<(usize, usize)>> = HashMap::new();
+            for (p, part) in self.parts.iter().enumerate() {
+                for (i, entry) in part.keyframes.iter().enumerate() {
+                    map.entry(Arc::from(entry.rule.name.as_str()))
+                        .or_default()
+                        .push((p, i));
+                }
             }
             map
         });
+        let entry = |(p, i): (usize, usize)| self.parts.get(p)?.keyframes.get(i);
         let applies = |e: &KeyframesEntry| {
             e.media
                 .is_none_or(|c| media.get(c as usize).copied().unwrap_or(false))
@@ -1158,30 +1239,31 @@ impl Stylist {
         // the highest layer rank wins, then the last rule (Chromium 148,
         // `keyframes-conditions`: also a layered `@keyframes` against an
         // unlayered `@-webkit-keyframes`).
-        let key = |e: &KeyframesEntry, i: usize| {
+        let key = |e: &KeyframesEntry, i: (usize, usize)| {
             let rank = ranks.get(e.layer as usize).copied().unwrap_or(0);
             (!e.rule.webkit_prefixed, rank, i)
         };
         let winner = by_name
             .get(name)?
             .iter()
-            .filter_map(|&i| k.rules.get(i).filter(|e| applies(e)).map(|e| key(e, i)))
+            .filter_map(|&i| entry(i).filter(|e| applies(e)).map(|e| key(e, i)))
             .max()?
             .2;
+        let kept = (self.parts.get(winner.0)?.id, winner.1);
         let mut sets = k.sets.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(set) = sets.get(&winner) {
+        if let Some(set) = sets.get(&kept) {
             return Some(Arc::clone(set));
         }
-        let entry = k.rules.get(winner)?;
+        let entry = entry(winner)?;
         let set = Arc::new(KeyframeSet::new(&entry.rule, &entry.cx));
-        sets.insert(winner, Arc::clone(&set));
+        sets.insert(kept, Arc::clone(&set));
         Some(set)
     }
 
     /// True if the stylist has an `@keyframes` rule (a style computation
     /// can create animations).
     pub fn has_keyframes(&self) -> bool {
-        !self.keyframes.rules.is_empty()
+        self.parts.iter().any(|part| !part.keyframes.is_empty())
     }
 
     /// The keyframe set of the animation name `name` in the environment
@@ -1192,9 +1274,17 @@ impl Stylist {
         self.keyframes(name, &media, &ranks)
     }
 
-    /// Adds the media query list of an `@media` rule inside the chain
-    /// `parent`; returns the index of the new chain.
+    /// The chain of the media query list of an `@media` rule inside the chain
+    /// `parent`: that of an equal rule, or a new one.
     fn push_media(&mut self, list: &MediaQueryList, parent: Option<u32>) -> u32 {
+        let key = (parent, list.to_string());
+        if let Some(&chain) = self.media_index.get(&key)
+            && let Some(&last) = self.media_chains.get(chain as usize).and_then(|c| c.last())
+            && self.media_lists.get(last as usize) == Some(list)
+        {
+            return chain;
+        }
+        self.kept_text += key.1.len();
         let list_index = self.media_lists.len() as u32;
         self.media_lists.push(list.clone());
         let mut chain = parent
@@ -1203,12 +1293,23 @@ impl Stylist {
         chain.push(list_index);
         let chain_index = self.media_chains.len() as u32;
         self.media_chains.push(chain);
+        self.media_index.insert(key, chain_index);
         chain_index
     }
 
-    /// Adds the condition of an `@container` rule inside the chain
-    /// `parent`; returns the index of the new chain.
+    /// The chain of the condition of an `@container` rule inside the chain
+    /// `parent`: that of an equal rule, or a new one.
     fn push_container(&mut self, condition: &ContainerCondition, parent: Option<u32>) -> u32 {
+        let key = (parent, condition.to_string());
+        if let Some(&chain) = self.container_index.get(&key)
+            && self
+                .container_chain(chain)
+                .last()
+                .is_some_and(|c| **c == *condition)
+        {
+            return chain;
+        }
+        self.kept_text += key.1.len();
         let mut chain: Vec<Arc<ContainerCondition>> = parent
             .and_then(|c| self.container_chains.get(c as usize))
             .map(|c| c.to_vec())
@@ -1216,6 +1317,7 @@ impl Stylist {
         chain.push(Arc::new(condition.clone()));
         let index = self.container_chains.len() as u32;
         self.container_chains.push(chain.into());
+        self.container_index.insert(key, index);
         index
     }
 
@@ -1258,8 +1360,13 @@ impl Stylist {
             return;
         }
         if let Some(registration) = Registration::from_rule(rule) {
-            self.registrations.push((registration, scope.media));
+            self.part.registrations.push((registration, scope.media));
         }
+    }
+
+    /// True if the stylist is for a document in quirks mode.
+    pub fn is_quirks(&self) -> bool {
+        self.quirks
     }
 
     /// Takes the registry of the document's last stylist, `last`, if its own
@@ -1272,22 +1379,32 @@ impl Stylist {
     /// conditions `media` ([`Stylist::evaluate_media`]); `None` without
     /// registrations.
     pub(crate) fn registry(&self, media: &[bool]) -> Option<Arc<Registry>> {
-        if self.registrations.is_empty() {
-            return None;
+        let registrations = || self.parts.iter().flat_map(|part| &part.registrations);
+        if registrations().all(|(_, chain)| chain.is_none()) {
+            let cache = &self.registry_cache;
+            return cache
+                .get_or_init(|| self.registry_of(registrations(), media))
+                .clone();
         }
-        let build = |applies: &dyn Fn(Option<u32>) -> bool| {
-            let regs = self
-                .registrations
-                .iter()
-                .filter(|(_, chain)| applies(*chain))
-                .map(|(r, _)| r);
-            let registry = Registry::new(regs);
-            (!registry.is_empty()).then(|| self.last_registry.same_or(registry))
+        self.registry_of(registrations(), media)
+    }
+
+    /// The registry of `registrations`; `None` if none applies.
+    fn registry_of<'r>(
+        &self,
+        registrations: impl Iterator<Item = &'r (Registration, Option<u32>)>,
+        media: &[bool],
+    ) -> Option<Arc<Registry>> {
+        let applies = |chain: Option<u32>| {
+            chain.is_none_or(|c| media.get(c as usize).copied().unwrap_or(false))
         };
-        if self.registrations.iter().all(|(_, chain)| chain.is_none()) {
-            return self.registry_cache.get_or_init(|| build(&|_| true)).clone();
-        }
-        build(&|chain| chain.is_none_or(|c| media.get(c as usize).copied().unwrap_or(false)))
+        let mut regs = registrations
+            .filter(|(_, chain)| applies(*chain))
+            .map(|(r, _)| r)
+            .peekable();
+        regs.peek()?;
+        let registry = Registry::new(regs);
+        (!registry.is_empty()).then(|| self.last_registry.same_or(registry))
     }
 
     /// Adds a valid `@font-face` rule, up to [`MAX_FONT_FACES`]. Rules
@@ -1306,8 +1423,9 @@ impl Stylist {
         let Some(face) = FontFace::parse(rule, cx) else {
             return;
         };
-        if self.font_faces.len() < MAX_FONT_FACES {
-            self.font_faces.push((face, media));
+        if self.font_faces < MAX_FONT_FACES {
+            self.font_faces += 1;
+            self.part.font_faces.push((face, media));
         } else if !self.font_faces_truncated {
             log::warn!("more than {MAX_FONT_FACES} @font-face rules; ignoring the rest");
             self.font_faces_truncated = true;
@@ -1346,7 +1464,7 @@ impl Stylist {
             )
         });
         for selector in selectors {
-            let Some(target) = RuleTarget::of(selector.pseudo_element()) else {
+            if RuleTarget::of(selector.pseudo_element()).is_none() {
                 if let Some(other) = selector.pseudo_element() {
                     trace!(
                         "ignored rule for unsupported pseudo-element ::{}",
@@ -1354,9 +1472,8 @@ impl Stylist {
                     );
                 }
                 continue;
-            };
-            let sets = self.rule_sets(selector);
-            if sets.is_empty() {
+            }
+            if self.rule_sets(selector).is_empty() {
                 continue;
             }
             let specificity = if origin == CascadeOrigin::PresentationalHint {
@@ -1364,36 +1481,46 @@ impl Stylist {
             } else {
                 selector.specificity().value()
             };
-            let index = self.rules.len() as u32;
-            let quirks = self.quirks;
-            for &set in &sets {
-                let map = self.map_mut(set, target);
-                match selector.bucket_key() {
-                    BucketKey::Class(first) => {
-                        let classes = selector.subject_classes();
-                        let class = map.rarest_class(first, classes, quirks);
-                        map.insert(BucketKey::Class(class), index, quirks);
-                    }
-                    _ => map.insert_all(&selector.bucket_keys(), index, quirks),
-                }
-            }
-            self.state_dependencies |= selector.state_dependencies();
-            self.container_units |= block.uses_container_units;
-            self.pseudo_transitions |= sets_transitions && target != RuleTarget::Element;
-            self.rules.push(Rule {
+            let rule = Rule {
                 selector: selector.clone(),
                 block: Arc::clone(block),
                 origin,
-                sort_key: (u64::from(specificity) << 32) | u64::from(self.next_order),
+                sort_key: u64::from(specificity) << 32,
                 layer: scope.layer,
                 media: scope.media,
                 container: scope.container,
                 ancestor_hashes: ancestor_hashes(selector, self.quirks).into_iter().collect(),
                 uses_element_data,
                 sets_content,
-            });
-            self.next_order += 1;
+                sets_transitions,
+            };
+            if let Some(rules) = &mut self.collected {
+                rules.push(rule);
+            } else {
+                let index = self.place_rule(rule);
+                self.part.rules.push(index);
+            }
         }
+    }
+
+    /// Puts `rule` after all others and into the maps; returns its index.
+    fn place_rule(&mut self, mut rule: Rule) -> u32 {
+        let index = self.rules.len() as u32;
+        let selector = &rule.selector;
+        let quirks = self.quirks;
+        if let Some(target) = RuleTarget::of(selector.pseudo_element()) {
+            for set in self.rule_sets(selector) {
+                self.map_mut(set, target)
+                    .insert_selector(selector, index, quirks);
+            }
+            self.pseudo_transitions |= rule.sets_transitions && target != RuleTarget::Element;
+        }
+        self.state_dependencies |= selector.state_dependencies();
+        self.container_units |= rule.block.uses_container_units;
+        rule.set_order(self.next_order);
+        self.next_order += 1;
+        self.rules.push(rule);
+        index
     }
 
     /// The rule sets that a selector goes into (CSS Scoping 1 §3). In the
@@ -1541,8 +1668,9 @@ impl Stylist {
     /// document order.
     pub fn font_faces(&self, env: &MediaEnvironment) -> Vec<&FontFace> {
         let media = self.evaluate_media(env);
-        self.font_faces
+        self.parts
             .iter()
+            .flat_map(|part| &part.font_faces)
             .filter(|(_, chain)| {
                 chain.is_none_or(|c| media.get(c as usize).copied().unwrap_or(false))
             })

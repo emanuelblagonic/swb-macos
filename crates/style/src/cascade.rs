@@ -72,6 +72,8 @@ mod kept_style_tests;
 #[cfg(test)]
 mod pseudo_content_tests;
 #[cfg(test)]
+mod random_sheet_tests;
+#[cfg(test)]
 mod random_tests;
 mod scoping;
 #[cfg(test)]
@@ -469,6 +471,9 @@ struct SharedStyle {
     /// The parent's kept style that the key names by its address, held so
     /// that the address is not reused while the cache lives.
     _kept_parent: Option<Arc<ComputedStyle>>,
+    /// True if the element for which `style` was computed read a query
+    /// container: the elements that take the style depend on it too.
+    reads_container: bool,
 }
 
 /// Settings shared by all cascades of one document.
@@ -930,7 +935,7 @@ impl<'a> Styler<'a> {
     /// ([`Self::may_take_shared`]); `owner` then keeps the style of the
     /// cache for its children, or drops a stale one.
     fn take_shared(
-        &self,
+        &mut self,
         sharing: &SharingInput,
         owner: AnimationOwner,
     ) -> Option<Arc<ComputedStyle>> {
@@ -939,6 +944,9 @@ impl<'a> Styler<'a> {
             return None;
         }
         self.set_kept_style(owner.node, shared.kept.clone());
+        if shared.reads_container {
+            self.containers.note_read();
+        }
         Some(Arc::clone(&shared.style))
     }
 
@@ -1093,17 +1101,19 @@ impl<'a> Styler<'a> {
     /// times; other `animation-*` values alone, as in a reduced-motion
     /// reset, make no animation and keep the sharing), and so has an
     /// element with running transitions or with effects of scripts (their
-    /// values are its own).
+    /// values are its own, also when its style can start no transition any
+    /// more).
     fn shareable_animated(&self, owner: AnimationOwner, style: &ComputedStyle) -> bool {
         !crate::animation::AnimationStyle::has_names(style)
             && !self.has_script_effects(owner)
-            && (!TransitionStyle::may_transition(style) || !self.has_transitions(owner))
+            && !self.has_transitions(owner)
     }
 
     /// True if `owner` may take the shared style `shared` instead of a
-    /// cascade of its own (ADR 0044 section 20): always when `shared` can
-    /// start no transition; else only when the owner has no running
-    /// transition, its after-change style would be `shared` (not so when
+    /// cascade of its own (ADR 0044 section 20): never when it has a running
+    /// transition, which goes on or is cancelled in the cascade; always when
+    /// `shared` can start no transition; else only when its after-change style
+    /// would be `shared` (not so when
     /// the parent keeps a style, `kept_parent`, and the list can follow an
     /// inherited value), and its style change event, if it has one, would
     /// start none (it has no before-change style, or that style has the
@@ -1114,15 +1124,13 @@ impl<'a> Styler<'a> {
         shared: &ComputedStyle,
         kept_parent: bool,
     ) -> bool {
-        if self.has_script_effects(owner) {
+        if self.has_script_effects(owner) || self.has_transitions(owner) {
             return false;
         }
         if !TransitionStyle::may_transition(shared) {
             return true;
         }
-        if self.has_transitions(owner)
-            || (kept_parent && TransitionStyle::may_transition_inherited(shared))
-        {
+        if kept_parent && TransitionStyle::may_transition_inherited(shared) {
             return false;
         }
         match self.change.as_ref() {
@@ -1256,6 +1264,7 @@ impl<'a> Styler<'a> {
                 style: Arc::clone(&style),
                 kept: self.kept_style(node),
                 _kept_parent: kept_parent,
+                reads_container: self.containers.has_read(),
             };
             self.shared.insert(key, shared);
         }

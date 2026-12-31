@@ -104,10 +104,12 @@ fn flushes_json(c: &FlushCounters) -> serde_json::Value {
         "element_style": runs(c.element_style_runs, c.element_style_time),
         "stylist": runs(c.stylist_runs, c.stylist_time),
         "sheet_changes": c.sheet_changes,
+        "sheet_updates": c.sheet_updates,
         "container_passes": c.container_passes,
         "container_pass_limits": c.container_pass_limits,
         "state_restyles": restyle_paths_json(&c.state_restyles),
         "dom_restyles": restyle_paths_json(&c.dom_restyles),
+        "container_restyles": restyle_paths_json(&c.container_restyles),
     })
 }
 
@@ -121,10 +123,10 @@ fn restyle_paths_json(r: &RestylePaths) -> serde_json::Value {
         "full_other_states": r.other_states,
         "full_everything": r.everything,
         "full_root_font_size": r.root_font_size,
-        "full_containers": r.containers,
         "full_counters": r.counters,
         "full_too_large": r.too_large,
         "full_structure": r.structure,
+        "full_rules": r.rules,
     })
 }
 

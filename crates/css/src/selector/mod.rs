@@ -594,13 +594,13 @@ pub(crate) enum Component {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClassName {
     name: Box<str>,
-    mask: u128,
+    hash: ClassHash,
 }
 
 impl ClassName {
     pub(crate) fn new(name: Box<str>) -> Self {
-        let mask = class_mask(&name);
-        ClassName { name, mask }
+        let hash = ClassHash::of(&name);
+        ClassName { name, hash }
     }
 
     /// The name, as written.
@@ -608,9 +608,9 @@ impl ClassName {
         &self.name
     }
 
-    /// The [`class_mask`] of the name.
-    pub fn mask(&self) -> u128 {
-        self.mask
+    /// The hash of the name.
+    pub fn hash(&self) -> ClassHash {
+        self.hash
     }
 }
 
@@ -622,17 +622,29 @@ impl std::ops::Deref for ClassName {
     }
 }
 
-/// One of 128 bits for a class name, the same for names that differ only in
-/// ASCII case. An element without the bit in the union of the masks of its
-/// classes does not have the class: most class selectors that are tried on an
-/// element fail, and this decides almost all of them without a comparison of
-/// strings (ADR 0197).
-pub fn class_mask(name: &str) -> u128 {
-    // FNV-1a; the upper bits are the better mixed ones.
-    let hash = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
-        (h ^ u32::from(b.to_ascii_lowercase())).wrapping_mul(0x0100_0193)
-    });
-    1 << (hash >> 25)
+/// The hash of a class name, the same for names that differ only in ASCII
+/// case. The classes of an element are often as long as each other and begin
+/// with the same letters, so a comparison of the names is slow to fail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClassHash(u32);
+
+impl ClassHash {
+    /// The hash of `name`.
+    pub fn of(name: &str) -> Self {
+        // FNV-1a.
+        ClassHash(name.bytes().fold(0x811c_9dc5, |h, b| {
+            (h ^ u32::from(b.to_ascii_lowercase())).wrapping_mul(0x0100_0193)
+        }))
+    }
+
+    /// One of 128 bits. An element without the bit in the union of the masks
+    /// of its classes does not have the class: most class selectors that are
+    /// tried on an element fail, and this decides almost all of them at once
+    /// (ADR 0197).
+    pub fn mask(self) -> u128 {
+        // (The upper bits are the better mixed ones.)
+        1 << (self.0 >> 25)
+    }
 }
 
 /// A type selector's name.

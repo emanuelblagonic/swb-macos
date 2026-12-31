@@ -116,7 +116,10 @@ pub(super) struct LoadPlan {
 /// Whose style sheets a drain changed (ADR 0197).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SheetChanges {
-    /// The document's own sheets, or something that all sheets depend on.
+    /// The base URL of the document changed, which the `url()` values of inline
+    /// sheets and of `style` attributes resolve against.
+    pub(super) base_url: bool,
+    /// The document's own sheets.
     pub(super) document: bool,
     /// The sheets of shadow trees.
     pub(super) shadow: bool,
@@ -689,8 +692,8 @@ impl DocumentState {
         self.note_smil_changes(&batch.smil, batch.smil_removed);
         self.note_frame_changes(&mut batch);
         let mut sheet_changes = SheetChanges {
-            document: self.refresh_base_and_title(&batch),
-            shadow: false,
+            base_url: self.refresh_base_and_title(&batch),
+            ..SheetChanges::default()
         };
         // Images have events also outside the document (`new Image()`).
         let images = self.images_among(&batch.candidates);

@@ -17,7 +17,7 @@ on macOS 26.4 with Rust 1.99.
 | Threads | each page has its own, so a slow page stops neither the window nor the other tabs (ADR 0191) |
 | Scrolling | the window moves the kept layers itself, also while a script of the page runs (ADR 0192) |
 | Memory of a page | elements that a page removed and that nothing reaches give theirs back (ADR 0196) |
-| Styles | a change restyles only what its rules can reach, also in shadow trees (ADR 0197) |
+| Styles | a change restyles only what its rules can reach, also in shadow trees (ADR 0197); a sheet that arrives and a query container that changes too (ADR 0198) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |

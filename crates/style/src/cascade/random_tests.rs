@@ -15,11 +15,11 @@ use super::*;
 use crate::DomChanges;
 
 /// A small generator (xorshift64*).
-struct Numbers(u64);
+pub(super) struct Numbers(pub(super) u64);
 
 impl Numbers {
     /// A number below `n`.
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
@@ -27,7 +27,7 @@ impl Numbers {
         mixed as usize % n
     }
 
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
+    pub(super) fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
         from[self.below(from.len())]
     }
 }
@@ -99,7 +99,7 @@ fn compound(n: &mut Numbers, depth: usize, in_has: bool, out: &mut String) {
 }
 
 /// Writes a complex selector of one to three compounds.
-fn complex(n: &mut Numbers, depth: usize, in_has: bool, out: &mut String) {
+pub(super) fn complex(n: &mut Numbers, depth: usize, in_has: bool, out: &mut String) {
     compound(n, depth, in_has, out);
     for _ in 0..n.below(4) / 2 {
         out.push_str(n.pick(&STEPS));
@@ -139,7 +139,7 @@ fn classes(n: &mut Numbers) -> String {
 
 /// A tree of `count` elements below `body`, each under a random earlier one;
 /// one of four documents is in quirks mode.
-fn tree(n: &mut Numbers, count: usize) -> Document {
+pub(super) fn tree(n: &mut Numbers, count: usize) -> Document {
     let doctype = n.pick(&["", "<!DOCTYPE html>", "<!DOCTYPE html>", "<!DOCTYPE html>"]);
     let mut doc = parse_html(&format!("{doctype}<body></body>"));
     let mut all = vec![doc.body().expect("body")];
@@ -164,7 +164,7 @@ fn element(n: &mut Numbers, doc: &mut Document) -> NodeId {
 
 /// One change of a random element: its classes, an attribute, a new child, a
 /// removal or a move.
-fn change(n: &mut Numbers, doc: &mut Document) {
+pub(super) fn change(n: &mut Numbers, doc: &mut Document) {
     let body = doc.body().expect("body");
     let all: Vec<NodeId> = doc
         .descendants(body)
@@ -213,7 +213,7 @@ fn change(n: &mut Numbers, doc: &mut Document) {
 
 /// The states after the change of `doc`: often those before it, else with the
 /// focus on another element; an element that left the document has no focus.
-fn next_states(n: &mut Numbers, doc: &Document, old: &ElementStates) -> ElementStates {
+pub(super) fn next_states(n: &mut Numbers, doc: &Document, old: &ElementStates) -> ElementStates {
     let mut new = old.clone();
     if n.below(4) == 0 {
         let all: Vec<NodeId> = doc
@@ -227,10 +227,50 @@ fn next_states(n: &mut Numbers, doc: &Document, old: &ElementStates) -> ElementS
     new
 }
 
+/// Rules that make some elements query containers and let others read them, by
+/// the classes that the changes set and remove.
+fn container_rules(n: &mut Numbers, css: &mut String) {
+    let _ = writeln!(
+        css,
+        "{} {{ container-type: {} }} {} {{ container-name: {} }}",
+        n.pick(&FIRST),
+        n.pick(&["inline-size", "size", "inline-size", "normal"]),
+        n.pick(&FIRST),
+        n.pick(&["n", "m", "n m"]),
+    );
+    for i in 0..2 {
+        let _ = writeln!(
+            css,
+            "@container {} {{ {} {{ --q{i}: 1; {} }} }}",
+            n.pick(&[
+                "(width > 300px)",
+                "n (width > 100px)",
+                "(height > 9em)",
+                "n",
+                "m"
+            ]),
+            n.pick(&FIRST),
+            n.pick(&["", "font-size: 20px", "display: none", "margin: 1cqh"]),
+        );
+    }
+    let _ = writeln!(css, "{} {{ width: 10cqw }}", n.pick(&FIRST));
+}
+
+/// The sizes that a layout may give: each element has one of a few.
+pub(super) fn random_sizes(n: &mut Numbers, doc: &Document) -> ContainerSizes {
+    let mut sizes = ContainerSizes::new();
+    for e in doc.descendants(doc.body().expect("body")) {
+        if doc.element(e).is_some() && n.below(8) > 0 {
+            let (width, height) = (200 * n.below(3), 100 * n.below(3));
+            sizes.insert(e, width as f32, height as f32);
+        }
+    }
+    sizes
+}
+
 #[test]
 fn random_changes_equal_a_full_restyle() {
     let env = MediaEnvironment::default();
-    let sizes = ContainerSizes::new();
     let mut n = Numbers(0x9e37_79b9_7f4a_7c15);
     let (mut targeted, mut full_runs) = (0, 0);
     for case in 0..1500 {
@@ -244,6 +284,11 @@ fn random_changes_equal_a_full_restyle() {
             }
             let _ = writeln!(css, " {{ --p{i}: {case} }}");
         }
+        let containers = n.below(3) == 0;
+        if containers {
+            container_rules(&mut n, &mut css);
+        }
+        let mut sizes = ContainerSizes::new();
         let st = stylist(&doc, &css);
         let mut states = ElementStates::default();
         let mut map = compute_styles_with_containers(&doc, &st, &env, &states, &base(), &sizes);
@@ -255,6 +300,9 @@ fn random_changes_equal_a_full_restyle() {
             let before = html(&doc);
             for _ in 0..=n.below(3) {
                 change(&mut n, &mut doc);
+            }
+            if containers && n.below(2) == 0 {
+                sizes = random_sizes(&mut n, &doc);
             }
             let journal = doc.take_journal();
             for change in journal.iter() {
@@ -284,7 +332,11 @@ fn random_changes_equal_a_full_restyle() {
             } else {
                 full_runs += 1;
             }
-            map = full;
+            // The next steps go on with the targeted map in half of the cases:
+            // its container log may be wider than the full one.
+            if case % 2 == 0 || matches!(result, Restyle::Full(_)) {
+                map = full;
+            }
         }
     }
     assert!(

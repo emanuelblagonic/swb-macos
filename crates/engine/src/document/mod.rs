@@ -39,6 +39,7 @@ mod canvases;
 mod changes;
 mod cssom;
 mod derived;
+mod document_styles;
 mod element_events;
 mod find;
 mod fonts_api;
@@ -480,6 +481,11 @@ pub struct DocumentState {
     pub(crate) stylist: Option<Stylist>,
     /// The scoped stylists inside `stylist`, by the sheets that they are of.
     shadow_scopes: shadow_styles::ShadowScopes,
+    /// The document's sheets whose rules are in `stylist`, in its order.
+    styled_sheets: Vec<document_styles::StyledSheet>,
+    /// True if the document's sheets changed since `stylist` was made or
+    /// brought up to date ([`DocumentState::invalidate_document_sheets`]).
+    sheets_dirty: bool,
     /// The registered custom properties of the last stylist.
     last_registry: swb_style::LastRegistry,
     /// True if the sheets of shadow trees changed since `stylist` was made or
@@ -739,6 +745,8 @@ impl DocumentState {
             editor: crate::editing::Editor::default(),
             stylist: None,
             shadow_scopes: shadow_styles::ShadowScopes::default(),
+            styled_sheets: Vec::new(),
+            sheets_dirty: false,
             last_registry: swb_style::LastRegistry::default(),
             scopes_dirty: false,
             animations: RefCell::new(init.animations.records()),
@@ -1644,7 +1652,7 @@ impl swb_web::EngineHost for DocumentState {
         match owner {
             Some(owner) => self.invalidate_sheet_of(owner),
             None => match self.adopted.use_of(sheet) {
-                adopted_sheets::AdoptedBy::Document => self.invalidate_style(),
+                adopted_sheets::AdoptedBy::Document => self.invalidate_document_sheets(),
                 adopted_sheets::AdoptedBy::Roots => self.invalidate_shadow_sheets(),
                 adopted_sheets::AdoptedBy::Nobody => {}
             },
@@ -1654,7 +1662,7 @@ impl swb_web::EngineHost for DocumentState {
     fn adopted_sheets_changed(&mut self, scope: NodeId) {
         self.flushes.sheet_changes = self.flushes.sheet_changes.saturating_add(1);
         if scope == NodeId::DOCUMENT {
-            self.invalidate_style();
+            self.invalidate_document_sheets();
         } else {
             self.invalidate_shadow_sheets();
         }

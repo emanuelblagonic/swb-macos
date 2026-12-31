@@ -329,3 +329,44 @@ def cssom_rule_style_all_loop_js_on() -> Page:
         "console.log('rules ' + sh.cssRules.length);</script>"
     )
     return Page(doc("<p>x</p>" + script))
+
+
+@case(
+    "A sheet whose text a script sets 20,000 times, each time with 200 rules in an @media "
+    "condition of its own, with the style of the last of 5,000 elements read after each, and "
+    "JavaScript on: the stylist keeps what a change removed until that is too much, then it is "
+    "built again, so the memory stays small; the task ends at its time limit (ADR 0198)",
+    swb_args=JS,
+    time_limit_s=10,
+    rss_limit_mib=1024,
+)
+def cssom_media_conditions_loop() -> Page:
+    script = (
+        "<script>const s = document.createElement('style'); document.head.append(s); "
+        "const e = document.getElementById('t'); "
+        "const rules = Array.from({length: 200}, (_, i) => '.r' + i + '{top:1px}').join(''); "
+        "for (let i = 0; i < 20000; i++) { "
+        "s.textContent = '@media (min-width: ' + i + 'px) {' + rules + '} @media (max-width: ' + i + 'px) {}'; "
+        "getComputedStyle(e).top; }</script>"
+    )
+    return Page(doc("<p class=r1>x</p>" * 5000 + "<div id=t></div>" + script))
+
+
+@case(
+    "20 sheets of 100 rules that come one by one into a document of 300 siblings, each rule with "
+    "a key that all elements have and a condition on the siblings that none meets, and a layout "
+    "after each: the lookup of the new rules costs no more than a restyle of the document "
+    "(ADR 0198)",
+    swb_args=JS,
+    time_limit_s=10,
+    rss_limit_mib=1024,
+)
+def cssom_sheets_that_match_nothing() -> Page:
+    script = (
+        "<script>let i = 0; const next = () => { if (i++ == 20) return; "
+        "const s = document.createElement('style'); "
+        "s.textContent = Array.from({length: 100}, (_, r) => "
+        "':not(.a):has(.x' + r + ') ~ .k{top:' + r + 'px}').join(''); "
+        "document.head.append(s); document.body.offsetTop; setTimeout(next, 0); }; next();</script>"
+    )
+    return Page(doc("<p class=k>x</p>" * 300 + script))

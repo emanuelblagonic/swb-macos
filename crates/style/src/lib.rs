@@ -109,6 +109,6 @@ pub use query::{Matcher, parse_selectors};
 pub use registered::LastRegistry;
 pub use set_keywords::SetKeywords;
 pub use style_map::{InstanceId, PseudoKind, StyleMap};
-pub use stylist::{SCOPE_BYTES, SCOPE_RULE_BYTES, Stylist};
+pub use stylist::{RuleChanges, SCOPE_BYTES, SCOPE_RULE_BYTES, SheetPart, SheetsUpdate, Stylist};
 pub use transform_list::{TransformListError, TransformOp, parse_transform_list};
 pub use values::*;

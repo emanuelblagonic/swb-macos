@@ -1,7 +1,8 @@
 # ADR 0042: Style invalidation for DOM changes
 
 - Status: accepted (2026-11-17). Amended by M20 step 7b (section "Amendment", 2026-12-15) and by ADR 0197 (2026-12-31): the
-  changes of shadow trees, slots and custom elements in sections 4 and 5 are targeted, and subjects and anchors have more keys.
+  changes of shadow trees, slots and custom elements in sections 4 and 5 are targeted, and subjects and anchors have more keys. Amended by
+  ADR 0198 (2026-12-31): a sheet that arrives, changes or goes restyles the elements that its rules match.
 - Date: 2026-11-17
 
 ## Context

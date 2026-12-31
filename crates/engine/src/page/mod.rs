@@ -182,6 +182,9 @@ pub struct FlushCounters {
     pub stylist_runs: u32,
     /// Their time.
     pub stylist_time: Duration,
+    /// The changes of the document's sheets that the stylist took without a
+    /// new build (ADR 0198); each is one of [`FlushCounters::stylist_runs`].
+    pub sheet_updates: u32,
     /// Changes of style sheets by scripts (CSSOM: `insertRule`,
     /// `deleteRule`, `selectorText`, the declarations of a rule, `disabled`,
     /// `media`), each of which makes the stylist dirty.
@@ -208,6 +211,8 @@ pub struct FlushCounters {
     /// The paths of the restyles after DOM changes (ADR 0042; the state
     /// changes since the styles are part of them).
     pub dom_restyles: RestylePaths,
+    /// The paths of the restyles of the container passes (ADR 0198).
+    pub container_restyles: RestylePaths,
 }
 
 /// The restyles after a change of the element states (ADR 0041) or of the
@@ -229,8 +234,6 @@ pub struct RestylePaths {
     pub everything: u32,
     /// Full restyles: the root's font size changed.
     pub root_font_size: u32,
-    /// Full restyles: query containers.
-    pub containers: u32,
     /// Full restyles: counters.
     pub counters: u32,
     /// Full restyles: too many DOM changes, or a marking larger than a full
@@ -239,6 +242,9 @@ pub struct RestylePaths {
     /// Full restyles: the document element or the body was inserted or
     /// removed (ADR 0042).
     pub structure: u32,
+    /// Full restyles: the rules of the document's sheets changed in a way that
+    /// can reach any element (ADR 0198).
+    pub rules: u32,
 }
 
 impl RestylePaths {
@@ -249,10 +255,10 @@ impl RestylePaths {
             R::OtherStates => &mut self.other_states,
             R::Everything => &mut self.everything,
             R::RootFontSize => &mut self.root_font_size,
-            R::Containers => &mut self.containers,
             R::Counters => &mut self.counters,
             R::TooLarge => &mut self.too_large,
             R::Structure => &mut self.structure,
+            R::Rules => &mut self.rules,
         };
         *slot = slot.saturating_add(1);
     }
@@ -285,10 +291,10 @@ impl RestylePaths {
             other_states: f(self.other_states, other.other_states),
             everything: f(self.everything, other.everything),
             root_font_size: f(self.root_font_size, other.root_font_size),
-            containers: f(self.containers, other.containers),
             counters: f(self.counters, other.counters),
             too_large: f(self.too_large, other.too_large),
             structure: f(self.structure, other.structure),
+            rules: f(self.rules, other.rules),
         }
     }
 }

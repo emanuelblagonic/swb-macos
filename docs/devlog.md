@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: sheets that arrive and containers restyle what they reach
+
+- The two causes that still computed all styles of a page are gone (ADR 0198): a sheet that arrives, changes or goes, and a query container whose
+  size changes. The styles of eight large pages take 2.4 s in place of 4.8 s
+  together, and all work of the pages 26.6 s in place of 29.6 s.
+- A stylist now has parts, one for each sheet. A rule that came or went restyles the elements that it matches. This is enough: an
+  element that no changed rule matches has the same rules in the same order as before.
+- The random pages found a fault that is also in the original: an element with a running transition took the shared style of a sibling when the
+  rule with `transition` went. In Chrome 159 the transition goes on.
+- The check on 37 real pages: 9,770 partial results, each equal to a full computation.
+
 ## 2026-12-31: the text of fields
 
 - The search field of a large site showed two texts on each other: its placeholder has `opacity: 0`, and `::placeholder` took only a color and a font. It is a
