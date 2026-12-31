@@ -413,9 +413,6 @@ pub(crate) struct BuildState {
     generated_cut: bool,
     /// The limits of inline SVG content.
     svg: SvgBudget,
-    /// True for the content of a multi-column container: `column-span`
-    /// applies.
-    in_columns: bool,
 }
 
 impl BuildState {
@@ -606,10 +603,7 @@ pub(crate) fn build_independent(
             IndependentContents::Table(crate::table::build_table(ctx, &base, state))
         }
         _ => {
-            let in_columns = state.in_columns;
-            state.in_columns = crate::columns::is_multicol(&base.style);
             let contents = build_block_container(ctx, &base, state);
-            state.in_columns = in_columns;
             IndependentContents::Flow(contents)
         }
     };
@@ -1346,10 +1340,10 @@ fn build_block_level(
 ) -> BlockLevelBox {
     let style = &base.style;
     // A multi-column container establishes a new block formatting context
-    // (CSS Multicol 1 §2), and so does a box that spans the columns
-    // (§6.1).
+    // (CSS Multicol 1 §2), and so does a box with `column-span: all` (§6.1),
+    // also outside columns (measured in Chromium 148).
     let multicol = crate::columns::is_multicol(style)
-        || state.in_columns && style.rare().column_span == swb_style::ColumnSpan::All;
+        || style.rare().column_span == swb_style::ColumnSpan::All;
     let establishes_bfc = !matches!(style.display, Display::Block | Display::ListItem)
         || style.overflow_x.is_scroll_container()
         || style.overflow_y.is_scroll_container()

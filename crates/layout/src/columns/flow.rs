@@ -35,6 +35,9 @@ pub struct Slice {
     pub index: usize,
     /// The pieces of the box in this row of columns.
     pub pieces: Arc<[SlicePiece]>,
+    /// The places in the columns around the box; `None` if no absolutely
+    /// positioned box goes there.
+    pub(crate) around: Option<Arc<Around>>,
     /// The height of the box in the rows of columns before this one: a box
     /// around one with `column-span: all` is in several rows.
     pub before: f32,
@@ -55,6 +58,15 @@ pub struct SlicePiece {
     pub offset: f32,
     /// Its height.
     pub height: f32,
+}
+
+/// The places above and below a box in its column and in the columns before
+/// and after it, from top to bottom: the absolutely positioned boxes in the
+/// box go on there. The offsets are relative to the first piece of the box.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Around {
+    pub(crate) above: Vec<SlicePiece>,
+    pub(crate) below: Vec<SlicePiece>,
 }
 
 impl Slice {
@@ -182,7 +194,7 @@ impl BoxFragment {
         let fixed = fixed && !self.style.height.is_auto();
         let height = if fixed || slack < -0.01 {
             HeightRule::Exact
-        } else if slack > 0.01 {
+        } else if slack > 0.01 || super::items::has_blank_end(self) {
             HeightRule::AtLeast
         } else {
             HeightRule::Content

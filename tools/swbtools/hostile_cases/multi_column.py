@@ -3,6 +3,9 @@ long tables with collapsed borders, boxes across the columns and extreme sizes. 
 past a limit of `crates/layout/src/columns/mod.rs` and has a script that reads a size, which
 forces the layout, and then logs `columns ... ok`."""
 
+import json
+from pathlib import Path
+
 from swbtools.hostile_cases.core import Page, case, doc, nest
 
 JS = ("--js", "--settle-ms", "500")
@@ -285,3 +288,47 @@ def multi_column_100000_shadows() -> Page:
     shadows = ",".join(["1px 1px 2px -1px red", "inset 1px 1px red"] * 50_000)
     body = LONG.format(width=20_000, style=f"background:teal;box-shadow:{shadows}")
     return page("shadows", body, COLUMNS_10000)
+
+
+@case(
+    "Three small pages of columns in columns with spanners, floats, tables and forced breaks "
+    "that hang Chromium 148 (multi_column_hangs.json: do not open them there), 50 times each: "
+    "swb lays out the content of a container once and then cuts it, so the work is bounded by "
+    "the steps (STEP_BUDGET), and a script logs `columns hangs ok` (ADR 0079)",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    expect_log="columns hangs ok",
+    swb_args=JS,
+)
+def multi_column_pages_that_hang_chromium() -> Page:
+    data = json.loads(Path(__file__).with_name("multi_column_hangs.json").read_text())
+    bodies = [entry["html"].partition("<body>")[2] for entry in data["pages"]]
+    css = "body{margin:0;font:16px/20px sans-serif}"
+    return page("hangs", "".join(bodies) * 50, css)
+
+
+@case(
+    "20,000 floats with top margins below each other and beside each other in columns, 5000 of "
+    "them in columns that are 5 px high, and 20,000 positioned boxes in nested inline boxes: the "
+    "slicer keeps the ends of the floats of a context in one queue and looks at each once, and "
+    "it reads each inline box once for its positioned boxes; a script logs `columns floats ok` "
+    "(ADR 0079)",
+    time_limit_s=20,
+    rss_limit_mib=2048,
+    expect_log="columns floats ok",
+    swb_args=JS,
+)
+def multi_column_floats_and_inline_positioned() -> Page:
+    stack = "<b style='width:60%'></b>" * 20_000
+    beside = "<b></b>" * 20_000
+    tip = "<i style='position:absolute;top:100%;height:9px'>x</i>"
+    tips = nest("<span style='position:relative'>", "</span>", 200, tip * 20_000)
+    parts = (
+        ("", stack),
+        ("", beside),
+        ("height:5px", "<b></b>" * 5000),
+        ("", tips),
+        ("", f"<p>a <a style='position:relative'>b{tip}</a></p>" * 5000),
+    )
+    body = "".join(f"<div style='columns:3;{size}'>{part}</div>" for size, part in parts)
+    return page("floats", body, "b{float:left;width:9px;height:9px;margin:6px 0 2px}")

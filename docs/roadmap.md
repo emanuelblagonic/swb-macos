@@ -1267,23 +1267,49 @@ findings to the area where they belong.
 - Multi-column layout: `scrollWidth` leaves out a column without width and the columns to the left
   of a right-to-left container (cases `gap-too-large` and `rtl-overflow` of
   `tools/probes/multi-column.json`). (M29 step 1)
-- Multi-column layout, breaks that differ from Chromium 148 (the cases of `DEPARTURES` in
-  `crates/engine/tests/multi_column.rs`; M29 step 3 works on them):
-  - Lines beside a float do not change when a break moves the float or the lines
-    (`float-in-lines`). (M29 step 1)
-  - An absolutely positioned box does not go on in a column where its containing block has no piece
-    (`abs-beyond`, `abs-tall-lines`, `abs-static-moves`), and a static position at the end of a
-    column stays there (`abs-static-end`). (M29 step 1)
-  - The height of balanced columns ignores absolutely positioned boxes whose containing block is in
-    the columns (`abs-balance`, `abs-badge`). (M29 step 1)
+- Multi-column layout: `scrollWidth` of a container with `overflow: visible` ends at its last box;
+  Chromium 148 counts the whole width of the last column (500 against 411 px for 5 rows of a table
+  in 100 px columns). A scroll container is right. (M29 step 3)
+- Multi-column layout, breaks that differ from Chromium 148 (`DEPARTURES` and `PAGE_DEPARTURES` in
+  `crates/engine/tests/multi_column.rs`: 63 of the 260 pages of step 3 differ, 13 of them for the
+  two items after this one):
+  - Lines, and the widths of blocks and tables, beside a float do not change when a break moves the
+    float or the lines (`float-in-lines`, `real-floats-28`, `-46`, `-112` and 4 hard pages). It
+    needs a second layout of the strip with the known breaks: a change of the design (ADR 0079,
+    "The next design step"). (M29 steps 1 and 3)
+  - The balanced height with forced breaks inside grid items and column flex items: Chromium's
+    columns are much higher (3 hard pages). (M29 step 3)
+  - The balanced height of some containers in containers and with boxes that do not fit in a column
+    (16 hard pages, `nested-containers`). (M29 steps 1 and 3)
+  - How rows of grids, flex containers and tables grow and stretch at a break: many small cases with
+    different causes (24 hard pages). In some, a table that is a flex or grid item is laid out again
+    in Chromium after a cut added height to it. (M29 step 3)
+  - A column flex container: an item below free space moves to the next column and is not cut, and an
+    item below a `flex: 1` item moves too far (`stretched-fl-colj`, `stretched-fl-colg`). The pieces
+    of a row flex container that is an item (`stretched-fl-row`). (M29 step 3)
+  - Two floats that a break brings beside each other keep the same left edge (`float-top-bal`).
+    (M29 step 3)
+  - A positioned inline box that is directly in the column container, around text and blocks (`<span
+    class=r>a<div>b <i class=m></i></div></span>`): the positioned boxes in the blocks do not count
+    for the balanced height and are not cut, as the container itself has no pieces. In a block, the
+    height is 10 px too small in the case tried (180 against 190). (M29 step 3)
+  - Items with `align-items: baseline`: a paragraph stays at the end of the first column, Chromium
+    puts it at the baseline in the next. (M29 step 3)
+  - Containers in containers: a box of the inner container goes over 2 outer columns in Chromium and
+    over 3 in swb (a page of the review of step 3). (M29 step 3)
   - The insets of a positioned box do not reach a row of columns before a spanner
     (`span-relative-parent`). (M29 step 1)
   - An inline box around blocks has no empty pieces at its ends (`span-inline-parent`).
     (M29 step 1)
   - An empty table cell is as long as its row where `break-inside: avoid` made the row longer
     (`cell-strut`). (M29 step 1)
-  - Columns in columns: the outer columns can end at another height, 5 px in `nested-containers`.
-    (M29 step 1)
+- `direction: rtl` does not change the place of boxes, also without columns: blocks and tables with
+  a width, grid and flex items and absolutely positioned boxes start at the left (9 pages of
+  `tools/probes/multi-column-pages.json`). (M29 step 3)
+- The bottom margin of the last child goes through the end of a box with `min-height` in Chromium
+  148, also without columns: a child of 30 px with a margin of 20 px in a box with
+  `min-height: 10px` gives a box of 30 px, 50 px in swb (4 pages of
+  `tools/probes/multi-column-pages.json`). (M29 step 3)
 - `wikipedia_web_browser.rs`: Chromium's records leave out the rectangles below the references
   while these have two columns. swb has the columns since M29 step 1: record them again.
   (M29 step 1)

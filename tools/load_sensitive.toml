@@ -17,14 +17,6 @@
 # that fails falsely a second time is repaired in the same milestone. Remove
 # an entry when the test is repaired; a failure is then real again.
 
-# --- swb-automation ---
-
-[[test]]
-program = "automation/referrer_probe"
-name = "refresh_by_meta"
-note = "`refresh-meta-self-counted-1`: three refreshes of 1 s after 0.3 s, and the case waits 3.5 s: 0.2 s are left for four loads. Repaired with M29 step 3."
-seen = ["M29 step 1 (a run of six crates)", "M29 step 2"]
-
 # --- swb-engine ---
 
 [[test]]

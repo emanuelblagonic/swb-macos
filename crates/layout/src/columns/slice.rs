@@ -14,16 +14,25 @@
 
 use std::cell::Cell;
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 use std::sync::Arc;
+
+use swb_style::Display;
 
 use crate::block::{CollapsedMargin, margin_or_zero};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Point, Rect};
+use crate::positioned::is_absolute_containing_block;
 
 use super::EPSILON;
-use super::facts::{Break, ChildKind, FactMap, avoids_breaks, has_items, is_solid, strip_top};
-use super::flow::{FlowInfo, Fragmentation, HeightRule, LineBox, Slice, SlicePiece};
+use super::facts::{
+    Break, ChildKind, FactMap, Items, avoids_breaks, float_top_margin, has_items, is_solid,
+    strip_top,
+};
+use super::floats::{Floats, is_context};
+use super::flow::{Around, FlowInfo, Fragmentation, HeightRule, LineBox, Slice, SlicePiece};
+use super::items::{Child, Row, group_end, has_blank_end, in_flow_children, spans_rows};
+use super::need::{Need, excess};
 
 /// The most boxes that `break-after: avoid` and `break-before: avoid` keep
 /// together: a bound for the search from each box.
@@ -35,6 +44,13 @@ pub(super) struct Pos {
     pub(super) column: usize,
     /// The distance from the top of the column.
     pub(super) y: f32,
+}
+
+impl Pos {
+    /// The later one of two places.
+    pub(super) fn later(self, other: Pos) -> Pos {
+        if other > self { other } else { self }
+    }
 }
 
 /// The columns that the slicer fills.
@@ -63,13 +79,13 @@ impl Columns {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Tail {
     /// The height of all that should follow.
-    px: f32,
+    pub(super) px: f32,
     /// The part of `px` that cannot go to another column alone: the bottom
     /// edges of the boxes that end with the box. The rest are the next
     /// boxes, if a break before them must be avoided.
-    edge: f32,
+    pub(super) edge: f32,
     /// True if the next boxes cannot be cut.
-    whole: bool,
+    pub(super) whole: bool,
 }
 
 /// What a pass over the strip found, for balancing.
@@ -100,6 +116,10 @@ pub(super) struct Piece {
 #[derive(Debug)]
 pub(super) struct Sliced {
     pub(super) end: Pos,
+    /// The end of the piece before the last one, if it does not reach the end
+    /// of its column: when only the bottom border and padding of the box, or
+    /// of its last child, go to the next column.
+    pub(super) cut: Option<Pos>,
     pub(super) pieces: Vec<Piece>,
 }
 
@@ -109,6 +129,8 @@ pub(super) struct Content {
     /// The end of the in-flow content and its place in the strip, relative
     /// to the border box.
     pub(super) end: Option<(Pos, f32)>,
+    /// [`Sliced::cut`] of the last child.
+    pub(super) cut: Option<Pos>,
     /// The pieces with the index of their child.
     pub(super) pieces: Vec<(usize, Piece)>,
     /// The columns with their first and last baselines.
@@ -117,15 +139,6 @@ pub(super) struct Content {
     pub(super) tall: Vec<(usize, f32)>,
     /// The column rules of a nested container in each column.
     pub(super) rules: Vec<(usize, Rect)>,
-}
-
-/// An in-flow child: its index, and its top and bottom in the strip.
-#[derive(Clone, Copy, Debug)]
-struct Child<'b> {
-    index: usize,
-    fragment: &'b BoxFragment,
-    top: f32,
-    bottom: f32,
 }
 
 /// The slicer of a strip.
@@ -146,9 +159,15 @@ pub(super) struct Slicer<'a> {
     /// The forced breaks: the end in the strip of the content before each,
     /// with its margin, and the start of the content after it.
     pub(super) forced: Vec<(f32, f32)>,
-    /// The lowest end of a float: its bottom in the strip (relative to the
-    /// strip) and its place.
-    floats: Option<(f32, Pos)>,
+    /// The lowest end in the strip, since the last forced break, of the boxes
+    /// that were not cut and of the absolutely positioned boxes.
+    pub(super) reached: f32,
+    /// True at the top of a box with a fixed height that fits in its column:
+    /// its first content stays there and overflows the column, as no break
+    /// is possible before it (measured in Chromium 148).
+    confined: bool,
+    /// The floats of the block formatting context that the slicer is in.
+    pub(super) floats: Floats,
 }
 
 impl<'a> Slicer<'a> {
@@ -174,7 +193,9 @@ impl<'a> Slicer<'a> {
             steps,
             rows: Vec::new(),
             forced: Vec::new(),
-            floats: None,
+            reached: 0.0,
+            confined: false,
+            floats: Floats::default(),
         }
     }
 
@@ -220,7 +241,7 @@ impl<'a> Slicer<'a> {
 
     /// The place `height` px of content after `at`: it continues in the
     /// next columns.
-    fn advance(&self, at: Pos, height: f32) -> Pos {
+    pub(super) fn advance(&self, at: Pos, height: f32) -> Pos {
         let mut at = at;
         let mut left = height;
         while left > EPSILON && left > self.room(at) + EPSILON {
@@ -270,7 +291,10 @@ impl<'a> Slicer<'a> {
         let after = if keeps { tail.edge } else { tail.px };
         let whole = height + after.max(facts.overflow);
         let solid = is_solid(b);
-        let fits = !facts.forced && whole <= room + EPSILON;
+        // The walk must meet the containing blocks of positioned boxes that go
+        // on around them.
+        let inside = facts.reach <= 0.0 && (facts.rise <= 0.0 || !self.build);
+        let fits = !facts.forced && inside && whole <= room + EPSILON;
         if !self.build {
             // The loops below visit each child and line of a box that is cut.
             let lines = b.flow().map_or(0, |f| f.lines.len());
@@ -290,6 +314,7 @@ impl<'a> Slicer<'a> {
                 self.report.too_high = self.report.too_high.max(Some(start.column));
                 self.shorten(height - room);
             }
+            self.reached = self.reached.max(strip_y + height + facts.overflow);
             self.note_whole_rows(b, start, strip_y);
             return self.whole(b, start);
         }
@@ -304,7 +329,7 @@ impl<'a> Slicer<'a> {
             self.shorten(whole - room);
         }
         let top_edge = b.border.top + b.padding.top;
-        if top_edge > room + EPSILON {
+        if top_edge > room + EPSILON && Items::of(b) != Items::Grid {
             self.report.violated = true;
             self.shorten(top_edge - room);
         }
@@ -319,6 +344,10 @@ impl<'a> Slicer<'a> {
             HeightRule::AtLeast | HeightRule::Exact => Tail::default(),
         };
         let flow = b.flow();
+        let confined = self.confined;
+        if rule == HeightRule::Exact {
+            self.confined = height <= room + EPSILON;
+        }
         let content = if let Some(strip) = flow.and_then(|f| f.strip.as_deref()) {
             self.slice_nested(b, strip, start)
         } else if let Some(flow) = flow.filter(|f| !f.lines.is_empty()) {
@@ -326,20 +355,18 @@ impl<'a> Slicer<'a> {
         } else {
             self.slice_children(b, start, strip_y, reserve)
         };
+        self.confined = confined;
         let (end, cut) = self.end_of(b, start, rule, &content);
         let over = end.y - self.columns.height(end.column);
         if over > EPSILON {
             self.report.violated = true;
             self.shorten(over);
         }
-        if b.style.display == swb_style::Display::TableRow {
-            self.rows.push(RowPlace {
-                strip: (strip_y, strip_y + height),
-                start,
-                end,
-            });
+        if content.end.is_none() || rule == HeightRule::Exact {
+            self.shorten_blank(start, end);
         }
         self.report.columns = self.report.columns.max(end.column + 1);
+        self.note_places(b, strip_y, start, end);
         let lowest = content.pieces.iter().map(|(_, p)| p.column).max();
         let last = end.column.max(lowest.unwrap_or(0));
         let pieces = if self.build && last - start.column >= self.budget {
@@ -353,13 +380,98 @@ impl<'a> Slicer<'a> {
         if let Some(rows) = outer_rows {
             self.rows = rows;
         }
-        Sliced { end, pieces }
+        Sliced { end, cut, pieces }
+    }
+
+    /// Notes the shortage of a box whose height was cut without regard to its
+    /// content: the growth that takes away the last of its columns.
+    fn shorten_blank(&mut self, start: Pos, end: Pos) {
+        // Only these columns grow.
+        let first = start.column.max(self.columns.first.len());
+        let count = end.column.saturating_sub(first);
+        if count > 0 {
+            self.shorten(end.y / count as f32);
+        }
+    }
+
+    /// Notes the place of the cut box `b` if it is a table row, and counts the
+    /// columns of the absolutely positioned boxes that go on below it if it is
+    /// their containing block. It is at `strip_y` in the strip.
+    fn note_places(&mut self, b: &BoxFragment, strip_y: f32, start: Pos, end: Pos) {
+        if b.style.display == Display::TableRow {
+            self.rows.push(RowPlace {
+                strip: (strip_y, strip_y + b.border_rect.height),
+                start,
+                end,
+            });
+        }
+        let facts = self.facts.get(b);
+        let reach = facts.reach;
+        if reach > 0.0 && (facts.holds || is_absolute_containing_block(b)) {
+            let last = self.advance(end, reach);
+            if last.column > end.column {
+                self.shorten(last.y);
+            }
+            self.report.columns = self.report.columns.max(last.column + 1);
+            self.reached = self.reached.max(strip_y + b.border_rect.height + reach);
+        }
+    }
+
+    /// The places above the box `b`, which starts at `start`, and below it,
+    /// from `end` on, for the absolutely positioned boxes in it. `offset` is
+    /// the height of `b` in the columns.
+    fn places_around(
+        &mut self,
+        b: &BoxFragment,
+        (start, end): (Pos, Pos),
+        offset: f32,
+    ) -> Option<Arc<Around>> {
+        let facts = self.facts.get(b);
+        let is_block = facts.holds || is_absolute_containing_block(b);
+        if !is_block || !facts.reaches() {
+            return None;
+        }
+        let first = (self.origin)(start.column) + Point::new(0.0, start.y);
+        let place = |slicer: &Self, at: Pos, offset: f32, height: f32| SlicePiece {
+            origin: (slicer.origin)(at.column) + Point::new(0.0, at.y) - first,
+            offset,
+            height,
+        };
+        let mut around = Around::default();
+        let (mut at, mut left, mut above) = (start, facts.rise, 0.0);
+        while left > EPSILON && self.budget > 0 {
+            self.budget -= 1;
+            above -= at.y;
+            left -= at.y;
+            let top = Pos { y: 0.0, ..at };
+            around.above.push(place(self, top, above, at.y));
+            let Some(column) = at.column.checked_sub(1) else {
+                break;
+            };
+            let y = self.columns.height(column);
+            at = Pos { column, y };
+        }
+        around.above.reverse();
+        let (mut at, mut left, mut below) = (end, facts.reach, offset);
+        while left > -EPSILON && self.budget > 0 {
+            self.budget -= 1;
+            let height = self.room(at).max(0.0);
+            around.below.push(place(self, at, below, height));
+            left -= height;
+            below += height;
+            if at.column + 1 >= self.columns.limit {
+                break;
+            }
+            // One column more than the measured height needs: a box can start
+            // at the end of the last one.
+            at = self.next_column(at);
+        }
+        Some(Arc::new(around))
     }
 
     /// Notes the places of the rows in `b`, a row or a row group that is
     /// not cut.
     fn note_whole_rows(&mut self, b: &BoxFragment, start: Pos, strip_y: f32) {
-        use swb_style::Display;
         if !self.build {
             return;
         }
@@ -372,7 +484,7 @@ impl<'a> Slicer<'a> {
                     ..start
                 },
             }),
-            Display::TableRowGroup | Display::TableHeaderGroup | Display::TableFooterGroup => {
+            _ if is_row_group(b) => {
                 for child in b.children.iter() {
                     if let Fragment::Box(row) = child {
                         let y = row.border_rect.y;
@@ -395,6 +507,7 @@ impl<'a> Slicer<'a> {
                 y: start.y + b.border_rect.height,
                 ..start
             },
+            cut: None,
             pieces: if self.build {
                 vec![Piece {
                     column: start.column,
@@ -407,10 +520,7 @@ impl<'a> Slicer<'a> {
         }
     }
 
-    /// The end of the box `b` after its content. The second value is the
-    /// end of the piece before the last one, if it does not reach the end
-    /// of its column: when only the bottom border and padding go to the
-    /// next column.
+    /// The end of the box `b` after its content, and [`Sliced::cut`].
     fn end_of(
         &self,
         b: &BoxFragment,
@@ -453,13 +563,49 @@ impl<'a> Slicer<'a> {
             None,
         );
         if bottom_edge > 0.0 && end.y > column + EPSILON && at.y > EPSILON {
-            cut = Some(at);
+            // A cell is as long as its row (measured in Chromium 148).
+            let is_cell = b.style.display == Display::TableCell;
+            cut = (!is_cell).then_some(at);
             end = Pos {
                 y: bottom_edge,
                 ..self.next_column(at)
             };
         }
+        if cut.is_none() && rule == HeightRule::Content {
+            cut = content.cut.filter(|cut| cut.column + 1 == end.column);
+        }
         (end, cut)
+    }
+
+    /// The end of the last row of the row group `b` in each column from
+    /// `first` on, with the spacing after it: the pieces of the group end
+    /// there and not at the end of the column (measured in Chromium 148).
+    /// Empty for other boxes.
+    fn rows_ends(
+        &self,
+        b: &BoxFragment,
+        first: usize,
+        by_column: &[Vec<(usize, Piece)>],
+    ) -> Vec<Option<f32>> {
+        if !is_row_group(b) {
+            return Vec::new();
+        }
+        let rect = |index: usize| match b.children.get(index) {
+            Some(Fragment::Box(row)) => row.border_rect,
+            _ => Rect::default(),
+        };
+        let end = |(index, piece): &(usize, Piece)| match &piece.fragment {
+            Fragment::Box(row) => {
+                let gap = (rect(index + 1).y - rect(*index).bottom()).max(0.0);
+                piece.y + row.border_rect.height + gap
+            }
+            Fragment::Text(_) => 0.0,
+        };
+        let ends = (first..).zip(by_column).map(|(column, rows)| {
+            let end = rows.iter().map(end).reduce(f32::max)?;
+            Some(end.min(self.columns.height(column)))
+        });
+        ends.collect()
     }
 
     /// The fragments of the box `b` from `start` to `end` with its content.
@@ -476,17 +622,14 @@ impl<'a> Slicer<'a> {
         let last = end.column.max(last_child.unwrap_or(0));
         let count = (last + 1).saturating_sub(start.column);
         self.budget = self.budget.saturating_sub(count);
-        let mut by_column: Vec<Vec<(usize, Piece)>> = Vec::new();
-        by_column.resize_with(count, Vec::new);
-        for (index, piece) in content.pieces {
-            if let Some(list) = by_column.get_mut(piece.column.saturating_sub(start.column)) {
-                list.push((index, piece));
-            }
-        }
+        let by_column = pieces_by_column(content.pieces, start.column, count);
         // The end of what is not cut in each column.
         let mut tall = vec![0.0_f32; count];
         if let Some(first) = tall.first_mut() {
             *first = start.y + b.border.top + b.padding.top;
+            if Items::of(b) == Items::Grid {
+                *first = first.min(self.columns.height(start.column));
+            }
         }
         for (column, y) in &content.tall {
             if let Some(tall) = tall.get_mut(column.saturating_sub(start.column)) {
@@ -494,6 +637,7 @@ impl<'a> Slicer<'a> {
             }
         }
         let tall = |column: usize| tall.get(column - start.column).copied().unwrap_or(0.0);
+        let rows_end = self.rows_ends(b, start.column, &by_column);
         let extent = |column: usize| {
             let top = if column == start.column { start.y } else { 0.0 };
             let bottom = if column == end.column {
@@ -502,6 +646,8 @@ impl<'a> Slicer<'a> {
                 top
             } else if let Some(cut) = cut.filter(|c| c.column == column) {
                 cut.y
+            } else if let Some(end) = rows_end.get(column - start.column).copied().flatten() {
+                end
             } else {
                 self.columns.height(column).max(tall(column))
             };
@@ -521,7 +667,10 @@ impl<'a> Slicer<'a> {
                 place
             })
             .collect();
-        let slice = whole_slice(b, &places);
+        let slice = Slice {
+            around: self.places_around(b, (start, end), offset),
+            ..whole_slice(b, &places)
+        };
         let mut out = Vec::with_capacity(count);
         let edges = self.cut_edges(b, (start.column, count), start_strip);
         let mut edges = edges.into_iter();
@@ -679,13 +828,27 @@ impl<'a> Slicer<'a> {
             }
             if take == 0 {
                 let taller = self.columns.height(at.column + 1) > self.columns.height(at.column);
-                if at.y > EPSILON || (taller && at.column + 1 < self.columns.limit) {
+                let stays = first && self.confined;
+                let is_better = at.y > EPSILON || taller && at.column + 1 < self.columns.limit;
+                if is_better && !stays {
                     at = self.next_column(at);
                     continue;
                 }
                 self.report.violated = true;
                 self.shorten(line.bottom - top - room);
                 take = 1;
+            }
+            // The last row of an inner container starts in the middle of the
+            // lines: its columns have room for as many lines as at the start
+            // and the end of a paragraph (measured in Chromium 148).
+            let together = orphans.max(widows).min(left);
+            if !first
+                && at.column == self.columns.first.len()
+                && take < together
+                && let Some(needed) = rest.get(together - 1)
+            {
+                self.report.violated = true;
+                self.shorten(needed.bottom - top - room);
             }
             runs.push(LineRun {
                 lines: next..next + take,
@@ -710,7 +873,7 @@ impl<'a> Slicer<'a> {
         content: &mut Content,
     ) {
         // The place of `y` of the strip on or after the line above it.
-        let place = |slicer: &Self, y: f32| {
+        let place = |slicer: &Self, y: f32, above: f32| {
             let line = lines
                 .partition_point(|l| l.top <= y + EPSILON)
                 .saturating_sub(1);
@@ -720,7 +883,7 @@ impl<'a> Slicer<'a> {
                     column: run.at.column,
                     y: run.at.y + y - run.top,
                 },
-                _ => slicer.skip(start, y),
+                _ => slicer.float_place(start, y, above),
             }
         };
         let mut line = 0;
@@ -732,8 +895,8 @@ impl<'a> Slicer<'a> {
             if let Fragment::Box(child) = fragment
                 && ChildKind::of(b, child) == ChildKind::Float
             {
-                let top = strip_top(b, child);
-                let at = place(self, top);
+                let above = float_top_margin(b, child);
+                let at = place(self, strip_top(b, child) - above, above);
                 self.slice_float(b, (index, child), at, strip_y, content);
                 continue;
             }
@@ -746,13 +909,13 @@ impl<'a> Slicer<'a> {
             };
             let at = match on_line {
                 Some(line) => {
-                    let at = place(self, line.top);
+                    let at = place(self, line.top, 0.0);
                     Pos {
                         y: at.y + rect.y - line.top,
                         ..at
                     }
                 }
-                None => place(self, rect.y),
+                None => place(self, rect.y, 0.0),
             };
             content.pieces.push((
                 index,
@@ -763,42 +926,6 @@ impl<'a> Slicer<'a> {
                 },
             ));
         }
-    }
-
-    /// Cuts the float `child` of `b`, whose place in the flow is `at`. It
-    /// goes to the next column if its first part does not fit.
-    fn slice_float(
-        &mut self,
-        b: &BoxFragment,
-        (index, child): (usize, &BoxFragment),
-        at: Pos,
-        strip_y: f32,
-        content: &mut Content,
-    ) {
-        let mut at = at;
-        let height = child.border_rect.height;
-        if height > self.room(at) + EPSILON {
-            let need = self.need(child, Tail::default(), Need::Any, 0.0);
-            if need > self.room(at) + EPSILON && at.y > EPSILON {
-                self.shorten(need - self.room(at));
-                at = self.next_column(at);
-            }
-        }
-        let top = strip_top(b, child);
-        let sliced = self.slice_box(child, at, strip_y + top, Tail::default());
-        let bottom = top + height;
-        if self.floats.is_none_or(|(_, end)| end < sliced.end) {
-            self.floats = Some((strip_y + bottom, sliced.end));
-        }
-        // The height of a formatting context root includes its floats.
-        let inner_bottom = b.border_rect.height - b.border.bottom - b.padding.bottom;
-        if bottom <= inner_bottom + EPSILON
-            && content.end.is_none_or(|(_, y)| y + EPSILON < bottom)
-            && !matches!(b.flow(), Some(f) if f.height == HeightRule::Exact)
-        {
-            content.end = Some((sliced.end, bottom));
-        }
-        push_pieces(content, b, index, child, sliced.pieces);
     }
 
     // ----- Children -----
@@ -812,6 +939,8 @@ impl<'a> Slicer<'a> {
         reserve: Tail,
     ) -> Content {
         let parallel = is_parallel(b);
+        let kind = Items::of(b);
+        let beside = parallel && kind != Items::Column;
         let flow = in_flow_children(b, parallel);
         // The bottom edge of a flex or grid container goes to the next column
         // alone.
@@ -831,7 +960,7 @@ impl<'a> Slicer<'a> {
         let mut previous: Option<(Break, f32)> = None;
         let mut next = 0;
         while next < flow.len() {
-            let end = group_end(&flow, next, parallel);
+            let end = group_end(&flow, next, beside);
             let group = flow.get(next..end).unwrap_or_default();
             let Some(first) = group.first() else { break };
             if !parallel {
@@ -840,42 +969,51 @@ impl<'a> Slicer<'a> {
                 others = first.index + 1;
             }
             let tail = self.tail_after(b, &flow, end, reserve);
-            Self::fold(&mut cursor, first.top);
-            let at = self.place_group(group, &cursor, previous, tail, strip_y);
+            Self::fold(&mut cursor, first.high());
+            let row = Row::of(b, kind, group);
+            let at = self.place_group(&row, &cursor, previous, tail, strip_y);
             let mut group_bottom = at;
             let from = content.pieces.len();
-            let lowest = group.iter().map(|c| c.bottom).fold(first.bottom, f32::max);
+            let lowest = group.iter().map(Child::low).fold(first.low(), f32::max);
             for child in group {
-                let own = Pos {
-                    y: at.y + child.top - first.top,
-                    ..at
-                };
-                let tail = if child.bottom + EPSILON >= lowest {
+                let own = self.place_item(&row, child, at);
+                let tail = if child.low() + EPSILON >= lowest {
                     tail
                 } else {
                     Tail::default()
                 };
+                let outer = (parallel || is_context(child.fragment))
+                    .then(|| std::mem::take(&mut self.floats));
                 let sliced = self.slice_box(child.fragment, own, strip_y + child.top, tail);
+                if let Some(outer) = outer {
+                    self.floats = outer;
+                }
                 content.tall.push((sliced.end.column, sliced.end.y));
+                content.cut = sliced.cut.filter(|_| !parallel);
                 if !spans_rows(b, child) {
-                    if sliced.end > group_bottom {
-                        group_bottom = sliced.end;
+                    let end = self.row_end(&row, child, at, sliced.end);
+                    if end > group_bottom {
+                        group_bottom = end;
                     }
                     cursor.open.push(OpenEnd {
-                        bottom: child.bottom,
-                        end: sliced.end,
+                        bottom: child.low(),
+                        end,
                     });
                 }
                 push_pieces(&mut content, b, child.index, child.fragment, sliced.pieces);
             }
-            if parallel && self.build && group.len() > 1 {
+            self.confined = false;
+            if self.build && (parallel && group.len() > 1 || kind == Items::Grid) {
                 self.stretch(b, group, lowest, group_bottom, from, &mut content);
             }
             if !parallel {
+                self.leave_floats(b, first, strip_y, from, &mut content);
                 self.geometry(b, first, from, &mut content);
-                if let Some(OpenEnd { bottom, end }) = cursor.open.pop() {
-                    (cursor.strip, cursor.at) = (bottom, end);
-                }
+            }
+            if (!parallel || kind == Items::Column)
+                && let Some(OpenEnd { bottom, end }) = cursor.open.pop()
+            {
+                (cursor.strip, cursor.at) = (bottom, end);
             }
             let after = group.iter().map(|c| self.facts.get(c.fragment).after).max();
             let forced = self.facts.get(b).forced;
@@ -890,7 +1028,7 @@ impl<'a> Slicer<'a> {
         }
         Self::fold(&mut cursor, f32::INFINITY);
         let own = flow.iter().filter(|c| !spans_rows(b, c));
-        if let Some(last) = own.map(|c| c.bottom).reduce(f32::max)
+        if let Some(last) = own.map(Child::low).reduce(f32::max)
             && content.end.is_none_or(|(_, y)| y <= last + EPSILON)
         {
             content.end = Some((cursor.at, last));
@@ -903,39 +1041,53 @@ impl<'a> Slicer<'a> {
         content
     }
 
-    /// The place of a group of children that start together, after the
-    /// break before it, if there is one. `cursor` is at the end of the
+    /// The place of the top of `row`, a group of children that start together,
+    /// after the break before it, if there is one. `cursor` is at the end of the
     /// children above the group. `tail` px must follow it.
     fn place_group(
         &mut self,
-        group: &[Child<'_>],
+        row: &Row<'_, '_>,
         cursor: &Cursor,
         previous: Option<(Break, f32)>,
         tail: Tail,
         strip_y: f32,
     ) -> Pos {
-        let Some(first) = group.first() else {
+        let Some(first) = row.children.first() else {
             return cursor.at;
         };
+        let group = row.children;
         let before = group
             .iter()
             .map(|c| self.facts.get(c.fragment).before)
             .max();
-        let boundary = previous.map(|(after, _)| after.max(before.unwrap_or_default()));
+        let mut boundary = previous.map(|(after, _)| after.max(before.unwrap_or_default()));
+        if previous.is_none() && row.leaves(first.top) {
+            boundary = before.map(|b| if b == Break::Forced { b } else { Break::Auto });
+        }
         let below = previous.map_or(0.0, |(_, margin)| margin);
         if boundary == Some(Break::Forced) {
             // The margin after a forced break stays (§5.2).
-            let margin = edge_margin(first.fragment, true).solve();
-            self.forced
-                .push((strip_y + cursor.strip + below, strip_y + first.top - margin));
+            let margin = if row.items == Items::None {
+                edge_margin(first.fragment, true).solve()
+            } else {
+                0.0
+            };
+            let above = strip_y + cursor.strip + below;
+            let above = above.max(std::mem::take(&mut self.reached));
+            self.forced.push((above, strip_y + row.top - margin));
             return Pos {
                 y: margin,
                 ..self.next_column(cursor.at)
             };
         }
-        let mut at = self.skip(cursor.at, first.top - cursor.strip);
+        let distance = row.top - cursor.strip;
+        let mut at = if row.items == Items::Grid && previous.is_none() {
+            self.advance(cursor.at, distance)
+        } else {
+            self.skip(cursor.at, distance)
+        };
         if first.fragment.style.clear != swb_style::Clear::None
-            && let Some((bottom, end)) = self.floats
+            && let Some((bottom, end)) = self.floats.lowest
             && strip_y + first.top + EPSILON >= bottom
         {
             let cleared = self.skip(end, strip_y + first.top - bottom);
@@ -949,41 +1101,68 @@ impl<'a> Slicer<'a> {
         let room = self.room(at);
         let whole = group
             .iter()
-            .map(|c| c.bottom - first.top + self.facts.get(c.fragment).overflow)
+            .map(|c| {
+                let overflow = self.facts.get(c.fragment).overflow;
+                c.bottom - row.top + overflow.max(row.margin_below(c))
+            })
             .fold(0.0, f32::max);
         if whole + tail.px <= room + EPSILON {
             return at;
         }
         // Not a piece of one layout unit, which the rounding of the column
         // height leaves.
-        if room <= self.columns.unit + EPSILON && whole > room + EPSILON {
+        let confined = self.confined && previous.is_none();
+        if room <= self.columns.unit + EPSILON && whole > room + EPSILON && !confined {
             self.shorten(whole - room);
             self.report.violated |= boundary == Some(Break::Avoid);
             return self.next_column(at);
         }
-        // Only what cannot be cut moves away from the top of its parent or
-        // from a box that it must stay with.
-        let mode = match boundary {
-            None | Some(Break::Avoid) => Need::Hard,
-            Some(_) => Need::Good,
+        self.move_row(row, at, boundary, tail, confined)
+    }
+
+    /// The place of `row`, which is not whole in the rest of its column at
+    /// `at`: there if its first part fits, else in the next column. `boundary`
+    /// is the break before it; a row that is `confined` stays.
+    fn move_row(
+        &mut self,
+        row: &Row<'_, '_>,
+        at: Pos,
+        boundary: Option<Break>,
+        tail: Tail,
+        confined: bool,
+    ) -> Pos {
+        let group = row.children;
+        let first = group.first().map_or(row.top, |c| c.top);
+        let mut at = at;
+        let room = self.room(at);
+        // Only what cannot be cut moves away from the top of its parent, not
+        // for the bottom edge of the parent, or from a box that it must stay
+        // with.
+        let (mode, tail) = match boundary {
+            None => (Need::Hard, Tail::default()),
+            Some(Break::Avoid) => (Need::Hard, tail),
+            Some(_) => (Need::Good, tail),
         };
-        let need = |slicer: &Self, tail: Tail| {
-            group
-                .iter()
-                .map(|c| {
-                    let above = c.top - first.top;
-                    above + slicer.need(c.fragment, tail, mode, room - above)
-                })
-                .fold(0.0, f32::max)
-        };
-        let needed = need(self, tail);
+        let needed = group
+            .iter()
+            .filter(|c| !row.is_lower(c))
+            .map(|c| {
+                let above = c.top - row.top;
+                let need = self.need(c.fragment, tail, mode, room - above);
+                above + row.with_margin(c, need)
+            })
+            .fold(0.0, f32::max);
         // The boxes that should be together do not fit in a column.
         self.shorten(needed - self.columns.height(at.column + 1));
-        if needed > room + EPSILON {
+        // The margin of an item that is higher than the rest of the column is
+        // cut.
+        let is_cut = row.items == Items::Column && first - row.top > room;
+        let stays = is_cut || confined;
+        if needed > room + EPSILON && !stays {
             let shortage = group
                 .iter()
                 .map(|c| {
-                    let above = c.top - first.top;
+                    let above = c.top - row.top;
                     excess(c.fragment, room - above, self.steps)
                 })
                 .filter(|excess| *excess > EPSILON)
@@ -1003,6 +1182,10 @@ impl<'a> Slicer<'a> {
                     break;
                 }
                 at = self.next_column(at);
+                if row.items == Items::Column {
+                    // Its margin goes with the break.
+                    at.y = row.top - first;
+                }
             }
         }
         at
@@ -1011,7 +1194,13 @@ impl<'a> Slicer<'a> {
     /// The height that must follow the children before `next` in their last
     /// column: the bottom border and padding of the parent after the last
     /// one, or the next children that a break must not separate.
-    fn tail_after(&self, b: &BoxFragment, flow: &[Child<'_>], next: usize, reserve: Tail) -> Tail {
+    pub(super) fn tail_after(
+        &self,
+        b: &BoxFragment,
+        flow: &[Child<'_>],
+        next: usize,
+        reserve: Tail,
+    ) -> Tail {
         let Some(last) = next.checked_sub(1).and_then(|i| flow.get(i)) else {
             return Tail::default();
         };
@@ -1046,102 +1235,6 @@ impl<'a> Slicer<'a> {
         }
     }
 
-    /// The height that the box `b` needs before the first break in it, or
-    /// after it (with `tail`) if it fits in `room` and has no break inside.
-    fn need(&self, b: &BoxFragment, tail: Tail, mode: Need, room: f32) -> f32 {
-        let hard = mode == Need::Hard;
-        let height = b.border_rect.height;
-        let tail = if height > room + EPSILON {
-            Tail::default()
-        } else if hard {
-            Tail {
-                px: tail.edge,
-                ..tail
-            }
-        } else {
-            tail
-        };
-        let whole = height + tail.px;
-        if !super::charge(self.steps, 1) {
-            return whole;
-        }
-        // The items do not leave each other for the bottom edge of their
-        // container.
-        let edge = b.border.bottom + b.padding.bottom;
-        if mode == Need::Good
-            && has_items(b)
-            && height > room + EPSILON
-            && height - edge <= room + EPSILON
-        {
-            return whole;
-        }
-        if is_solid(b) || (!hard && avoids_breaks(b)) {
-            return whole;
-        }
-        let top_edge = b.border.top + b.padding.top;
-        let bottom_edge = b.border.bottom + b.padding.bottom;
-        // The content of a table cell starts at its top.
-        let shift = b.flow().map_or(0.0, |f| f.shift);
-        if let Some(flow) = b.flow() {
-            if let Some(strip) = &flow.strip {
-                let (root, facts) = strip.content();
-                let inner = Slicer::measuring(self.columns, facts, self.steps);
-                let need = inner.need(root, Tail::default(), mode, room - top_edge);
-                return (top_edge + need).min(whole);
-            }
-            if !flow.lines.is_empty() {
-                let lines = lines_needed(b, &flow.lines, tail, mode, room + shift);
-                // The empty area below the lines can be cut.
-                let blank = flow.height != HeightRule::Content && tail.px <= 0.0;
-                return match flow.lines.get(lines - 1) {
-                    Some(line) if blank || lines < flow.lines.len() => {
-                        (line.bottom - shift).min(whole)
-                    }
-                    _ => whole,
-                };
-            }
-        }
-        let parallel = is_parallel(b);
-        super::charge(self.steps, b.children.len());
-        let flow = in_flow_children(b, parallel);
-        let Some(first) = flow.first() else {
-            let empty = height > top_edge + bottom_edge + EPSILON;
-            return if empty && tail.px <= 0.0 {
-                top_edge
-            } else {
-                whole
-            };
-        };
-        let end = group_end(&flow, 0, parallel);
-        let exact = b.flow().is_some_and(|f| f.height != HeightRule::Content);
-        let reserve = if exact {
-            Tail::default()
-        } else {
-            Tail {
-                px: bottom_edge + tail.px,
-                edge: bottom_edge + tail.edge,
-                whole: tail.whole,
-            }
-        };
-        let tail = self.tail_after(b, &flow, end, reserve);
-        // The break before the box does not compete with those in it for its
-        // own bottom edge.
-        let mode = if bottom_edge > 0.0 && !hard {
-            Need::Any
-        } else {
-            mode
-        };
-        let group = flow.get(..end).unwrap_or_default();
-        let need = group
-            .iter()
-            .map(|c| {
-                let top = c.top - shift;
-                top + self.need(c.fragment, tail, mode, room - top)
-            })
-            .fold(first.top - shift, f32::max);
-        if exact { need.min(whole) } else { need }
-    }
-
     /// Joins the ends of the children with a bottom at or above `top` in
     /// the strip to the cursor.
     fn fold(cursor: &mut Cursor, top: f32) {
@@ -1153,91 +1246,6 @@ impl<'a> Slicer<'a> {
             }
             cursor.strip = cursor.strip.max(open.bottom);
             cursor.open.pop();
-        }
-    }
-
-    /// Makes the boxes of a row that end at its bottom as long as the
-    /// longest one.
-    fn stretch(
-        &mut self,
-        b: &BoxFragment,
-        group: &[Child<'_>],
-        lowest: f32,
-        end: Pos,
-        from: usize,
-        content: &mut Content,
-    ) {
-        // The last piece of each child: its place in the list and its column.
-        let mut lasts: HashMap<usize, (usize, usize)> = HashMap::with_capacity(group.len());
-        for (place, (index, piece)) in content.pieces.iter().enumerate().skip(from) {
-            let last = lasts.entry(*index).or_insert((place, piece.column));
-            if piece.column >= last.1 {
-                *last = (place, piece.column);
-            }
-        }
-        for child in group {
-            let exact = !matches!(b.content, BoxContent::TablePart)
-                && !child.fragment.style.height.is_auto();
-            if child.bottom + EPSILON < lowest || exact {
-                continue;
-            }
-            let last = lasts.get(&child.index).copied();
-            let last = last.and_then(|(place, _)| content.pieces.get_mut(place));
-            let Some((_, last)) = last else {
-                continue;
-            };
-            let column = last.column;
-            let shift = super::facts::relative_shift(b, child.fragment);
-            let Fragment::Box(fragment) = &mut last.fragment else {
-                continue;
-            };
-            let bottom = |c: usize| {
-                if c == end.column {
-                    end.y
-                } else {
-                    self.columns.height(c)
-                }
-            };
-            if column > end.column {
-                continue;
-            }
-            let height = bottom(column) - (last.y - shift);
-            if height <= fragment.border_rect.height + EPSILON && column == end.column {
-                continue;
-            }
-            fragment.border_rect.height = height.max(fragment.border_rect.height);
-            if column == end.column {
-                continue;
-            }
-            let extra = end.column - column;
-            if extra >= self.budget {
-                self.budget = 0;
-                continue;
-            }
-            self.budget -= extra;
-            // The bottom edge goes to the last column.
-            let model = fragment.clone();
-            fragment.border.bottom = 0.0;
-            fragment.padding.bottom = 0.0;
-            for c in column + 1..=end.column {
-                let mut fragment = model.clone();
-                fragment.children = Arc::default();
-                fragment.border_rect.height = bottom(c);
-                fragment.border.top = 0.0;
-                fragment.padding.top = 0.0;
-                if c != end.column {
-                    fragment.border.bottom = 0.0;
-                    fragment.padding.bottom = 0.0;
-                }
-                content.pieces.push((
-                    child.index,
-                    Piece {
-                        column: c,
-                        y: shift,
-                        fragment: Fragment::Box(fragment),
-                    },
-                ));
-            }
         }
     }
 
@@ -1259,13 +1267,22 @@ impl<'a> Slicer<'a> {
             };
             match ChildKind::of(b, child) {
                 ChildKind::Float => {
-                    let at = self.skip(cursor.at, strip_top(b, child) - cursor.strip);
+                    let above = float_top_margin(b, child);
+                    let gap = strip_top(b, child) - above - cursor.strip;
+                    let at = self.float_place(cursor.at, gap, above);
                     self.slice_float(b, (index, child), at, strip_y, content);
                 }
                 ChildKind::Positioned if self.build => {
+                    // In a flex or grid container it is in the first piece
+                    // (measured in Chromium 148).
+                    let (from, strip) = if has_items(b) {
+                        (start, 0.0)
+                    } else {
+                        (cursor.at, cursor.strip)
+                    };
                     let at = Pos {
-                        y: cursor.at.y + child.border_rect.y - cursor.strip,
-                        ..cursor.at
+                        y: from.y + child.border_rect.y - strip,
+                        ..from
                     };
                     content.pieces.push((
                         index,
@@ -1350,7 +1367,7 @@ impl Tail {
     /// The tail of a last child that ends `gap` px above the bottom of the
     /// content of its parent, where `self` is the tail from there on. A
     /// margin alone is lost at a break.
-    fn below(self, gap: f32) -> Self {
+    pub(super) fn below(self, gap: f32) -> Self {
         let with = |v: f32| if v > 0.0 { gap + v } else { 0.0 };
         Tail {
             px: with(self.px),
@@ -1358,43 +1375,6 @@ impl Tail {
             whole: self.whole,
         }
     }
-}
-
-/// The number of lines of `b` that must be together at its start, in `room`
-/// px with `tail` after them.
-fn lines_needed(b: &BoxFragment, lines: &[LineBox], tail: Tail, mode: Need, room: f32) -> usize {
-    let inherited = b.style.rare_inherited();
-    let orphans = usize::try_from(inherited.orphans).unwrap_or(1).max(1);
-    let widows = usize::try_from(inherited.widows).unwrap_or(1);
-    let count = lines.len();
-    let least = if mode == Need::Hard { 1 } else { orphans };
-    let fit = lines.last().is_some_and(|l| l.bottom <= room + EPSILON);
-    if count >= orphans + widows || !fit {
-        return least.min(count);
-    }
-    // The lines fit, but what follows them does not: the last line leaves
-    // the others only for a bottom edge.
-    let own = b.border.bottom + b.padding.bottom > 0.0;
-    if own || (tail.edge > 0.0 && mode != Need::Good) {
-        (count - 1).max(1)
-    } else {
-        count
-    }
-}
-
-/// Which breaks count for [`Slicer::need`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Need {
-    /// Every possible break: only what cannot be cut stays together, not
-    /// `break-inside: avoid`, `orphans` and the boxes in the tail.
-    Hard,
-    /// The breaks that no property avoids. The last line of a paragraph can
-    /// go to the next column with the bottom edge of the box around it.
-    Any,
-    /// As `Any`, but that line does not leave the others if that breaks
-    /// `orphans` or `widows`: the box has a sibling before it, and the break
-    /// between the two is better.
-    Good,
 }
 
 /// The place of a table row.
@@ -1431,11 +1411,11 @@ struct Cursor {
 /// The end of a child. The one with the highest bottom edge in the strip
 /// comes first.
 #[derive(Clone, Copy, Debug)]
-struct OpenEnd {
+pub(super) struct OpenEnd {
     /// The bottom of the child in the strip.
-    bottom: f32,
+    pub(super) bottom: f32,
     /// The place of the bottom in the columns.
-    end: Pos,
+    pub(super) end: Pos,
 }
 
 impl Ord for OpenEnd {
@@ -1458,66 +1438,49 @@ impl PartialEq for OpenEnd {
 
 impl Eq for OpenEnd {}
 
-/// The rule for the height of a box without a record (grids, tables).
+/// The rule for the height of a box without a record (flex and grid
+/// containers, tables).
 fn style_rule(b: &BoxFragment) -> HeightRule {
-    if b.style.height.is_auto() || matches!(b.content, BoxContent::TablePart) {
-        HeightRule::Content
+    if matches!(b.content, BoxContent::TablePart) {
+        return HeightRule::Content;
+    }
+    if !b.style.height.is_auto() {
+        return HeightRule::Exact;
+    }
+    if has_blank_end(b) {
+        HeightRule::AtLeast
     } else {
-        HeightRule::Exact
+        HeightRule::Content
     }
 }
 
 /// True if the children of the box can be next to each other.
-fn is_parallel(b: &BoxFragment) -> bool {
+pub(super) fn is_parallel(b: &BoxFragment) -> bool {
     has_items(b) || matches!(b.content, BoxContent::TablePart | BoxContent::Table(_))
 }
 
-/// The in-flow children of `b`, from top to bottom.
-fn in_flow_children(b: &BoxFragment, sort: bool) -> Vec<Child<'_>> {
-    let mut children: Vec<Child<'_>> = b
-        .children
-        .iter()
-        .enumerate()
-        .filter_map(|(index, child)| match child {
-            Fragment::Box(child) if ChildKind::of(b, child) == ChildKind::Flow => {
-                let top = strip_top(b, child);
-                Some(Child {
-                    index,
-                    fragment: child,
-                    top,
-                    bottom: top + child.border_rect.height,
-                })
-            }
-            _ => None,
-        })
-        .collect();
-    if sort {
-        children.sort_by(|a, b| a.top.total_cmp(&b.top));
+/// The pieces of children in each of `count` columns from `first` on.
+fn pieces_by_column(
+    pieces: Vec<(usize, Piece)>,
+    first: usize,
+    count: usize,
+) -> Vec<Vec<(usize, Piece)>> {
+    let mut by_column: Vec<Vec<(usize, Piece)>> = Vec::new();
+    by_column.resize_with(count, Vec::new);
+    for (index, piece) in pieces {
+        if let Some(list) = by_column.get_mut(piece.column.saturating_sub(first)) {
+            list.push((index, piece));
+        }
     }
-    children
+    by_column
 }
 
-/// True for a table cell that spans rows below its row `row`: it does not
-/// make the row higher.
-fn spans_rows(row: &BoxFragment, child: &Child<'_>) -> bool {
-    row.content == BoxContent::TablePart && child.bottom > row.border_rect.height + EPSILON
-}
-
-/// The end of the group of children from `first` on: in a flex or grid
-/// container or a table row, the boxes next to each other; else one box.
-fn group_end(flow: &[Child<'_>], first: usize, parallel: bool) -> usize {
-    let Some(start) = flow.get(first).filter(|_| parallel) else {
-        return first + 1;
-    };
-    let mut bottom = start.bottom;
-    let mut end = first + 1;
-    while let Some(child) = flow.get(end)
-        && (child.top + EPSILON < bottom || child.top <= start.top + EPSILON)
-    {
-        bottom = bottom.min(child.bottom);
-        end += 1;
-    }
-    end
+/// True for a `tbody`, `thead` or `tfoot`.
+fn is_row_group(b: &BoxFragment) -> bool {
+    matches!(
+        b.style.display,
+        Display::TableRowGroup | Display::TableHeaderGroup | Display::TableFooterGroup
+    )
 }
 
 /// The top (or bottom) margin of a box collapsed with those of its first
@@ -1535,10 +1498,7 @@ fn edge_margin(b: &BoxFragment, top: bool) -> CollapsedMargin {
             own,
             b.border_rect.width,
         )));
-        let block = matches!(
-            b.style.display,
-            swb_style::Display::Block | swb_style::Display::ListItem
-        );
+        let block = matches!(b.style.display, Display::Block | Display::ListItem);
         let edge = if top {
             b.border.top + b.padding.top
         } else {
@@ -1560,7 +1520,7 @@ fn edge_margin(b: &BoxFragment, top: bool) -> CollapsedMargin {
 }
 
 /// Adds the pieces of the child `index`, with its relative offset.
-fn push_pieces(
+pub(super) fn push_pieces(
     content: &mut Content,
     parent: &BoxFragment,
     index: usize,
@@ -1592,6 +1552,7 @@ fn whole_slice(b: &BoxFragment, places: &Arc<[SlicePiece]>) -> Slice {
         None => Slice {
             index: 0,
             pieces: Arc::clone(places),
+            around: None,
             before: 0.0,
             after: 0.0,
             border: (b.border.top, b.border.bottom),
@@ -1631,29 +1592,4 @@ fn piece_of(
     };
     fragment.border_rect.height = height;
     fragment
-}
-
-/// How much longer the first part of `b` that does not fit in `room` px
-/// would need the column to be.
-fn excess(b: &BoxFragment, room: f32, steps: &Cell<usize>) -> f32 {
-    let over = b.border_rect.height - room;
-    let steps_left = super::charge(steps, 1 + b.children.len());
-    if over <= EPSILON || is_solid(b) || avoids_breaks(b) || !steps_left {
-        return over;
-    }
-    if let Some(flow) = b.flow().filter(|f| !f.lines.is_empty()) {
-        let line = flow.lines.iter().find(|l| l.bottom > room + EPSILON);
-        return line.map_or(over, |l| l.bottom - room);
-    }
-    let parallel = is_parallel(b);
-    let flow = in_flow_children(b, parallel);
-    let mut below = flow.iter().filter(|c| c.bottom > room + EPSILON);
-    let of = |c: &Child<'_>| excess(c.fragment, room - c.top, steps);
-    let least = if parallel {
-        // The items of a row break each for itself.
-        below.map(of).reduce(f32::min)
-    } else {
-        below.next().map(of)
-    };
-    least.unwrap_or(over)
 }

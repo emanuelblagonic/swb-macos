@@ -4,8 +4,11 @@
 //! The content of a multi-column container is laid out once, in one column
 //! of unlimited height: the *strip* ([`Strip`]). `split.rs` splits it at the
 //! boxes that span the columns, `balance.rs` finds the height of the
-//! columns, and `slice.rs` cuts the strip into columns. A box in several
-//! columns becomes several fragments with the same element, as an inline
+//! columns, and `slice.rs` cuts the strip into columns (`items.rs`: rows of
+//! flex and grid items and table cells; `floats.rs`; `need.rs`: what must
+//! stay together at a break; `nested.rs`; `table.rs`: collapsed borders;
+//! `absolute.rs`: absolutely positioned boxes). A box in several columns
+//! becomes several fragments with the same element, as an inline
 //! box on several lines does, so painting, hit testing and the geometry of
 //! scripts need no knowledge of columns.
 //!
@@ -16,7 +19,10 @@
 mod absolute;
 mod balance;
 mod facts;
+mod floats;
 mod flow;
+mod items;
+mod need;
 mod nested;
 mod slice;
 mod split;
@@ -31,6 +37,7 @@ use swb_style::{BorderStyle, ColumnFill, ColumnSpan, ComputedStyle, Direction, G
 
 use crate::LayoutContext;
 use crate::block::{Baselines, ChildrenLayout, ContainingBlock, SizeLimits, margin_or_zero};
+use crate::box_tree::BlockContainer;
 use crate::collapsed_margin::CollapsedMargin;
 use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::{Point, Rect, Size};
@@ -39,7 +46,7 @@ use facts::{ChildKind, FactMap};
 use slice::{Columns, Pos, Slicer, Tail, attach};
 use split::Part;
 
-pub(crate) use absolute::{Moved, place_absolute};
+pub(crate) use absolute::{CutBlock, Moved, place_absolute};
 pub(crate) use flow::{ColumnsResult, FlowInfo, LineBox};
 pub use flow::{Fragmentation, Slice, SlicePiece};
 
@@ -267,10 +274,12 @@ impl Placed {
 
 /// Lays out the content of a multi-column container in its content box
 /// `cb`. `limits` are its `min-height` and `max-height`; `strip` lays the
-/// content out in a containing block as wide as a column.
+/// content, the boxes of `container`, out in a containing block as wide as a
+/// column.
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     style: &Arc<ComputedStyle>,
+    container: &BlockContainer,
     cb: ContainingBlock,
     limits: SizeLimits,
     strip: impl FnOnce(&mut LayoutContext<'_>, ContainingBlock) -> ChildrenLayout,
@@ -306,6 +315,7 @@ pub(crate) fn layout(
         content.baselines,
     );
     root.record_flow(content.take_flow(true), false);
+    crate::positioned::measure_in_columns(ctx, container, &mut root);
     let limit = cb
         .height
         .map(|h| limits.clamp(h))
@@ -329,6 +339,9 @@ pub(crate) fn layout(
     let placed = strip.place(&mut ctx.column_budget);
     strip.height = placed.height;
     strip.wraps = limit.is_none() && placed.columns > sizes.count;
+    // The columns are scrollable overflow with their whole width (measured in
+    // Chromium 148).
+    let last = strip.column_x(placed.columns.saturating_sub(1)) + strip.sizes.width;
     let right = placed
         .fragments
         .iter()
@@ -336,7 +349,7 @@ pub(crate) fn layout(
             Fragment::Box(b) => b.border_rect.right(),
             Fragment::Text(t) => t.rect.right(),
         })
-        .fold(0.0, f32::max);
+        .fold(last, f32::max);
     ChildrenLayout {
         inflow: Size::new(right, placed.height),
         fragments: placed.fragments,
@@ -517,23 +530,25 @@ impl Strip {
             limit: MAX_COLUMNS,
             unit: self.units.one(),
         };
-        let total = root.border_rect.height + facts.get(root).overflow;
+        let total = root.border_rect.height + facts.get(root).below();
         let balanced = self.style.rare().column_fill == ColumnFill::Balance || !last;
         if !balanced {
             return match limit {
                 Some(limit) if self.definite => of(limit),
                 Some(limit) if total > limit => of(limit),
                 _ => {
+                    // The forced breaks alone make columns (measured in
+                    // Chromium 148).
                     let forced = facts.get(root).forced;
                     of(if forced {
-                        self.balanced(root, facts, total, steps)
+                        self.balanced(root, facts, total, 1, steps)
                     } else {
                         total.max(self.units.device_px())
                     })
                 }
             };
         }
-        let height = self.balanced(root, facts, total, steps);
+        let height = self.balanced(root, facts, total, self.sizes.count, steps);
         of(limit.map_or(height, |l| height.min(l)).max(if total > 0.0 {
             self.units.device_px()
         } else {
@@ -541,13 +556,15 @@ impl Strip {
         }))
     }
 
-    /// The height of balanced columns for the content of `root`, which is
+    /// The height of `count` balanced columns, or one for each part between
+    /// forced breaks if these are more, for the content of `root`, which is
     /// `total` px high in the strip.
     fn balanced(
         &self,
         root: &BoxFragment,
         facts: &FactMap,
         total: f32,
+        count: usize,
         steps: &Cell<usize>,
     ) -> f32 {
         let mut measure = |height: f32| {
@@ -573,16 +590,17 @@ impl Strip {
             let mut slicer = Slicer::measuring(&columns, facts, steps);
             slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
             unavoidable = slicer.report.violated;
-            runs = balance::runs(&slicer.forced, total);
-        } else if self.sizes.count == 1 {
+            let end = root.border_rect.height + facts.get(root).overflow;
+            runs = balance::runs(&slicer.forced, end.max(slicer.reached));
+        } else if count == 1 {
             return total;
         }
-        let count = self.sizes.count.max(runs.len());
+        let count = count.max(runs.len());
         if let [content] = runs.as_mut_slice() {
             *content = (*content - facts.get(root).slack).max(0.0);
         }
-        let low = balance::lowest(&runs, count);
-        balance::search((low, total), self.units, &mut measure, &|r| {
+        let low = balance::lowest(&runs, count).max(facts.get(root).least);
+        balance::search((low.min(total), total), self.units, &mut measure, &|r| {
             r.columns <= count && (unavoidable || !r.violated)
         })
     }

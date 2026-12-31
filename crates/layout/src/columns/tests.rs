@@ -3,7 +3,7 @@
 //! `crates/engine/tests/multi_column.rs`.
 
 use super::{ColumnSizes, FRAGMENT_BUDGET, MAX_COLUMNS, STEP_BUDGET, Units};
-use crate::fragment::{BoxContent, BoxFragment, FragmentRef};
+use crate::fragment::{BoxContent, BoxFragment, Fragment, FragmentRef};
 use crate::geom::Rect;
 use crate::test_support::{TestLayout, layout_html};
 
@@ -92,6 +92,14 @@ fn the_number_of_fragments_is_bounded() {
             "<div style='columns:3;height:1px'>{}</div>",
             nest("height:0", 200, tall)
         ),
+        // Positioned boxes that go on in the columns around their containing
+        // blocks.
+        format!(
+            "<div style='columns:3;height:1px'>{}</div>",
+            "<div style='position:relative;height:2px'>\
+             <i style='position:absolute;top:-9999px;height:99999px'></i></div>"
+                .repeat(300)
+        ),
     ];
     for (index, body) in bodies.iter().enumerate() {
         let count = fragments(&page(body));
@@ -162,6 +170,47 @@ fn pieces_keep_their_place_in_the_box() {
     assert_eq!(rules, [Rect::new(108.0, 0.0, 4.0, 50.0)]);
 }
 
+/// The pieces of a positioned box are in the pieces of its containing block at
+/// their place, also below its end, so that paint draws them above it.
+#[test]
+fn pieces_of_a_positioned_box_are_in_its_containing_block() {
+    let l = page(
+        "<div style='columns:3;width:300px;column-gap:0;height:50px;column-fill:auto'>\
+         <div id=b style='position:relative;height:70px'>\
+         <i id=a style='position:absolute;top:40px;width:5px;height:80px'></i></div></div>",
+    );
+    let places: Vec<_> = boxes(&l, "b")
+        .iter()
+        .map(|piece| {
+            let children = piece.children.iter().filter_map(|child| match child {
+                Fragment::Box(b) => Some(b.border_rect),
+                Fragment::Text(_) => None,
+            });
+            children.collect::<Vec<_>>()
+        })
+        .collect();
+    let first = vec![Rect::new(0.0, 40.0, 5.0, 10.0)];
+    let rest = vec![
+        Rect::new(0.0, 0.0, 5.0, 50.0),
+        Rect::new(100.0, 0.0, 5.0, 20.0),
+    ];
+    assert_eq!(places, [first, rest]);
+}
+
+/// A box is measured once before the cuts and laid out once after them, also
+/// in columns in each other: the work does not double with each level.
+#[test]
+fn positioned_boxes_in_nested_columns_are_bounded() {
+    let steps = |depth: usize| {
+        let open = "<div style='columns:2'><div style='position:relative'>\
+                    <div style='position:absolute'>";
+        let body = open.repeat(depth) + "<p>text</p>" + &"</div></div></div>".repeat(depth);
+        page(&body).column_budget.used().1
+    };
+    let (few, many) = (steps(8), steps(32));
+    assert!(many <= few * 8, "{few} steps, then {many}");
+}
+
 /// The collapsed borders of a table in two columns: each column has the
 /// parts at its rows, and the border at the break is in both.
 #[test]
@@ -191,4 +240,46 @@ fn collapsed_borders_are_cut_with_the_rows() {
         assert!(vertical >= 2, "{vertical} vertical borders");
         assert_eq!(horizontal, 3);
     }
+}
+
+/// A float keeps its top margin in the next column, and one below another in
+/// the strip stays below it. A formatting context of its own does not see the
+/// floats before it.
+#[test]
+fn floats_keep_their_top_margin_and_their_order_in_the_next_column() {
+    let float = |id: &str, style: &str| {
+        format!(
+            "<svg id={id} style='float:left;width:30px;height:50px;margin:6px 0 12px;{style}'></svg>"
+        )
+    };
+    let l = page(&format!(
+        "<div style='columns:4;width:400px;height:100px;column-fill:auto;column-gap:0'>\
+         <div style='height:60px'></div>{}{}\
+         <div style='display:flow-root;margin-left:50px'>{}</div></div>",
+        float("a", ""),
+        float("b", "clear:left"),
+        float("c", "height:10px")
+    ));
+    let place = |id: &str| {
+        let rect = l.rect(id);
+        (rect.x, rect.y)
+    };
+    assert_eq!(place("a"), (100.0, 6.0));
+    assert_eq!(place("b"), (200.0, 6.0));
+    assert_eq!(place("c"), (50.0, 66.0));
+}
+
+/// The space below the items of a stretched flex container is cut with it.
+#[test]
+fn a_stretched_flex_container_fills_the_column() {
+    let l = page(
+        "<div style='columns:2;width:200px;height:100px;column-fill:auto;column-gap:0'>\
+         <div style='display:flex'><div id=a style='display:flex;padding:1px 0'>x</div>\
+         <div style='height:150px'></div></div></div>",
+    );
+    let heights: Vec<f32> = boxes(&l, "a")
+        .iter()
+        .map(|b| b.border_rect.height)
+        .collect();
+    assert_eq!(heights, [100.0, 50.0]);
 }

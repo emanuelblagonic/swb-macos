@@ -4,6 +4,38 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-31: M29 step 3: the accuracy of columns
+
+- 260 new pages, 130 as on real sites and 130 that mix everything, against
+  Chromium 148: 168 matched after step 1, 197 match now; of the real ones 127
+  of 130.
+- Fixed: table rows with a height; absolutely positioned boxes across columns
+  and in the balanced height, also in inline boxes; stretched flex and grid
+  containers; margins and top edges of flex and grid items; the margins of
+  floats and the boxes beside them; columns in columns.
+- The three real pages that are left have lines beside a float that a break
+  moves. The design (one strip, then cuts) does not lay out lines again; ADR
+  0079 has a sketch of a second layout. Backlog.
+- 13 of the 63 pages that differ do so without columns too (`direction: rtl`,
+  the margin of the last child in a box with `min-height`).
+- Three small pages that hang Chromium are a hostile case; swb lays them out
+  in about 0.1 s.
+- The review found three errors that the 260 pages did not show or that a
+  vague cause in the list hid (a badge in a link, a stretched card, the top
+  margin of a float at the top of a column). Its pages are cases now.
+- A second review, of these repairs alone, found two regressions: a positioned
+  box in an inline-block counted for the height of the columns, and a float
+  with a negative top margin left its column. 57 cases more, 465 now.
+- Three tests that wait in real time failed beside other test runs:
+  `refresh_by_meta` (0.2 s to spare for four page loads),
+  `blob_sheets_and_fonts` and `ends` of `websocket_probe` (a fixed wait, then
+  a look at the server's log). The first has more time, the others wait for
+  the entry in the log. Each passes 20 times alone and 10 times under load.
+- The workflow of ADR 0078 after two steps: a full check takes 12 to 14
+  minutes (33 to 45 before), a step 58 to 65 minutes of an implementer
+  (median 81 before).
+- Next: the end of the milestone (cleanup, measurements, exit test).
+
 ## 2026-12-31: M29 step 2: columns painted and read
 
 - Boxes that continue in several columns are painted as Chromium 148 paints

@@ -1,7 +1,7 @@
 # ADR 0079: Multi-column layout
 
 - Status: accepted (M29 step 1: the properties, the layout and the limits; step 2: paint and the
-  readers of the layout)
+  readers of the layout; step 3: the accuracy on 260 new pages, decisions 6 and 12 to 14)
 - Date: 2026-12-31
 - Applies to: `crates/style`, `crates/layout`, `crates/paint`, `crates/engine`, `crates/web`
 - Amends: ADR 0010, 0015, 0016 and 0017 (they exclude fragmentation), ADR 0077 (`break-*`,
@@ -47,7 +47,16 @@ on Linux, and the tests hold them.
    in the strip. It divides the strip into parts, once; each part is balanced for itself. A
    spanner in a nested block that is no formatting context of its own divides that block too.
 6. **Absolutely positioned boxes** are placed after the cuts, in the coordinates of the whole
-   containing block. Then the same slicer cuts them at the ends of its pieces.
+   containing block (`columns/absolute.rs`). Then the same slicer cuts them at the ends of its
+   pieces. A box also goes on above and below its containing block, in the columns before and after
+   it (`Around`), up to a spanner. The piece with the placeholder gives the borders that the
+   containing block does not include; the borders of the other pieces count as padding. The boxes
+   whose containing block is in the columns count for the balanced height, so layout measures them
+   once before the cuts (`positioned::measure_in_columns`). They change the height, and so the
+   breaks, but no box goes to the next column because a positioned box below it does not fit. The
+   balanced height is at least that of a `break-inside: avoid` box with the positioned boxes below
+   it. A containing block can also be an inline box, in the pieces of the block container around it.
+   Boxes whose containing block is an inline-block or is in one move with it and do not count.
 7. **Layout units.** Chromium places columns in 1/64 of a device px (ADR 0063 section 5), so
    `Units` depends on the page scale. The width of a column is rounded down; the left edge of each
    column is rounded for itself from the exact distance; balanced heights are rounded up. The gap
@@ -67,6 +76,26 @@ on Linux, and the tests hold them.
     `-webkit-column-break-*` maps to `break-*` as the `page-break-*` names do. `columns` accepts
     the `/ <height>` of CSS Multicol 2, because Chromium 148 does: the page gets its columns, and
     swb drops the height (`column-height` is not supported).
+12. **Rows of items** (`columns/items.rs`; step 3). The margins of flex and grid items are part of
+    their row. A break before the first row leaves the top border and padding of the container
+    behind in a grid, and in a column flex container whose first item is not at its top; else the
+    container moves too. A grid row grows only when an item grew because of the break; a flex line
+    and a table row follow their longest item. Items that stretch end with the row. The space below
+    the items of a flex or grid container that is stretched or has a `min-height` belongs to the
+    container: it is cut, not lost at the end of a column as a margin is.
+13. **What stays together** (`columns/need.rs`; step 3). The first content of a box moves to the
+    next column together with the box, or not at all: not only for the bottom edge of the box, and
+    not out of a box with a fixed height that fits in its column. A bottom edge that does not fit
+    goes on alone, and the piece before it ends at the content. In the last row of a nested
+    container a column has room for `orphans` or `widows` lines, the larger number, of the
+    paragraph that goes on there.
+14. **Floats** (`columns/floats.rs`; step 3). The margin box of a float that is not cut stays in
+    one column: a float that fits but for its bottom margin moves as a whole. A float that goes to
+    the next column keeps its top margin there, unlike a block, also a negative one. With a negative
+    top margin, a float whose border box starts above the end of the column stays there. A float
+    is not above the float before it, and a float that is below another in the strip stays below it.
+    A box with its own formatting context beside a float has the edge and the width of its container
+    in the columns after the float; its content keeps its size.
 
 ## Paint (M29 step 2)
 
@@ -140,20 +169,34 @@ A page of 1000 references takes about 4000 steps.
 
 `DEPARTURES` in `crates/engine/tests/multi_column.rs` lists each row. The kinds:
 
-- Lines beside a float do not change when a break moves the float or the lines.
-- An absolutely positioned box does not go on in a column in which its containing block has no
-  piece, its insets do not reach a row of columns before a spanner, and a static position at the
-  end of a column stays there.
-- The height of balanced columns does not count absolutely positioned boxes whose containing block
-  is inside the columns: columns can be lower than such a box (`abs-balance`, `abs-badge`).
+- Lines, and the widths of blocks and tables, beside a float do not change when a break moves the
+  float or the lines (7 of the 260 pages of step 3, `float-in-lines`). See "The next design step".
+- The insets of an absolutely positioned box do not reach a row of columns before a spanner.
 - An inline box around blocks has no empty pieces at its ends.
 - An empty table cell is as long as its row where `break-inside: avoid` made the row longer.
 - `getClientRects()` of a box with `rotate` or `scale` gives each piece as swb and Chromium paint
   it: about its own origin. Chromium 148 reports one origin for all pieces.
-- In columns in columns, the outer columns can end at another height (5 px in one case).
+- The balanced height with forced breaks inside grid items and column flex items (3 pages).
+- The balanced height of some containers in containers, and with boxes that do not fit in a column
+  (16 pages, `nested-containers`).
+- How the rows of a grid, a flex container or a table grow and stretch at a break, in many small
+  cases with different causes (24 pages).
+- In a column flex container, an item below free space (`justify-content`, `margin-top: auto`) goes
+  to the next column if it does not fit; Chromium cuts it. An item below a `flex: 1` item moves with
+  the growth of the container (`stretched-fl-colj`, `stretched-fl-colg`).
+- A piece of an item that is a row flex container is 10 px higher than its column in Chromium
+  (`stretched-fl-row`).
+- Two floats that a break brings beside each other keep the left edge that they have in the strip
+  (`float-top-bal`).
+- The boxes of a positioned inline box that is directly in the container, with blocks in it, do not
+  count for the balanced height and are not cut.
 - A column without width, and the columns to the left of a right-to-left container, are not
-  scrollable overflow.
+  scrollable overflow. Without a clip on the container, `scrollWidth` does not count the empty rest
+  of the last column.
 - `columns: 2 / 10px` has no height, and `columns: 2 / auto` keeps `/ auto` in the declared text.
+
+The table `PAGE_DEPARTURES` also has 13 pages that differ in one column too: the place of boxes with
+`direction: rtl`, and the bottom margin of the last child in a box with `min-height`.
 
 Paint and the readers (`DEPARTURES` and `DARK_SHADES` in
 `crates/engine/tests/multi_column_paint.rs`; swb's answers are in
@@ -170,6 +213,15 @@ Paint and the readers (`DEPARTURES` and `DARK_SHADES` in
 Two more differences without columns show in pages with columns too; the case pages avoid them
 (backlog): no `Range` rectangle for a line break at the start or end of a text node, and no line
 break at the end of `Selection.toString()`.
+
+## The next design step
+
+The lines beside floats need a second layout, because the strip has the lines at the place of the
+float before the cuts. A way that keeps the slicer: the block formatting context of the strip gets
+the strip position of each column top. A float or a line that crosses one of them moves below it,
+and the exclusion of a float ends there. Layout then runs again with the breaks of the last cut
+until they stay the same, with a small fixed number of runs, and only for a strip with a float at a
+break. Balancing would use the layout without breaks, as now. Not decided: 7 of 260 pages need it.
 
 ## Not done
 

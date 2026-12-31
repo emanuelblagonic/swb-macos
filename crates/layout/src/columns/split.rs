@@ -146,6 +146,7 @@ impl PartBuilder<'_> {
                     offset: 0.0,
                     height: part.border_rect.height,
                 }]),
+                around: None,
                 before: self.top,
                 after: (b.border_rect.height - bottom).max(0.0),
                 border: (b.border.top, b.border.bottom),

@@ -155,7 +155,7 @@ impl Slicer<'_> {
         left: f32,
         content: &mut Content,
     ) -> Pos {
-        let total = root.border_rect.height + facts.get(root).overflow;
+        let total = root.border_rect.height + facts.get(root).below();
         if total <= 0.0 && root.children.is_empty() {
             return at;
         }

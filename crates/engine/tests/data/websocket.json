@@ -1090,7 +1090,7 @@
       "results": [
         {
           "kind": "js",
-          "label": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 1500);\n    await sleep(30);\n    const s = await SL(name);\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()",
+          "label": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 10000);\n    let s; for (let i = 0; i < 100 && !(s && s.end); i++) { await sleep(30); s = await SL(name); }\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()",
           "value": {
             "utf8": [
               [

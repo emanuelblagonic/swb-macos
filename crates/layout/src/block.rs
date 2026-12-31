@@ -1682,7 +1682,7 @@ pub(crate) fn layout_contents<'a>(
     let style = &ib.base.style;
     match &ib.contents {
         IndependentContents::Flow(container) if crate::columns::is_multicol(style) => {
-            crate::columns::layout(ctx, style, cb, limits, |ctx, column| {
+            crate::columns::layout(ctx, style, container, cb, limits, |ctx, column| {
                 layout_flow_root(ctx, container, style, column, markers)
             })
         }
