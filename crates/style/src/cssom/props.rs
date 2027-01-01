@@ -253,6 +253,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-user-select", "user-select"),
     ("-moz-user-select", "user-select"),
     ("-ms-user-select", "user-select"),
+    ("-webkit-hyphenate-character", "hyphenate-character"),
     ("-webkit-flex-direction", "flex-direction"),
     ("-webkit-flex-wrap", "flex-wrap"),
     ("-webkit-flex-grow", "flex-grow"),

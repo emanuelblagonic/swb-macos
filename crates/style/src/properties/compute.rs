@@ -426,6 +426,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::TextUnderlinePosition(_)
         | V::TextDecorationSkipInk(_)
         | V::TextJustify(_)
+        | V::HyphenateCharacter(_)
         | V::TextDecorationThickness(_)
         | V::FontOpticalSizing(_)
         | V::Orphans(_)

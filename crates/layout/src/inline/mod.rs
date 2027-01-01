@@ -37,7 +37,9 @@
 mod balance;
 mod breaks;
 mod caps;
+mod divided;
 mod ellipsis;
+mod hyphen;
 mod justify;
 mod lines;
 mod overflow;
@@ -278,8 +280,14 @@ pub(crate) fn content_sizes(
     // Min-content: the widest unbreakable group, with the atomic inlines at
     // their min-content widths, or the widest float. Groups with text that
     // breaks anywhere count with their widest grapheme cluster.
-    for group in &build_groups(ifc, &shaped, &tabs, &break_before, &min_atomics, 0.0) {
-        let whole = group.width - group.trailing_space;
+    let groups = build_groups(ifc, &shaped, &tabs, &break_before, &min_atomics, 0.0);
+    // The indent counts at the first group, but not in front of a float (Chrome 159).
+    let starts_with_float = matches!(shaped.pieces.first(), Some(Piece::OutOfFlow(item))
+        if matches!(ifc.items.get(*item), Some(InlineItem::Float(_))));
+    let mut in_front = if starts_with_float { 0.0 } else { indent };
+    for group in &groups {
+        let hyphen = group.smallest_hyphen();
+        let whole = in_front + group.width - group.trailing_space + hyphen.unwrap_or(0.0);
         let min = if group.cuttable {
             let text = GroupText {
                 ifc,
@@ -290,11 +298,15 @@ pub(crate) fn content_sizes(
                 at: 0.0,
             };
             let width_of = |i| piece_extent(ifc, &shaped, &min_atomics, 0.0, i);
-            text.min_content(group.width, group.trailing_space, width_of)
+            text.min_content(in_front, group.width, group.trailing_space, width_of)
                 .unwrap_or(whole)
+        } else if hyphen.is_none() {
+            in_front += group.width;
+            continue;
         } else {
             whole
         };
+        in_front = 0.0;
         sizes.min = sizes.min.max(min);
     }
     for float in floats.iter().flatten() {
@@ -649,6 +661,8 @@ struct Group {
     /// True if text in the group may be cut when it does not fit (see
     /// `overflow.rs`).
     cuttable: bool,
+    /// The hyphen that a line which ends behind the group shows (see `hyphen.rs`).
+    hyphen: Option<hyphen::GroupHyphen>,
 }
 
 /// The soft wrap opportunities of `shaped` with the sticky images quirk:
@@ -714,8 +728,9 @@ fn build_groups(
         let is_content = matches!(piece, Piece::Text { .. } | Piece::Atomic(_));
         if is_content
             && break_before.get(i).copied().unwrap_or(false)
-            && let Some(group) = current.take()
+            && let Some(mut group) = current.take()
         {
+            group.hyphen = hyphen::in_front_of(&shaped.hyphens, i);
             groups.push(group);
         }
         let group = current.get_or_insert_with(|| {
@@ -807,6 +822,8 @@ struct Line {
     /// Where the line ends inside its last group, which was cut because it
     /// does not fit (see `overflow.rs`), and the width before the cut.
     tail: Option<(Cut, f32)>,
+    /// The hyphen in front of the cut, if a word is divided there.
+    hyphen: Option<hyphen::HyphenAtCut>,
 }
 
 /// Breaks the groups into lines of `width` (for contexts without line
@@ -821,7 +838,7 @@ fn break_lines(groups: &[Group], width: f32, indent: f32) -> Vec<Line> {
         if has_content && !fits {
             lines.push(Line {
                 groups: start..i,
-                tail: None,
+                ..Line::default()
             });
             start = i;
             used = 0.0;
@@ -831,7 +848,7 @@ fn break_lines(groups: &[Group], width: f32, indent: f32) -> Vec<Line> {
         if group.forced_break_after {
             lines.push(Line {
                 groups: start..i + 1,
-                tail: None,
+                ..Line::default()
             });
             start = i + 1;
             used = 0.0;
@@ -841,7 +858,7 @@ fn break_lines(groups: &[Group], width: f32, indent: f32) -> Vec<Line> {
     if start < groups.len() {
         lines.push(Line {
             groups: start..groups.len(),
-            tail: None,
+            ..Line::default()
         });
     }
     lines
@@ -1155,6 +1172,8 @@ struct Fill {
     overflow: bool,
     /// The cut of the line's only group, if it does not fit and can be cut.
     tail: Option<(Cut, f32)>,
+    /// The hyphen in front of the cut, if a word is divided there.
+    hyphen: Option<hyphen::HyphenAtCut>,
     placed: Vec<LineFloat>,
     /// The floats on the line that moved its start: the piece of each, and where the line
     /// started before, from the content edge of the container.
@@ -1773,6 +1792,7 @@ fn text_fragment(
         root: Some(run.metrics.decoration_base(run.metrics.ascent)),
         symbol: None,
         ellipsized: false,
+        hyphen: false,
     }
 }
 

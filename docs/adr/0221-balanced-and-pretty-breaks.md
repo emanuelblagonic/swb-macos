@@ -28,6 +28,13 @@ in Chrome. CSS Text 4 leaves the algorithm open, so the rules had to be measured
    - `balance` needs one width beside the floats and no float below them, also not below the end of the paragraph. `pretty` breaks the lines again from the last of several widths on.
    - If a line goes below the floats because its first word does not fit beside them, the greedy breaks stay. If this is the first line of the container and the float is its own, `pretty` is planned at the second line.
 
+Soft hyphens have rules of their own: ADR 0222.
+
+## Update, 2027-01-01
+
+Two rules came out of the measurements for hyphens (ADR 0223). Of two ways with the same cost, the one with the later break is taken. And the parts of a divided word are words of their own for the orphan of `pretty`. With them,
+1,492 of 1,502 `balance` paragraphs with words that a dictionary divides break as in Chrome 159.
+
 ## Results
 
 12,165 of 12,175 measured paragraphs break as in Chrome 159. `crates/engine/tests/text_wrap.rs` has 950 random paragraphs of 19 kinds; one differs, with a float in the middle of a `pretty` paragraph. The 213 paragraphs of ADR

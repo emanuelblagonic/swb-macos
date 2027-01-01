@@ -358,8 +358,7 @@ plain UAX #14 and unrounded advances do not give Chromium's lines.
   sizes of 16.2 px). swb shapes each size alone, which is what a page gets
   whose sizes differ by more than 0.01 px.
 
-Not done: the hyphen that Chromium draws at a break after U+00AD;
-dictionary breaks for Thai, Lao and other complex-context scripts;
+Not done: dictionary breaks for Thai, Lao and other complex-context scripts;
 bidi reordering; the shared fonts above; the `bidi-override` or
 `isolate-override` of a block for the text in inline boxes inside it.
 Chromium shapes the start and the end of a line again

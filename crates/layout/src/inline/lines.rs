@@ -8,6 +8,7 @@ use swb_style::TextAlignLast;
 
 use crate::fragment::hold_placeholders;
 
+use super::hyphen::{Behind, FilledTo, LineHyphens};
 use super::plan::FloatsAtStart;
 
 use super::{
@@ -84,7 +85,7 @@ impl LineBuilder<'_, '_> {
     /// The width of `group` if it starts `at` px from the content edge of the container, and
     /// the white space at its end that hangs; up to a width of `limit` (see
     /// [`super::Tabs::group_extent`]).
-    fn group_extent(&self, group: &Group, at: f32, limit: f32) -> (f32, f32) {
+    pub(super) fn group_extent(&self, group: &Group, at: f32, limit: f32) -> (f32, f32) {
         self.tabs
             .group_extent(self.shaped, group, at, limit, |i| self.piece_width(i))
     }
@@ -381,6 +382,7 @@ impl LineBuilder<'_, '_> {
         let line = Line {
             groups: start.group..fill.end,
             tail: fill.tail,
+            hyphen: fill.hyphen,
         };
         let empty = !self.has_content(groups, &line);
         // A line that is too wide moves down, unless no float narrows the
@@ -447,7 +449,13 @@ impl LineBuilder<'_, '_> {
                 let at = start.indent;
                 let first = self.cuts(g, at, 0.0).first().map(|&(_, before)| before);
                 let (width, trailing) = self.group_extent(g, at, f32::INFINITY);
-                start.indent + first.unwrap_or(width - trailing)
+                let whole = start.indent + width - trailing;
+                match first {
+                    Some(first) => start.indent + first,
+                    None => self
+                        .least_width_with_hyphen(groups, start.group, at)
+                        .unwrap_or(whole),
+                }
             })
     }
 
@@ -486,6 +494,7 @@ impl LineBuilder<'_, '_> {
             right: o.right,
             overflow: false,
             tail: None,
+            hyphen: None,
             placed: Vec::new(),
             moved: Vec::new(),
             queued: Vec::new(),
@@ -497,16 +506,38 @@ impl LineBuilder<'_, '_> {
         // the line.
         let mut content_before = false;
         let mut trailing = 0.0;
+        let mut hyphens = LineHyphens::at_start(start.group);
+        if let Some(rest) = self.rest_of_word(groups, start.group) {
+            hyphens.inside_word = Some(rest.end);
+            let room = fill.right - fill.left + FIT_TOLERANCE;
+            if let Some(part) = self.divide_rest(groups, start.group, rest, room) {
+                fill.end = part.group + 1;
+                (fill.tail, fill.hyphen) = (Some(part.cut), Some(part.hyphen));
+                fill.overflow = part.too_wide;
+                return fill;
+            }
+        }
         for (index, group) in groups.iter().enumerate().skip(start.group) {
             let available = fill.right - fill.left + FIT_TOLERANCE;
             let at = fill.left - self.flow_x + used;
             let extent = self.group_extent(group, at, available - used);
-            if fill.end > start.group && used + extent.0 - extent.1 > available {
+            let forced = hyphens.forced.is_some();
+            if fill.end > start.group && !forced && used + extent.0 - extent.1 > available {
                 break;
             }
             // A line that `text-wrap: balance` or `pretty` planned ends
             // here.
             if fill.end > start.group && self.planned.binary_search(&index).is_ok() {
+                break;
+            }
+            let line = FilledTo {
+                start: start.group,
+                used,
+                left: fill.left - self.flow_x,
+                available,
+            };
+            let behind = self.behind(groups, index, &line, extent, &mut hyphens);
+            if behind == Behind::EndsBefore {
                 break;
             }
             if !self.floats.is_empty() && group.last_out_of_flow.is_some() {
@@ -527,25 +558,23 @@ impl LineBuilder<'_, '_> {
             used += extent.0;
             trailing = extent.1;
             fill.end = index + 1;
-            if group.forced_break_after {
+            if group.forced_break_after || behind == Behind::Ends || hyphens.forced == Some(index) {
                 break;
             }
         }
         let available = fill.right - fill.left;
-        fill.overflow = used - trailing > available + FIT_TOLERANCE;
-        // A first group that does not fit is cut if it can be: at the last
-        // cut where its start fits, or else at the first one.
-        if fill.overflow
-            && fill.end == start.group + 1
-            && let Some(group) = groups.get(start.group)
-        {
+        let text_width = used - trailing;
+        let last = fill.end.checked_sub(1).and_then(|i| groups.get(i));
+        let hyphen = last.map_or(0.0, Group::hyphen_need);
+        fill.overflow = text_width + hyphen > available + FIT_TOLERANCE;
+        // A first group that does not fit is cut if it can be.
+        if fill.overflow && (fill.end == start.group + 1 || hyphens.forced.is_some()) {
             let room = available - start.indent + FIT_TOLERANCE;
             let at = fill.left - self.flow_x + start.indent;
-            let cuts = self.cuts(group, at, room);
-            let cut = cuts.iter().rev().find(|(_, before)| *before <= room);
-            if let Some(&(cut, before)) = cut.or(cuts.first()) {
-                fill.tail = Some((cut, before));
-                fill.overflow = before > room;
+            let line = (start.group, fill.end);
+            let cut = self.cut_line(groups, line, at, text_width - start.indent, room);
+            if let Some((end, tail, too_wide)) = cut {
+                (fill.end, fill.tail, fill.overflow) = (end, Some(tail), too_wide);
             }
         }
         fill
@@ -594,6 +623,10 @@ impl LineBuilder<'_, '_> {
             });
             site.position += width;
             site.trailing_space = trailing_after(site.trailing_space, width, hangs);
+            // A float behind a hyphen is beside it.
+            if let Some(hyphen) = group.hyphen.filter(|h| h.piece == i) {
+                site.position += hyphen.width;
+            }
         }
         if let Some(checkpoint) = fill.group_checkpoint.take()
             && used + extent.0 - extent.1 > fill.right - fill.left + FIT_TOLERANCE
@@ -758,6 +791,7 @@ impl LineBuilder<'_, '_> {
                 last_out_of_flow: group.last_out_of_flow.filter(|&p| p >= cut.piece),
                 cuttable: group.cuttable,
                 has_tab: group.has_tab,
+                hyphen: group.hyphen,
             };
             return index;
         }
@@ -837,6 +871,7 @@ impl LineBuilder<'_, '_> {
         };
         let head = groups.get(line.groups.start).and_then(|g| g.head);
         let tail = line.tail.map(|(cut, _)| cut);
+        let hyphen = self.hyphen_of(groups, line);
         let end = piece_range.end;
         for i in piece_range {
             state.piece = i;
@@ -863,6 +898,9 @@ impl LineBuilder<'_, '_> {
                     if first < last {
                         let trim_end = trim.filter(|(piece, _)| *piece == i).map(|(_, end)| end);
                         self.place_text(&mut state, i, (first..last, base), trim_end);
+                    }
+                    if let Some((_, hyphen)) = hyphen.filter(|(piece, _)| *piece == i) {
+                        self.place_hyphen(&mut state, hyphen);
                     }
                 }
                 Piece::Atomic(item) => self.place_atomic(&mut state, *item),

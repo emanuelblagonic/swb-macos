@@ -346,6 +346,7 @@ pub fn layout_again(
 /// Lays out a document with an existing layout context.
 pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) -> FragmentTree {
     ctx.scale = swb_style::sane_scale(input.scale);
+    ctx.fonts.start_hyphenation();
     ctx.quirks = input.document.quirks_mode == swb_dom::QuirksMode::Quirks;
     ctx.line_height_quirks = input.document.quirks_mode != swb_dom::QuirksMode::NoQuirks;
     let setting = memory::Setting {

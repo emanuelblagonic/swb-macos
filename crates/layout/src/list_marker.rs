@@ -146,6 +146,7 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
             root: (!marker.outside).then(|| metrics.decoration_base(metrics.ascent)),
             symbol: None,
             ellipsized: false,
+            hyphen: false,
         });
         shaped.width += glyph_run.advance;
     }
@@ -190,6 +191,7 @@ fn shape_symbol(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Option<ShapedMa
             line_height: height,
             root: (!marker.outside).then(|| metrics.decoration_base(metrics.ascent)),
             ellipsized: false,
+            hyphen: false,
         }],
         width,
         above,

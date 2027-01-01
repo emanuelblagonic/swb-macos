@@ -34,6 +34,16 @@ pub fn is_replaced_element(element: &ElementData, scripting: bool) -> bool {
         || is_svg_element(element)
 }
 
+/// The language that `element` declares for its text: its attribute `lang` in the XML namespace,
+/// or else the one without a namespace
+/// (<https://html.spec.whatwg.org/multipage/dom.html#the-lang-and-xml:lang-attributes>).
+pub(crate) fn language(element: &ElementData) -> Option<&str> {
+    let xml = (element.attributes().iter())
+        .find(|a| a.name.ns == ns!(xml) && &*a.name.local == "lang")
+        .map(|a| a.value.as_str());
+    xml.or_else(|| element.attr("lang"))
+}
+
 /// True for an `svg` element in the SVG namespace.
 pub(crate) fn is_svg_element(element: &ElementData) -> bool {
     element.name.ns == ns!(svg) && *element.local_name() == local_name!("svg")

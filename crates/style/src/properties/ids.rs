@@ -657,6 +657,7 @@ longhands! {
     TextUnderlinePosition "text-underline-position" inherited rare_inherited text_underline_position: UnderlinePosition;
     TextDecorationSkipInk "text-decoration-skip-ink" inherited rare_inherited text_decoration_skip_ink: TextDecorationSkipInk;
     TextJustify "text-justify" inherited rare_inherited text_justify: TextJustify;
+    HyphenateCharacter "hyphenate-character" inherited rare_inherited hyphenate_character: Option<Arc<str>>;
 }
 
 impl LonghandId {

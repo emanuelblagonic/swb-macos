@@ -234,6 +234,12 @@ pub struct RareInherited {
     pub text_decoration_skip_ink: TextDecorationSkipInk,
     /// `text-justify`: where a justified line may grow.
     pub text_justify: TextJustify,
+    /// `hyphenate-character`: what a line shows at its end if it breaks inside a word; `None` is
+    /// `auto`.
+    pub hyphenate_character: Option<Arc<str>>,
+    /// The language of the text, the `lang` attribute of the nearest element that has one; empty
+    /// for an unknown one. Not a property: `cascade::compute` sets it.
+    pub language: Arc<str>,
 }
 
 impl RareInherited {
@@ -266,6 +272,8 @@ impl Default for RareInherited {
             text_underline_position: UnderlinePosition::default(),
             text_decoration_skip_ink: TextDecorationSkipInk::default(),
             text_justify: TextJustify::default(),
+            hyphenate_character: None,
+            language: Arc::default(),
         }
     }
 }
@@ -389,6 +397,9 @@ pub(crate) fn parse_longhand(
         L::FontOpticalSizing => V::FontOpticalSizing(keyword(p, FontOpticalSizing::from_ident)?),
         L::Orphans => V::Orphans(parse_positive_integer(p)?),
         L::Widows => V::Widows(parse_positive_integer(p)?),
+        L::HyphenateCharacter => {
+            V::HyphenateCharacter(auto_or(p, |p| Ok(Arc::from(p.expect_string()?)))?)
+        }
         L::ForcedColorAdjust => V::ForcedColorAdjust(keyword(p, ForcedColorAdjust::from_ident)?),
         L::TextUnderlineOffset => V::TextUnderlineOffset(decoration::parse_offset(p)?),
         L::TextUnderlinePosition => V::TextUnderlinePosition(decoration::parse_position(p)?),
@@ -498,17 +509,34 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::FontOpticalSizing(v) => update(&mut s.rare_inherited, |r| r.font_optical_sizing = *v),
         V::Orphans(v) => update(&mut s.rare_inherited, |r| r.orphans = (*v).min(MAX_LINES)),
         V::Widows(v) => update(&mut s.rare_inherited, |r| r.widows = (*v).min(MAX_LINES)),
-        V::ForcedColorAdjust(v) => update(&mut s.rare_inherited, |r| r.forced_color_adjust = *v),
-        V::TextUnderlineOffset(v) => update(&mut s.rare_inherited, |r| {
-            r.text_underline_offset = v.as_ref().map(|v| cx.lp(v));
+        V::HyphenateCharacter(v) => update(&mut s.rare_inherited, |r| {
+            r.hyphenate_character.clone_from(v);
         }),
-        V::TextUnderlinePosition(v) => {
-            update(&mut s.rare_inherited, |r| r.text_underline_position = *v);
-        }
-        V::TextDecorationSkipInk(v) => {
-            update(&mut s.rare_inherited, |r| r.text_decoration_skip_ink = *v);
+        V::ForcedColorAdjust(v) => update(&mut s.rare_inherited, |r| r.forced_color_adjust = *v),
+        V::TextUnderlineOffset(_) | V::TextUnderlinePosition(_) | V::TextDecorationSkipInk(_) => {
+            update(&mut s.rare_inherited, |r| apply_underline(value, cx, r));
         }
         V::TextJustify(v) => update(&mut s.rare_inherited, |r| r.text_justify = *v),
+    }
+}
+
+/// Sets the language of the text if `element` has one of its own.
+pub(crate) fn set_language(style: &mut ComputedStyle, element: Option<&swb_dom::ElementData>) {
+    if let Some(language) = element.and_then(crate::element_kinds::language)
+        && *language != *style.rare_inherited().language
+    {
+        update(&mut style.rare_inherited, |r| r.language = language.into());
+    }
+}
+
+/// Stores the computed value of the properties of underlines.
+fn apply_underline(value: RareValue<'_>, cx: &ComputeContext<'_>, r: &mut RareInherited) {
+    use RareValue as V;
+    match value {
+        V::TextUnderlineOffset(v) => r.text_underline_offset = v.as_ref().map(|v| cx.lp(v)),
+        V::TextUnderlinePosition(v) => r.text_underline_position = *v,
+        V::TextDecorationSkipInk(v) => r.text_decoration_skip_ink = *v,
+        _ => {}
     }
 }
 
@@ -645,6 +673,9 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::FontOpticalSizing => i.font_optical_sizing.as_str().to_owned(),
         L::Orphans => i.orphans.to_string(),
         L::Widows => i.widows.to_string(),
+        L::HyphenateCharacter => {
+            (i.hyphenate_character.as_deref()).map_or_else(|| "auto".to_owned(), quoted)
+        }
         L::ForcedColorAdjust => i.forced_color_adjust.as_str().to_owned(),
         L::TextUnderlineOffset => (i.text_underline_offset.as_ref())
             .map_or_else(|| "auto".to_owned(), length_percentage_text),
@@ -857,6 +888,12 @@ fn parse_quotes(p: &mut Parser<'_>) -> ParseResult<Quotes> {
         return Err(ParseError::Invalid);
     }
     Ok(Quotes::Pairs(Arc::from(pairs)))
+}
+
+fn quoted(text: &str) -> String {
+    let mut out = String::new();
+    swb_css::serialize_string(text, &mut out);
+    out
 }
 
 fn quotes_text(v: &Quotes) -> String {

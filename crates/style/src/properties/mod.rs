@@ -256,6 +256,7 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-box-sizing" | "-moz-box-sizing" => L::BoxSizing,
         "-webkit-appearance" => L::Appearance,
         "-webkit-user-select" | "-moz-user-select" | "-ms-user-select" => L::UserSelect,
+        "-webkit-hyphenate-character" => L::HyphenateCharacter,
         "-webkit-flex-direction" => L::FlexDirection,
         "-webkit-flex-wrap" => L::FlexWrap,
         "-webkit-flex-grow" => L::FlexGrow,

@@ -1659,7 +1659,11 @@ runtime (ADR 0028 section 15).
   built a second time with the space that is left (`inline/justify.rs`, ADR
   0219). `inline/balance.rs` plans the breaks of `text-wrap: balance` and
   `pretty` before the first line, with the width that each line has beside
-  floats (ADR 0221). The line builder's steps (fit against floats,
+  floats (ADR 0221). `inline/hyphen.rs` has the hyphens at the ends of lines
+  behind soft hyphens (ADR 0222), `inline/divided.rs` the words that a
+  dictionary divides with `hyphens: auto` (ADR 0223): `swb-text` asks
+  `swb-macos` for the places (`text/src/hyphenation.rs`; no other system has
+  dictionaries). The line builder's steps (fit against floats,
   placement, closing a line) are in `inline/lines.rs`; the data of the
   passes are in `inline/mod.rs`. The ellipsis of `text-overflow` and of
   `-webkit-line-clamp` (the cut of the line and the `…` fragment) is

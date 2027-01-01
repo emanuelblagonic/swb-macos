@@ -130,9 +130,10 @@ impl GroupText<'_> {
 
     /// The widest part of the group between cuts for the min-content size,
     /// without trailing spaces (`trailing_space` of the group), or `None`
-    /// if the group has no cut. `width` is the group's width.
+    /// if the group has no cut. `width` is the group's width, `indent` the width in front of it.
     pub(crate) fn min_content(
         &self,
+        indent: f32,
         width: f32,
         trailing_space: f32,
         width_of: impl Fn(usize) -> f32,
@@ -142,7 +143,7 @@ impl GroupText<'_> {
             return None;
         }
         let mut widest: f32 = 0.0;
-        let mut previous = 0.0;
+        let mut previous = -indent;
         for (_, before) in &cuts {
             widest = widest.max(before - previous);
             previous = *before;

@@ -16,6 +16,7 @@ use swb_text::{Feature, FontContext, FontId, FontQuery, FontRun, GlyphId, ShapeO
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::caps;
+use super::hyphen::HyphenPlace;
 use crate::box_tree::{
     InlineFormattingContext, InlineItem, has_inline_end_edge, has_inline_start_edge,
 };
@@ -104,6 +105,8 @@ pub(crate) struct ShapedText {
     /// at a soft wrap opportunity.
     pub(crate) pieces: Vec<Piece>,
     pub(crate) break_before: Vec<bool>,
+    /// Where a line can end with a hyphen.
+    pub(crate) hyphens: Vec<HyphenPlace>,
 }
 
 /// Shapes the text of `ifc` at the page scale `scale` and splits it into
@@ -116,7 +119,12 @@ pub(crate) fn shape(
     scale: f32,
 ) -> ShapedText {
     let breaks = super::breaks::breaks(ifc, root_wraps);
-    let opportunities = breaks.opportunities;
+    let mut opportunities = breaks.opportunities;
+    let divisions = super::divided::divisions(fonts, ifc, &opportunities);
+    if !divisions.is_empty() {
+        opportunities.extend(divisions.iter().map(|d| d.place));
+        opportunities.sort_unstable();
+    }
     let has_tabs = ifc.text.contains('\t');
     let mut runs_by_item = shape_all_text(fonts, ifc, &breaks.context_ends, scale);
     let mut runs = Vec::new();
@@ -167,10 +175,19 @@ pub(crate) fn shape(
             }
         }
     }
+    let hyphens = super::hyphen::places(
+        fonts,
+        ifc,
+        (&runs, &pieces),
+        &break_before,
+        &divisions,
+        scale,
+    );
     ShapedText {
         runs,
         pieces,
         break_before,
+        hyphens,
     }
 }
 
@@ -735,11 +752,26 @@ fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle, scale:
         let extra = match text.get(cluster..).and_then(|t| t.chars().next()) {
             Some('\t') => 0.0,
             Some(' ' | '\u{A0}') => style.letter_spacing + style.word_spacing,
+            Some(c) if is_invisible(c) => 0.0,
             _ => style.letter_spacing,
         };
         glyphs[last].advance += to_fixed(extra * scale);
         i = last + 1;
     }
+}
+
+/// True for a character without a glyph: it gets no letter spacing (measured in Chrome 159).
+fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{61c}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}'
+    )
 }
 
 /// The parts of `range` of `text` that are shaped each on its own: every tab, and the text

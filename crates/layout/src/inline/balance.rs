@@ -1,9 +1,9 @@
 //! `text-wrap: balance` and `text-wrap: pretty` (CSS Text 4 §5.2,
 //! <https://www.w3.org/TR/css-text-4/#text-wrap-style>): where the lines of
 //! a paragraph break, which is the text between two forced breaks here. The
-//! specification leaves the algorithm open. The rules are fitted to the line breaks of Chromium 148 (213 paragraph
-//! and width pairs of `tools/probes/css-videojs-2a.json`, cases `wrap-*`)
-//! and of Chrome 159 (about 12,000 paragraphs, most of them random and
+//! specification leaves the algorithm open. The rules are fitted to the line
+//! breaks of Chromium 148 (213 paragraph and width pairs of
+//! `tools/probes/css-videojs-2a.json`, cases `wrap-*`) and of Chrome 159 (about 12,000 paragraphs, most of them random and
 //! beside floats; ADR 0221), and are not Chromium's algorithm:
 //!
 //! - `balance`: a paragraph of two to [`MAX_BALANCED_LINES`] lines (as
@@ -13,11 +13,18 @@
 //!   Only the text up to the first forced break is balanced, and with
 //!   `-webkit-line-clamp` only the lines that show.
 //! - `pretty`: only if the last line of the greedy breaks is one word
-//!   narrower than a third of the available width (an orphan), the last
+//!   narrower than a third of the available width (an orphan), or if the two
+//!   lines in front of it end with a hyphen, the last
 //!   [`PRETTY_LINES`] lines break again in the same way, but the free space
 //!   of the last line does not count, and a single word on it costs
 //!   [`ORPHAN_COST`]. Beside floats that leave more than one width, only
 //!   the lines from the last of these widths on break again.
+//! - A hyphen at the end of a line costs something in both ([`HYPHEN_COST`],
+//!   [`LAST_HYPHEN`]; the fit of 800 paragraphs, 95 % of them as in Chrome),
+//!   but one behind the last character of an element is not known to the
+//!   plan. The parts of a word between soft hyphens are words of their own
+//!   for the orphan and for [`MIN_WORDS`], but not for the cost of a single
+//!   word.
 //! - A line that goes below the floats because its first word does not fit
 //!   beside them: both keep the greedy breaks of that paragraph.
 //!
@@ -45,6 +52,10 @@ const PRETTY_LINES: usize = 4;
 const ONE_WORD_COST: f64 = 10_000.0;
 /// The same in `pretty`.
 const ORPHAN_COST: f64 = 50_000.0;
+/// What a hyphen at the end of a line costs, in square px for each px of the available width.
+const HYPHEN_COST: f64 = 40.0;
+/// What a hyphen in front of the last line costs more in `pretty`, in hyphens.
+const LAST_HYPHEN: f64 = 3.0;
 /// A paragraph of fewer words may end with one word on its last line. The
 /// floats at its start count as words.
 const MIN_WORDS: usize = 4;
@@ -62,6 +73,29 @@ pub(super) struct Item {
     pub(super) width: f32,
     /// The width of the trailing space, which a line end removes.
     pub(super) trailing: f32,
+    /// The width of the hyphen that a line end adds.
+    pub(super) hyphen: f32,
+    /// The plan knows the hyphen: it counts its width and [`HYPHEN_COST`].
+    pub(super) planned: bool,
+    /// A dictionary divides a word behind the group.
+    pub(super) divided: Option<Divided>,
+}
+
+/// A word that a dictionary divides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Divided {
+    /// Any word but the last one: a line ends at the last place that fits, if the whole word does
+    /// not fit.
+    Word,
+    /// The last word: it goes to the next line first.
+    LastWord,
+}
+
+impl Item {
+    /// The width of the group at the end of a line.
+    pub(super) fn at_end(&self) -> f32 {
+        self.width - self.trailing + self.hyphen
+    }
 }
 
 /// The space that the lines of a paragraph have.
@@ -94,7 +128,7 @@ impl Room {
     /// The place of a line that starts with `first`, at `line` or below:
     /// where the floats leave enough space for that group.
     fn place(&self, first: Item, line: usize) -> usize {
-        let need = first.width - first.trailing - FIT_TOLERANCE;
+        let need = first.at_end() - FIT_TOLERANCE;
         (line..self.beside.len())
             .find(|&l| need <= self.of_line(l))
             .unwrap_or(line.max(self.beside.len()))
@@ -138,8 +172,24 @@ fn greedy(items: &[Item], room: &Room) -> Vec<Start> {
     let mut starts = Vec::new();
     let mut used = 0.0;
     let mut place = 0;
+    // The line reaches the end of this group: no hyphen in front of it has to fit.
+    let mut reached = 0;
     for (i, item) in items.iter().enumerate() {
-        let fits = used + item.width - item.trailing <= room.of_line(place) + FIT_TOLERANCE;
+        let available = room.of_line(place) + FIT_TOLERANCE;
+        let last_word = starts_last_word(items, i);
+        let mut fits = if last_word {
+            let word = items.get(i..).unwrap_or_default();
+            used + word.iter().map(|i| i.width).sum::<f32>() <= available
+        } else {
+            i < reached || used + item.at_end() <= available
+        };
+        if !fits
+            && item.hyphen > 0.0
+            && !last_word
+            && let Some(end) = end_behind(items, i, used, available)
+        {
+            (fits, reached) = (true, end);
+        }
         if i == 0 || !fits {
             place = room.place(*item, if i == 0 { 0 } else { place + 1 });
             starts.push((i, place));
@@ -148,6 +198,34 @@ fn greedy(items: &[Item], room: &Room) -> Vec<Start> {
         used += item.width;
     }
     starts
+}
+
+/// The first group behind `items[index]` where a line can end and fits in `available`. `used` is
+/// the width in front of `items[index]`.
+fn end_behind(items: &[Item], index: usize, mut used: f32, available: f32) -> Option<usize> {
+    for (i, item) in items.iter().enumerate().skip(index).take(MAX_LINE_GROUPS) {
+        if used + item.width - item.trailing > available {
+            return None;
+        }
+        if used + item.at_end() <= available {
+            return Some(i);
+        }
+        used += item.width;
+    }
+    None
+}
+
+/// True if group `index` is the first part of a divided last word.
+fn starts_last_word(items: &[Item], index: usize) -> bool {
+    let in_last_word =
+        |i: usize| (items.get(i)).is_some_and(|item| item.divided == Some(Divided::LastWord));
+    in_last_word(index) && !index.checked_sub(1).is_some_and(in_last_word)
+}
+
+/// True if the groups from `from` on are parts of one word.
+fn is_one_word(items: &[Item], from: usize) -> bool {
+    let inside = from..items.len().saturating_sub(1);
+    (items.get(inside)).is_some_and(|parts| parts.iter().all(|i| i.hyphen > 0.0))
 }
 
 /// The new breaks of `balance`, for the paragraph at the start of the
@@ -169,8 +247,22 @@ fn balance(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
     let last = LastLine {
         counts: true,
         one_word: if few { 0.0 } else { ONE_WORD_COST },
+        hyphen_before: 0.0,
+        own_line: false,
     };
-    let mut starts = split(items, room, base.first()?.1, last).filter(|s| s.len() <= lines)?;
+    let first = base.first()?.1;
+    let mut starts = split(items, room, first, last)?;
+    if starts.len() < lines {
+        // Possible only if the last word is divided. It starts a line then, as in greedy breaks.
+        let last = LastLine {
+            own_line: true,
+            ..last
+        };
+        starts = split(items, room, first, last)?;
+    }
+    if starts.len() > lines {
+        return None;
+    }
     if shown.is_some() {
         starts.push(items.len());
     }
@@ -182,15 +274,17 @@ fn balance(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
 fn pretty(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
     let lines = base.len();
     let (last, place) = *base.last()?;
-    if lines < 2
-        || items.len() < MIN_WORDS
-        || items.len() - last != 1
-        || room.clamp.is_some_and(|n| n < lines)
-    {
+    if lines < 2 || items.len() < MIN_WORDS || room.clamp.is_some_and(|n| n < lines) {
         return None;
     }
-    let only = items.get(last)?;
-    if only.width - only.trailing >= room.of_line(place) * ORPHAN_FRACTION {
+    let (end, parts) = items.get(last..)?.split_last()?;
+    let one_word = parts.iter().all(|i| i.divided.is_some());
+    let width = parts.iter().map(|i| i.width).sum::<f32>() + end.at_end();
+    let orphan = one_word && width < room.of_line(place) * ORPHAN_FRACTION;
+    let hyphen_before =
+        |start: &Start| (start.0.checked_sub(1)).is_some_and(|i| items[i].hyphen > 0.0);
+    let two_hyphens = lines > 2 && base.iter().rev().take(2).all(hyphen_before);
+    if !orphan && !two_hyphens {
         return None;
     }
     let changed = base.partition_point(|&(_, place)| place < room.one_width);
@@ -199,6 +293,8 @@ fn pretty(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
     let last = LastLine {
         counts: false,
         one_word: ORPHAN_COST,
+        hyphen_before: LAST_HYPHEN,
+        own_line: false,
     };
     let tail = split(items.get(from..)?, room, place, last).filter(|s| s.len() <= lines - first)?;
     let mut starts: Vec<usize> = base.iter().take(first).map(|s| s.0).collect();
@@ -224,6 +320,10 @@ struct Way {
 struct LastLine {
     counts: bool,
     one_word: f64,
+    /// The hyphens that one in front of it costs more.
+    hyphen_before: f64,
+    /// A dictionary divides the last word only if the word starts a line.
+    own_line: bool,
 }
 
 /// Splits `items` into lines, the first at the place `place`, with the
@@ -231,6 +331,7 @@ struct LastLine {
 /// too wide. The result holds the group where each line starts.
 fn split(items: &[Item], room: &Room, place: usize, last: LastLine) -> Option<Vec<usize>> {
     let end = items.len();
+    let hyphen_cost = HYPHEN_COST * f64::from(room.width);
     let mut ways: Vec<Option<Way>> = vec![None; end + 1];
     ways[0] = Some(Way {
         cost: 0.0,
@@ -239,8 +340,15 @@ fn split(items: &[Item], room: &Room, place: usize, last: LastLine) -> Option<Ve
         from: 0,
     });
     for to in 1..=end {
-        let trailing = f64::from(items[to - 1].trailing);
-        let mut width = -trailing;
+        let Item {
+            trailing,
+            hyphen,
+            planned,
+            divided,
+            ..
+        } = items[to - 1];
+        let in_last_word = last.own_line && divided == Some(Divided::LastWord);
+        let mut width = if planned { f64::from(hyphen) } else { 0.0 } - f64::from(trailing);
         let mut best: Option<Way> = None;
         for from in (0..to).rev().take(MAX_LINE_GROUPS) {
             width += f64::from(items[from].width);
@@ -252,17 +360,32 @@ fn split(items: &[Item], room: &Room, place: usize, last: LastLine) -> Option<Ve
                 continue;
             };
             let free = f64::from(room.of_line(way.place)) - width;
-            if to - from > 1 && free < -f64::from(FIT_TOLERANCE) {
+            // Chrome takes a line that only its unplanned hyphen makes too wide, and shows none.
+            let least = if planned {
+                -FIT_TOLERANCE
+            } else {
+                hyphen - FIT_TOLERANCE
+            };
+            if to - from > 1 && free < f64::from(least) {
+                continue;
+            }
+            if in_last_word && items[from].divided != divided {
                 continue;
             }
             let mut total = way.cost;
             if to < end || last.counts {
                 total += free * free;
             }
-            if to == end && to - from == 1 {
+            if planned {
+                total += hyphen_cost;
+            }
+            if to == end && from > 0 && items[from - 1].planned {
+                total += last.hyphen_before * hyphen_cost;
+            }
+            if to == end && is_one_word(items, from) {
                 total += last.one_word;
             }
-            if best.is_none_or(|b| total <= b.cost) {
+            if best.is_none_or(|b| total < b.cost) {
                 best = Some(Way {
                     cost: total,
                     lines: way.lines + 1,
@@ -301,6 +424,9 @@ mod tests {
                 Item {
                     width: w + if last { 0.0 } else { SPACE },
                     trailing: if last { 0.0 } else { SPACE },
+                    hyphen: 0.0,
+                    planned: false,
+                    divided: None,
                 }
             })
             .collect()
@@ -325,6 +451,9 @@ mod tests {
             Item {
                 width: 60.0,
                 trailing: 10.0,
+                hyphen: 0.0,
+                planned: false,
+                divided: None,
             };
             count
         ];
@@ -456,12 +585,64 @@ mod tests {
         );
     }
 
+    /// Parts of words of 50 px, each with a hyphen of 10 px behind it.
+    fn parts(count: usize, planned: bool) -> Vec<Item> {
+        let part = Item {
+            width: 50.0,
+            trailing: 0.0,
+            hyphen: 10.0,
+            planned,
+            divided: None,
+        };
+        let mut items = vec![part; count];
+        if let Some(last) = items.last_mut() {
+            (last.hyphen, last.planned) = (0.0, false);
+        }
+        items
+    }
+
+    #[test]
+    fn a_line_needs_space_for_its_hyphen() {
+        // Two parts with a hyphen are 110 px wide, without one 100 px.
+        let starts = |width| -> Vec<usize> {
+            let lines = greedy(&parts(4, true), &room(width));
+            lines.iter().map(|s| s.0).collect()
+        };
+        assert_eq!(starts(110.0), [0, 2]);
+        assert_eq!(starts(105.0), [0, 1, 2]);
+        // The end of the text needs no hyphen: the line goes on to it.
+        assert_eq!(starts(150.0), [0, 2]);
+        assert_eq!(starts(200.0), [0]);
+    }
+
+    #[test]
+    fn hyphens_cost_something_if_the_plan_knows_them() {
+        let style = TextWrapStyle::Balance;
+        // "aa bb cc-cc dd" in two lines: the even lines are cut in the word.
+        let text = |planned| {
+            let mut items = even_words(5);
+            items[2] = Item {
+                width: 50.0,
+                trailing: 0.0,
+                hyphen: 10.0,
+                planned,
+                divided: None,
+            };
+            items
+        };
+        assert_eq!(plan(&text(true), &room(200.0), style), [2]);
+        assert_eq!(plan(&text(false), &room(200.0), style), [3]);
+    }
+
     #[test]
     fn long_paragraphs_are_not_balanced_and_huge_ones_not_planned() {
         let many = vec![
             Item {
                 width: 50.0,
                 trailing: 4.0,
+                hyphen: 0.0,
+                planned: false,
+                divided: None,
             };
             40
         ];
@@ -474,6 +655,9 @@ mod tests {
             Item {
                 width: 10.0,
                 trailing: 4.0,
+                hyphen: 0.0,
+                planned: false,
+                divided: None,
             };
             MAX_GROUPS + 1
         ];

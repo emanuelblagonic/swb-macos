@@ -1517,7 +1517,7 @@ findings to the area where they belong.
   `reading-flow`. Values: `calc-size()`, `sibling-index()` and `sibling-count()`, `random()`, `if()`, `attr()` with a type, custom functions
   (`@function`), the units `cap`, `ic`, `rex`, `rch`, `rcap` and `ric`, `revert-rule`. Motion: view transitions,
   `offset-path`, `scroll-initial-target`. Text: `font-size-adjust`, `font-palette`, `font-synthesis`, `text-emphasis`, `text-autospace`,
-  `text-spacing-trim`, `hyphenate-*`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
+  `text-spacing-trim`, `hyphenate-limit-chars`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
   `background-clip: border-area`, `overflow-clip-margin`, `-webkit-box-reflect`. Controls: `appearance: base-select`, `::picker()`, `::checkmark`,
   `::-webkit-scrollbar`, `::-webkit-slider-*`, `::-webkit-search-cancel-button`, `::-webkit-meter-*`, `::-webkit-progress-*`. Selectors:
   `::details-content`, `::highlight()`, `::cue`, `::scroll-marker`, `::scroll-button()`, `::column`, `:picture-in-picture`, `:muted`, `:playing`,
@@ -1871,7 +1871,7 @@ findings to the area where they belong.
   Chromium shares one font between nearby sizes on a page (font cache key
   truncated to 1/100 px twice; not modelled); a block's `bidi-override` does
   not reach the inline boxes inside it. (M3)
-- Text: the hyphen glyph at a break after U+00AD; a break before a space
+- Text: a break before a space
   that follows a wrapping box inside nowrap text; `break-all` after a hyphen
   at the start of a line; Thai and Lao dictionary breaks; no bidi reordering
   and no `direction: rtl` alignment; no reshaping at line edges inside a
@@ -2056,9 +2056,11 @@ findings to the area where they belong.
   (Found with the drawings of ADR 0218)
 - A `<legend>` lies inside the border of its `<fieldset>`; in Chrome it interrupts the top border. `<ruby>`
   shows the text of `<rt>` behind its base and not above it. (Found with the drawings of ADR 0218)
+- Ranges (ADR 0222): an `ß` in capitals whose two letters are on two lines has one rectangle (Chrome: two).
+- Words divided by dictionaries (ADR 0223): Linux has none (`hyphens: auto` acts as `manual`). `hyphenate-limit-chars` (acts in Chrome), the language of `Content-Language` and of `<meta http-equiv=content-language>`, and places inside ligatures are missing. The language of the text (`RareInherited::language`) does not select fonts or the rules of `text-transform` yet.
 - Lines of text (ADR 0219): `::first-line` is not supported. A range inside of a character of several code points has no width (Chrome: the whole character), one
   over text that an ellipsis hides has no rect (Chrome: the rect without the cut), and the rects of text in a fallback font have the height of that font (Chrome: always of the first font).
-  `white-space: break-spaces` does not break between spaces or tabs. A word that is cut at a soft hyphen (`&shy;`) shows no hyphen. `<textarea wrap=off>` wraps.
+  `white-space: break-spaces` does not break between spaces or tabs. `<textarea wrap=off>` wraps.
 - The ink of a box that a filter of the page refers to (`text_ink` in `crates/paint/src/ink.rs`) has no lines of `text-decoration`; not measured in Chrome. (ADR 0218)
 - Skia, a font of macOS, is drawn too wide and too heavy below a weight of 750: its weight axis goes from 0.48 to 3.2, and swb takes the CSS weight for a value of the axis. (ADR 0006, update of 2027-01-01)
 

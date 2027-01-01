@@ -98,6 +98,7 @@ fn shape_ellipsis(ctx: &mut LayoutContext<'_>, host: &TextFragment) -> Option<Te
         }),
         symbol: None,
         ellipsized: false,
+        hyphen: false,
     })
 }
 

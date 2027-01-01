@@ -1,6 +1,6 @@
 [package]
 name = "swb-macos"
-description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the Metal compositor, the menu bar, URLs from other applications (ADR 0162, ADR 0187). Empty on other systems."
+description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the Metal compositor, the menu bar, URLs from other applications (ADR 0162, ADR 0187), and the dictionaries of hyphenation (ADR 0223). Empty on other systems."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

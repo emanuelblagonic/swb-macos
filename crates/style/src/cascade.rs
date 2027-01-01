@@ -878,6 +878,7 @@ impl<'a> Styler<'a> {
         let top_layer = data.in_top_layer();
         let shareable = !is_root
             && !top_layer
+            && crate::element_kinds::language(data).is_none()
             && hints.is_empty()
             && smil.is_none()
             && style_attribute.is_none()
@@ -2195,6 +2196,7 @@ fn compute(
     input: Option<&animated::AnimationInput>,
 ) -> ComputedStyle {
     let mut style = ComputedStyle::inherit_from(parent);
+    crate::properties::rare::set_language(&mut style, element);
     let lengths = parent_lengths(cx, parent, is_root, units);
     // `ex` and `ch` in `font-size` and in registered custom properties
     // use the parent's font.

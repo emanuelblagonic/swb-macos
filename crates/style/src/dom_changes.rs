@@ -502,13 +502,18 @@ enum ReadByOthers {
     /// `disabled`, `contenteditable`).
     SubtreeStates,
     /// The ordinals of list items (`ol` `start` and `reversed`, `li`
-    /// `value`) and the language of the quotation marks (`lang`, ADR 0077
-    /// section 4): the counter pass runs again.
+    /// `value`): the counter pass runs again.
     Counters,
+    /// The language of the text in the subtree (`lang`), which its styles inherit, and that of
+    /// the quotation marks (ADR 0077 section 4), which the counter pass sets.
+    Language,
 }
 
 /// The attributes of the ADR's table `ATTRIBUTES_READ_BY_OTHERS`.
 fn read_by_others(data: &ElementData, name: &str) -> Option<ReadByOthers> {
+    if name == "lang" {
+        return Some(ReadByOthers::Language);
+    }
     if name == "contenteditable" {
         return Some(ReadByOthers::SubtreeStates);
     }
@@ -519,10 +524,7 @@ fn read_by_others(data: &ElementData, name: &str) -> Option<ReadByOthers> {
         ("body", "link") => Some(ReadByOthers::Links),
         ("table", "cellpadding" | "border") => Some(ReadByOthers::Cells),
         ("fieldset" | "optgroup", "disabled") => Some(ReadByOthers::SubtreeStates),
-        // And the language of the quotation marks of `quotes: auto` (`lang`).
-        ("ol", "start" | "reversed") | ("li", "value") | (_, "lang") => {
-            Some(ReadByOthers::Counters)
-        }
+        ("ol", "start" | "reversed") | ("li", "value") => Some(ReadByOthers::Counters),
         _ => None,
     }
 }
@@ -748,6 +750,10 @@ impl Marking {
             Some(ReadByOthers::Cells) => planner.root(element, &names(&["td", "th"], quirks)),
             Some(ReadByOthers::SubtreeStates) => self.subtree(planner, element),
             Some(ReadByOthers::Counters) => planner.plan.counter_inputs = true,
+            Some(ReadByOthers::Language) => {
+                planner.plan.counter_inputs = true;
+                self.subtree(planner, element);
+            }
             None => {}
         }
     }

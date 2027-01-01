@@ -154,8 +154,20 @@ struct TextPiece {
     carets: Arc<[Caret]>,
     /// True if its `white-space` preserves line breaks.
     breaks: bool,
+    /// True for a hyphen that the end of a line shows.
+    hyphen: bool,
     /// The page scale of the layout (for its layout units).
     scale: f32,
+}
+
+impl TextPiece {
+    /// The offset of a hyphen: it has a width, but no text.
+    fn hyphen_offset(&self) -> Option<u32> {
+        self.carets
+            .first()
+            .filter(|_| self.hyphen)
+            .map(|c| c.offset)
+    }
 }
 
 /// `value` in Chromium's layout units at the page scale `scale` (a multiple
@@ -1355,6 +1367,7 @@ fn index_texts(
                 t.style.white_space,
                 swb_style::WhiteSpace::Normal | swb_style::WhiteSpace::Nowrap
             ),
+            hyphen: t.hyphen,
             scale: tree.scale,
         });
     });
@@ -1372,7 +1385,8 @@ type Line = (Rect, usize);
 /// at the end of a line whose preserved line break is selected, and one on each
 /// empty line between preserved line breaks; for a collapsed part (or one that
 /// no fragment shows), a rectangle of width 0 at the first caret stop at its
-/// start. A text node of collapsed white space shows nothing and has no
+/// start. A hyphen at the end of a line has a rectangle of its own in each part that touches
+/// its place in the text (Chrome 159). A text node of collapsed white space shows nothing and has no
 /// rectangle (measured, cases `geometry`, `geometry-more` and
 /// `geometry-review`).
 fn text_rects(pieces: &[TextPiece], data: &str, start: u32, end: u32, out: &mut Vec<Rect>) {
@@ -1384,6 +1398,13 @@ fn text_rects(pieces: &[TextPiece], data: &str, start: u32, end: u32, out: &mut 
         selected_lines(pieces, data, (start, end), &mut lines);
     }
     if lines.is_empty() {
+        let hyphen = (pieces.iter()).position(|p| p.hyphen_offset() == Some(start));
+        if let Some(i) = hyphen
+            && let Some(span) = caret_span(&pieces[i].carets, start, start)
+        {
+            out.push(mapped(pieces, (piece_box(&pieces[i], span), i)));
+            return;
+        }
         for (i, piece) in pieces.iter().enumerate() {
             if let Some(caret) = piece.carets.iter().find(|c| c.offset == start) {
                 out.push(mapped(pieces, (piece_box(piece, (caret.x, caret.x)), i)));
@@ -1421,6 +1442,15 @@ fn selected_lines(
         let (Some(first), Some(last)) = (piece.carets.first(), piece.carets.last()) else {
             continue;
         };
+        if let Some(at) = piece.hyphen_offset() {
+            if start <= at
+                && at <= end
+                && let Some(span) = caret_span(&piece.carets, at, at)
+            {
+                lines.push((piece_box(piece, span), i));
+            }
+            continue;
+        }
         let (low, high) = (first.offset.min(last.offset), first.offset.max(last.offset));
         if low < end
             && high > start

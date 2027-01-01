@@ -115,7 +115,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
     ("shape-margin: 5px", "a number or a length"),
     ("shape-outside: circle(40%)", "a function"),
     ("shape-image-threshold: 0.5", "a number or a length"),
-    ("hyphenate-character: \"x\"", "a string"),
     (
         "hyphenate-limit-chars: 5 2 2",
         "two or more values, or a list",

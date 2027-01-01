@@ -114,8 +114,8 @@ mod item1_set_keywords {
     //!
     //! Departures, with their backlog line ("Initial values (M25 step 4, ADR 0067)"):
     //! `DEPARTURES` in `computed_set_keywords.rs` has 3 rows (the rules of `::first-line` do not
-    //! apply; `-webkit-line-break` is not linked with `line-break`), and `OTHER_VALUES` has 33 rows:
-    //! 33 of the 52 values that are not one keyword (lengths, colors, strings, lists, two
+    //! apply; `-webkit-line-break` is not linked with `line-break`), and `OTHER_VALUES` has 32 rows:
+    //! 32 of the 52 values that are not one keyword (lengths, colors, strings, lists, two
     //! keywords) that Chromium keeps and swb reads as the initial value. Both had more rows (6 and
     //! 46) before swb parsed the properties of ADR 0175.
     //!
@@ -1834,7 +1834,7 @@ mod guards {
     fn the_departure_tables_have_the_sizes_of_the_maps() {
         let tables: &[(&str, &str, usize)] = &[
             (super::SET_KEYWORDS, "DEPARTURES", 3),
-            (super::SET_KEYWORDS, "OTHER_VALUES", 33),
+            (super::SET_KEYWORDS, "OTHER_VALUES", 32),
             (super::OBSOLETE, "DEPARTURES", 0),
             (
                 "crates/engine/tests/canvas_text_paths/tables.rs",

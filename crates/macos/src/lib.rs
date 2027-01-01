@@ -7,6 +7,7 @@
 //! - [`Application`]: the menu bar, context menus, and the URLs that other
 //!   applications open.
 //! - [`Picker`]: the panels for dates, times and colors (ADR 0195).
+//! - [`Hyphenator`]: where a word may be divided (ADR 0223).
 //! - [`take_title_bar`]: a window that draws its own title bar gets the clicks
 //!   there.
 //! - [`discard_composition`], [`allow_only_layouts`]: the input methods of a
@@ -17,6 +18,7 @@
 
 mod application;
 mod compositor;
+mod hyphenation;
 mod input_method;
 mod picker;
 mod surface;
@@ -28,6 +30,7 @@ pub use compositor::{
     Backdrop, Clip, ColorStep, Compositor, CompositorError, FilterStep, MAX_ROUNDED, Picture,
     PixelArea, Quad, RoundedBox, Step, TargetArea, TextureId,
 };
+pub use hyphenation::Hyphenator;
 pub use input_method::{allow_only_layouts, discard_composition};
 pub use picker::{DatePanel, Panel, Pick, Picker, date_patterns};
 pub use surface::{Frame, Surface, SurfaceError};

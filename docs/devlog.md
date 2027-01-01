@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: hyphens at the ends of lines, and words divided by dictionaries
+
+- `hyphens: auto` divides words on macOS, in 21 languages (ADR 0223). The system has the dictionaries, and Chrome uses the same ones: in 30 languages all measured words have the same places.
+- The places were the easy part. Chrome takes them only if the word itself does not fit, moves the last word of a paragraph to the next line first, and looks up the rest of a divided word as a new word. The last rule came out because
+  macOS divides "international" once, and "ternational" twice.
+- Three wrong assumptions cost time: that only the last place that fits counts in the plans of `text-wrap` (22 of 87 random texts got worse), that a tie between two plans goes to the earlier break, and that the smallest width of a text
+  does not count `text-indent`.
+- The hostile page with 50,000 long words took more than a minute. macOS needs 2 ms for a word of 120 letters, and a line that is one character wide asks again for each rest. The work in one text has a limit now.
+- A word that is cut at a soft hyphen shows its hyphen, and `hyphenate-character` selects another one (ADR 0222). swb had cut such words without any sign.
+- The hyphen needs space, which decides more than it seems: a line whose text fits without the hyphen can end at a later soft hyphen that leaves more room, or at an earlier one.
+- The first fit of the costs of `text-wrap` looked as if no rule fitted one paragraph of five. The comparison itself was wrong: it did not count a break behind `-` at the end of a line, and it held paragraphs beside floats.
+  With clean data the rule when `pretty` acts came out at once.
+- Chrome forgets the hyphen on a planned line if the soft hyphen is the last character of an element. swb draws it.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9,072 passed and 2 failed. One was a time limit beside a release build and passed alone three times; the other counted the rows of two tables and had wrong numbers, which are
+  corrected. The tests of Linux did not run.
+
 ## 2027-01-01: synthetic bold on macOS
 
 - Fonts without a bold face looked too heavy on macOS, and some were not bold where Chrome makes them so. Both rules were measured with 21 fonts (ADR 0006, update): 139 of 151 drawings are as in Chrome 159, before 100.

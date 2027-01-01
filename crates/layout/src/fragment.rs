@@ -851,6 +851,9 @@ pub struct TextFragment {
     /// rectangle (geometry queries see it) but paint and selection skip
     /// it.
     pub ellipsized: bool,
+    /// True for the hyphen behind a soft hyphen at the end of a line: both of its carets have
+    /// the offset behind the soft hyphen.
+    pub hyphen: bool,
 }
 
 impl TextFragment {

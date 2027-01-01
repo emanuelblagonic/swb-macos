@@ -31,3 +31,4 @@ fontconfig.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation.workspace = true
 core-text.workspace = true
+swb-macos.workspace = true

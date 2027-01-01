@@ -12,6 +12,7 @@ use crate::color_bitmap::{ColorBitmaps, ColorGlyph, PictureCache};
 use crate::error::TextError;
 use crate::face::{self, FaceDesc, FamilyDesc, LoadedFace};
 use crate::glyphs::{Caches, Glyphs, MaskStyle};
+use crate::hyphenation::Dictionaries;
 use crate::ink::{InkCache, columns_in_band};
 use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache};
 use crate::matching::{self, Candidate, Desired};
@@ -231,6 +232,8 @@ pub struct FontContext {
     image_fonts: Mutex<Option<ImageFonts>>,
     /// See [`FontContext::ink_in_band`].
     ink: Mutex<InkCache>,
+    /// See [`FontContext::hyphenation`].
+    pub(crate) dictionaries: Dictionaries,
 }
 
 /// The fonts of the SVG images that a context draws.
@@ -297,6 +300,7 @@ impl FontContext {
             unit_ratios: HashMap::new(),
             image_fonts: Mutex::new(None),
             ink: Mutex::default(),
+            dictionaries: Dictionaries::default(),
         }
     }
 

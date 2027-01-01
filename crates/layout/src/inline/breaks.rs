@@ -105,6 +105,7 @@ fn wrap_opportunities(ifc: &InlineFormattingContext, layout: &BoundaryLayout) ->
             || offset >= ifc.text.len()
             || out.last() == Some(&offset)
             || !layout.wraps_at(&ifc.text, offset)
+            || splits_soft_hyphen(&ifc.text, offset)
         {
             continue;
         }
@@ -117,6 +118,14 @@ fn wrap_opportunities(ifc: &InlineFormattingContext, layout: &BoundaryLayout) ->
         out.dedup();
     }
     out
+}
+
+/// True if the opportunity at `offset` is between a soft hyphen and the text in front of it.
+/// `word-break: break-all` allows one there by the measurements in Chromium 148, but the lines
+/// of Chrome 159 do not break there.
+fn splits_soft_hyphen(text: &str, offset: usize) -> bool {
+    text.get(offset..).is_some_and(|t| t.starts_with('\u{ad}'))
+        && !(text.get(..offset)).is_some_and(|t| t.ends_with([' ', '\t']))
 }
 
 /// The line break rules of text in `style` (CSS Text 3 §5.2). `word-break:

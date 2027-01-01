@@ -137,3 +137,99 @@ def balanced_paragraphs_below_a_float() -> Page:
     return Page(
         doc(f"<div style='float:left;width:9px;height:5px'></div>{paragraph * 10_000}")
     )
+
+
+@case(
+    "soft hyphens: 100,000 letters with a U+00AD behind each, in one text and in elements, in "
+    "1 px, in 300 px, without a width, and with a `hyphenate-character` of 1 MB (ADR 0222)"
+)
+def soft_hyphens() -> Page:
+    text = "a\u00ad" * 100_000
+    spans = "<span>a\u00ad</span>" * 30_000
+    long = "x" * 1_000_000
+    return Page(
+        doc(
+            f"<div style='width:1px'>{text}</div><div style='width:300px'>{text}</div>"
+            f"<div style='width:300px;font-size:0'>{text}</div><div style='width:300px'>{spans}"
+            f"</div><div style='width:300px;hyphenate-character:\"{long}\"'>{text}</div>"
+            f"<div style='width:300px;float:left;overflow-wrap:anywhere'>{text}</div>"
+        )
+    )
+
+
+@case("soft hyphens: 2,000 balanced and pretty paragraphs of 100 parts of words (ADR 0222)")
+def planned_soft_hyphens() -> Page:
+    parts = "abc\u00ad" * 100
+    return Page(
+        doc(
+            "".join(
+                f"<p style='text-wrap:{wrap};width:{300 + i % 900}px;margin:0'>{parts}</p>"
+                for i in range(1_000)
+                for wrap in ("balance", "pretty")
+            )
+        )
+    )
+
+
+@case(
+    "automatic hyphens: 50,000 different long words, one word of 1 MB, chains of words without "
+    "a space, and a language for each word (ADR 0223)"
+)
+def automatic_hyphens() -> Page:
+    letters = "considerationsinternationalizationadministration"
+    words = " ".join(
+        letters[i % 40 :] + letters[: i % 37] + chr(97 + i % 26) for i in range(50_000)
+    )
+    chain = "considerations/" * 20_000
+    spans = "".join(
+        f"<b lang='x{i}'>considerations</b><b lang=en>administration</b> " for i in range(10_000)
+    )
+    styles = "hyphens:auto;margin:0;"
+    return Page(
+        doc(
+            f"<div lang=en><p style='{styles}width:60px'>{words}</p>"
+            f"<p style='{styles}width:60px'>{'considerations' * 70_000}</p>"
+            f"<p style='{styles}width:60px'>{chain}</p>"
+            f"<p style='{styles}width:60px;overflow-wrap:anywhere'>{chain}</p>"
+            f"<p style='{styles}width:1px;overflow-wrap:anywhere'>{words}</p>"
+            f"<p style='{styles}width:min-content'>{chain}</p>"
+            f"<p style='{styles}width:60px;float:left'>{spans}</p></div>"
+        )
+    )
+
+
+@case(
+    "automatic hyphens: 10,000 blocks with a word of 80 letters each, 300 words with a break "
+    "behind each letter, 20,000 languages, and 300,000 spaces behind 100,000 words (ADR 0223)"
+)
+def divided_words_in_blocks() -> Page:
+    def word(i: int, length: int) -> str:
+        return "".join(chr(97 + (i * (k + 7) + k * k * 5) % 26) for k in range(length))
+
+    blocks = "".join(f"<div style='width:60px'>{word(i, 80)}</div>" for i in range(10_000))
+    cut = " ".join(word(i, 128) for i in range(300))
+    spans = "".join(f"<b lang=en-x-{i}>consideration </b>" for i in range(20_000))
+    return Page(
+        doc(
+            f"<div lang=en style='hyphens:auto'>{blocks}"
+            f"<p style='width:200px;word-break:break-all'>{cut}</p>"
+            f"<p style='width:60px'>{spans}</p>"
+            f"<p style='white-space:pre-wrap;width:200px'>{'ab&nbsp;' * 100_000}"
+            f"{' ' * 300_000}x</p></div>"
+        )
+    )
+
+
+@case("automatic hyphens: 2,000 balanced and pretty paragraphs of 60 long words (ADR 0223)")
+def planned_automatic_hyphens() -> Page:
+    text = "considerations of internationalization " * 20
+    return Page(
+        doc(
+            "".join(
+                f"<p lang=en style='hyphens:auto;text-wrap:{wrap};width:{300 + i % 900}px;"
+                f"margin:0'>{text}</p>"
+                for i in range(1_000)
+                for wrap in ("balance", "pretty")
+            )
+        )
+    )

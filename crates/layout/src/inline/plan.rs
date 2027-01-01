@@ -12,7 +12,7 @@ use std::ops::Range;
 
 use swb_style::TextWrapStyle;
 
-use super::balance::{self, Item, MAX_BALANCED_LINES, MAX_GROUPS, Room};
+use super::balance::{self, Divided, Item, MAX_BALANCED_LINES, MAX_GROUPS, Room};
 use super::{Display, EPSILON, FIT_TOLERANCE, Group, Line, LineBuilder, MAX_LINE_ATTEMPTS, Piece};
 
 /// The floats at the first line of a container.
@@ -135,6 +135,15 @@ impl LineBuilder<'_, '_> {
             .map(|g| Item {
                 width: g.width,
                 trailing: g.trailing_space,
+                hyphen: g.hyphen_width(),
+                planned: g.hyphen.is_some_and(|h| h.inside),
+                divided: (g.hyphen.and_then(|h| h.in_word)).map(|word| {
+                    if word.last_part.is_some() {
+                        Divided::LastWord
+                    } else {
+                        Divided::Word
+                    }
+                }),
             })
             .collect();
         let leading_floats = floats.map_or(0, |f| f.leading);
@@ -196,7 +205,7 @@ impl LineBuilder<'_, '_> {
         }
         let all = Line {
             groups: text,
-            tail: None,
+            ..Line::default()
         };
         let (line, _) = self.build_line(groups, &all, 0.0, &[], &[]);
         line.height() <= strut + EPSILON
@@ -207,7 +216,7 @@ impl LineBuilder<'_, '_> {
     fn beside_floats(&mut self, items: &[Item], indent: f32, line_top: f32, most: usize) -> Beside {
         let (cx0, cx1) = (self.flow_x, self.flow_x + self.width);
         let height = self.root_metrics.above + self.root_metrics.below;
-        let need = items.first().map_or(0.0, |i| i.width - i.trailing) + indent - FIT_TOLERANCE;
+        let need = items.first().map_or(0.0, Item::at_end) + indent - FIT_TOLERANCE;
         let bfc = self.ctx.bfc();
         let mut beside = Beside {
             top: line_top,
