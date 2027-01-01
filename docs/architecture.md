@@ -354,7 +354,8 @@ Rules:
   `style/src/cascade/use_instances.rs`; references to `clipPath` elements,
   `layout/src/svg/clip.rs`, and to gradients, patterns and masks,
   `references.rs`, ADR 0194, to markers, `marker.rs`, ADR 0213, and to `filter` elements,
-  `filter.rs`, ADR 0215; those of boxes of HTML are in
+  `filter.rs`, ADR 0215; `image` elements, `image.rs`, ADR 0216, whose pictures the engine
+  loads as those of `img`; those of boxes of HTML are in
   `FragmentTree::svg_effects`, `effects.rs`). The descendants get no
   boxes of their own: `FragmentTree::element_boxes_scrolled` adds the
   bounding boxes of `g`, shapes and `use` that `SvgContent::element_boxes`

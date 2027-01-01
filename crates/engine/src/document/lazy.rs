@@ -100,14 +100,15 @@ impl LazyImages {
 
 impl DocumentState {
     /// True if the next load of the image of `node` waits for the viewport:
-    /// the document has scripting, `loading` is `lazy` (ASCII case
-    /// insensitive), and the element has not been released.
+    /// the document has scripting, the element is an HTML one, `loading` is `lazy` (ASCII
+    /// case insensitive), and the element has not been released.
     fn will_lazy_load(&self, node: NodeId) -> bool {
         self.dom.scripting()
             && !self.lazy.released.contains(&node)
             && self
                 .dom
                 .element(node)
+                .filter(|e| e.is_html())
                 .and_then(|e| e.attr("loading"))
                 .is_some_and(|v| v.eq_ignore_ascii_case("lazy"))
     }

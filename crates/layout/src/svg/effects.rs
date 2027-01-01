@@ -28,7 +28,7 @@ use swb_style::{ClipPath, ComputedStyle, Filter, FilterFunction, StyleMap, TreeR
 use super::clip::{ClipDef, ClipRegion};
 use super::draw::{SvgMaskLayer, Viewport, box_clip_region, box_mask_layer};
 use super::references::{References, mask_ids};
-use super::{Builder, DefinitionStyles, MAX_COPIES, SvgBudget, SvgContent, filter};
+use super::{Builder, DefinitionStyles, ImageSizes, MAX_COPIES, SvgBudget, SvgContent, filter};
 use crate::geom::{Rect, Size};
 
 /// The clip paths, masks and filters that the boxes of a document refer to.
@@ -74,6 +74,7 @@ pub(crate) fn box_effects(
     doc: &Document,
     styles: &StyleMap,
     smil: Option<&SmilDocument>,
+    images: ImageSizes<'_>,
     boxes: &[Arc<ComputedStyle>],
     budget: &mut SvgBudget,
 ) -> BoxEffects {
@@ -83,6 +84,7 @@ pub(crate) fn box_effects(
         doc,
         styles,
         smil,
+        images,
         budget,
         nodes: &mut nodes,
         references: &mut effects.references,

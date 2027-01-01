@@ -5,6 +5,7 @@
 #![allow(dead_code)] // Each test binary uses a different subset.
 
 pub(crate) mod animation_pages;
+pub(crate) mod cell_points;
 mod cpu_time;
 pub(crate) mod damage;
 pub(crate) mod exit_guards;

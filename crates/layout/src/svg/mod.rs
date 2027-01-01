@@ -82,12 +82,14 @@ mod draw;
 mod effects;
 mod filter;
 mod home;
+mod image;
 mod marker;
 mod path;
 mod references;
 mod text;
 mod viewport;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -104,14 +106,18 @@ pub use clip::{ClipPath, ClipRegion, ClipShape};
 pub use draw::{HitShape, StrokeStyle, SvgDrawItem, SvgFilter, SvgMaskLayer};
 pub use effects::{BoxEffects, BoxEffectsPass, BoxMask};
 pub(crate) use effects::{box_effects, refers};
+pub use image::SvgImage;
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
 pub(crate) use path::{ellipse_segments, rounded_rect_segments};
 pub use references::{DrawPaint, GradientLine, GradientPaint, PatternPaint, SpreadMethod};
 pub(crate) use viewport::natural_size;
 pub(crate) use viewport::{PreserveAspectRatio, view_box_transform};
 
+use crate::ReplacedSizes;
 use crate::geom::Point;
+use crate::replaced::NaturalUse;
 use filter::FilterDef;
+use image::ImageGeometry;
 use marker::{MarkerDef, MarkerUse};
 use references::{Definitions, MaskDef, References, Server};
 
@@ -706,6 +712,8 @@ pub(crate) enum Geometry {
         x2: LengthPercentage,
         y2: LengthPercentage,
     },
+    /// `image`: its rectangle and the fit of its picture (`image.rs`).
+    Image(Box<ImageGeometry>),
     /// `text`: its characters (`text.rs`).
     Text(Arc<text::TextBlock>),
 }
@@ -992,6 +1000,7 @@ pub(crate) fn build(
     doc: &Document,
     styles: &StyleMap,
     smil: Option<&SmilDocument>,
+    images: ImageSizes<'_>,
     node: NodeId,
     budget: &mut SvgBudget,
 ) -> SvgContent {
@@ -1008,6 +1017,7 @@ pub(crate) fn build(
         doc,
         styles,
         smil,
+        images,
         budget,
         nodes: &mut content.nodes,
         references: &mut content.references,
@@ -1021,11 +1031,20 @@ pub(crate) fn build(
     content
 }
 
+/// The natural sizes of the images of `image` elements, and where the builder notes which
+/// ones it used ([`crate::FragmentTree::natural_uses`]).
+#[derive(Clone, Copy)]
+pub(crate) struct ImageSizes<'a> {
+    pub(crate) sizes: &'a dyn ReplacedSizes,
+    pub(crate) uses: &'a RefCell<Vec<NaturalUse>>,
+}
+
 struct Builder<'a> {
     doc: &'a Document,
     styles: &'a StyleMap,
     /// The animated attributes of SMIL animations (ADR 0049).
     smil: Option<&'a SmilDocument>,
+    images: ImageSizes<'a>,
     budget: &'a mut SvgBudget,
     nodes: &'a mut Vec<Node>,
     references: &'a mut References,
@@ -1072,7 +1091,7 @@ impl Builder<'_> {
             "g" | "a" | "switch" => self.group(node, e, style, depth),
             "use" => self.use_element(node, e, style, depth),
             "svg" => self.view(node, None, depth),
-            "path" | "rect" | "circle" | "ellipse" | "line" | "polyline" | "polygon" => {
+            "path" | "rect" | "circle" | "ellipse" | "line" | "polyline" | "polygon" | "image" => {
                 self.shape(node, e, style);
             }
             "text" => self.text(node, e, style),
@@ -1302,7 +1321,10 @@ impl Builder<'_> {
     fn single_paint(&self, from: usize) -> bool {
         match self.nodes.get(from..) {
             Some([Node::Shape(shape), Node::EndGroup]) => {
-                !has_two_paints(&shape.style) && !shape.markers.draws && !shape.style.has_filter()
+                !has_two_paints(&shape.style)
+                    && !shape.markers.draws
+                    && !shape.style.has_filter()
+                    && !matches!(shape.geometry, Geometry::Image(_))
             }
             _ => false,
         }
@@ -1353,7 +1375,9 @@ impl Builder<'_> {
         let clip = self.clip_for(style);
         let markers = self.marker_references(style, &geometry);
         self.rotated = rotated;
-        let many = is_text || markers.draws || has_two_paints(style) || style.has_filter();
+        let is_image = matches!(geometry, Geometry::Image(_));
+        let many =
+            is_text || is_image || markers.draws || has_two_paints(style) || style.has_filter();
         let needs_layer = (style.opacity < 1.0 && many) || style.has_blend_mode();
         let layered = !needs_layer || self.budget.take_layer();
         self.effect_references(style);
@@ -1451,6 +1475,10 @@ impl Builder<'_> {
                     rx: shape_radius(g.rx.as_ref()),
                     ry: shape_radius(g.ry.as_ref()),
                 }
+            }
+            "image" => {
+                self.charge(4)?;
+                Geometry::Image(Box::new(self.image_geometry(node, e, style)))
             }
             "line" => {
                 self.charge(2)?;

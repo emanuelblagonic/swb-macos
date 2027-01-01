@@ -689,6 +689,7 @@ impl Rasterizer<'_> {
                 tile,
                 clip,
                 pixelated,
+                snapped,
             } => {
                 if let Some(decoded) = images.image(image) {
                     self.nearest_images = *pixelated;
@@ -696,7 +697,7 @@ impl Rasterizer<'_> {
                         decoded,
                         images.vector_cache(),
                         (*rect, *tile, *clip),
-                        images.rounds_size(image),
+                        Edges::of(*snapped, images.rounds_size(image)),
                     );
                     self.nearest_images = false;
                 }
@@ -1553,16 +1554,11 @@ impl Rasterizer<'_> {
         image: &DecodedImage,
         cache: Option<&VectorCache>,
         (area, tile, clip): (Rect, Rect, Rect),
-        rounds_size: bool,
+        edges: Edges,
     ) {
         let svg = match image.kind() {
             ImageKind::Raster(pixmap) => {
-                return self.image(
-                    pixmap,
-                    Some(image.reductions()),
-                    (area, tile, clip),
-                    rounds_size,
-                );
+                return self.image(pixmap, Some(image.reductions()), (area, tile, clip), edges);
             }
             ImageKind::Vector(svg) => svg,
         };
@@ -1578,13 +1574,17 @@ impl Rasterizer<'_> {
             None => None,
         };
         if let Some(pixmap) = pixmap {
-            self.image(&pixmap, None, (area, tile, clip), false);
+            let edges = match edges {
+                Edges::Soft => Edges::Soft,
+                _ => Edges::Snapped,
+            };
+            self.image(&pixmap, None, (area, tile, clip), edges);
         }
     }
 
     /// Draws `pixmap` as `tile` inside `area` and `clip`. With `levels`, a
     /// large reduction is drawn from a reduced level (see [`crate::reduce`]).
-    /// With `rounds_size` a single image snaps to the pixels by rounding the
+    /// With [`Edges::SnappedBySize`] a single image snaps to the pixels by rounding the
     /// origin and the size of its rectangle (a video frame, see
     /// [`ImageSource::rounds_size`]), and its area is that rectangle inside
     /// the snapped clip.
@@ -1593,8 +1593,9 @@ impl Rasterizer<'_> {
         pixmap: &Pixmap,
         levels: Option<&Reductions>,
         (area, tile, clip): (Rect, Rect, Rect),
-        rounds_size: bool,
+        edges: Edges,
     ) {
+        let rounds_size = edges == Edges::SnappedBySize;
         if tile.width <= 0.0 || tile.height <= 0.0 {
             return;
         }
@@ -1606,6 +1607,8 @@ impl Rasterizer<'_> {
         // Chromium draws a single image into its pixel-snapped rectangle.
         let (tile, area) = if tiled {
             (device_tile, snap(self.to_device(area)))
+        } else if edges == Edges::Soft {
+            (device_tile, self.to_device(area))
         } else if rounds_size {
             let tile = snap_by_size(device_tile);
             let area = tile.intersection(&snap(self.to_device(clip)));
@@ -1618,7 +1621,8 @@ impl Rasterizer<'_> {
         };
         // A large image is drawn in bands, without a mask where the clip is a
         // rectangle of whole pixels (a mask of 0 and 255).
-        let in_bands = !tiled && parallel::in_bands(tile.width, tile.height);
+        let soft = edges == Edges::Soft && !is_whole(area);
+        let in_bands = !tiled && !soft && parallel::in_bands(tile.width, tile.height);
         let area = match self.clips.last() {
             Some(clip) if in_bands && is_whole(*clip) => {
                 let Some(area) = area.intersection(clip) else {
@@ -1649,8 +1653,9 @@ impl Rasterizer<'_> {
         let pixmap = reduced.as_deref().unwrap_or(pixmap);
         let sx = tile.width / pixmap.width() as f32;
         let sy = tile.height / pixmap.height() as f32;
-        let quality = if self.nearest_images || ((sx - 1.0).abs() < 0.01 && (sy - 1.0).abs() < 0.01)
-        {
+        let unscaled = (sx - 1.0).abs() < 0.01 && (sy - 1.0).abs() < 0.01;
+        let between = edges == Edges::Soft && !is_whole(tile);
+        let quality = if self.nearest_images || (unscaled && !between) {
             FilterQuality::Nearest
         } else {
             FilterQuality::Bilinear
@@ -1691,7 +1696,7 @@ impl Rasterizer<'_> {
                 Transform::from_row(sx, 0.0, 0.0, sy, tile.x + nudge_x, tile.y + nudge_y),
             ),
             blend_mode,
-            anti_alias: false,
+            anti_alias: soft,
             ..Paint::default()
         };
         // A single image with opacity 1 that is drawn over the surface, or
@@ -1702,7 +1707,7 @@ impl Rasterizer<'_> {
             tiny_skia::BlendMode::Source => Some(false),
             _ => None,
         };
-        let plain = over_surface.filter(|_| !tiled && opacity == 1.0);
+        let plain = over_surface.filter(|_| !tiled && opacity == 1.0 && !paint.anti_alias);
         let fast = plain.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
         for piece in pieces {
             if let Some(fast) = fast
@@ -1720,7 +1725,12 @@ impl Rasterizer<'_> {
             return;
         };
         self.draw(piece, |p, t, m| {
-            if in_bands && m.is_none() {
+            if paint.anti_alias {
+                // A path also where `fill_rect` has a way of its own, which gives other levels:
+                // the parts of a frame must agree.
+                let path = PathBuilder::from_rect(r);
+                p.fill_path(&path, paint, FillRule::Winding, t, m);
+            } else if in_bands && m.is_none() {
                 parallel::fill_in_bands(p, r, paint, t);
             } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
                 let mut over = paint.clone();
@@ -1730,6 +1740,28 @@ impl Rasterizer<'_> {
                 p.fill_rect(r, paint, t, m);
             }
         });
+    }
+}
+
+/// How the rectangle of an image meets the pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edges {
+    /// Its edges go to the next line between pixels.
+    Snapped,
+    /// Its origin and its size are rounded ([`ImageSource::rounds_size`]).
+    SnappedBySize,
+    /// It stays where it is, with soft edges.
+    Soft,
+}
+
+impl Edges {
+    /// The edges of an item that is `snapped` with an image that `rounds_size`.
+    pub(crate) fn of(snapped: bool, rounds_size: bool) -> Edges {
+        match (snapped, rounds_size) {
+            (false, _) => Edges::Soft,
+            (true, true) => Edges::SnappedBySize,
+            (true, false) => Edges::Snapped,
+        }
     }
 }
 

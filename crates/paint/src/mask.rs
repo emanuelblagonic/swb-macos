@@ -31,6 +31,7 @@
 
 use std::sync::Arc;
 
+use swb_dom::NodeId;
 use swb_layout::svg::{BoxEffectsPass, BoxMask};
 use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, Size, StickyCache};
 use swb_style::{
@@ -122,9 +123,10 @@ pub enum MaskLayerImage {
     /// as `Text`, `TextStroke` and `Rect` items; for a `mask` element of
     /// inline SVG (ADR 0194) its content.
     Content {
-        /// The items. Groups are balanced and have their bounds; there are no
-        /// transform groups.
+        /// The items. Groups are balanced and have their bounds.
         items: Arc<[DisplayItem]>,
+        /// The elements whose images the items draw, also in patterns.
+        images: Arc<[NodeId]>,
         /// The area outside which the layer is transparent: it contains
         /// everything the items draw.
         area: Rect,

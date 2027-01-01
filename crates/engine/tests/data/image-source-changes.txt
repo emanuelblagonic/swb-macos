@@ -1,0 +1,16 @@
+first broken = 16x16 true 0
+then broken = 16x16 true 0
+after relayout = 16x16 true 0
+first broken png = 16x16 true 0
+alt = true
+empty alt = 0x0 true 0
+no src = 0x0 true 0
+empty src = 0x0 true 0
+srcset broken = 16x16 true 0
+removed, at once = 0x0 true 0
+removed = 0x0 true 0
+then empty = 0x0 true 0
+next, at once = 33
+next = 34x20 true 34
+removed with large changes = 0x0 true 0
+next with large changes = 37x20 true 37 loads 1

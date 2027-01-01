@@ -1910,7 +1910,7 @@ findings to the area where they belong.
 
 - Left after ADR 0167 and ADR 0071: `ImageBitmapRenderingContext` (`getContext('bitmaprenderer')` is `null`); `OffscreenCanvas`
   `oncontextlost` and `oncontextrestored`; `createPattern` of an SVG image
-  under a scaled context has one pixel per CSS pixel, and an SVG `image` element draws nothing; WebP with loss.
+  under a scaled context has one pixel per CSS pixel; WebP with loss.
 
 #### Exif orientation
 
@@ -2084,8 +2084,6 @@ findings to the area where they belong.
   (`linearRGB`); `href` of a gradient or pattern to another document.
 - Images in the `mask` of an SVG element (`mask-image: linear-gradient(...)`): the
   layer has no effect; Chrome masks with it.
-- The `<image>` element draws nothing. Drawing programs export photos as a pattern
-  with an `<image>`, so a shape with such a pattern is empty.
 - A change of the style of a definition takes a new layout; the paint-only path does
   not follow references.
 
@@ -2368,7 +2366,13 @@ findings to the area where they belong.
   percentages in the `transform-origin` of a symbol are not measured. A `use` of a symbol with
   `width=0`: Chromium's box dump gives the content box untransformed at
   (0,0), swb a zero box. (M12 feature 3)
-- Inline SVG content (ADR 0213): the departures of the ADR; `image` and `foreignObject`; the
+- SVG images are drawn by `resvg` (ADR 0011), not by swb's own code for inline SVG: they have no
+  text at all (the badges of a README are empty boxes), and percentages in an image without a size
+  refer to 100 x 100, where Chromium takes the size that it is drawn for.
+- `image` elements (ADR 0216): a broken one has no icon; a `load` handler in an attribute runs once
+  and not for each copy of a `use`; `set` and `animate` do not change `href`.
+- `pointer-events: bounding-box` is not known.
+- Inline SVG content (ADR 0213): the departures of the ADR; `foreignObject` and `textPath`; the
   `miter-clip` and `arcs` joins; `getCTM()`, `getScreenCTM()`, `getPointAtLength()`, `isPointInFill()` and
   the value interfaces (`SVGAnimatedLength` and so on).
 - `clip-path` beyond ADR 0023: the snapping of a clip rectangle of an

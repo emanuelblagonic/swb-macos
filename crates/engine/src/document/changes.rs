@@ -34,7 +34,9 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use swb_dom::{Change, Document, ElementData, Journal, NodeId, is_html_whitespace, local_name, ns};
+use swb_dom::{
+    Change, Document, ElementData, Journal, NodeId, QualName, is_html_whitespace, local_name, ns,
+};
 use swb_net::Url;
 
 use super::DocumentState;
@@ -56,7 +58,7 @@ enum Kind {
     Video,
     /// An HTML `audio`: a media element.
     Audio,
-    /// An HTML `img`.
+    /// An HTML `img` or an SVG `image`.
     Img,
     /// An HTML `picture`: a change of its children selects its images
     /// again.
@@ -80,7 +82,11 @@ impl Kind {
             // `<style>` elements of the SVG namespace are document style
             // sheets like the HTML ones (SVG 2 §6.4: they apply to the
             // whole document, also to HTML elements).
-            return (*e.local_name() == local_name!("style")).then_some(Kind::Style);
+            return match *e.local_name() {
+                local_name!("style") => Some(Kind::Style),
+                local_name!("image") => Some(Kind::Img),
+                _ => None,
+            };
         }
         if !e.is_html() {
             return None;
@@ -109,8 +115,10 @@ pub(super) struct LoadPlan {
     pub(super) sheets: Vec<(NodeId, u64, Url)>,
     /// Video posters.
     pub(super) posters: Vec<ImageKey>,
-    /// The `img` elements whose sources are selected, in tree order.
+    /// The `img` and SVG `image` elements whose sources are selected, in tree order.
     pub(super) images: Vec<NodeId>,
+    /// Those of `images` whose source a script wrote.
+    pub(super) changed_images: HashSet<NodeId>,
 }
 
 /// Whose style sheets a drain changed (ADR 0197).
@@ -396,8 +404,9 @@ impl DocumentState {
         self.start_all_imports();
         self.start_plan(plan, true);
         // After the plan: the loads it starts keep their order.
+        let renamed = self.images_with_other_names(&images);
         for node in images {
-            if !self.image_is_watched(node) {
+            if renamed.contains(&node) || !self.image_is_watched(node) {
                 self.watch_image(node);
             }
         }
@@ -522,11 +531,7 @@ impl DocumentState {
                                 _ => {}
                             }
                         }
-                        if kind == Kind::Img
-                            && (matches!(&*name.local, "src" | "srcset" | "sizes")
-                                || &*name.local == "crossorigin"
-                                    && self.image_access_changed(element))
-                        {
+                        if kind == Kind::Img && self.names_image(element, name) {
                             batch.attr_images.insert(element);
                         }
                         if kind == Kind::Img && &*name.local == "loading" {
@@ -666,6 +671,18 @@ impl DocumentState {
         self.clean_up_states();
     }
 
+    /// True if the attribute `name` of the image element `node`, which changed, makes a new
+    /// request ([`Batch::attr_images`]).
+    fn names_image(&self, node: NodeId, name: &QualName) -> bool {
+        let is_html = self.dom.element(node).is_some_and(ElementData::is_html);
+        match &*name.local {
+            "src" | "srcset" | "sizes" => is_html,
+            "href" => !is_html && (name.ns == ns!() || name.ns == ns!(xlink)),
+            "crossorigin" => self.image_access_changed(node),
+            _ => false,
+        }
+    }
+
     /// The `<img>` elements among `nodes`.
     fn images_among(&self, nodes: &[NodeId]) -> Vec<NodeId> {
         let kind = |n: NodeId| self.dom.element(n).and_then(Kind::of);
@@ -785,6 +802,7 @@ impl DocumentState {
                 _ => {}
             }
         }
+        plan.changed_images.clone_from(&batch.attr_images);
         // The text of inline sheets that were not reconciled above.
         for owner in batch.sheet_text {
             sheet_changes.note(self.refresh_sheet_text(owner));

@@ -207,6 +207,7 @@ impl Builder<'_> {
             tile,
             clip,
             pixelated: style.image_rendering.nearest(),
+            snapped: true,
         })
     }
 

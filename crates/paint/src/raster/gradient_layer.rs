@@ -9,7 +9,9 @@ use tiny_skia::{FilterQuality, IntSize, Paint, Pattern, SpreadMode, Transform};
 
 use super::gradient::{GradientRef, degenerate_color, gradient_line, gradient_shader};
 use super::shaded::PointShader;
-use super::{ROW_COST_PIXELS, Rasterizer, SHADER_BAND, is_tiled, render_size, skia_rect, snap};
+use super::{
+    Edges, ROW_COST_PIXELS, Rasterizer, SHADER_BAND, is_tiled, render_size, skia_rect, snap,
+};
 use crate::svg::MAX_RENDER_PIXELS;
 
 /// The most visible tiles of a gradient mask layer that are drawn one by
@@ -264,7 +266,7 @@ impl Rasterizer<'_> {
             }
             TilePlan::Rendered { size, .. } => {
                 if let Some(pixmap) = gradient.tile(current, tile, size) {
-                    self.image(&pixmap, None, (area, tile, area), false);
+                    self.image(&pixmap, None, (area, tile, area), Edges::Snapped);
                 }
             }
             TilePlan::Nothing => {}

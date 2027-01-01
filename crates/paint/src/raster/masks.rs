@@ -8,12 +8,13 @@ use swb_text::Glyphs;
 use tiny_skia::IntRect;
 
 use crate::display_list::{DisplayItem, Radii};
+use crate::group_bounds::transform_ends;
 
 use super::geometry::{rounded_rect_path, scale_radii};
 use super::gradient::GradientRef;
 use super::{
-    ImageSource, IntSize, Layer, LayerKind, LayerPixels, Mask, MaskLayer, MaskLayerImage, Pixmap,
-    ROW_COST_PIXELS, Rasterizer, Rgba, Transform, mask,
+    Edges, ImageSource, IntSize, Layer, LayerKind, LayerPixels, Mask, MaskLayer, MaskLayerImage,
+    Pixmap, ROW_COST_PIXELS, Rasterizer, Rgba, Transform, mask,
 };
 
 impl Rasterizer<'_> {
@@ -121,7 +122,7 @@ impl Rasterizer<'_> {
                         decoded,
                         images.vector_cache(),
                         (*area, *tile, *area),
-                        false,
+                        Edges::Snapped,
                     );
                 }
             }
@@ -144,9 +145,8 @@ impl Rasterizer<'_> {
                 tile,
             } => self.gradient_tiles(GradientRef::Conic(gradient), *current_color, *area, *tile),
             MaskLayerImage::Content { items, .. } => {
-                for item in items.iter() {
-                    self.item(item, fonts, images);
-                }
+                let ends = transform_ends(items);
+                self.run(items, 0..items.len(), &ends, fonts, images);
             }
         }
         self.mask = None;

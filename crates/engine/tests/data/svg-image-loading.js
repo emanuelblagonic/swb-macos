@@ -1,0 +1,50 @@
+// Loading, events and sources of the `image` element of SVG.
+(async()=>{
+const out=[]; const NS='http://www.w3.org/2000/svg', XL='http://www.w3.org/1999/xlink';
+const img=(w,h,c)=>"data:image/svg+xml,"+encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'><rect width='${w}' height='${h}' fill='${c}'/></svg>`);
+const sleep=ms=>new Promise(f=>setTimeout(f,ms)); const s=document.getElementById('s');
+const mk=()=>document.createElementNS(NS,'image');
+async function t(name,f,ms=120){ const log=[]; const on=(e,tag='')=>{for(const k of ['load','error','loadstart','loadend','abort']) e.addEventListener(k,ev=>log.push(tag+k+(ev.bubbles?'B':'')+(ev.cancelable?'C':'')+':'+ev.constructor.name));};
+  s.textContent=''; let r; try{ r=await f(on,log);}catch(e){r=e.name+': '+e.message} await sleep(ms); out.push(name+' = '+log.join(' ')+(r===undefined?'':' | '+(typeof r=='function'?r():r))); }
+const bb=e=>{const b=e.getBBox();return [b.x,b.y,b.width,b.height].join(',')};
+await t('connected',on=>{const e=mk();on(e);e.setAttribute('href',img(1,1,'red'));s.append(e);});
+await t('detached',on=>{const e=mk();on(e);e.setAttribute('href',img(2,1,'red'));});
+await t('detached then connected',async on=>{const e=mk();on(e);e.setAttribute('href',img(3,1,'red'));await sleep(60);s.append(e);await sleep(60);return bb(e)});
+await t('broken',on=>{const e=mk();on(e);e.setAttribute('href','data:,');s.append(e);});
+await t('broken image data',on=>{const e=mk();on(e);e.setAttribute('href','data:image/png;base64,AAAA');s.append(e);});
+await t('no href',on=>{const e=mk();on(e);s.append(e);});
+await t('empty href',on=>{const e=mk();on(e);e.setAttribute('href','');s.append(e);});
+await t('blank href',on=>{const e=mk();on(e);e.setAttribute('href','  ');s.append(e);});
+await t('invalid url',on=>{const e=mk();on(e);e.setAttribute('href','http://[');s.append(e);});
+await t('spaces around',on=>{const e=mk();on(e);e.setAttribute('href','  '+img(4,1,'red')+' ');s.append(e);});
+await t('xlink',on=>{const e=mk();on(e);e.setAttributeNS(XL,'href',img(5,1,'red'));s.append(e);return ()=>bb(e)});
+await t('xlink no ns',on=>{const e=mk();on(e);e.setAttribute('xlink:href',img(5,2,'red'));s.append(e);return ()=>bb(e)});
+await t('both',on=>{const e=mk();on(e);e.setAttributeNS(XL,'href',img(6,1,'red'));e.setAttribute('href',img(7,1,'red'));s.append(e);return ()=>bb(e)});
+await t('both, href removed',async on=>{const e=mk();on(e);e.setAttributeNS(XL,'href',img(6,2,'red'));e.setAttribute('href',img(7,2,'red'));s.append(e);await sleep(60);const a=bb(e);e.removeAttribute('href');await sleep(60);return a+' '+bb(e)});
+await t('href empty beats xlink',on=>{const e=mk();on(e);e.setAttributeNS(XL,'href',img(6,3,'red'));e.setAttribute('href','');s.append(e);return ()=>bb(e)});
+await t('change',async (on,log)=>{const e=mk();on(e);e.setAttribute('href',img(8,1,'red'));s.append(e);await sleep(60);const a=bb(e);e.setAttribute('href',img(9,1,'red'));const b=bb(e);await sleep(60);return a+' '+b+' '+bb(e)});
+await t('change twice at once',async on=>{const e=mk();on(e);s.append(e);e.setAttribute('href',img(10,1,'red'));e.setAttribute('href',img(11,1,'red'));await sleep(60);return bb(e)});
+await t('same again',async on=>{const u=img(12,1,'red');const e=mk();on(e);e.setAttribute('href',u);s.append(e);await sleep(60);e.setAttribute('href',u);await sleep(60);return bb(e)});
+await t('removed href',async on=>{const e=mk();on(e);e.setAttribute('href',img(13,1,'red'));s.append(e);await sleep(60);e.removeAttribute('href');await sleep(60);return bb(e)});
+await t('to broken',async on=>{const e=mk();on(e);e.setAttribute('href',img(14,1,'red'));s.append(e);await sleep(60);e.setAttribute('href','data:,');await sleep(60);return bb(e)});
+await t('display none',on=>{const e=mk();on(e);e.style.display='none';e.setAttribute('href',img(16,1,'red'));s.append(e);});
+await t('in defs',on=>{const d=document.createElementNS(NS,'defs');const e=mk();on(e);e.setAttribute('href',img(17,1,'red'));d.append(e);s.append(d);});
+await t('onload attribute',on=>{window.hits=0;s.innerHTML=`<image onload="window.hits+=1" onerror="window.hits+=10" href="${img(18,1,'red')}"/>`;return ()=>window.hits});
+await t('onerror attribute',on=>{window.hits=0;s.innerHTML=`<image onload="window.hits+=1" onerror="window.hits+=10" href="data:,"/>`;return ()=>window.hits});
+await t('use copy',on=>{window.hits=0;s.innerHTML=`<image id=q onload="window.hits+=1" href="${img(19,1,'red')}"/><use href="#q"/>`;return ()=>window.hits});
+await t('decode ok',async on=>{const e=mk();on(e);e.setAttribute('href',img(20,1,'red'));s.append(e);return await e.decode().then(v=>'ok '+v,x=>x.name+': '+x.message)});
+await t('decode broken',async on=>{const e=mk();on(e);e.setAttribute('href','data:,');s.append(e);return await e.decode().then(v=>'ok '+v,x=>x.name+': '+x.message)});
+await t('decode none',async on=>{const e=mk();s.append(e);return await e.decode().then(v=>'ok '+v,x=>x.name+': '+x.message)});
+await t('crossOrigin',()=>{const e=mk();const r=[e.crossOrigin];e.crossOrigin='anonymous';r.push(e.getAttribute('crossorigin'));e.setAttribute('crossorigin','use-credentials');r.push(e.crossOrigin);e.setAttribute('crossorigin','x');r.push(e.crossOrigin);e.crossOrigin=null;r.push(e.hasAttribute('crossorigin'));return r.join(' ')});
+await t('fetchPriority, decoding',()=>{const e=mk();const r=[e.decoding,e.fetchPriority];e.setAttribute('decoding','sync');r.push(e.decoding);return r.join(' ')});
+const px=(c,x,y)=>[...c.getContext('2d').getImageData(x,y,1,1).data].join(',');
+await t('drawImage',async on=>{const e=mk();e.setAttribute('href',img(20,10,'rgb(0,128,0)'));e.setAttribute('width',40);e.setAttribute('height',40);s.append(e);await sleep(60);const c=document.createElement('canvas');c.getContext('2d').drawImage(e,0,0);return [px(c,1,1),px(c,19,9),px(c,21,5),px(c,5,11),px(c,39,39)].join(' ')});
+await t('drawImage auto',async on=>{const e=mk();e.setAttribute('href',img(20,10,'rgb(0,128,0)'));s.append(e);await sleep(60);const c=document.createElement('canvas');c.getContext('2d').drawImage(e,0,0);return [px(c,1,1),px(c,19,9),px(c,21,5),px(c,5,11)].join(' ')});
+await t('drawImage detached',async on=>{const e=mk();e.setAttribute('href',img(20,10,'rgb(0,128,0)'));e.setAttribute('width',40);e.setAttribute('height',40);await sleep(60);const c=document.createElement('canvas');c.getContext('2d').drawImage(e,0,0);return [px(c,1,1),px(c,19,9),px(c,21,5)].join(' ')});
+await t('drawImage broken',async on=>{const e=mk();e.setAttribute('href','data:,');s.append(e);await sleep(60);const c=document.createElement('canvas');c.getContext('2d').drawImage(e,0,0);return 'no error'});
+await t('createImageBitmap',async on=>{const e=mk();e.setAttribute('href',img(20,10,'rgb(0,128,0)'));e.setAttribute('width',40);e.setAttribute('height',30);s.append(e);await sleep(60);return await createImageBitmap(e).then(b=>b.width+'x'+b.height,x=>x.name+': '+x.message)});
+await t('lazy',on=>{const e=mk();on(e);e.setAttribute('loading','lazy');e.setAttribute('y','90000');e.setAttribute('href',img(21,1,'red'));s.append(e);});
+await t('smil href',async on=>{s.innerHTML=`<image href="${img(22,1,'red')}"><set attributeName="href" to="${img(23,1,'red')}" begin="0s"/></image>`;const e=s.firstChild;on(e);await sleep(120);return ()=>bb(e)});
+await t('outside svg',on=>{const e=mk();on(e);e.setAttribute('href',img(24,1,'red'));document.getElementById('h').append(e);return ()=>{const b=e.getBoundingClientRect();return b.width+' '+b.height+' '+getComputedStyle(e).display}});
+return out.join('\n');
+})()

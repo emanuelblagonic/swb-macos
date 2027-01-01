@@ -365,6 +365,8 @@ pub struct PatternPaint {
     pub content: Matrix,
     /// What a tile shows inside its rectangle.
     pub items: Arc<[SvgDrawItem]>,
+    /// The elements whose images `items` draw.
+    pub images: Arc<[NodeId]>,
     /// The opacity of the paint, 0 to 1.
     pub opacity: f32,
     /// What `items` were made of: the content and the viewport of its
@@ -525,12 +527,12 @@ impl Gradient {
 
 impl Pattern {
     /// The paint of `target`, with `opacity`. `items` gives the drawing
-    /// commands of the content for a viewport.
+    /// commands of the content for a viewport and the elements whose images they draw.
     pub(super) fn resolve(
         &self,
         target: &Target,
         opacity: f32,
-        items: impl FnOnce(&Arc<SvgContent>, Viewport) -> Arc<[SvgDrawItem]>,
+        items: impl FnOnce(&Arc<SvgContent>, Viewport) -> (Arc<[SvgDrawItem]>, Arc<[NodeId]>),
     ) -> Used {
         let Some(tile) = self.area.resolve(target) else {
             return Used::Fallback;
@@ -560,7 +562,7 @@ impl Pattern {
             return Used::Nothing;
         }
         let viewport = target.viewport;
-        let items = items(&self.content, viewport);
+        let (items, images) = items(&self.content, viewport);
         if items.is_empty() {
             return Used::Nothing;
         }
@@ -569,6 +571,7 @@ impl Pattern {
             transform,
             content,
             items,
+            images,
             opacity: opacity.min(1.0),
             source: (Arc::clone(&self.content), [viewport.width, viewport.height]),
         })))
@@ -1052,6 +1055,7 @@ impl Builder<'_> {
             doc: self.doc,
             styles: self.styles,
             smil: self.smil,
+            images: self.images,
             budget: &mut *self.budget,
             nodes: &mut content.nodes,
             references: &mut content.references,

@@ -175,6 +175,7 @@ fn opacity_folds_into_one_paint_and_groups_two() {
             SvgDrawItem::PopMask => "unmask".to_owned(),
             SvgDrawItem::PushFilter(_) => "filter".to_owned(),
             SvgDrawItem::PopFilter => "unfilter".to_owned(),
+            SvgDrawItem::Image(_) => "image".to_owned(),
             SvgDrawItem::Hit(_) => "hit".to_owned(),
         })
         .collect();
@@ -346,7 +347,11 @@ fn build_with(html: &str, budget: &mut SvgBudget) -> SvgContent {
         .descendants(doc.document_element().expect("a root"))
         .find(|&n| doc.element(n).is_some_and(|e| &**e.local_name() == "svg"))
         .expect("an svg element");
-    build(&doc, &styles, None, svg, budget)
+    let images = ImageSizes {
+        sizes: &crate::NoReplacedSizes,
+        uses: &RefCell::default(),
+    };
+    build(&doc, &styles, None, images, svg, budget)
 }
 
 fn shapes(content: &SvgContent) -> usize {

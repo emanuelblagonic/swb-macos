@@ -55,8 +55,9 @@ use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 use crate::filter;
 use crate::image::ImageKind;
 use crate::raster::{
-    ImageSource, PixelRect, RasterParams, SHADER_BAND, draws_rings, gradient_line, is_shaded,
-    is_tiled, round_half_up, snap, snap_by_size, snap_out, subpixel_position, vector_render_size,
+    Edges, ImageSource, PixelRect, RasterParams, SHADER_BAND, draws_rings, gradient_line,
+    is_shaded, is_tiled, round_half_up, snap, snap_by_size, snap_out, subpixel_position,
+    vector_render_size,
 };
 
 /// The most rectangles of damage after a scroll: they are cut into disjoint
@@ -517,24 +518,26 @@ impl Scrolled<'_> {
         kept: &Rect,
         image: &ImageRef,
         (area, tile): (Rect, Rect),
-        pixelated: bool,
+        [pixelated, snaps]: [bool; 2],
     ) -> bool {
         let [old, new] = self.placed(state, tile);
         let tiled = is_tiled(area, tile);
+        let edges = Edges::of(snaps, self.images.rounds_size(image));
         let alike = if tiled {
             self.point_moves(state, tile.origin())
+        } else if edges == Edges::Soft {
+            snapped(old, self.shift, |r| r) == new
         } else {
             // The scale of a single image follows from its snapped
             // rectangle, so the parts outside the viewport count too.
             snapped(old, self.shift, snap) == snap(new)
                 && snapped(old, self.shift, snap_by_size) == snap_by_size(new)
         };
-        let drawn = if tiled {
-            new
-        } else if self.images.rounds_size(image) {
-            snap_by_size(new)
-        } else {
-            snap(new)
+        let drawn = match edges {
+            _ if tiled => new,
+            Edges::Soft => new,
+            Edges::SnappedBySize => snap_by_size(new),
+            Edges::Snapped => snap(new),
         };
         self.snaps_alike(state, kept, area)
             && alike
@@ -808,8 +811,9 @@ impl Walk<'_> {
                 tile,
                 clip,
                 pixelated,
+                snapped,
             } => rect.intersection(clip).is_none_or(|area| {
-                scrolled.image_moves(&state, &kept, image, (area, *tile), *pixelated)
+                scrolled.image_moves(&state, &kept, image, (area, *tile), [*pixelated, *snapped])
             }),
             DisplayItem::LinearGradient {
                 rect,

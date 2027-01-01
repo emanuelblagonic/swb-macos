@@ -41,6 +41,34 @@ pub(crate) struct PreserveAspectRatio {
     pub slice: bool,
 }
 
+impl PreserveAspectRatio {
+    /// The value of the attribute; the default for a missing or invalid one.
+    pub(super) fn parse(value: Option<&str>) -> Self {
+        use svgtypes::Align as A;
+        // SVG 2 has no `defer` any more, and Chrome 159 takes a value with it as invalid.
+        let value = value.filter(|v| !v.trim_start().starts_with("defer"));
+        let Some(par) = value.and_then(|v| svgtypes::AspectRatio::from_str(v).ok()) else {
+            return PreserveAspectRatio::default();
+        };
+        let align = match par.align {
+            A::None => None,
+            A::XMinYMin => Some((Align::Min, Align::Min)),
+            A::XMidYMin => Some((Align::Mid, Align::Min)),
+            A::XMaxYMin => Some((Align::Max, Align::Min)),
+            A::XMinYMid => Some((Align::Min, Align::Mid)),
+            A::XMidYMid => Some((Align::Mid, Align::Mid)),
+            A::XMaxYMid => Some((Align::Max, Align::Mid)),
+            A::XMinYMax => Some((Align::Min, Align::Max)),
+            A::XMidYMax => Some((Align::Mid, Align::Max)),
+            A::XMaxYMax => Some((Align::Max, Align::Max)),
+        };
+        PreserveAspectRatio {
+            align,
+            slice: par.slice,
+        }
+    }
+}
+
 impl Default for PreserveAspectRatio {
     /// `xMidYMid meet`.
     fn default() -> Self {
@@ -87,29 +115,7 @@ pub(crate) fn view_box_disables_rendering(e: &ElementData) -> bool {
 /// The `preserveAspectRatio` of `e`; the default for a missing or invalid
 /// attribute.
 pub(crate) fn preserve_aspect_ratio(e: &ElementData) -> PreserveAspectRatio {
-    use svgtypes::Align as A;
-    let Some(par) = e
-        .attr("preserveAspectRatio")
-        .and_then(|v| svgtypes::AspectRatio::from_str(v).ok())
-    else {
-        return PreserveAspectRatio::default();
-    };
-    let align = match par.align {
-        A::None => None,
-        A::XMinYMin => Some((Align::Min, Align::Min)),
-        A::XMidYMin => Some((Align::Mid, Align::Min)),
-        A::XMaxYMin => Some((Align::Max, Align::Min)),
-        A::XMinYMid => Some((Align::Min, Align::Mid)),
-        A::XMidYMid => Some((Align::Mid, Align::Mid)),
-        A::XMaxYMid => Some((Align::Max, Align::Mid)),
-        A::XMinYMax => Some((Align::Min, Align::Max)),
-        A::XMidYMax => Some((Align::Mid, Align::Max)),
-        A::XMaxYMax => Some((Align::Max, Align::Max)),
-    };
-    PreserveAspectRatio {
-        align,
-        slice: par.slice,
-    }
+    PreserveAspectRatio::parse(e.attr("preserveAspectRatio"))
 }
 
 /// The transform from the user space of a view box `view_box` to a

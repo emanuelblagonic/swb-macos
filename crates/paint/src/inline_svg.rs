@@ -26,11 +26,13 @@
 
 use std::sync::Arc;
 
-use swb_layout::svg::{ClipPath, ClipRegion, SvgContent, SvgDrawItem, SvgFilter, SvgMaskLayer};
+use swb_layout::svg::{
+    ClipPath, ClipRegion, SvgContent, SvgDrawItem, SvgFilter, SvgImage, SvgMaskLayer,
+};
 use swb_layout::{GroupTransform, Matrix, Rect, Size};
 use swb_style::{ComputedStyle, FilterFunction, FilterGraph};
 
-use crate::display_list::{DisplayItem, path_bounds};
+use crate::display_list::{DisplayItem, ImageRef, path_bounds};
 use crate::group_bounds::{finish_groups, union_areas};
 use crate::mask::{MaskLayer, MaskLayerImage};
 use crate::rope::ItemRope;
@@ -150,13 +152,7 @@ fn convert(
                 let (group, rest) = filter_group(&filter, origin);
                 filters.push((*origin, rest.is_some()));
                 if let Some((transform, inside)) = rest {
-                    push(DisplayItem::PushTransform {
-                        transform: GroupTransform::Matrix(transform),
-                        bounds: Rect::default(),
-                        hit_bounds: Rect::default(),
-                        fixed_bounds: None,
-                        composited: false,
-                    });
+                    push(transform_group(transform));
                     current = inside;
                 }
                 group
@@ -197,6 +193,10 @@ fn convert(
                 stroke,
                 anti_alias,
             },
+            SvgDrawItem::Image(image) => {
+                picture(&image, origin, push);
+                continue;
+            }
             SvgDrawItem::Hit(hit) => DisplayItem::HitShape {
                 node: hit.node,
                 path: Arc::clone(&hit.path),
@@ -225,12 +225,70 @@ fn mask_group(layers: &[SvgMaskLayer], origin: &Matrix) -> DisplayItem {
     }
 }
 
+/// Gives the items of the picture of an `image` element to `push`. An image goes into an
+/// upright rectangle, so a matrix that turns, skews or mirrors it is a transform group. So is
+/// one that stretches an SVG image, which is drawn for the size of its rectangle.
+fn picture(image: &SvgImage, origin: &Matrix, push: &mut dyn FnMut(DisplayItem)) {
+    let mut total = origin.multiply(&image.transform);
+    let (mut picture, mut area) = (image.picture, image.area);
+    if let Some(size) = image.drawn_for {
+        let (sx, sy) = (picture.width / size.width, picture.height / size.height);
+        if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0) {
+            return;
+        }
+        let place = Matrix::new(sx, 0.0, 0.0, sy, picture.x, picture.y);
+        total = total.multiply(&place);
+        picture = Rect::new(0.0, 0.0, size.width, size.height);
+        area = picture;
+    }
+    let item = |matrix: &Matrix| {
+        let rect = matrix.map_rect(&picture);
+        DisplayItem::Image {
+            image: ImageRef::Node(image.node),
+            rect,
+            tile: rect,
+            clip: matrix.map_rect(&area),
+            pixelated: image.pixelated,
+            snapped: false,
+        }
+    };
+    let stretches = image.drawn_for.is_some() && (total.a - total.d).abs() > 1e-4 * total.a.abs();
+    if total.b == 0.0 && total.c == 0.0 && total.a > 0.0 && total.d > 0.0 && !stretches {
+        push(item(&total));
+        return;
+    }
+    // The group has the resolution of the list: the scale stays inside.
+    let (mut sx, mut sy) = (total.a.hypot(total.b), total.c.hypot(total.d));
+    if image.drawn_for.is_some() {
+        sx = sx.max(sy);
+        sy = sx;
+    }
+    let scaled = Matrix::new(sx, 0.0, 0.0, sy, 0.0, 0.0);
+    let Some(unscaled) = scaled.invert() else {
+        return;
+    };
+    push(transform_group(total.multiply(&unscaled)));
+    push(item(&scaled));
+    push(DisplayItem::PopTransform);
+}
+
+/// The start of a group with `transform`, without its bounds.
+fn transform_group(transform: Matrix) -> DisplayItem {
+    DisplayItem::PushTransform {
+        transform: GroupTransform::Matrix(transform),
+        bounds: Rect::default(),
+        hit_bounds: Rect::default(),
+        fixed_bounds: None,
+        composited: false,
+    }
+}
+
 /// The item that starts the group of `filter`, whose content box is at `origin`. If the
 /// element is rotated or skewed, also the transform of the group around it, and where the
 /// content box is inside.
 fn filter_group(filter: &SvgFilter, origin: &Matrix) -> (DisplayItem, Option<(Matrix, Matrix)>) {
     let total = origin.multiply(&filter.matrix);
-    let [a, b, c, d] = [total.a, total.b, total.c, total.d].map(|v| v);
+    let [a, b, c, d] = [total.a, total.b, total.c, total.d];
     let (scale, rest) = if b == 0.0 && c == 0.0 {
         ([a, d], None)
     } else {
@@ -299,6 +357,7 @@ pub(crate) fn mask_layer(layer: &SvgMaskLayer, origin: &Matrix) -> MaskLayer {
         finish_groups(&mut items);
         MaskLayerImage::Content {
             items: Arc::from(items),
+            images: Arc::clone(&layer.images),
             area,
         }
     } else {

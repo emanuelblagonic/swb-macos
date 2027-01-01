@@ -355,6 +355,7 @@ fn an_image_in_parts_equals_the_full_raster() {
         tile: rect,
         clip: rect,
         pixelated: false,
+        snapped: true,
     };
     let clips = [
         None,

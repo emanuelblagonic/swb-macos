@@ -195,6 +195,7 @@ fn scaled_image_does_not_bleed_at_its_edges() {
         tile: rect,
         clip: rect,
         pixelated: false,
+        snapped: true,
     };
     let p = render_with(
         vec![item],
@@ -265,6 +266,7 @@ fn a_video_frame_draws_the_same_pixels_as_an_opaque_image() {
                 tile: rect,
                 clip,
                 pixelated: false,
+                snapped: true,
             },
         ];
         let image = DecodedImage::from_pixmap(frame.clone());
@@ -297,6 +299,7 @@ fn render_video_and_plain(
         tile: rect,
         clip,
         pixelated: false,
+        snapped: true,
     });
     if wrap.is_some() {
         items.push(DisplayItem::PopClip);
@@ -425,6 +428,7 @@ fn image_item(tile: Rect, area: Rect) -> DisplayItem {
         tile,
         clip: area,
         pixelated: false,
+        snapped: true,
     }
 }
 
@@ -627,6 +631,7 @@ fn content_layers_clip_to_the_union_of_their_shapes() {
     };
     let area = Rect::new(20.0, 20.0, 40.0, 40.0);
     let layer = mask_layer(MaskLayerImage::Content {
+        images: Arc::default(),
         items: Arc::from([
             white(25.0, 20.0, 10.0, 40.0),
             white(30.0, 30.0, 20.0, 10.0),
@@ -646,6 +651,7 @@ fn content_layers_clip_to_the_union_of_their_shapes() {
     }
     // A layer without shapes hides the group.
     let empty = mask_layer(MaskLayerImage::Content {
+        images: Arc::default(),
         items: Arc::from([]),
         area,
     });

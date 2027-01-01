@@ -1021,6 +1021,7 @@ impl Builder<'_> {
             tile: rect,
             clip: content,
             pixelated: style.image_rendering.nearest(),
+            snapped: true,
         });
     }
 

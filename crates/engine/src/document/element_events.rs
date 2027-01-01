@@ -139,9 +139,13 @@ impl DocumentState {
         let Some(element) = self.dom.element(node) else {
             return;
         };
-        let has_src = element.attr("src").is_some();
-        let has_srcset = element.attr("srcset").is_some_and(|v| !v.trim().is_empty());
-        if !has_src && !has_srcset {
+        let has_source = if image_source::is_svg_image(element) {
+            element.svg_href().is_some()
+        } else {
+            element.attr("src").is_some()
+                || element.attr("srcset").is_some_and(|v| !v.trim().is_empty())
+        };
+        if !has_source {
             self.element_events.watches.remove(&node);
             return;
         }
@@ -289,6 +293,24 @@ impl DocumentState {
     /// The current request of the `img` element `node`.
     pub(crate) fn image_request(&self, node: NodeId) -> Option<&ImageKey> {
         self.element_events.watches.get(&node)?.key.as_ref()
+    }
+
+    /// Those of the image elements `nodes` whose attributes name another image than
+    /// their current request, or none: a script wrote them, and the journal did not
+    /// keep it.
+    pub(super) fn images_with_other_names(&self, nodes: &[NodeId]) -> HashSet<NodeId> {
+        let (env, base) = (self.media_environment(), self.base_url.value());
+        let nodes = nodes.iter().copied();
+        let watched = nodes.filter(|&n| self.image_is_watched(n));
+        image_source::select_images(&self.dom, base, &env, watched)
+            .into_iter()
+            .filter(|(node, selection)| {
+                // With `sizes="auto"` the width of the box decides, not the attributes.
+                let key = selection.image.as_ref().map(|image| &image.key);
+                !selection.auto && key != self.image_request(*node)
+            })
+            .map(|(node, _)| node)
+            .collect()
     }
 
     /// True if the `crossorigin` of the `img` element `node` is in another state

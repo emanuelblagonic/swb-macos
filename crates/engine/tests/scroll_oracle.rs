@@ -361,6 +361,42 @@ fn script_scrolls_of_images() {
     ]);
 }
 
+/// A page of `image` elements of SVG, whose edges are soft: the picture at whole and at
+/// fractional places, scaled, cut, stretched, rotated, in a pattern and in a mask.
+fn svg_images() -> String {
+    let (png, svg) = (picture(), vector_picture());
+    let section = |i: usize| {
+        format!(
+            "<section style='padding-top:{}px'><h2>Images of SVG {i}</h2>\
+             <svg width=440 height=40><image href='{png}' x=1 y=2 /><image href='{png}' \
+             x=25.25 y=3.5 width=38 /><image href='{png}' x=70 width=30 height=30 \
+             preserveAspectRatio='xMinYMax slice'/><image href='{svg}' x=110 width=38 \
+             height=28 /><image href='{svg}' x=150 width=38 height=38 \
+             preserveAspectRatio=none /><image href='{png}' x=200 y=-20 \
+             transform='rotate(9)'/><pattern id=p{i} width=19 height=14 \
+             patternUnits=userSpaceOnUse><image href='{png}'/></pattern><rect x=250 \
+             width=60 height=30 fill='url(#p{i})'/><mask id=m{i}><image href='{svg}' \
+             x=330 width=38 height=28 /></mask><rect x=330 width=60 height=30 \
+             mask='url(#m{i})'/></svg></section>",
+            (i * 7) % 13,
+        )
+    };
+    let sections: String = (0..16).map(section).collect();
+    format!(
+        "<!DOCTYPE html><style>body{{margin:0 10px;width:900px;font:14px sans-serif}}\
+         h2{{margin:0;font-size:15px}}</style>{sections}"
+    )
+}
+
+#[test]
+fn script_scrolls_of_svg_images() {
+    run_all(vec![
+        ("images of SVG", svg_images(), (1.0, 1.0), 6),
+        ("images of SVG", svg_images(), (1.5, 1.0), 4),
+        ("images of SVG", svg_images(), (2.0, 1.0), 6),
+    ]);
+}
+
 /// A page of boxes with border images (M28 step 6): the picture of 19 x 14 px with every repeat
 /// mode, a fill, an outset, fractional widths and slices, gradients as the source, a box that
 /// is taller than the viewport (the edges of the viewport cut its parts and its copies) and one

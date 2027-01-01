@@ -164,6 +164,14 @@ fn same_parts(read: u8, aspect: AspectRatio, old: &NaturalSize, new: &NaturalSiz
         && (!read(LENGTHS) || has_lengths(old) == has_lengths(new))
 }
 
+/// What the layout of an SVG `image` element reads of the natural size of its image.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NaturalReads {
+    Nothing,
+    Ratio,
+    All,
+}
+
 /// What a layout read of the natural size of the image of one element.
 #[derive(Clone, Debug)]
 pub(crate) struct NaturalUse {
@@ -172,6 +180,8 @@ pub(crate) struct NaturalUse {
     absent: NaturalSize,
     aspect: AspectRatio,
     natural: Natural,
+    /// Whether it is an SVG image, if the layout read that.
+    vector: Option<bool>,
 }
 
 impl NaturalUse {
@@ -193,7 +203,33 @@ impl NaturalUse {
             absent,
             aspect: style.aspect_ratio,
             natural: Natural::fixed(sizes.natural_size(node).unwrap_or(absent)),
+            vector: None,
         }
+    }
+
+    /// The natural size of the image of the SVG `image` element `node`, of which the layout
+    /// reads `reads`, as well as whether it is an SVG image (`vector`).
+    pub(crate) fn of_svg(
+        node: NodeId,
+        vector: bool,
+        reads: NaturalReads,
+        sizes: &dyn ReplacedSizes,
+    ) -> (Self, NaturalSize) {
+        let size = sizes.natural_size(node).unwrap_or(NO_IMAGE);
+        let natural = Natural::fixed(size);
+        natural.note(match reads {
+            NaturalReads::Nothing => 0,
+            NaturalReads::Ratio => RATIO,
+            NaturalReads::All => WIDTH | HEIGHT | RATIO,
+        });
+        let used = NaturalUse {
+            node,
+            absent: NO_IMAGE,
+            aspect: AspectRatio::AUTO,
+            natural,
+            vector: Some(vector),
+        };
+        (used, size)
     }
 
     pub(crate) fn natural(&self) -> Natural {
@@ -214,6 +250,7 @@ struct ReadSize {
     aspect: AspectRatio,
     size: NaturalSize,
     read: u8,
+    vector: Option<bool>,
 }
 
 impl NaturalUses {
@@ -224,8 +261,10 @@ impl NaturalUses {
             aspect: used.aspect,
             size: used.natural.size,
             read: used.natural.read.get(),
+            vector: used.vector,
         });
-        NaturalUses(read.filter(|used| used.read != 0).collect())
+        let counts = |used: &ReadSize| used.read != 0 || used.vector.is_some();
+        NaturalUses(read.filter(counts).collect())
     }
 
     /// True if everything that the layout read is the same with the sizes
@@ -234,6 +273,7 @@ impl NaturalUses {
         self.0.iter().all(|used| {
             let new = sizes.natural_size(used.node).unwrap_or(used.absent);
             same_parts(used.read, used.aspect, &used.size, &new)
+                && used.vector.is_none_or(|v| v == sizes.is_vector(used.node))
         })
     }
 }

@@ -585,6 +585,60 @@ fn elements_that_paint_outside_their_boxes() {
     });
 }
 
+/// Changes of `image` elements of SVG (ADR 0216): another source, a source that goes, the size,
+/// the place, and images in a pattern and in a mask.
+#[test]
+fn changes_of_svg_images() {
+    on_page_thread(|| {
+        let picture = |color: &str| {
+            format!(
+                "data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" \
+                 height=\"20\"><rect width=\"40\" height=\"20\" fill=\"{color}\"/><circle \
+                 cx=\"9\" cy=\"9\" r=\"6\" fill=\"navy\"/></svg>"
+            )
+        };
+        let (red, green) = (picture("red"), picture("green"));
+        let html = format!(
+            "<!DOCTYPE html><style>body{{margin:0}}</style><p>text</p><svg width=400 height=200>\
+             <image id=a href='{red}' x=10 y=10 /><image id=b href='{red}' x=70.5 y=10.3 \
+             width=33 height=33 /><pattern id=p width=40 height=20 patternUnits=userSpaceOnUse>\
+             <image id=c href='{red}'/></pattern><rect x=130 y=10 width=100 height=50 \
+             fill='url(#p)'/><mask id=m><image id=d href='{red}' x=250 y=10 width=90 height=45 \
+             /></mask><rect x=240 width=120 height=90 fill=teal mask='url(#m)'/></svg>"
+        );
+        let mut page = open(&html, true);
+        let mut oracle = DamageOracle::default();
+        oracle.step(&mut page, "images of SVG: first");
+        let mut scripts: Vec<String> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|id| format!("document.getElementById('{id}').setAttribute('href', '{green}')"))
+            .collect();
+        scripts.extend(
+            [
+                "document.getElementById('a').setAttribute('x', 12.5)",
+                "document.getElementById('b').setAttribute('width', 50)",
+                "document.getElementById('b').setAttribute('preserveAspectRatio', 'none')",
+                "document.getElementById('b').setAttribute('transform', 'rotate(5)')",
+                "document.getElementById('b').style.opacity = 0.5",
+                "document.getElementById('c').style.width = '30px'",
+                "document.getElementById('d').removeAttribute('href')",
+                "document.getElementById('a').setAttribute('href', 'data:,')",
+                "document.getElementById('b').remove()",
+            ]
+            .map(str::to_owned),
+        );
+        for (i, script) in scripts.iter().enumerate() {
+            page.evaluate(script, JsonForm::Strict)
+                .expect("scripts run");
+            oracle.step(&mut page, &format!("images of SVG: script {i}, at once"));
+            common::settle(&mut page);
+            oracle.step(&mut page, &format!("images of SVG: script {i}"));
+        }
+        assert!(oracle.region_frames > 8, "{}", oracle.summary());
+        eprintln!("images of SVG: {}", oracle.summary());
+    });
+}
+
 /// Changes in multi-column containers (ADR 0079): boxes in several columns,
 /// lines between the columns that overflow, text that moves to the next
 /// column.

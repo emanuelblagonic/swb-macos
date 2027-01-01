@@ -44,6 +44,7 @@ use swb_style::{
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
 use super::filter;
 use super::home::{Home, Outer};
+use super::image::{self, SvgImage};
 use super::marker::{self, Place, Vertex};
 use super::path::{self, SvgPath};
 use super::references::{DrawPaint, MaskDef, ServerKind, Target, Used};
@@ -148,6 +149,8 @@ pub enum SvgDrawItem {
         /// See `Fill`.
         anti_alias: bool,
     },
+    /// Draw the picture of an `image` element.
+    Image(Box<SvgImage>),
     /// The area of a shape that mouse events find (no pixels).
     Hit(Box<HitShape>),
 }
@@ -175,6 +178,8 @@ pub struct SvgMaskLayer {
     /// The content of the mask with the clip to its area, in the coordinates of
     /// the content box. Empty for a mask that hides everything.
     pub items: Vec<SvgDrawItem>,
+    /// The elements whose images `items` draw.
+    pub images: Arc<[NodeId]>,
 }
 
 /// The basis of percentages: the width and height of the SVG viewport and
@@ -215,10 +220,13 @@ struct Pass {
     /// What `context-fill` and `context-stroke` paint: none outside of markers and
     /// of the copies of `use` elements.
     context: Option<Arc<ContextPaints>>,
-    /// The commands of the content of a pattern, by its address and the size of
-    /// its viewport.
-    patterns: HashMap<(*const SvgContent, [u32; 2]), Arc<[SvgDrawItem]>>,
+    /// The commands of the content of a pattern and the images in them, by its address
+    /// and the size of its viewport.
+    patterns: HashMap<(*const SvgContent, [u32; 2]), PatternItems>,
 }
+
+/// The commands of the content of a pattern and the elements whose images they draw.
+type PatternItems = (Arc<[SvgDrawItem]>, Arc<[NodeId]>);
 
 /// The paints of the element that `context-fill` and `context-stroke` refer to (SVG
 /// 2 §13.2, <https://svgwg.org/svg2-draft/painting.html#context-paint>): the shape
@@ -303,15 +311,16 @@ impl Pass {
     }
 
     /// The commands of the content of a pattern, in its own space.
-    fn pattern(&mut self, content: &Arc<SvgContent>, viewport: Viewport) -> Arc<[SvgDrawItem]> {
+    fn pattern(&mut self, content: &Arc<SvgContent>, viewport: Viewport) -> PatternItems {
         let size = [viewport.width, viewport.height].map(f32::to_bits);
         let key = (Arc::as_ptr(content), size);
         if let Some(items) = self.patterns.get(&key) {
-            return Arc::clone(items);
+            return items.clone();
         }
         let items = self.copy(content, Matrix::IDENTITY, viewport);
-        let items: Arc<[SvgDrawItem]> = Arc::from(items);
-        self.patterns.insert(key, Arc::clone(&items));
+        let images = image::images_in(&items);
+        let items = (Arc::from(items), images);
+        self.patterns.insert(key, items.clone());
         items
     }
 }
@@ -573,9 +582,13 @@ impl SvgContent {
             Geometry::Text(block) => text_geometry(block, &shape.style, space.viewport),
             other => shape_geometry(other, space.viewport),
         };
+        let stroke = match shape.geometry {
+            Geometry::Image(_) => geometry.bbox,
+            _ => self.stroke_box(&shape.style, space.viewport, geometry.bbox),
+        };
         let boxes = OwnBoxes {
             fill: geometry.bbox,
-            stroke: self.stroke_box(&shape.style, space.viewport, geometry.bbox),
+            stroke,
         };
         Resolved {
             own: own_transform(&shape.style, space.reference, &boxes),
@@ -860,8 +873,22 @@ impl SvgContent {
         if hit_path.is_none() && !shape.markers.draws && !has_filter {
             return;
         }
+        let image = match &shape.geometry {
+            Geometry::Image(image) => Some(image),
+            _ => None,
+        };
         if let (Some(node), Some(path)) = (shape.node.or(shape.hit), hit_path) {
-            hit_shape(node, style, path, r.total, viewport, out);
+            if image.is_none() {
+                hit_shape(node, style, path, r.total, viewport, out);
+            } else if image::is_hit(style) {
+                out.push(SvgDrawItem::Hit(Box::new(HitShape {
+                    node,
+                    path: Arc::clone(path),
+                    transform: r.total,
+                    fill: Some(FillRule::NonZero),
+                    stroke_width: None,
+                })));
+            }
         }
         let parts = parts_of(shape, geometry, r.total);
         let anti_alias = !matches!(
@@ -876,6 +903,7 @@ impl SvgContent {
         let blend = style.mix_blend_mode;
         let two = opacity < 1.0
             && (geometry.text.is_some()
+                || image.is_some()
                 || shape.markers.draws
                 || style.has_filter()
                 || self.paints(&style.fill, style, style.fill_opacity)
@@ -893,6 +921,8 @@ impl SvgContent {
                 pass,
             );
         }
+        let picture = image.and_then(|image| image.picture(style, geometry.bbox, r.total));
+        inner.extend(picture.map(|picture| SvgDrawItem::Image(Box::new(picture))));
         // A path that only moves has nothing else to draw.
         if parts.is_empty() && shape.markers.draws {
             self.draw_markers(shape, r, paint_opacity, pass, &mut inner);
@@ -1198,6 +1228,7 @@ fn mask_layer(
             _ => mask.luminance,
         },
         composite: composite.copied().unwrap_or_default(),
+        images: image::images_in(&items),
         items,
     }
 }
@@ -1404,6 +1435,9 @@ struct Part {
 
 /// What `shape` paints: its path, or the pieces of its text.
 fn parts_of(shape: &Shape, geometry: &ShapeGeometry, total: Matrix) -> Vec<Part> {
+    if let Geometry::Image(_) = shape.geometry {
+        return Vec::new();
+    }
     if let Some(text) = &geometry.text {
         return text
             .pieces
@@ -1579,6 +1613,14 @@ pub(super) fn shape_geometry(geometry: &Geometry, viewport: Viewport) -> ShapeGe
             let (rx, ry) = (rx.min(w / 2.0), ry.min(h / 2.0));
             ShapeGeometry::shape(
                 path::rect_path(bbox, rx, ry, &mut budget).map(Arc::new),
+                bbox,
+            )
+        }
+        // The path is the area for events.
+        Geometry::Image(image) => {
+            let bbox = image.area(viewport);
+            ShapeGeometry::shape(
+                path::rect_path(bbox, 0.0, 0.0, &mut budget).map(Arc::new),
                 bbox,
             )
         }

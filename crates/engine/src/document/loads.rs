@@ -39,6 +39,25 @@ use crate::image_source;
 use crate::resources::{AutoSizes, ImageState, Images, Pending, Requests};
 use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source, web_font_face};
 
+/// The image elements whose source a script wrote since the last selection.
+#[derive(Clone, Copy)]
+enum Rewritten<'a> {
+    None,
+    These(&'a HashSet<NodeId>),
+    /// It can be any of them.
+    All,
+}
+
+impl Rewritten<'_> {
+    fn contains(self, node: NodeId) -> bool {
+        match self {
+            Rewritten::None => false,
+            Rewritten::These(nodes) => nodes.contains(&node),
+            Rewritten::All => true,
+        }
+    }
+}
+
 impl DocumentState {
     /// Handles the completion of a subresource request.
     pub(crate) fn handle_completion(
@@ -205,9 +224,11 @@ impl DocumentState {
             self.start_poster(url);
         }
         if full {
-            self.select_image_sources();
+            // The journal does not say which sources a script wrote.
+            self.images.sources_outdated = false;
+            self.select_images(None, Rewritten::All);
         } else if !plan.images.is_empty() {
-            self.select_images(Some(&plan.images));
+            self.select_images(Some(&plan.images), Rewritten::These(&plan.changed_images));
         }
     }
 
@@ -251,12 +272,14 @@ impl DocumentState {
     /// sources change at once.
     pub(super) fn select_image_sources(&mut self) {
         self.images.sources_outdated = false;
-        self.select_images(None);
+        self.select_images(None, Rewritten::None);
     }
 
     /// Selects the sources of the images `only` (in tree order), or of all
-    /// images of the document, and starts loading the new ones.
-    fn select_images(&mut self, only: Option<&[NodeId]>) {
+    /// images of the document, and starts loading the new ones. A script wrote the source
+    /// of the elements `changed`: if they have none any more, or it does not load, the old
+    /// image goes.
+    fn select_images(&mut self, only: Option<&[NodeId]>, changed: Rewritten<'_>) {
         if only.is_none() {
             // `stop` cancels requests but leaves their images `Loading`
             // (`stop_loading` forgets them); this is a safety net for a
@@ -309,16 +332,19 @@ impl DocumentState {
             }
             // Without a candidate, the image stays as it is (the
             // specification returns early), but it loads nothing more.
-            match selection.image {
-                Some(image) => {
-                    let url = image.key.clone();
-                    if self.images.reselect(node, image) {
-                        loads.push((node, url));
-                    } else if self.images.by_url.contains_key(&url) {
-                        self.lazy_known(node, &url);
-                    }
+            let changed = changed.contains(node);
+            if let Some(image) = selection.image {
+                let url = image.key.clone();
+                if self.images.reselect(node, image, changed) {
+                    loads.push((node, url));
+                } else if self.images.by_url.contains_key(&url) {
+                    self.lazy_known(node, &url);
                 }
-                None => self.lazy_cancel(node),
+            } else {
+                self.lazy_cancel(node);
+                if changed && self.images.drop_selected(node) {
+                    self.image_arrived();
+                }
             }
         }
         self.update_auto_images(only, auto_nodes);
@@ -505,7 +531,7 @@ impl DocumentState {
                 continue;
             };
             let url = image.key.clone();
-            if self.images.reselect(node, image) {
+            if self.images.reselect(node, image, false) {
                 loads.push((node, url));
             } else if self.images.by_url.contains_key(&url) {
                 known.push((node, url));

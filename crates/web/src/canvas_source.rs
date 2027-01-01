@@ -5,7 +5,8 @@
 //! `OffscreenCanvas` (ADR 0071 section 8). A `<video>` element gives the frame
 //! that it shows now (ADR 0181); one without a frame draws nothing. An SVG
 //! image is drawn at the size at which it shows on the canvas ([`VectorUse`]),
-//! so that it stays sharp; an SVG `image` element draws nothing.
+//! so that it stays sharp. An `image` element of SVG gives its image at the natural size, as an
+//! `<img>` does.
 //!
 //! The memory of bitmaps, patterns and canvases counts in the budget of the
 //! document or the worker ([`swb_canvas::DocumentCanvasState`]). The script heap
@@ -173,7 +174,7 @@ pub(crate) fn blank(
 pub(crate) enum Source {
     /// An `HTMLCanvasElement`.
     Canvas(NodeId),
-    /// An `HTMLImageElement`.
+    /// An `HTMLImageElement`, or the `image` element of SVG.
     Image(NodeId),
     /// An `ImageBitmap`: its pixels, `None` after `close()`.
     Bitmap(Option<(Arc<Pixmap>, bool)>),
@@ -186,8 +187,6 @@ pub(crate) enum Source {
     OffscreenGl(swb_js::Gc<swb_js::Object>, (u32, u32)),
     /// An `HTMLVideoElement`.
     Video(NodeId),
-    /// An SVG `image` element: it draws nothing.
-    Nothing,
 }
 
 /// The kind of source of the value, or the `TypeError` for any other value.
@@ -205,7 +204,8 @@ pub(crate) fn source_of(rt: &Runtime, value: Value, usage: SourceUse) -> b::Resu
         return Ok(Source::Video(node));
     }
     if rt.implements(value, g::SVG_IMAGE_ELEMENT) {
-        return Ok(Source::Nothing);
+        let node = b::convert::node(rt, value, g::SVG_IMAGE_ELEMENT, "SVGImageElement")?;
+        return Ok(Source::Image(node));
     }
     if let Some(bitmap) = crate::canvas_bitmap::pixels_of(rt, value) {
         return Ok(Source::Bitmap(bitmap));
@@ -324,7 +324,6 @@ pub(crate) fn resolve(
         pixels: Pixels::Nothing,
     };
     match source {
-        Source::Nothing => Ok(nothing),
         Source::Bitmap(bitmap) => {
             let Some((pixels, clean)) = bitmap else {
                 return Err(Exception::dom(
@@ -419,7 +418,7 @@ fn of_drawing_buffer(image: Option<crate::webgl::CanvasImage>, natural: (f64, f6
     }
 }
 
-/// [`resolve`] of an `<img>` element.
+/// [`resolve`] of an `<img>` element or an `image` element of SVG.
 fn of_image(
     rt: &mut Runtime,
     node: NodeId,

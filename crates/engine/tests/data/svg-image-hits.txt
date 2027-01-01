@@ -1,0 +1,131 @@
+plain = a a a s s
+fill none = a a a s s
+fill and stroke none = a a a s s
+stroked = a a a s s
+none = s s s s s
+none hidden = s s s s s
+none no paint = s s s s s
+auto = a a a s s
+auto hidden = s s s s s
+auto no paint = a a a s s
+visiblePainted = a a a s s
+visiblePainted hidden = s s s s s
+visiblePainted no paint = a a a s s
+visibleFill = a a a s s
+visibleFill hidden = s s s s s
+visibleFill no paint = a a a s s
+visibleStroke = a a a s s
+visibleStroke hidden = s s s s s
+visibleStroke no paint = a a a s s
+visible = a a a s s
+visible hidden = s s s s s
+visible no paint = a a a s s
+painted = a a a s s
+painted hidden = a a a s s
+painted no paint = a a a s s
+fill = a a a s s
+fill hidden = a a a s s
+fill no paint = a a a s s
+stroke = a a a s s
+stroke hidden = a a a s s
+stroke no paint = a a a s s
+all = a a a s s
+all hidden = a a a s s
+all no paint = a a a s s
+bounding-box = a a a s s
+bounding-box hidden = a a a s s
+bounding-box no paint = a a a s s
+opacity 0 = a a a s s
+broken = a a a s s
+broken no paint = a a a s s
+transparent = a a a s s
+clip = s s s s s
+display none = s s s s s
+sized |  = 0 0 40 20 | 0 0 40 20
+sized | width=60 = 0 0 60 30 | 0 0 60 30
+sized | height=60 = 0 0 120 60 | 0 0 120 60
+sized | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+sized | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+sized | width=50% = 0 0 150 75 | 0 0 150 75
+ratio |  = 0 0 300 150 | 0 0 300 150
+ratio | width=60 = 0 0 60 30 | 0 0 60 30
+ratio | height=60 = 0 0 120 60 | 0 0 120 60
+ratio | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+ratio | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+ratio | width=50% = 0 0 150 75 | 0 0 150 75
+width |  = 0 0 40 150 | 0 0 40 150
+width | width=60 = 0 0 60 150 | 0 0 60 150
+width | height=60 = 0 0 40 60 | 0 0 40 60
+width | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+width | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+width | width=50% = 0 0 150 150 | 0 0 150 150
+height |  = 0 0 300 20 | 0 0 300 20
+height | width=60 = 0 0 60 20 | 0 0 60 20
+height | height=60 = 0 0 300 60 | 0 0 300 60
+height | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+height | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+height | width=50% = 0 0 150 20 | 0 0 150 20
+width ratio |  = 0 0 40 80 | 0 0 40 80
+width ratio | width=60 = 0 0 60 120 | 0 0 60 120
+width ratio | height=60 = 0 0 30 60 | 0 0 30 60
+width ratio | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+width ratio | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+width ratio | width=50% = 0 0 150 300 | 0 0 150 300
+height ratio |  = 0 0 10 20 | 0 0 10 20
+height ratio | width=60 = 0 0 60 120 | 0 0 60 120
+height ratio | height=60 = 0 0 30 60 | 0 0 30 60
+height ratio | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+height ratio | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+height ratio | width=50% = 0 0 150 300 | 0 0 150 300
+none |  = 0 0 300 150 | 0 0 300 150
+none | width=60 = 0 0 60 150 | 0 0 60 150
+none | height=60 = 0 0 300 60 | 0 0 300 60
+none | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+none | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+none | width=50% = 0 0 150 150 | 0 0 150 150
+percent |  = 0 0 300 150 | 0 0 300 150
+percent | width=60 = 0 0 60 150 | 0 0 60 150
+percent | height=60 = 0 0 300 60 | 0 0 300 60
+percent | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+percent | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+percent | width=50% = 0 0 150 150 | 0 0 150 150
+percent ratio |  = 0 0 75 150 | 0 0 75 150
+percent ratio | width=60 = 0 0 60 120 | 0 0 60 120
+percent ratio | height=60 = 0 0 30 60 | 0 0 30 60
+percent ratio | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+percent ratio | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+percent ratio | width=50% = 0 0 150 300 | 0 0 150 300
+zero |  = 0 0 0 20 | 0 0 0 20
+zero | width=60 = 0 0 60 20 | 0 0 60 20
+zero | height=60 = 0 0 0 60 | 0 0 0 60
+zero | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+zero | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+zero | width=50% = 0 0 150 20 | 0 0 150 20
+par |  = 0 0 300 150 | 0 0 300 150
+par | width=60 = 0 0 60 150 | 0 0 60 150
+par | height=60 = 0 0 300 60 | 0 0 300 60
+par | width=60 height=30 = 0 0 60 30 | 0 0 60 30
+par | width=auto height=30 = 0 0 0 30 | 0 0 0 30
+par | width=50% = 0 0 150 150 | 0 0 150 150
+css width:min-content = 0 0 0 0 | 0 0 0 0
+css width:max-content;height:10px = 0 0 0 10 | 0 0 0 10
+css width:fit-content = 0 0 0 0 | 0 0 0 0
+css width:stretch = 0 0 0 0 | 0 0 0 0
+css width:calc(10px + 10%) = 0 0 40 20 | 0 0 40 20
+css width:-5px = 0 0 40 20 | 0 0 40 20
+css aspect-ratio:1;width:50px = 0 0 50 25 | 0 0 50 25
+css aspect-ratio:1;height:50px = 0 0 100 50 | 0 0 100 50
+css min-width:100px = 0 0 40 20 | 0 0 40 20
+css max-width:10px = 0 0 40 20 | 0 0 40 20
+css object-fit:cover;width:60px;height:60px = 0 0 60 60 | 0 0 60 60
+css width:0;height:20px = 0 0 0 20 | 0 0 0 20
+css height:0 = 0 0 0 0 | 0 0 0 0
+css padding:10px;border:5px solid red = 0 0 40 20 | 0 0 40 20
+css box-sizing:border-box;width:60px;padding:10px = 0 0 60 30 | 0 0 60 30
+css zoom:2 = 0 0 40 20 | 0 0 40 20
+css contain:size = 0 0 40 20 | 0 0 40 20
+css contain:size;contain-intrinsic-size:30px 15px = 0 0 40 20 | 0 0 40 20
+broken auto = 0 0 0 0 | 0 0 0 0
+broken sized = 0 0 60 30 | 0 0 60 30
+broken width = 0 0 60 0 | 0 0 60 0
+wide viewBox = 0 0 60 30 | 0 0 60 30

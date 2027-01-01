@@ -107,7 +107,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 |---|---|---|---|---|
 | `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | e8942e7f | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
-| Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
+| Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `color-interpolation`, no `overflow` of patterns |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
 
 ### DOM and web APIs
@@ -295,6 +295,9 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Inline SVG (ADR 0213): markers, nested `<svg>`, `switch`, `systemLanguage`, `paint-order`, `context-fill`, and `transform-box` (on boxes of HTML too) act; before, such content was missing or in
   another place. `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry` and `d` are properties, and the attributes are hints for them, so a rule wins over an attribute.
 - `filter: url(#a)` and the `filter` element act, on SVG elements and on boxes of HTML (ADR 0215); the filter functions act on SVG elements too. Before, both changed nothing.
+- The `image` element of inline SVG loads and draws its picture (ADR 0216). The size of an SVG image whose root has `preserveAspectRatio="none"` and not both sizes in absolute units is
+  now that of its box, also for `img` and backgrounds. An `img` loses its old picture when a script gives it a source that is broken or takes the source away
+  (by its own attributes: a change of a `source` in its `picture` keeps the old picture, as before). `defer` in `preserveAspectRatio` is invalid, so the default acts; before, swb skipped the word.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

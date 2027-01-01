@@ -708,6 +708,14 @@ impl AutoSizes {
 /// counts it, as the source of an SVG image can be 8 MiB.
 const SVG_MEMORY_FACTOR: usize = 8;
 
+/// An image that an element shows when it has loaded.
+#[derive(Clone, Debug, PartialEq)]
+struct PendingImage {
+    image: SelectedImage,
+    /// True if a script wrote this source: then a load that fails takes the old image away.
+    changed: bool,
+}
+
 /// Images of a page, by URL, and which elements use them.
 #[derive(Default)]
 pub(crate) struct Images {
@@ -722,10 +730,10 @@ pub(crate) struct Images {
     /// The image of each `<img>` element (its URL and pixel density) and
     /// the poster of each `<video>` element (density 1).
     pub(crate) by_node: HashMap<NodeId, SelectedImage>,
-    /// Images selected again after a viewport or scale change that are
-    /// still loading, by element. Until they arrive, the elements keep
+    /// Images selected again after a change of the viewport, the scale or the source that
+    /// are still loading, by element. Until they arrive, the elements keep
     /// their images in `by_node`.
-    pending: HashMap<NodeId, SelectedImage>,
+    pending: HashMap<NodeId, PendingImage>,
     /// The elements that wait in `pending`, by URL. An entry can be stale
     /// (the element waits for another URL now); `load_ended` skips those.
     /// A set, so that an element is in it at most once per URL.
@@ -811,7 +819,8 @@ impl Images {
 
     /// The images that elements of the document show or wait for.
     pub(crate) fn selected(&self) -> impl Iterator<Item = &ImageKey> {
-        let selections = self.by_node.values().chain(self.pending.values());
+        let pending = self.pending.values().map(|p| &p.image);
+        let selections = self.by_node.values().chain(pending);
         selections
             .map(|image| &image.key)
             .chain(self.waiting.keys())
@@ -1014,19 +1023,26 @@ impl Images {
     /// Uses `image` for `node` after a selection: at once if it is loaded
     /// or the element has no image yet, else when its load succeeds
     /// ([`Images::load_ended`]). If the load failed before, the element
-    /// keeps its image. Returns true if the URL is not known (new, or
+    /// keeps its image, unless `changed`: then a script wrote another source,
+    /// and the image is broken. Returns true if the URL is not known (new, or
     /// forgotten by [`Images::forget_cancelled`]), so that the caller
     /// starts loading it.
     ///
+    /// <https://html.spec.whatwg.org/multipage/images.html#update-the-image-data> and
     /// <https://html.spec.whatwg.org/multipage/images.html#img-environment-changes>.
     /// Deviation: the specification ignores a change while a load is
     /// pending; here a newer selection replaces the pending one, so that a
     /// change and its reversal (1x, 2x, 1x) end at the right image.
-    pub(crate) fn reselect(&mut self, node: NodeId, image: SelectedImage) -> bool {
-        if self.pending.get(&node) == Some(&image) {
-            return false;
-        }
-        self.pending.remove(&node);
+    pub(crate) fn reselect(&mut self, node: NodeId, image: SelectedImage, changed: bool) -> bool {
+        // A change of the viewport while the new source of a script loads stays one.
+        let changed = match self.pending.remove(&node) {
+            Some(pending) if pending.image == image => {
+                let changed = changed || pending.changed;
+                self.pending.insert(node, PendingImage { image, changed });
+                return false;
+            }
+            pending => changed || pending.is_some_and(|p| p.changed),
+        };
         self.unpack(&image.key);
         if self.by_node.get(&node) == Some(&image) {
             return !self.by_url.contains_key(&image.key);
@@ -1040,14 +1056,21 @@ impl Images {
                     .entry(image.key.clone())
                     .or_default()
                     .insert(node);
-                self.pending.insert(node, image);
+                self.pending.insert(node, PendingImage { image, changed });
             }
-            Some(ImageState::Failed) if has_image => {}
+            Some(ImageState::Failed) if has_image && !changed => {}
             _ => {
                 self.by_node.insert(node, image);
             }
         }
         unknown
+    }
+
+    /// The element `node` has no source any more: it shows nothing. True if that changes
+    /// something.
+    pub(crate) fn drop_selected(&mut self, node: NodeId) -> bool {
+        self.pending.remove(&node);
+        self.by_node.remove(&node).is_some()
     }
 
     /// Forgets the image URLs that are `Loading` but not in `in_flight`
@@ -1065,22 +1088,23 @@ impl Images {
         self.clean.retain(|url| by_url.contains_key(url));
         self.waiting.retain(|url, _| by_url.contains_key(url));
         self.pending
-            .retain(|_, image| by_url.contains_key(&image.key));
+            .retain(|_, pending| by_url.contains_key(&pending.image.key));
     }
 
     /// Gives the elements that wait for `url` their new image, after its
-    /// load ended. If the load failed, they keep their current image.
+    /// load ended. If the load failed, they keep their current image, or show a broken
+    /// one if a script changed their source.
     pub(crate) fn load_ended(&mut self, url: &ImageKey) {
         let Some(nodes) = self.waiting.remove(url) else {
             return;
         };
         let loaded = self.by_url.get(url).is_some_and(ImageState::is_loaded);
         for node in nodes {
-            if self.pending.get(&node).is_some_and(|p| &p.key == url)
-                && let Some(image) = self.pending.remove(&node)
-                && loaded
+            if self.pending.get(&node).is_some_and(|p| &p.image.key == url)
+                && let Some(pending) = self.pending.remove(&node)
+                && (loaded || pending.changed)
             {
-                self.by_node.insert(node, image);
+                self.by_node.insert(node, pending.image);
             }
         }
     }
@@ -1551,6 +1575,11 @@ impl swb_layout::ReplacedSizes for Images {
         self.size(&ImageRef::Node(node))
     }
 
+    fn is_vector(&self, node: NodeId) -> bool {
+        self.get(&ImageRef::Node(node))
+            .is_some_and(|image| image.is_vector())
+    }
+
     fn shows_video_frame(&self, node: NodeId) -> bool {
         self.shows_frame(node)
     }
@@ -1913,10 +1942,10 @@ mod tests {
         images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
         // The same image: nothing to do.
-        assert!(!images.reselect(node, a.clone()));
+        assert!(!images.reselect(node, a.clone(), false));
         // An unknown URL: load it; `a` stays until it arrives.
-        assert!(images.reselect(node, b.clone()));
-        assert!(!images.reselect(node, b.clone()));
+        assert!(images.reselect(node, b.clone(), false));
+        assert!(!images.reselect(node, b.clone(), false));
         assert_eq!(current(&images, node), Some("/a"));
         images.by_url.insert(b.key.clone(), ImageState::Loading);
         images.load_ended(&a.key);
@@ -1926,14 +1955,14 @@ mod tests {
         assert_eq!(current(&images, node), Some("/b"));
         assert_eq!(images.by_node[&node].density, 2.0);
         // A failed load keeps the current image.
-        assert!(images.reselect(node, c.clone()));
+        assert!(images.reselect(node, c.clone(), false));
         images.by_url.insert(c.key.clone(), ImageState::Failed);
         images.load_ended(&c.key);
         assert_eq!(current(&images, node), Some("/b"));
-        assert!(!images.reselect(node, c.clone()));
+        assert!(!images.reselect(node, c.clone(), false));
         assert_eq!(current(&images, node), Some("/b"));
         // A loaded image applies at once.
-        assert!(!images.reselect(node, a.clone()));
+        assert!(!images.reselect(node, a.clone(), false));
         assert_eq!(current(&images, node), Some("/a"));
         assert!(images.pending.is_empty());
     }
@@ -1947,8 +1976,8 @@ mod tests {
         images.by_node.insert(node, a.clone());
         images.by_url.insert(b.key.clone(), ImageState::Loading);
         for _ in 0..100 {
-            images.reselect(node, b.clone());
-            images.reselect(node, a.clone());
+            images.reselect(node, b.clone(), false);
+            images.reselect(node, a.clone(), false);
         }
         assert_eq!(images.waiting.values().map(HashSet::len).sum::<usize>(), 1);
     }
@@ -1964,13 +1993,13 @@ mod tests {
         // `other` shows `b`, which is loading; `node` waits for it.
         images.by_url.insert(b.key.clone(), ImageState::Loading);
         images.by_node.insert(other, b.clone());
-        assert!(!images.reselect(node, b.clone()));
+        assert!(!images.reselect(node, b.clone(), false));
         // The request for `b` was cancelled.
         images.forget_cancelled(&HashSet::new());
         assert!(images.pending.is_empty() && images.waiting.is_empty());
         assert!(images.by_url.contains_key(&a.key));
-        assert!(images.reselect(node, b.clone()));
-        assert!(images.reselect(other, b.clone()));
+        assert!(images.reselect(node, b.clone(), false));
+        assert!(images.reselect(other, b.clone(), false));
         // A request that is in flight stays.
         images.by_url.insert(b.key.clone(), ImageState::Loading);
         images.forget_cancelled(&[&b.key].into_iter().collect());
@@ -1985,9 +2014,9 @@ mod tests {
         let (a, b, c) = (image("a", 1.0), image("b", 2.0), image("c", 3.0));
         images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
-        assert!(images.reselect(node, b.clone()));
+        assert!(images.reselect(node, b.clone(), false));
         images.by_url.insert(b.key.clone(), ImageState::Loading);
-        assert!(images.reselect(node, c.clone()));
+        assert!(images.reselect(node, c.clone(), false));
         images.by_url.insert(c.key.clone(), ImageState::Loading);
         // `b` arrives, but the element waits for `c` now.
         images.by_url.insert(b.key.clone(), loaded());
@@ -1998,7 +2027,7 @@ mod tests {
         assert_eq!(current(&images, node), Some("/c"));
         // An element without an image gets the new one at once.
         let other = NodeId::from_index(6).unwrap();
-        assert!(images.reselect(other, image("d", 1.0)));
+        assert!(images.reselect(other, image("d", 1.0), false));
         assert_eq!(current(&images, other), Some("/d"));
     }
 

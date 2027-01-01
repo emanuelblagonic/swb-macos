@@ -92,7 +92,7 @@ pub(crate) fn drawing(r: &mut Rng) -> DisplayItem {
         },
         4 => DisplayItem::HitRegion {
             rect: Rect::new(r.f(0.0, 100.0), r.f(0.0, 100.0), 30.0, 30.0),
-            node: swb_dom::NodeId::DOCUMENT,
+            node: NodeId::DOCUMENT,
         },
         _ => DisplayItem::BackdropFilter {
             filter: Arc::from(vec![FilterFunction::Blur(r.f(1.0, 4.0))]),

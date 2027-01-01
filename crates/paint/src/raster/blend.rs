@@ -9,7 +9,7 @@ use swb_layout::Rect;
 use swb_style::MixBlendMode;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
-use super::{ImageSource, Layer, Rasterizer};
+use super::{Edges, ImageSource, Layer, Rasterizer};
 use crate::display_list::DisplayItem;
 
 /// The index of the image and of the closing `PopOpacity` of the group
@@ -111,6 +111,7 @@ impl Rasterizer<'_> {
             tile,
             clip,
             pixelated,
+            snapped,
         } = items.get(image_at)?
         else {
             return None;
@@ -122,7 +123,7 @@ impl Rasterizer<'_> {
                 decoded,
                 images.vector_cache(),
                 (*rect, *tile, *clip),
-                images.rounds_size(image),
+                Edges::of(*snapped, images.rounds_size(image)),
             );
         }
         self.nearest_images = false;

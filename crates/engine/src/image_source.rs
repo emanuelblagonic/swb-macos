@@ -75,7 +75,7 @@ use std::collections::HashMap;
 use swb_css::{MediaEnvironment, MediaQueryList, allows_auto, source_size};
 use swb_dom::{
     Document, ElementData, NodeId, is_html_whitespace, is_valid_float,
-    is_valid_non_negative_integer, local_name,
+    is_valid_non_negative_integer, local_name, ns,
 };
 use swb_net::Url;
 
@@ -106,8 +106,19 @@ pub(crate) struct Selection {
     pub(crate) auto: bool,
 }
 
-/// Selects the image source of each HTML `<img>` element of `nodes`
-/// (other nodes are skipped), in their order: all nodes of the document,
+/// True for an `image` element of SVG.
+pub(crate) fn is_svg_image(e: &ElementData) -> bool {
+    e.name.ns == ns!(svg) && *e.local_name() == local_name!("image")
+}
+
+/// The image of the SVG `image` element `e`.
+fn svg_source(e: &ElementData) -> Option<Chosen<'_>> {
+    let url = e.svg_href()?.trim_matches(is_html_whitespace);
+    (!url.is_empty()).then_some(Chosen { url, density: 1.0 })
+}
+
+/// Selects the image source of each HTML `<img>` element and each SVG `image` element of
+/// `nodes` (other nodes are skipped), in their order: all nodes of the document,
 /// or the images that a change of the DOM inserted or changed. Relative
 /// URLs resolve against `base`; `env` gives the viewport and the device
 /// pixel ratio.
@@ -124,6 +135,15 @@ pub(crate) fn select_images(
     let mut pictures: HashMap<NodeId, PictureScan<'_>> = HashMap::new();
     let mut out = Vec::new();
     for node in nodes {
+        if let Some(image) = doc.element(node).filter(|e| is_svg_image(e)) {
+            let chosen = svg_source(image);
+            let selection = Selection {
+                image: chosen.and_then(|c| resolve(base, c, Access::of_element(image))),
+                ..Selection::default()
+            };
+            out.push((node, selection));
+            continue;
+        }
         if !doc.is_html_element(node, &local_name!("img")) {
             continue;
         }

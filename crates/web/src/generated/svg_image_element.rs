@@ -9,9 +9,54 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `SVGImageElement`.
 pub trait SVGImageElementImpl: b::Host {
+    /// `Promise<undefined> decode()`.
+    fn decode(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
 }
 
-impl<T: b::Host> SVGImageElementImpl for T {}
+fn get_decoding<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("SVGImageElement", "decoding"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_IMAGE_ELEMENT)?;
+        let result = b::reflect::get_enumerated::<H>(&mut b::Cx::new(rt, call, super::SVG_IMAGE_ELEMENT), this, "decoding", &b::reflect::Keywords { keywords: &[("sync", "sync"), ("async", "async"), ("auto", "auto")], missing: Some("auto"), invalid: Some("auto") })?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_decoding<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("SVGImageElement", "decoding"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_IMAGE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        b::reflect::set_string::<H>(&mut b::Cx::new(rt, call, super::SVG_IMAGE_ELEMENT), this, "decoding", &value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_cross_origin<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("SVGImageElement", "crossOrigin"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_IMAGE_ELEMENT)?;
+        let result = b::reflect::get_nullable_enumerated::<H>(&mut b::Cx::new(rt, call, super::SVG_IMAGE_ELEMENT), this, "crossorigin", &b::reflect::Keywords { keywords: &[("", "anonymous"), ("anonymous", "anonymous"), ("use-credentials", "use-credentials")], missing: None, invalid: Some("anonymous") })?;
+        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn set_cross_origin<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("SVGImageElement", "crossOrigin"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_IMAGE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(b::Exception::nested)?;
+        b::reflect::set_nullable_string::<H>(&mut b::Cx::new(rt, call, super::SVG_IMAGE_ELEMENT), this, "crossorigin", value.as_deref())?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_decode<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run_promise(rt, call, b::Context::Operation("SVGImageElement", "decode"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_IMAGE_ELEMENT)?;
+        let result = <H as SVGImageElementImpl>::decode(&mut b::Cx::new(rt, call, super::SVG_IMAGE_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
 
 /// Creates the interface object and the prototype of `SVGImageElement` in `realm`
 /// with their members (the parent's interface must exist).
@@ -19,6 +64,9 @@ pub fn define<H: SVGImageElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> s
     let interface = rt.begin_interface(realm, super::SVG_IMAGE_ELEMENT)?;
     let target = interface.prototype;
     let _ = target;
+    rt.define_accessor(realm, target, "decoding", (Some(get_decoding::<H> as swb_js::NativeFn), Some(set_decoding::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "crossOrigin", (Some(get_cross_origin::<H> as swb_js::NativeFn), Some(set_cross_origin::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "decode", 0, op_decode::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

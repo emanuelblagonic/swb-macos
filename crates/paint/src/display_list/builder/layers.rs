@@ -138,6 +138,7 @@ impl Builder<'_> {
                     clip: None,
                     image: MaskLayerImage::Content {
                         items: Arc::clone(&mask.items),
+                        images: Arc::default(),
                         area: extent,
                     },
                     luminance: false,
@@ -212,12 +213,14 @@ fn clipped_to(item: &DisplayItem, only: &Rect) -> Option<DisplayItem> {
             tile,
             clip,
             pixelated,
+            snapped,
         } => DisplayItem::Image {
             image: image.clone(),
             rect: *rect,
             tile: *tile,
             clip: clip.intersection(only)?,
             pixelated: *pixelated,
+            snapped: *snapped,
         },
         DisplayItem::LinearGradient {
             rect,

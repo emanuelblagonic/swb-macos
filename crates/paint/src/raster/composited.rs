@@ -39,7 +39,7 @@ use super::{
     ImageSource, MAX_TRANSFORM_DEPTH, MAX_TRANSFORM_LAYER_PIXELS, MAX_TRANSFORM_LAYER_SIDE,
     Rasterizer,
 };
-use crate::damage::item_media_key;
+use crate::damage::keys_of;
 use crate::display_list::DisplayItem;
 
 /// The largest power of two that the scale of a composited layer gets
@@ -304,11 +304,7 @@ impl Rasterizer<'_> {
             [0; 4]
         };
         LayerParts {
-            media: slice
-                .iter()
-                .enumerate()
-                .filter_map(|(i, item)| item_media_key(item, images).map(|key| (i, key)))
-                .collect(),
+            media: keys_of(slice, images),
             area: rect_bits(&plan.bounds),
             scale: plan.scale.to_bits(),
             viewport,

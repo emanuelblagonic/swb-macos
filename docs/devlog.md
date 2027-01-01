@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: images in inline SVG
+
+- The `image` element loads and draws its picture, in patterns and masks too (ADR 0216). 93 of 96 drawings are as in Chrome 159; the three others have their causes in the backlog.
+- Chrome does not do what the specification says for an SVG image in an `image`: it draws it for the size of the rectangle. Cells with each `preserveAspectRatio` on both sides showed it.
+- Chrome snaps an `img` to whole pixels and an `image` not. The soft edges broke the rule that a part of a frame has the pixels of the whole, by one level: the drawing library has two ways to fill a
+  rectangle. The edges are always a path now.
+- The damage test found what 82 pictures could not: a shape with a pattern stayed as it was when the image in the pattern changed. The keys were there, and the comparison did not read them.
+- The review found what the drawings had not asked: a turned image in a mask was drawn without its turn, because the content of a mask had no transform groups. The new filters had
+  the same error there. It also found a list that was read again for each shape with one pattern (hostile page `inline_svg_image_lists`).
+- The data for `img` elements showed an old error that the original has too: an `img` kept its old picture after a script gave it a broken source.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 8986 passed and one failed, and it was right: after a script
+  with very large changes the page is read anew, and an image that was already known kept the record of its old
+  request although its source was another. Repaired, with a case of its own. After that the engine, the window and the automation ran again: 2881
+  passed, and three ran into time limits beside another build; each passes 3 of 3 alone. On Linux the tests did not run.
+
 ## 2027-01-01: the filter element
 
 - `filter: url(#a)` works, on SVG elements and on boxes of HTML, with all primitives but `feImage` (ADR 0215). The functions of `filter` act on SVG elements too, which they never did.

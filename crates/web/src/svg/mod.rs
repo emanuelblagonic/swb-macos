@@ -278,6 +278,13 @@ impl g::svg_style_element::SVGStyleElementImpl for WebState {
     }
 }
 
+impl g::svg_image_element::SVGImageElementImpl for WebState {
+    /// `decode()`, as for an `img`. Chrome has it here too.
+    fn decode(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
+        crate::image_events::decode_image(cx, this)
+    }
+}
+
 impl g::svga_element::SVGAElementImpl for WebState {
     fn rel_list(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
         crate::html::token_list(cx, this, "rel")

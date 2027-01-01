@@ -32,6 +32,7 @@ MODULES = (
     "svg_text",
     "svg_content",
     "svg_filters",
+    "svg_images",
     "svg_paint",
     "smil",
     "dom",

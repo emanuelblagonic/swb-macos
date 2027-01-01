@@ -137,6 +137,12 @@ pub trait ReplacedSizes {
     /// not loaded or broken.
     fn natural_size(&self, node: NodeId) -> Option<NaturalSize>;
 
+    /// Whether the image of `node` is an SVG image, which the `image` element of SVG
+    /// draws for the size of its rectangle. The default has none.
+    fn is_vector(&self, _node: NodeId) -> bool {
+        false
+    }
+
     /// Whether the `<video>` element `node` shows a frame of its video (not
     /// its poster, and not nothing): the default poster (#333) of a video
     /// without a `poster` attribute shows only while it does not (M14

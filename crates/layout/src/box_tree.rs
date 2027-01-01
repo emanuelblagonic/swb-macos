@@ -360,6 +360,14 @@ pub(crate) struct BuildContext<'a> {
 }
 
 impl BuildContext<'_> {
+    /// The natural sizes for the `image` elements of inline SVG.
+    fn svg_images(&self) -> crate::svg::ImageSizes<'_> {
+        crate::svg::ImageSizes {
+            sizes: self.replaced,
+            uses: &self.natural_uses,
+        }
+    }
+
     /// The style of element `node` for a box at its place in the flat tree:
     /// `None` without a style, and for an element in the top layer, whose
     /// box is a child of the initial containing block ([`build_top_layer`];
@@ -518,8 +526,14 @@ pub(crate) fn build_boxes(
         Vec::new()
     };
     let boxes = std::mem::take(&mut state.effects);
-    let svg_effects =
-        crate::svg::box_effects(ctx.doc, ctx.styles, ctx.smil, &boxes, &mut state.svg);
+    let svg_effects = crate::svg::box_effects(
+        ctx.doc,
+        ctx.styles,
+        ctx.smil,
+        ctx.svg_images(),
+        &boxes,
+        &mut state.svg,
+    );
     BoxTree {
         root,
         top_layer,
@@ -679,7 +693,9 @@ fn replaced(
         } else {
             crate::svg::natural_size(element, style)
         };
-        let content = crate::svg::build(ctx.doc, ctx.styles, ctx.smil, node, &mut state.svg);
+        let images = ctx.svg_images();
+        let content =
+            crate::svg::build(ctx.doc, ctx.styles, ctx.smil, images, node, &mut state.svg);
         return Some(Replaced {
             node,
             natural: Natural::fixed(natural_size),

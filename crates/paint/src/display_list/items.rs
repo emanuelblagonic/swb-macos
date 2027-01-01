@@ -108,6 +108,9 @@ pub enum DisplayItem {
         /// nearest pixel (the source pixel under the center of each device
         /// pixel), not bilinear.
         pixelated: bool,
+        /// True if the picture goes to the pixels that its rectangle covers at least half,
+        /// as in HTML. An `image` of SVG has soft edges between pixels.
+        snapped: bool,
     },
     /// Fill the part of `rect` inside `clip` with a linear gradient. Each
     /// tile contains the whole gradient; the rasterizer repeats it over

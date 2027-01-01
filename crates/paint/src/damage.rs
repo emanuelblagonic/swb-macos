@@ -42,9 +42,13 @@
 //! frame first; `scroll.rs` has what differs then ([`scroll_damage`],
 //! [`merge_scroll_damage`]).
 
+use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
+use swb_dom::NodeId;
+use swb_layout::svg::DrawPaint;
 use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache};
 
 use crate::border_image::BorderImageSource;
@@ -90,9 +94,9 @@ const FRAME_DRAWN: u64 = 1;
 const FRAME_READS_PIXELS: u64 = 2;
 
 /// The media keys of a display list: for each `Image`, `Frame` and
-/// `PushMask` item (by index, in order), what its pixels depend on beyond
-/// the item: the decoded image and its content generation, the generation
-/// of a frame's document, the images of a mask.
+/// `PushMask` item and each path with a pattern (by index, in order), what its pixels
+/// depend on beyond the item: the decoded image and its content generation, the generation
+/// of a frame's document, the images of a mask or a pattern.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MediaKeys(Vec<(usize, [u64; 2])>);
 
@@ -106,46 +110,93 @@ impl MediaKeys {
 
 /// The media keys of `list` with the images and frames of `images`.
 pub fn media_keys(list: &DisplayList, images: &dyn ImageSource) -> MediaKeys {
-    let keys = list
-        .items
-        .iter()
-        .enumerate()
-        .filter_map(|(i, item)| item_media_key(item, images).map(|key| (i, key)))
-        .collect();
-    MediaKeys(keys)
+    MediaKeys(keys_of(&list.items, images))
 }
 
-/// The media key of `item` (images, frames and masks with images), if it
-/// has one.
-pub(crate) fn item_media_key(item: &DisplayItem, images: &dyn ImageSource) -> Option<[u64; 2]> {
-    match item {
-        DisplayItem::Image { image, .. } => Some(image_key(image, images)),
-        DisplayItem::BorderImage { image, .. } => match &image.source {
-            BorderImageSource::Image(image) => Some(image_key(image, images)),
-            _ => None,
-        },
-        DisplayItem::Frame { node, .. } => Some(images.frame(*node).map_or([0, 0], |f| {
-            [
-                f.generation,
-                if has_readers(f.list) {
-                    FRAME_READS_PIXELS
-                } else {
-                    FRAME_DRAWN
-                },
-            ]
-        })),
-        DisplayItem::PushMask { layers, .. } => {
-            let mut hasher = DefaultHasher::new();
-            let mut any = false;
-            for layer in layers.iter() {
-                if let MaskLayerImage::Image { image, .. } = &layer.image {
-                    image_key(image, images).hash(&mut hasher);
-                    any = true;
+/// The media keys of `items`, with their indices.
+pub(crate) fn keys_of(items: &[DisplayItem], images: &dyn ImageSource) -> Vec<(usize, [u64; 2])> {
+    let mut reader = KeyReader {
+        images,
+        lists: HashMap::new(),
+    };
+    let keys = items.iter().enumerate();
+    keys.filter_map(|(i, item)| reader.key(item).map(|key| (i, key)))
+        .collect()
+}
+
+/// Makes media keys.
+struct KeyReader<'a> {
+    images: &'a dyn ImageSource,
+    /// The keys of the images in patterns, by the address of the list: many shapes can
+    /// have one pattern.
+    lists: HashMap<*const NodeId, u64>,
+}
+
+impl KeyReader<'_> {
+    /// The media key of `item` (images, frames, and masks and patterns with images), if
+    /// it has one.
+    fn key(&mut self, item: &DisplayItem) -> Option<[u64; 2]> {
+        let images = self.images;
+        match item {
+            DisplayItem::Image { image, .. } => Some(image_key(image, images)),
+            DisplayItem::BorderImage { image, .. } => match &image.source {
+                BorderImageSource::Image(image) => Some(image_key(image, images)),
+                _ => None,
+            },
+            DisplayItem::Frame { node, .. } => Some(images.frame(*node).map_or([0, 0], |f| {
+                [
+                    f.generation,
+                    if has_readers(f.list) {
+                        FRAME_READS_PIXELS
+                    } else {
+                        FRAME_DRAWN
+                    },
+                ]
+            })),
+            DisplayItem::PushMask { layers, .. } => {
+                let mut hasher = DefaultHasher::new();
+                let mut any = false;
+                for layer in layers.iter() {
+                    match &layer.image {
+                        MaskLayerImage::Image { image, .. } => {
+                            image_key(image, images).hash(&mut hasher);
+                            any = true;
+                        }
+                        MaskLayerImage::Content { images, .. } => {
+                            any |= !images.is_empty();
+                            self.list_key(images).hash(&mut hasher);
+                        }
+                        _ => {}
+                    }
                 }
+                any.then(|| [hasher.finish(), 0])
             }
-            any.then(|| [hasher.finish(), 0])
+            DisplayItem::FillPath {
+                paint: DrawPaint::Pattern(pattern),
+                ..
+            }
+            | DisplayItem::StrokePath {
+                paint: DrawPaint::Pattern(pattern),
+                ..
+            } => self.list_key(&pattern.images).map(|key| [key, 0]),
+            _ => None,
         }
-        _ => None,
+    }
+
+    /// The key of the images of the elements `nodes`, if there are any.
+    fn list_key(&mut self, nodes: &Arc<[NodeId]>) -> Option<u64> {
+        if nodes.is_empty() {
+            return None;
+        }
+        let images = self.images;
+        let key = self.lists.entry(nodes.as_ptr()).or_insert_with(|| {
+            let mut hasher = DefaultHasher::new();
+            for node in nodes.iter() {
+                image_key(&ImageRef::Node(*node), images).hash(&mut hasher);
+            }
+            hasher.finish()
+        });
+        Some(*key)
     }
 }
 
@@ -347,7 +398,15 @@ impl Lists<'_> {
             DisplayItem::Image { .. }
             | DisplayItem::BorderImage { .. }
             | DisplayItem::Frame { .. }
-            | DisplayItem::PushMask { .. } => self.old.keys.get(i) == self.new.keys.get(j),
+            | DisplayItem::PushMask { .. }
+            | DisplayItem::FillPath {
+                paint: DrawPaint::Pattern(_),
+                ..
+            }
+            | DisplayItem::StrokePath {
+                paint: DrawPaint::Pattern(_),
+                ..
+            } => self.old.keys.get(i) == self.new.keys.get(j),
             _ => true,
         }
     }

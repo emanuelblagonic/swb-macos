@@ -23,6 +23,7 @@ fn image_item(rect: Rect, clip: Rect, pixelated: bool) -> DisplayItem {
         tile: rect,
         clip,
         pixelated,
+        snapped: true,
     }
 }
 

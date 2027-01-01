@@ -119,7 +119,7 @@ pub(super) fn create_pattern(rt: &mut Runtime, call: &NativeCall) -> VmResult<Na
                     };
                     (pixels, true)
                 }
-                Pixels::Nothing if matches!(source, Source::Video(_) | Source::Nothing) => {
+                Pixels::Nothing if matches!(source, Source::Video(_)) => {
                     let Some(pixels) = blank_pixels() else {
                         return Ok(Value::Null);
                     };

@@ -498,6 +498,14 @@ fn natural_size(root: roxmltree::Node<'_, '_>) -> (NaturalSize, Option<ViewBox>)
             .as_ref()
             .map(|v| f64::from(v.rect.width()) / f64::from(v.rect.height())),
     };
+    // Content that stretches has no ratio, and Chrome 159 then takes no single width or height
+    // either (measured).
+    let aspect = root.attribute("preserveAspectRatio");
+    let aspect: Option<svgtypes::AspectRatio> = aspect.and_then(|a| a.parse().ok());
+    let stretches = aspect.is_some_and(|a| a.align == Align::None);
+    if stretches && (width.is_none() || height.is_none()) {
+        return (NaturalSize::default(), view_box);
+    }
     // Limited, so that layout can multiply and divide lengths by it.
     let max = f64::from(swb_style::Length::MAX_PX);
     let natural = NaturalSize {

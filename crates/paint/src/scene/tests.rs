@@ -400,6 +400,7 @@ fn picture_of(node: usize, rect: Rect) -> DisplayItem {
         tile: rect,
         clip: rect,
         pixelated: false,
+        snapped: true,
     }
 }
 

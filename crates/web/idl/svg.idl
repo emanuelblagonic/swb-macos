@@ -37,7 +37,7 @@
 //   `getTotalLength` and `createSVGRect` are here since feature 7b2; they
 //   return Chromium's `SVGRect` (see above) where SVG 2 says `DOMRect`
 //   (measured in Chromium 148: `getBBox() instanceof DOMRect` is false).
-// - `crossOrigin` of SVGImageElement and SVGScriptElement (Chromium reads
+// - `crossOrigin` of SVGScriptElement (Chromium reads
 //   it as an ordinary property), `referrerPolicy` and the URL members of
 //   SVGAElement, `sheet` of SVGStyleElement (LinkStyle),
 //   `style`, GetSVGDocument, SVGUseElementShadowRoot, the
@@ -241,6 +241,9 @@ interface SVGTextPathElement : SVGTextContentElement {
 
 [Exposed=Window]
 interface SVGImageElement : SVGGraphicsElement {
+  [Reflect, SwbKeywords="sync async auto", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString decoding;
+  [Reflect, SwbKeywords="=anonymous anonymous use-credentials", SwbInvalid="anonymous"] attribute DOMString? crossOrigin;
+  [NewObject] Promise<undefined> decode();
 };
 
 [Exposed=Window]
