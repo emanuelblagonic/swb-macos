@@ -28,6 +28,7 @@ use super::border_image;
 use super::compute::{ComputeContext, snap_border_width};
 use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list, parse_border_style, parse_line_width};
+use super::svg::BaselineShift;
 use super::svg_geometry as geometry;
 use crate::ComputedStyle;
 use crate::animation::timeline::values as timelines;
@@ -37,9 +38,9 @@ use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
 use crate::values::{
-    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
-    BreakBetween, BreakInside, Color, ColorInterpolationFilters, ColumnFill, ColumnSpan,
-    FontKerning, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MaskType,
+    AlignmentBaseline, BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice,
+    BorderStyle, BreakBetween, BreakInside, Color, ColorInterpolationFilters, ColumnFill,
+    ColumnSpan, FontKerning, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MaskType,
     MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, Rgba, ScrollBehavior, ScrollbarGutter,
     SliceEdge, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
     TextRendering, TransformBox, TransformStyle, TreeReference,
@@ -125,6 +126,10 @@ pub struct RareStyle {
     pub stop_opacity: f32,
     /// `mask-type` of an SVG `<mask>` element (CSS Masking 1 §8.4).
     pub mask_type: MaskType,
+    /// `baseline-shift` of text in SVG.
+    pub baseline_shift: BaselineShift,
+    /// `alignment-baseline` of text in SVG.
+    pub alignment_baseline: AlignmentBaseline,
     /// `flood-color` of a filter primitive (Filter Effects 1 §9.9).
     pub flood_color: Color,
     /// `flood-opacity`, 0 to 1.
@@ -169,6 +174,8 @@ impl Default for RareStyle {
             stop_color: Color::Rgba(Rgba::BLACK),
             stop_opacity: 1.0,
             mask_type: MaskType::default(),
+            baseline_shift: BaselineShift::default(),
+            alignment_baseline: AlignmentBaseline::default(),
             flood_color: Color::Rgba(Rgba::BLACK),
             flood_opacity: 1.0,
             lighting_color: Color::Rgba(Rgba::WHITE),
@@ -203,7 +210,7 @@ pub struct RareInherited {
     pub print_color_adjust: PrintColorAdjust,
     /// `font-kerning`.
     pub font_kerning: FontKerning,
-    /// `text-rendering`: no effect.
+    /// `text-rendering`.
     pub text_rendering: TextRendering,
     /// `font-optical-sizing`: no effect.
     pub font_optical_sizing: FontOpticalSizing,
@@ -333,6 +340,8 @@ pub(crate) fn parse_longhand(
         L::LightingColor => V::LightingColor(parse_color(p)?),
         L::StopOpacity => V::StopOpacity(super::svg::parse_alpha(p)?),
         L::MaskType => V::MaskType(keyword(p, MaskType::from_ident)?),
+        L::BaselineShift => V::BaselineShift(super::svg::parse_baseline_shift(p)?),
+        L::AlignmentBaseline => V::AlignmentBaseline(keyword(p, AlignmentBaseline::from_ident)?),
         L::TransformBox => V::TransformBox(keyword(p, TransformBox::from_ident)?),
         L::X => V::X(geometry::parse_coordinate(p)?),
         L::Y => V::Y(geometry::parse_coordinate(p)?),
@@ -430,6 +439,8 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::LightingColor(v) => update(&mut s.rare, |r| r.lighting_color = *v),
         V::StopOpacity(v) => update(&mut s.rare, |r| r.stop_opacity = v.clamp(0.0, 1.0)),
         V::MaskType(v) => update(&mut s.rare, |r| r.mask_type = *v),
+        V::BaselineShift(v) => update(&mut s.rare, |r| r.baseline_shift = v.compute(cx)),
+        V::AlignmentBaseline(v) => update(&mut s.rare, |r| r.alignment_baseline = *v),
         V::TransformBox(v) => update(&mut s.rare, |r| r.transform_box = *v),
         V::X(v) => update(&mut s.svg_geometry, |g| g.x = geometry::compute(v, cx)),
         V::Y(v) => update(&mut s.svg_geometry, |g| g.y = geometry::compute(v, cx)),
@@ -478,7 +489,7 @@ pub(crate) fn declare_path(s: &mut ComputedStyle) {
 pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     use LonghandId as L;
     let (r, i) = (s.rare(), s.rare_inherited());
-    let g = s.svg_geometry();
+    let shape = s.svg_geometry();
     let color = |c: Color| c.resolved_text(s.color);
     let marker = |m: &Option<TreeReference>| {
         (m.as_ref()).map_or_else(|| "none".to_owned(), |m| url_text(m.text()))
@@ -539,15 +550,21 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::LightingColor => color(r.lighting_color),
         L::StopOpacity => format_number(f64::from(r.stop_opacity)),
         L::MaskType => r.mask_type.as_str().to_owned(),
+        L::BaselineShift => match &r.baseline_shift {
+            BaselineShift::Sub => "sub".to_owned(),
+            BaselineShift::Super => "super".to_owned(),
+            BaselineShift::Length(l) => length_percentage_text(l),
+        },
+        L::AlignmentBaseline => r.alignment_baseline.as_str().to_owned(),
         L::TransformBox => r.transform_box.as_str().to_owned(),
-        L::X => length_percentage_text(&g.x),
-        L::Y => length_percentage_text(&g.y),
-        L::Cx => length_percentage_text(&g.cx),
-        L::Cy => length_percentage_text(&g.cy),
-        L::R => length_percentage_text(&g.r),
-        L::Rx => geometry::auto_text(g.rx.as_ref()),
-        L::Ry => geometry::auto_text(g.ry.as_ref()),
-        L::D => g.d.text(),
+        L::X => length_percentage_text(&shape.x),
+        L::Y => length_percentage_text(&shape.y),
+        L::Cx => length_percentage_text(&shape.cx),
+        L::Cy => length_percentage_text(&shape.cy),
+        L::R => length_percentage_text(&shape.r),
+        L::Rx => geometry::auto_text(shape.rx.as_ref()),
+        L::Ry => geometry::auto_text(shape.ry.as_ref()),
+        L::D => shape.d.text(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),

@@ -15,18 +15,19 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::glyphs::StrokeJoin;
 use crate::raster::GlyphMask;
 use crate::smoothing::Smoothing;
 use crate::{FontId, GlyphId};
 
 /// Largest mask, in pixels (one byte per pixel), that the cache keeps.
-pub(crate) const MAX_CACHED_MASK_PIXELS: usize = 256 * 256;
+pub const MAX_CACHED_MASK_PIXELS: usize = 256 * 256;
 
 /// Largest total size of the cached mask data, in bytes.
-pub(crate) const MASK_CACHE_BUDGET: usize = 64 << 20;
+pub const MASK_CACHE_BUDGET: usize = 64 << 20;
 
 /// Largest number of cache entries.
-pub(crate) const MAX_CACHED_MASKS: usize = 32 * 1024;
+pub const MAX_CACHED_MASKS: usize = 32 * 1024;
 
 /// Identifies one rasterization result.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
@@ -35,11 +36,13 @@ pub(crate) struct MaskKey {
     pub(crate) glyph: GlyphId,
     /// The font size in pixels, as `f32` bits.
     pub(crate) size: u32,
-    /// The horizontal offset in quarter pixels, 0 to 3.
+    /// The offset in quarter pixels ([`crate::subpixel_offset`]).
     pub(crate) subpixel: u8,
     /// The width of the outline stroke in pixels, as `f32` bits (0 for
-    /// the fill of the glyph).
-    pub(crate) stroke: u32,
+    /// the fill of the glyph), and its corners.
+    pub(crate) stroke: (u32, StrokeJoin),
+    /// How the glyph is turned, as `f32` bits; all 0 for an upright one.
+    pub(crate) turn: [u32; 4],
     /// The thickening of the system.
     pub(crate) smoothing: Smoothing,
 }
@@ -97,7 +100,8 @@ mod tests {
 
     fn key(glyph: u32) -> MaskKey {
         MaskKey {
-            stroke: 0,
+            stroke: (0, StrokeJoin::Miter),
+            turn: [0; 4],
             smoothing: Smoothing::NONE,
             font: FontId(0),
             glyph: GlyphId(glyph),

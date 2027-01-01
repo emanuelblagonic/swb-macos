@@ -17,7 +17,8 @@
 //! from the attributes (a `rect` in `defs`: Chromium 0, 0, 5, 5; elements
 //! in a nested `<svg>`, which swb draws as part of the outer one: Chromium
 //! the box of the nested content); text has the union of the boxes of its
-//! pieces (advance by ascent plus descent, ADR 0050), a `<tspan>` has no box.
+//! characters (advance by ascent plus descent, ADR 0217) without the ink that a
+//! picture glyph has outside of them.
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Tracer, VmError};
@@ -27,10 +28,10 @@ use crate::generated as g;
 use crate::generated::types::SVGBoundingBoxOptions;
 use crate::state::WebState;
 
-/// The data of an `SVGRect`: x, y, width, height.
-struct SvgRectData([f32; 4]);
+/// The data of an `SVGRect`, x, y, width and height, or of an `SVGPoint`, x and y.
+struct Numbers([f32; 4]);
 
-impl GenericData for SvgRectData {
+impl GenericData for Numbers {
     fn trace(&self, _tracer: &mut Tracer<'_>) {}
 
     fn heap_size(&self) -> usize {
@@ -39,10 +40,17 @@ impl GenericData for SvgRectData {
 }
 
 /// A new `SVGRect`.
-fn new_rect(cx: &mut Cx<'_>, values: [f32; 4]) -> b::Result<Gc<Object>> {
-    let data = cx.rt.alloc_host_data(SvgRectData(values))?;
+pub(super) fn new_rect(cx: &mut Cx<'_>, values: [f32; 4]) -> b::Result<Gc<Object>> {
+    let data = cx.rt.alloc_host_data(Numbers(values))?;
     let realm = cx.realm();
     Ok(cx.rt.new_host_object(realm, g::SVG_RECT, data)?)
+}
+
+/// A new `SVGPoint`.
+pub(super) fn new_point(cx: &mut Cx<'_>, (x, y): (f32, f32)) -> b::Result<Gc<Object>> {
+    let data = cx.rt.alloc_host_data(Numbers([x, y, 0.0, 0.0]))?;
+    let realm = cx.realm();
+    Ok(cx.rt.new_host_object(realm, g::SVG_POINT, data)?)
 }
 
 /// The box and the length of `element` from the engine (zeros if it is
@@ -81,27 +89,27 @@ pub(super) fn create_svg_rect(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
     new_rect(cx, [0.0; 4])
 }
 
-/// The values of the `SVGRect` `this`.
+/// The values of the `SVGRect` or `SVGPoint` `this`.
 fn values(cx: &Cx<'_>, this: Platform) -> b::Result<[f32; 4]> {
     match this.data {
         HostData::Generic(handle) => Ok(cx
             .rt
             .heap()
-            .generic::<SvgRectData>(handle)
+            .generic::<Numbers>(handle)
             .map_err(VmError::from)?
             .0),
         HostData::Word(_) => Err(VmError::type_error("Illegal invocation").into()),
     }
 }
 
-/// Sets value `index` of the `SVGRect` `this`.
+/// Sets value `index` of the `SVGRect` or `SVGPoint` `this`.
 fn set(cx: &mut Cx<'_>, this: Platform, index: usize, value: f32) -> b::Result<()> {
     match this.data {
         HostData::Generic(handle) => {
             let data = cx
                 .rt
                 .heap_mut()
-                .generic_mut::<SvgRectData>(handle)
+                .generic_mut::<Numbers>(handle)
                 .map_err(VmError::from)?;
             if let Some(slot) = data.0.get_mut(index) {
                 *slot = value;
@@ -109,6 +117,24 @@ fn set(cx: &mut Cx<'_>, this: Platform, index: usize, value: f32) -> b::Result<(
             Ok(())
         }
         HostData::Word(_) => Err(VmError::type_error("Illegal invocation").into()),
+    }
+}
+
+impl g::svg_point::SVGPointImpl for WebState {
+    fn x(cx: &mut Cx<'_>, this: Platform) -> b::Result<f32> {
+        Ok(values(cx, this)?[0])
+    }
+
+    fn set_x(cx: &mut Cx<'_>, this: Platform, value: f32) -> b::Result<()> {
+        set(cx, this, 0, value)
+    }
+
+    fn y(cx: &mut Cx<'_>, this: Platform) -> b::Result<f32> {
+        Ok(values(cx, this)?[1])
+    }
+
+    fn set_y(cx: &mut Cx<'_>, this: Platform, value: f32) -> b::Result<()> {
+        set(cx, this, 1, value)
     }
 }
 

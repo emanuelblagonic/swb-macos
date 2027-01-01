@@ -972,6 +972,7 @@ fn read_animation(
 /// The properties that inherit (SVG 2 §6.4 and CSS), among those that
 /// SMIL animates.
 const INHERITED: &[&str] = &[
+    "baseline-shift",
     "color",
     "cursor",
     "fill",
@@ -995,7 +996,7 @@ fn initial_value(attribute: &str) -> Option<&'static str> {
         "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-width" | "stop-opacity"
         | "flood-opacity" => "1",
         "stroke-miterlimit" => "4",
-        "stroke-dashoffset" => "0",
+        "stroke-dashoffset" | "baseline-shift" => "0",
         "fill" | "stop-color" | "flood-color" => "black",
         "lighting-color" => "white",
         _ => return None,

@@ -57,8 +57,6 @@ const NO_VALUE: &[(&str, &str)] = &[
     ("color-interpolation", "SVG: no effect in swb"),
     ("color-rendering", "SVG: no effect in swb"),
     ("buffered-rendering", "SVG: no effect in swb"),
-    ("alignment-baseline", "SVG: no effect in swb"),
-    ("baseline-shift", "SVG: no effect in swb"),
 ];
 
 /// True if `name` is in [`NO_VALUE`]: a prefix, or a whole name for the

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use harfrust::{ShapePlan, ShaperInstance};
 use skrifa::instance::NormalizedCoord;
@@ -226,6 +226,44 @@ pub struct FontContext {
     /// The `ex` and `ch` measures of the fonts that
     /// [`FontContext::unit_ratios`] measured (a font id never changes).
     pub(crate) unit_ratios: HashMap<FontId, crate::UnitRatios>,
+    /// See [`Glyphs::with_image_fonts`].
+    image_fonts: Mutex<Option<ImageFonts>>,
+}
+
+/// The fonts of the SVG images that a context draws.
+pub(crate) enum ImageFonts {
+    /// No image needed them yet: where they come from, and
+    /// [`FontContext::mac_rules`].
+    Later(crate::source::LaterSource, bool),
+    /// Their context.
+    Ready(Box<FontContext>),
+}
+
+impl ImageFonts {
+    /// The context, made at the first call.
+    fn context(slot: &mut Option<ImageFonts>) -> &mut FontContext {
+        let context = match slot.take() {
+            Some(ImageFonts::Ready(context)) => context,
+            Some(ImageFonts::Later(source, mac_rules)) => Box::new(FontContext {
+                mac_rules,
+                ..FontContext::with_source(source())
+            }),
+            None => Box::new(FontContext::empty()),
+        };
+        match slot.insert(ImageFonts::Ready(context)) {
+            ImageFonts::Ready(context) => context,
+            ImageFonts::Later(..) => unreachable!("the slot holds a context since the last line"),
+        }
+    }
+}
+
+/// Runs `f` with the context in `slot` (see [`Glyphs::with_image_fonts`]).
+pub(crate) fn with_image_fonts<R>(
+    slot: &Mutex<Option<ImageFonts>>,
+    f: impl FnOnce(&mut FontContext) -> R,
+) -> R {
+    let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    f(ImageFonts::context(&mut slot))
 }
 
 impl FontContext {
@@ -254,6 +292,7 @@ impl FontContext {
             mac_rules: false,
             web: WebFonts::default(),
             unit_ratios: HashMap::new(),
+            image_fonts: Mutex::new(None),
         }
     }
 
@@ -445,6 +484,7 @@ impl FontContext {
             size,
             stroke: None,
             smoothing,
+            turn: None,
         };
         self.glyphs().mask(&style, glyph, subpixel)
     }
@@ -452,8 +492,14 @@ impl FontContext {
     /// The masks and pictures of the glyphs of the fonts, for several
     /// threads at once.
     pub fn glyphs(&mut self) -> Glyphs<'_> {
+        let (source, mac_rules) = (&self.source, self.mac_rules);
+        self.image_fonts
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(|| ImageFonts::Later(source.again(), mac_rules));
         Glyphs::new(
             (&self.instances, &self.faces),
+            &self.image_fonts,
             self.mac_rules,
             Caches {
                 masks: &mut self.masks,

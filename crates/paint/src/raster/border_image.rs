@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use swb_layout::{Point, Rect};
 use swb_style::Rgba;
+use swb_text::Glyphs;
 use tiny_skia::{FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Transform};
 
 use super::gradient::{GradientRef, degenerate_color, gradient_line, gradient_shader};
@@ -33,7 +34,7 @@ impl Rasterizer<'_> {
         image: &BorderImage,
         nearest: bool,
         current: Rgba,
-        images: &dyn ImageSource,
+        (images, fonts): (&dyn ImageSource, &Glyphs<'_>),
     ) {
         let area = snap(self.to_device(image.area));
         let visible = self.visible_area();
@@ -59,9 +60,9 @@ impl Rasterizer<'_> {
                             return;
                         };
                         let pixmap = match images.vector_cache() {
-                            Some(cache) => cache.get(svg, size, image.size, self.vectors),
+                            Some(cache) => cache.get(svg, size, image.size, self.vectors, fonts),
                             None if self.vectors.take(svg.render_work(size, image.size)) => {
-                                svg.render(size, image.size).map(std::sync::Arc::new)
+                                svg.render(size, image.size, fonts).map(std::sync::Arc::new)
                             }
                             None => None,
                         };

@@ -922,6 +922,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "view-timeline-axis"
         | "timeline-scope"
         | "mask-type"
+        | "alignment-baseline"
         | "color-interpolation-filters"
         | "transform-box"
         | "marker-start"

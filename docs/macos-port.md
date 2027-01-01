@@ -25,7 +25,8 @@ on macOS 26.4 with Rust 1.99.
 | Animations that follow the scroll offset | `animation-timeline: scroll()` and `view()`, named timelines and ranges (ADR 0210) |
 | Entry and exit animations | `@starting-style`; dialogs and popovers stay until their transitions end (ADR 0211) |
 | `inert` | the attribute and the property `interactivity` act (ADR 0211) |
-| Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194); `filter` elements, also on boxes of HTML (ADR 0215); `image` elements (ADR 0216) |
+| Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194); `filter` elements, also on boxes of HTML (ADR 0215); `image` elements (ADR 0216); text on paths, its lines, lengths and baselines, and the methods that measure it (ADR 0217) |
+| Text in SVG images | the badges of a README; images with text are drawn by swb itself, with the fonts of the system (ADR 0217) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
 | Web components in the HTML of the server | `<template shadowrootmode>` becomes the shadow root while the page is parsed (ADR 0205) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
@@ -333,8 +334,7 @@ Found on the way and not fixed:
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
-  platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
-  SVG text draws no emoji.
+  platform. `text-shadow` on an emoji draws a second emoji, not a shadow.
 - **A slow page.** It does not stop the window or the other tabs (ADR 0191), and the wheel and the trackpad scroll it
   while its script runs (ADR 0192). The keys, the scroll bar, and scroll containers and frames inside the page still wait for the
   script.
@@ -373,7 +373,7 @@ Candidates for the next round:
 1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing).
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-3. What pages miss most: text in SVG images, `foreignObject` and the value interfaces of SVG
+3. What pages miss most: `foreignObject` and the value interfaces of SVG
    (`x.baseVal`), `visualViewport` and `document.open()` after the load.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys

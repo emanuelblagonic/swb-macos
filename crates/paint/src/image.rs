@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use image::ImageDecoder;
 use image::metadata::Orientation;
 use swb_layout::{NaturalSize, Rect};
+use swb_text::FontContext;
 use thiserror::Error;
 use tiny_skia::{IntSize, Pixmap};
 
@@ -134,6 +135,7 @@ impl DecodedImage {
         concrete: (f32, f32),
         size: (u32, u32),
         cache: &VectorCache,
+        fonts: &mut FontContext,
     ) -> Option<Arc<Pixmap>> {
         let ImageKind::Vector(svg) = &self.kind else {
             return None;
@@ -143,7 +145,13 @@ impl DecodedImage {
         }
         let area = Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32);
         let size = render_size(area, MAX_CANVAS_PIXELS)?;
-        cache.get(svg, size, concrete, &mut FrameBudget::new())
+        cache.get(
+            svg,
+            size,
+            concrete,
+            &mut FrameBudget::new(),
+            &fonts.glyphs(),
+        )
     }
 
     /// An image that shares `pixmap` (premultiplied RGBA, one pixel per CSS
@@ -192,7 +200,7 @@ impl DecodedImage {
         }
     }
 
-    fn new(kind: ImageKind) -> Self {
+    pub(crate) fn new(kind: ImageKind) -> Self {
         /// The id of the next decoded image (0 means "no image").
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         DecodedImage {

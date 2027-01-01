@@ -31,6 +31,7 @@ use swb_css::ComponentValue;
 use super::keyframes::{AnimatedProperty, PropertyKeyframes};
 use super::properties::Composition;
 use crate::ComputedStyle;
+use crate::properties::svg::BaselineShift;
 use crate::properties::{LonghandId, rare};
 use crate::values::{
     BackgroundSize, ComputedCalc, ContentVisibility, CornerRadius, Display, FlexBasis, Gap,
@@ -454,6 +455,16 @@ fn interpolate_typed(
             rare::update(&mut s.rare, |r| {
                 r.stop_opacity = lerp(x, y, p).clamp(0.0, 1.0);
             });
+            true
+        }
+        L::BaselineShift => {
+            let (BaselineShift::Length(x), BaselineShift::Length(y)) =
+                (&a.rare().baseline_shift, &b.rare().baseline_shift)
+            else {
+                return false;
+            };
+            let mixed = BaselineShift::Length(lp(x, y, p, false));
+            rare::update(&mut s.rare, |r| r.baseline_shift = mixed);
             true
         }
         L::FloodColor => {

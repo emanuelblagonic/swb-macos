@@ -31,14 +31,14 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         r"svg",
         0,
-        r##"["#s 13 13 206 106","#g 31 41 105 55","#r 31 41 50 30","#ci 116 76 20 20","#tx 26 92 33.8046875 17","#fo 0 0 0 0","#fd 0 0 0 0"]"##,
-        r"swb has no boxes for `foreignObject` and its content; the width of SVG `text` is the advance (Chromium 33.90625 includes the overhang of the ink)",
+        r##"["#s 13 13 206 106","#g 31 41 105 55","#r 31 41 50 30","#ci 116 76 20 20","#tx 26 92 33.8125 17","#fo 0 0 0 0","#fd 0 0 0 0"]"##,
+        r"swb has no boxes for `foreignObject` and its content; the width of SVG `text` is the advance (Chromium on Linux: 33.90625, with the ink of the glyphs in whole pixels)",
     ),
     (
         r"svg",
         1,
-        r##"["#s [13 13 206 106]","#g [31 41 105 55]","#r [31 41 50 30]","#ci [116 76 20 20]","#tx [26 92 33.8046875 17]","#fo []","#fd []"]"##,
-        r"swb has no boxes for `foreignObject` and its content; the width of SVG `text` is the advance (Chromium 33.90625 includes the overhang of the ink)",
+        r##"["#s [13 13 206 106]","#g [31 41 105 55]","#r [31 41 50 30]","#ci [116 76 20 20]","#tx [26 92 33.8125 17]","#fo []","#fd []"]"##,
+        r"swb has no boxes for `foreignObject` and its content; the width of SVG `text` is the advance (Chromium on Linux: 33.90625, with the ink of the glyphs in whole pixels)",
     ),
     (
         r"svg",

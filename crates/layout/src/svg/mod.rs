@@ -46,7 +46,7 @@
 //! has the values of the others: the points of lines and polygons, `d`, and the
 //! attributes of an `<svg>` and a `symbol`. A
 //! paint-only restyle ([`SvgContent::replace_styles`]) replaces the styles
-//! of groups, shapes and the pieces of texts; the shaped glyphs stay.
+//! of groups, shapes and the elements of texts; the shaped glyphs stay.
 //!
 //! `clip-path: url(#id)` (`clip.rs`) refers to a `clipPath` element of
 //! the document, also in another `<svg>`. The references are resolved when
@@ -103,13 +103,16 @@ use swb_style::{
 
 pub(crate) use clip::{ClipDef, SameClips};
 pub use clip::{ClipPath, ClipRegion, ClipShape};
-pub use draw::{HitShape, StrokeStyle, SvgDrawItem, SvgFilter, SvgMaskLayer};
+pub use draw::{
+    HitShape, ScriptGeometry, StrokeStyle, SvgDrawItem, SvgFilter, SvgGlyphs, SvgMaskLayer,
+};
 pub use effects::{BoxEffects, BoxEffectsPass, BoxMask};
 pub(crate) use effects::{box_effects, refers};
 pub use image::SvgImage;
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
 pub(crate) use path::{ellipse_segments, rounded_rect_segments};
 pub use references::{DrawPaint, GradientLine, GradientPaint, PatternPaint, SpreadMethod};
+pub use text::{MAX_TEXT_CHARS, TextChars};
 pub(crate) use viewport::natural_size;
 pub(crate) use viewport::{PreserveAspectRatio, view_box_transform};
 
@@ -247,7 +250,7 @@ impl PartialEq for SvgContent {
 /// The cache of [`SvgContent::with_text_shaped`]: a copy of the content does not
 /// copy it.
 #[derive(Debug, Default)]
-struct ShapedCache(std::sync::OnceLock<Arc<SvgContent>>);
+struct ShapedCache(std::sync::OnceLock<(f32, Arc<SvgContent>)>);
 
 impl Clone for ShapedCache {
     fn clone(&self) -> Self {
@@ -386,42 +389,49 @@ impl SvgContent {
     }
 
     /// The content with the characters of its `<text>` elements shaped with
-    /// `fonts`; `content` itself without text. Layout calls it for each
+    /// `fonts` for a page with `scale` device pixels per px; `content` itself without text. Layout calls it for each
     /// layout of the box; the first call of a box tree shapes, the others
     /// get the same copy. Each layout builds a new box tree, so a new font
     /// gives new glyphs.
     pub(crate) fn with_text_shaped(
         content: &Arc<SvgContent>,
         fonts: &mut swb_text::FontContext,
+        scale: f32,
     ) -> Arc<SvgContent> {
         if !content.has_text {
             return Arc::clone(content);
         }
-        let shaped = content.shaped.0.get_or_init(|| {
+        let mut shape = || {
             let mut copy = SvgContent::clone(content);
             let mut segments = text::MAX_OUTLINE_SEGMENTS;
             for node in &mut copy.nodes {
                 if let Node::Shape(shape) = node
                     && let Geometry::Text(block) = &mut shape.geometry
                 {
-                    Arc::make_mut(block).shape(fonts, &mut segments);
+                    Arc::make_mut(block).shape(fonts, scale, &mut segments);
                 }
                 if let Some(clip) = node.clip() {
-                    clip.shape_text(fonts, &mut segments);
+                    clip.shape_text(fonts, scale, &mut segments);
                 }
             }
             for content in copy.references.contents() {
-                SvgContent::with_text_shaped(content, fonts);
+                SvgContent::with_text_shaped(content, fonts, scale);
             }
             Arc::new(copy)
-        });
-        Arc::clone(shaped)
+        };
+        let (shaped_for, shaped) = content.shaped.0.get_or_init(|| (scale, shape()));
+        if *shaped_for == scale {
+            Arc::clone(shaped)
+        } else {
+            // The same box tree at another page scale.
+            shape()
+        }
     }
 
     /// The copy of [`SvgContent::with_text_shaped`], if there is one: for a
     /// content that others refer to.
     fn shaped(&self) -> &SvgContent {
-        self.shaped.0.get().map_or(self, |shaped| shaped)
+        self.shaped.0.get().map_or(self, |(_, shaped)| shaped)
     }
 }
 
@@ -436,7 +446,20 @@ impl<F: FnMut(&Arc<ComputedStyle>) -> bool> DefinitionStyles<F> {
     /// The definitions that `content` refers to.
     fn around(&mut self, content: &SvgContent) -> bool {
         let mut clips = content.nodes.iter().filter_map(Node::clip);
-        clips.any(|clip| self.clip(clip)) || self.references(&content.references)
+        clips.any(|clip| self.clip(clip))
+            || content.nodes.iter().any(|node| self.text_paths(node))
+            || self.references(&content.references)
+    }
+
+    /// The paths that the text of `node` is on.
+    fn text_paths(&mut self, node: &Node) -> bool {
+        match node {
+            Node::Shape(shape) => match &shape.geometry {
+                Geometry::Text(block) => block.path_styles().any(|style| (self.pred)(style)),
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
     /// The paint servers, masks, markers and filters of `references`.
@@ -463,10 +486,9 @@ impl<F: FnMut(&Arc<ComputedStyle>) -> bool> DefinitionStyles<F> {
     }
 }
 
-/// Replaces the styles of the pieces of a text (they hold their own
-/// styles). A paint-only change keeps the shaped glyphs: no paint
-/// property changes the fonts or the text (ADR 0049 section 6). Fails if a
-/// new style changes the structure of a piece.
+/// Replaces the styles of the elements of a text. A paint-only change keeps the shaped
+/// glyphs: no paint property changes the fonts or the text (ADR 0049 section 6). Fails if a
+/// new style changes the structure of the content.
 fn replace_text_styles(
     block: &mut Arc<text::TextBlock>,
     references: &References,
@@ -769,6 +791,8 @@ pub(crate) struct SvgBudget {
     copies: Counter,
     /// The characters of `<text>` elements.
     text_chars: Counter,
+    /// What may still be read for them ([`text::MAX_TEXT_READ`]).
+    text_read: usize,
     /// The element for each `id` of a tree, by the root of the tree, built when
     /// the first reference needs it.
     ids: HashMap<NodeId, HashMap<Box<str>, NodeId>>,
@@ -832,7 +856,8 @@ impl Default for SvgBudget {
             clip_layers: Counter::new(MAX_CLIP_LAYERS),
             mask_layers: Counter::new(MAX_MASK_LAYERS),
             copies: Counter::new(MAX_COPIES),
-            text_chars: Counter::new(text::MAX_TEXT_CHARS),
+            text_chars: Counter::new(MAX_TEXT_CHARS),
+            text_read: text::MAX_TEXT_READ,
             ids: HashMap::new(),
             clips: HashMap::new(),
             clip_stack: Vec::new(),
@@ -1367,7 +1392,7 @@ impl Builder<'_> {
         geometry: Geometry,
     ) {
         self.budget.shapes.left -= 1;
-        // A translucent text is a group (as in `draw_shape`): its pieces
+        // A translucent text is a group (as in `draw_shape`): its elements
         // can have their own paints.
         let is_text = matches!(geometry, Geometry::Text(_));
         let rotated = self.rotated;

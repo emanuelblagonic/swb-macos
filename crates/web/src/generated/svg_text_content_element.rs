@@ -9,9 +9,114 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `SVGTextContentElement`.
 pub trait SVGTextContentElementImpl: b::Host {
+    /// `long getNumberOfChars()`.
+    fn get_number_of_chars(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<i32>;
+
+    /// `float getComputedTextLength()`.
+    fn get_computed_text_length(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<f32>;
+
+    /// `float getSubStringLength(unsigned long charnum, unsigned long nchars)`.
+    fn get_sub_string_length(cx: &mut b::Cx<'_>, this: b::NodeId, charnum: u32, nchars: u32) -> b::Result<f32>;
+
+    /// `SVGPoint getStartPositionOfChar(unsigned long charnum)`.
+    fn get_start_position_of_char(cx: &mut b::Cx<'_>, this: b::NodeId, charnum: u32) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `SVGPoint getEndPositionOfChar(unsigned long charnum)`.
+    fn get_end_position_of_char(cx: &mut b::Cx<'_>, this: b::NodeId, charnum: u32) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `SVGRect getExtentOfChar(unsigned long charnum)`.
+    fn get_extent_of_char(cx: &mut b::Cx<'_>, this: b::NodeId, charnum: u32) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `float getRotationOfChar(unsigned long charnum)`.
+    fn get_rotation_of_char(cx: &mut b::Cx<'_>, this: b::NodeId, charnum: u32) -> b::Result<f32>;
+
+    /// `long getCharNumAtPosition(optional DOMPointInit point)`.
+    fn get_char_num_at_position(cx: &mut b::Cx<'_>, this: b::NodeId, point: super::types::DOMPointInit) -> b::Result<i32>;
+
 }
 
-impl<T: b::Host> SVGTextContentElementImpl for T {}
+fn op_get_number_of_chars<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getNumberOfChars"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        let result = <H as SVGTextContentElementImpl>::get_number_of_chars(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn op_get_computed_text_length<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getComputedTextLength"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        let result = <H as SVGTextContentElementImpl>::get_computed_text_length(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn op_get_sub_string_length<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getSubStringLength"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        b::glue::require_arguments(call, 2)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(1))?;
+        let result = <H as SVGTextContentElementImpl>::get_sub_string_length(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn op_get_start_position_of_char<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getStartPositionOfChar"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        let result = <H as SVGTextContentElementImpl>::get_start_position_of_char(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_get_end_position_of_char<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getEndPositionOfChar"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        let result = <H as SVGTextContentElementImpl>::get_end_position_of_char(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_get_extent_of_char<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getExtentOfChar"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        let result = <H as SVGTextContentElementImpl>::get_extent_of_char(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_get_rotation_of_char<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getRotationOfChar"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        let result = <H as SVGTextContentElementImpl>::get_rotation_of_char(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn op_get_char_num_at_position<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("SVGTextContentElement", "getCharNumAtPosition"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SVG_TEXT_CONTENT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::DOMPointInit::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::DOMPointInit::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as SVGTextContentElementImpl>::get_char_num_at_position(&mut b::Cx::new(rt, call, super::SVG_TEXT_CONTENT_ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
 
 /// Creates the interface object and the prototype of `SVGTextContentElement` in `realm`
 /// with their members (the parent's interface must exist).
@@ -19,6 +124,20 @@ pub fn define<H: SVGTextContentElementImpl>(rt: &mut swb_js::Runtime, realm: u32
     let interface = rt.begin_interface(realm, super::SVG_TEXT_CONTENT_ELEMENT)?;
     let target = interface.prototype;
     let _ = target;
+    rt.define_value(interface.object, "LENGTHADJUST_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "LENGTHADJUST_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "LENGTHADJUST_SPACING", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "LENGTHADJUST_SPACING", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "LENGTHADJUST_SPACINGANDGLYPHS", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "LENGTHADJUST_SPACINGANDGLYPHS", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
+    rt.define_method(realm, target, "getCharNumAtPosition", 0, op_get_char_num_at_position::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getComputedTextLength", 0, op_get_computed_text_length::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getEndPositionOfChar", 1, op_get_end_position_of_char::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getExtentOfChar", 1, op_get_extent_of_char::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getNumberOfChars", 0, op_get_number_of_chars::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getRotationOfChar", 1, op_get_rotation_of_char::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getStartPositionOfChar", 1, op_get_start_position_of_char::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getSubStringLength", 2, op_get_sub_string_length::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

@@ -1477,7 +1477,12 @@ impl Builder<'_> {
 
 /// The font smoothing of text in `color` (`-webkit-font-smoothing`).
 fn text_smoothing(style: &ComputedStyle, color: Rgba) -> Smoothing {
-    match style.font_smoothing {
+    smoothing_for(style.used_font_smoothing(), color)
+}
+
+/// The smoothing of text in `color` with the value `smoothing` of `-webkit-font-smoothing`.
+pub(crate) fn smoothing_for(smoothing: FontSmoothing, color: Rgba) -> Smoothing {
+    match smoothing {
         FontSmoothing::Auto | FontSmoothing::SubpixelAntialiased => {
             Smoothing::for_color(color.r, color.g, color.b)
         }

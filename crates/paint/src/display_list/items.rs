@@ -16,7 +16,7 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{BorderStyle, FillRule, Rgba, StrokeLinejoin};
-use swb_text::{FontId, Smoothing};
+use swb_text::{FontId, Smoothing, StrokeJoin};
 
 use crate::group_bounds::transform_ends;
 use crate::mask::MaskLayer;
@@ -93,6 +93,8 @@ pub enum DisplayItem {
         /// The font smoothing.
         smoothing: Smoothing,
     },
+    /// Glyphs of the text of inline SVG, which can be turned and stretched (ADR 0217).
+    SvgText(Arc<SvgText>),
     /// Draw an image scaled into `rect`, tiled as `tile` describes.
     Image {
         /// What to draw.
@@ -413,6 +415,9 @@ impl DisplayItem {
                 let used = crate::raster::used_stroke_width(*size, *width)?;
                 text_bounds(*origin, *size + 2.0 * used.max(0.0), glyphs)
             }
+            // One pixel more for the thicker outlines of macOS and the whole pixel that the
+            // pen goes to.
+            DisplayItem::SvgText(text) => Some(text.transform.map_rect(&text.ink).outset(1.0)),
             DisplayItem::Polyline { points, width, .. } => polyline_bounds(points, *width),
             // One pixel of margin for the anti-aliased edges.
             DisplayItem::Polygon { points, .. } => polyline_bounds(points, 0.5),
@@ -466,6 +471,28 @@ impl DisplayItem {
             other => other.bounds(),
         }
     }
+}
+
+/// Glyphs of the text of inline SVG ([`DisplayItem::SvgText`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgText {
+    /// From the space of the glyphs to the coordinates of the list.
+    pub transform: Matrix,
+    /// The font.
+    pub font: FontId,
+    /// The font size in the space of the glyphs.
+    pub size: f32,
+    /// The glyphs; their pen starts at the origin.
+    pub glyphs: Arc<[PositionedGlyph]>,
+    /// The width of the stroke around the glyphs, in their space, and its corners; `None`
+    /// for the fill.
+    pub stroke: Option<(f32, StrokeJoin)>,
+    /// What their outlines and the stroke are in, in their space.
+    pub ink: Rect,
+    /// The color.
+    pub color: Rgba,
+    /// The font smoothing.
+    pub smoothing: Smoothing,
 }
 
 /// The estimated area of a glyph run: glyphs extend at most one font size

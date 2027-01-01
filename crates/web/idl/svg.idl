@@ -3,7 +3,8 @@
 // https://www.w3.org/TR/SVG2/idl.html), copied on 2026-10-24. `SVGRect`
 // describes the members that Chromium 148 exposes (four `float`
 // attributes, measured with the probe tool); SVG 1.1 defined the
-// interface, SVG 2 replaced it with `DOMRect`.
+// interface, SVG 2 replaced it with `DOMRect`. So does `SVGPoint` (Chrome 159),
+// which SVG 2 replaced with `DOMPoint`; its `matrixTransform` is cut.
 //
 // This file includes material copied from Scalable Vector Graphics (SVG) 2,
 // https://www.w3.org/TR/SVG2/. Copyright © 2026 World Wide Web Consortium.
@@ -29,8 +30,7 @@
 //   the gradient, pattern, marker and text members, `pathLength`.
 // - Members that depend on layout or on geometry types that swb has not:
 //   `getCTM`, `getScreenCTM`, `getPointAtLength`, `isPointInFill`,
-//   `isPointInStroke`, the text measuring methods, `createSVGPoint` and
-//   the other factory methods of SVGSVGElement except `createSVGRect`,
+//   `isPointInStroke`, `createSVGPoint` and the other factory methods of SVGSVGElement except `createSVGRect`,
 //   `currentScale`, `currentTranslate`, `getIntersectionList` and its
 //   relatives, the redraw methods other than `forceRedraw` (a no-op since
 //   M17 step 3a; the SMIL probes test that it exists). `getBBox`,
@@ -144,6 +144,12 @@ interface SVGAnimateTransformElement : SVGAnimationElement {
 };
 
 [Exposed=Window]
+interface SVGPoint {
+  attribute float x;
+  attribute float y;
+};
+
+[Exposed=Window]
 interface SVGRect {
   attribute float x;
   attribute float y;
@@ -221,6 +227,18 @@ interface SVGPolygonElement : SVGGeometryElement {
 
 [Exposed=Window]
 interface SVGTextContentElement : SVGGraphicsElement {
+  const unsigned short LENGTHADJUST_UNKNOWN = 0;
+  const unsigned short LENGTHADJUST_SPACING = 1;
+  const unsigned short LENGTHADJUST_SPACINGANDGLYPHS = 2;
+
+  long getNumberOfChars();
+  float getComputedTextLength();
+  float getSubStringLength(unsigned long charnum, unsigned long nchars);
+  [NewObject] SVGPoint getStartPositionOfChar(unsigned long charnum);
+  [NewObject] SVGPoint getEndPositionOfChar(unsigned long charnum);
+  [NewObject] SVGRect getExtentOfChar(unsigned long charnum);
+  float getRotationOfChar(unsigned long charnum);
+  long getCharNumAtPosition(optional DOMPointInit point = {});
 };
 
 [Exposed=Window]
@@ -237,6 +255,12 @@ interface SVGTSpanElement : SVGTextPositioningElement {
 
 [Exposed=Window]
 interface SVGTextPathElement : SVGTextContentElement {
+  const unsigned short TEXTPATH_METHODTYPE_UNKNOWN = 0;
+  const unsigned short TEXTPATH_METHODTYPE_ALIGN = 1;
+  const unsigned short TEXTPATH_METHODTYPE_STRETCH = 2;
+  const unsigned short TEXTPATH_SPACINGTYPE_UNKNOWN = 0;
+  const unsigned short TEXTPATH_SPACINGTYPE_AUTO = 1;
+  const unsigned short TEXTPATH_SPACINGTYPE_EXACT = 2;
 };
 
 [Exposed=Window]

@@ -177,6 +177,9 @@ pub(crate) struct DeclarationBlock {
     /// True if a declaration's value has a container query unit (`cqw`
     /// ...), also inside a custom property or `var()` fallback (ADR 0038).
     pub(crate) uses_container_units: bool,
+    /// The component values of the declarations, for
+    /// [`compute_styles_within`](crate::compute_styles_within).
+    pub(crate) values: u32,
 }
 
 impl DeclarationBlock {
@@ -186,6 +189,10 @@ impl DeclarationBlock {
             uses_container_units: declarations
                 .iter()
                 .any(|d| crate::container::has_container_units(&d.value)),
+            values: declarations.iter().fold(0, |values, d| {
+                let count = crate::custom::measure(&d.value).steps();
+                u32::try_from(count).map_or(u32::MAX, |count| count.saturating_add(values))
+            }),
             ..DeclarationBlock::default()
         };
         for d in declarations {

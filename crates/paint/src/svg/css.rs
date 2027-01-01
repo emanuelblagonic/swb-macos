@@ -8,7 +8,12 @@
 //! copies a rule's declarations into every selector of a selector list,
 //! and it matches descendant combinators by backtracking: a selector with
 //! `k` descendant combinators can try every choice of `k` ancestors.
+//!
+//! The limits of the size count all the text that swb's own styles read
+//! ([`sheet_text`]), which is more: usvg stops at the first comment or element in a
+//! `<style>`. Those styles have a limit of their own for matching (`page.rs`).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use roxmltree::{Document, Node, NodeId};
@@ -40,6 +45,25 @@ pub(super) struct Css<'a> {
     pub(super) mentions_markers: bool,
 }
 
+/// The style sheet of a `<style>` element, as Chrome 159 reads it: the text directly in it, if
+/// its `type` is missing, empty or `text/css` without spaces around.
+pub(super) fn sheet_text<'a>(style: &Node<'a, '_>) -> Option<Cow<'a, str>> {
+    if !is_css(style.attribute("type")) {
+        return None;
+    }
+    let mut texts = (style.children().filter(Node::is_text)).filter_map(|n| n.text());
+    let first = texts.next().unwrap_or_default();
+    Some(match texts.next() {
+        None => Cow::Borrowed(first),
+        Some(second) => [first, second].into_iter().chain(texts).collect(),
+    })
+}
+
+/// True if a `<style>` element with this `type` is a style sheet.
+pub(super) fn is_css(kind: Option<&str>) -> bool {
+    kind.is_none_or(|kind| kind.is_empty() || kind.eq_ignore_ascii_case("text/css"))
+}
+
 /// Applies the style sheets of `xml` to its elements. `elements` and
 /// `depth` are the number of elements and the nesting depth of usvg's tree
 /// (with `<use>` copies).
@@ -49,31 +73,29 @@ pub(super) fn analyze<'a>(
     depth: f64,
     limits: &Limits,
 ) -> Result<Css<'a>, &'static str> {
-    let texts: Vec<&'a str> = xml
-        .descendants()
-        .filter(|n| {
-            n.is_element()
-                && n.tag_name().name() == "style"
-                && n.attribute("type").is_none_or(|t| t == "text/css")
-        })
-        .filter_map(|n| n.text())
-        .collect();
-    if texts.is_empty() {
+    let styles =
+        || (xml.descendants()).filter(|n| n.is_element() && n.tag_name().name() == "style");
+    let sheets: Vec<Cow<'_, str>> = styles().filter_map(|n| sheet_text(&n)).collect();
+    if sheets.is_empty() {
         return Ok(Css::default());
     }
-    let rules: f64 = texts.iter().map(|t| t.matches('{').count() as f64).sum();
-    let length: f64 = texts.iter().map(|t| t.len() as f64).sum();
+    let rules: f64 = sheets.iter().map(|t| t.matches('{').count() as f64).sum();
+    let length: f64 = sheets.iter().map(|t| t.len() as f64).sum();
     if rules * length > limits.parse {
         return Err("style sheets too large");
     }
     // An upper bound of the copies: selectors times declarations.
-    let copies: f64 = texts
+    let copies: f64 = sheets
         .iter()
         .map(|t| (t.matches(',').count() + 1) as f64 * (t.matches(';').count() + 1) as f64)
         .sum();
     if copies > limits.declarations {
         return Err("style sheets too large");
     }
+    let texts: Vec<&'a str> = styles()
+        .filter(|n| n.attribute("type").is_none_or(|t| t == "text/css"))
+        .filter_map(|n| n.text())
+        .collect();
     let mut sheet = StyleSheet::new();
     for text in &texts {
         sheet.parse_more(text);

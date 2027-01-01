@@ -169,6 +169,27 @@ pub fn compute_styles(
     compute_styles_with_options(doc, stylist, env, states, base_url, true, &sizes, None)
 }
 
+/// [`compute_styles`] for a document whose sheets must not take long (an SVG image, ADR
+/// 0217): the styles and the steps that they took, or `None` if they would take more than
+/// `most_steps`. A step is a rule that is tried on an element, an element that matching a
+/// selector looks at and a part of that selector, a declaration for an element and a component
+/// value in it, a component value that `var()` makes, a custom property that an element
+/// copies, or some bytes of text in a value or in the attributes of an element.
+pub fn compute_styles_within(
+    doc: &Document,
+    stylist: &Stylist,
+    env: &MediaEnvironment,
+    base_url: &Url,
+    most_steps: u64,
+) -> Option<(StyleMap, u64)> {
+    let (sizes, states) = (ContainerSizes::new(), ElementStates::default());
+    let state_set = StateSet::new(doc, &states);
+    let mut styler = Styler::new(doc, &state_set, stylist, env, base_url, true, &sizes, None);
+    styler.matching.most_steps = Some(most_steps);
+    let map = styler.run();
+    (!styler.is_over()).then(|| (map, styler.steps()))
+}
+
 /// [`compute_styles`] with the content boxes of the query containers from
 /// the last layout (ADR 0038). The result's
 /// [`StyleMap::container_log`] says what the styles read of them.
@@ -699,6 +720,18 @@ impl<'a> Styler<'a> {
         }
     }
 
+    /// The steps of [`compute_styles_within`] so far.
+    fn steps(&self) -> u64 {
+        self.matching
+            .steps
+            .saturating_add(self.cx.custom_pool.steps())
+    }
+
+    /// True once the styles take more steps than they may ([`compute_styles_within`]).
+    fn is_over(&self) -> bool {
+        (self.matching.most_steps).is_some_and(|most| self.steps() > most)
+    }
+
     fn run(&mut self) -> StyleMap {
         let mut map = StyleMap::with_capacity(self.doc.len());
         let Some(root) = self.doc.document_element() else {
@@ -735,6 +768,9 @@ impl<'a> Styler<'a> {
             let Some(el) = DomElement::new(self.doc, node, self.states) else {
                 continue;
             };
+            if self.is_over() {
+                return map;
+            }
             let is_root = node == root;
             self.scope = scope;
             self.containers.take_read();
@@ -1244,6 +1280,14 @@ impl<'a> Styler<'a> {
             width: self.cx.env.viewport_width,
             height: self.cx.env.viewport_height,
         };
+        if self.matching.most_steps.is_some() {
+            let blocks = (rules.document.iter()).map(|&i| &*self.cx.stylist.rule(i).block);
+            let steps = (blocks.chain(extra.style_attribute))
+                .map(|b| (b.normal.len() + b.important.len()) as u64 + u64::from(b.values));
+            let attributes = element.into_iter().flat_map(ElementData::attributes);
+            let text = attributes.map(|a| a.value.len() as u64).sum::<u64>();
+            self.matching.steps += steps.sum::<u64>() + text / 64;
+        }
         if let Some((owner, _)) = owner {
             self.note_first_style(owner);
         }
@@ -2254,6 +2298,8 @@ fn compute(
             apply_winner(id, &ccx, &mut style);
         }
     }
+    cx.custom_pool
+        .count(resolved.steps + keyframe_resolved.steps);
     finish_computed(cx, parent, &mut style);
     crate::set_keywords::apply(winners.keywords.as_deref(), parent, &mut style);
     style
@@ -2294,6 +2340,8 @@ fn finish_computed(cx: &CascadeContext<'_>, parent: &ComputedStyle, style: &mut 
 #[derive(Default)]
 struct ResolvedVariables {
     entries: Vec<ResolvedEntry>,
+    /// The component values that their substitution made.
+    steps: u64,
 }
 
 struct ResolvedEntry {
@@ -2325,7 +2373,8 @@ impl ResolvedVariables {
             i
         } else {
             let mut depends = None;
-            let resolved = substitute(&unparsed.tokens, custom).and_then(|tokens| {
+            let tokens = substitute(&unparsed.tokens, custom, &mut self.steps);
+            let resolved = tokens.and_then(|tokens| {
                 if let Some(k) = CssWideKeyword::from_value(&tokens) {
                     return Some(Resolved::CssWide(k));
                 }

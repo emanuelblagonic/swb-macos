@@ -27,12 +27,13 @@
 use std::sync::Arc;
 
 use swb_layout::svg::{
-    ClipPath, ClipRegion, SvgContent, SvgDrawItem, SvgFilter, SvgImage, SvgMaskLayer,
+    ClipPath, ClipRegion, HitShape, SvgContent, SvgDrawItem, SvgFilter, SvgGlyphs, SvgImage,
+    SvgMaskLayer,
 };
-use swb_layout::{GroupTransform, Matrix, Rect, Size};
+use swb_layout::{GroupTransform, Matrix, Point, PositionedGlyph, Rect, Size};
 use swb_style::{ComputedStyle, FilterFunction, FilterGraph};
 
-use crate::display_list::{DisplayItem, ImageRef, path_bounds};
+use crate::display_list::{DisplayItem, ImageRef, SvgText, path_bounds, smoothing_for};
 use crate::group_bounds::{finish_groups, union_areas};
 use crate::mask::{MaskLayer, MaskLayerImage};
 use crate::rope::ItemRope;
@@ -193,19 +194,27 @@ fn convert(
                 stroke,
                 anti_alias,
             },
+            SvgDrawItem::Text(run) => {
+                glyphs(&run, origin, push);
+                continue;
+            }
             SvgDrawItem::Image(image) => {
                 picture(&image, origin, push);
                 continue;
             }
-            SvgDrawItem::Hit(hit) => DisplayItem::HitShape {
-                node: hit.node,
-                path: Arc::clone(&hit.path),
-                transform: origin.multiply(&hit.transform),
-                fill: hit.fill,
-                stroke_width: hit.stroke_width,
-            },
+            SvgDrawItem::Hit(hit) => hit_shape(&hit, origin),
         };
         push(next);
+    }
+}
+
+fn hit_shape(hit: &HitShape, origin: &Matrix) -> DisplayItem {
+    DisplayItem::HitShape {
+        node: hit.node,
+        path: Arc::clone(&hit.path),
+        transform: origin.multiply(&hit.transform),
+        fill: hit.fill,
+        stroke_width: hit.stroke_width,
     }
 }
 
@@ -269,6 +278,58 @@ fn picture(image: &SvgImage, origin: &Matrix, push: &mut dyn FnMut(DisplayItem))
     };
     push(transform_group(total.multiply(&unscaled)));
     push(item(&scaled));
+    push(DisplayItem::PopTransform);
+}
+
+/// Gives the items of glyphs to `push`. Pictures have the size that the matrix gives them;
+/// those that are turned or stretched are in a transform group.
+fn glyphs(run: &SvgGlyphs, origin: &Matrix, push: &mut dyn FnMut(DisplayItem)) {
+    let total = origin.multiply(&run.transform);
+    if let Some(ink) = run.ink {
+        push(DisplayItem::SvgText(Arc::new(SvgText {
+            transform: total,
+            font: run.font,
+            size: run.size,
+            glyphs: Arc::clone(&run.glyphs),
+            stroke: run.stroke,
+            ink,
+            color: run.color,
+            smoothing: smoothing_for(run.smoothing, run.color),
+        })));
+        return;
+    }
+    let item = |scale: f32, at: Point| {
+        let glyphs = if scale == 1.0 {
+            Arc::clone(&run.glyphs)
+        } else {
+            let scaled = |g: &PositionedGlyph| PositionedGlyph {
+                id: g.id,
+                x: g.x * scale,
+                y: g.y * scale,
+            };
+            run.glyphs.iter().map(scaled).collect()
+        };
+        DisplayItem::Text {
+            origin: at,
+            font: run.font,
+            size: run.size * scale,
+            glyphs,
+            color: run.color,
+            smoothing: smoothing_for(run.smoothing, run.color),
+        }
+    };
+    let Matrix { a, b, c, d, .. } = total;
+    if b == 0.0 && c == 0.0 && a > 0.0 && (a - d).abs() <= a * 1e-4 {
+        push(item(a, Point::new(total.e, total.f)));
+        return;
+    }
+    // The group has the resolution of the list: the scale stays inside.
+    let scale = a.hypot(b).max(c.hypot(d));
+    let Some(unscaled) = Matrix::new(scale, 0.0, 0.0, scale, 0.0, 0.0).invert() else {
+        return;
+    };
+    push(transform_group(total.multiply(&unscaled)));
+    push(item(scale, Point::default()));
     push(DisplayItem::PopTransform);
 }
 

@@ -88,6 +88,9 @@ impl<'a> Styler<'a> {
         // `use` element should).
         self.containers.leave_all();
         while let Some(pending) = queue.pop_front() {
+            if self.is_over() {
+                break;
+            }
             if budget == 0 {
                 log::warn!(
                     "SVG: more than {MAX_INSTANCE_ELEMENTS} elements in the instances of `use` \
@@ -180,7 +183,7 @@ impl<'a> Styler<'a> {
             vec![(target, Arc::clone(parent), None)];
         let mut children = Vec::new();
         while let Some((node, parent, layout_parent)) = stack.pop() {
-            if *budget == 0 {
+            if *budget == 0 || self.is_over() {
                 return uses;
             }
             let Some(el) = DomElement::new(self.doc, node, self.states) else {

@@ -50,10 +50,9 @@ const PIXEL_TOLERANCE: i32 = 56;
 const NUMBER_TOLERANCE: f64 = 0.06;
 
 /// The largest difference of a number of a box (`getBBox()`,
-/// `getBoundingClientRect()`): the height of a text box differs by up to 1
-/// from Chromium's where a glyph reaches below the descent, and widths by
-/// up to 1 where the last glyph overhangs.
-const BOX_TOLERANCE: f64 = 1.05;
+/// `getBoundingClientRect()`): Chromium on Linux rounds the ink of a glyph, which can reach
+/// out of its box, to whole pixels.
+const BOX_TOLERANCE: f64 = 1.0;
 
 /// The largest relative difference of the ink of a row, for the dashes
 /// (exact shapes) and for text (glyph rasterization: swb's text has about 2
@@ -66,29 +65,7 @@ const INK_FLOOR: f64 = 0.5;
 /// The rows where swb departs from Chromium on purpose: (case, row, why).
 /// The row is not compared.
 const DEPARTURES: &[(&str, usize, &str)] = &[
-    // The text API of `SVGTextContentElement` is not implemented.
-    ("text-anchor-start", 2, "getComputedTextLength() is missing"),
-    (
-        "text-anchor-middle",
-        2,
-        "getComputedTextLength() is missing",
-    ),
-    ("text-anchor-end", 2, "getComputedTextLength() is missing"),
-    (
-        "text-letter-word-spacing",
-        2,
-        "getComputedTextLength() is missing",
-    ),
-    ("text-whitespace", 2, "getComputedTextLength() is missing"),
-    ("text-kerning", 1, "getComputedTextLength() is missing"),
-    ("viewbox-scaling", 3, "getComputedTextLength() is missing"),
-    ("text-x-y-lists", 2, "getStartPositionOfChar() is missing"),
-    (
-        "text-empty-and-entities",
-        2,
-        "getNumberOfChars() is missing",
-    ),
-    ("text-api", 0, "the text API is missing"),
+    // Circles.
     (
         "clock-ring-circumference-api",
         0,
@@ -99,91 +76,6 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         1,
         "getPointAtLength() is missing",
     ),
-    // Properties that swb does not have.
-    (
-        "text-anchor-rtl",
-        0,
-        "`direction: rtl` does not reverse the anchor",
-    ),
-    (
-        "text-anchor-rtl",
-        1,
-        "`direction: rtl` does not reverse the anchor",
-    ),
-    (
-        "text-decoration",
-        0,
-        "text decoration is not drawn in SVG text",
-    ),
-    (
-        "text-rotate-attr",
-        0,
-        "the `rotate` attribute of text is not supported",
-    ),
-    (
-        "text-rotate-attr",
-        1,
-        "the `rotate` attribute of text is not supported",
-    ),
-    (
-        "text-computed-properties",
-        0,
-        "`alignment-baseline`, `baseline-shift`, `text-rendering` and `writing-mode` are not properties of swb",
-    ),
-    (
-        "alignment-baseline-and-shift",
-        0,
-        "`alignment-baseline` and `baseline-shift` are not supported",
-    ),
-    (
-        "alignment-baseline-and-shift",
-        1,
-        "`alignment-baseline` and `baseline-shift` are not supported; a `<tspan>` has no box",
-    ),
-    ("text-tspan-styles", 1, "a `<tspan>` has no box"),
-    // The baseline of a text.
-    (
-        "dominant-baseline-inherited",
-        0,
-        "`dominant-baseline` of a `<tspan>` is not used: the first piece gives the baseline of the whole text",
-    ),
-    (
-        "dominant-baseline-inherited",
-        1,
-        "`dominant-baseline` of a `<tspan>` is not used",
-    ),
-    (
-        "dominant-baseline-multiline-tspan",
-        0,
-        "the baseline of a text with spans of several sizes is that of the first span",
-    ),
-    (
-        "dominant-baseline-multiline-tspan",
-        1,
-        "the baseline of a text with spans of several sizes is that of the first span",
-    ),
-    // Rasterization and metrics.
-    (
-        "dominant-baseline-sizes",
-        0,
-        "text of 10 px: swb's unhinted outline has a row more of faint ink",
-    ),
-    (
-        "dominant-baseline-sizes",
-        1,
-        "text of 13 px: swb's unhinted outline has a row more of faint ink (4.2 % more ink; hidden by the old floor of 2 units)",
-    ),
-    (
-        "font-css",
-        1,
-        "the box of Chromium includes the overhang of the ink of an italic glyph (+1.4 px); swb's is the advance",
-    ),
-    (
-        "viewbox-scaling",
-        1,
-        "Chromium measures the font at the scaled size (the metrics round at the device size)",
-    ),
-    // The end of a dash on a circle.
     (
         "clock-ring-r110-fraction-0_25",
         0,

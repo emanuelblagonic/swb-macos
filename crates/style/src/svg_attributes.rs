@@ -44,6 +44,8 @@ use crate::values::{Length, SpecifiedLengthPercentage as Lp};
 
 /// The presentation attributes that map to the property of the same name.
 const PROPERTY_ATTRIBUTES: &[&str] = &[
+    "alignment-baseline",
+    "baseline-shift",
     "clip",
     "clip-path",
     "clip-rule",
@@ -131,11 +133,22 @@ pub(crate) fn collect_svg_hints(
         ..cx.clone()
     };
     for attr in e.attributes() {
+        let name = &*attr.name.local;
+        let value = &*attr.value;
+        if attr.name.ns == swb_dom::ns!(xml) && name == "space" {
+            if matches!(&**e.local_name(), "text" | "tspan" | "textPath") {
+                // Measured in Chrome 159: a declaration, and any other value is
+                // `default`.
+                let preserved = value == "preserve";
+                let value = if preserved { "pre" } else { "nowrap" };
+                let tokens: Vec<ComponentValue> = parse_component_values(value);
+                parse_declaration("white-space", &tokens, &cx, out);
+            }
+            continue;
+        }
         if attr.name.ns != swb_dom::ns!() {
             continue;
         }
-        let name = &*attr.name.local;
-        let value = &*attr.value;
         if is_presentation_attribute(name) {
             declare_presentation(name, value, &cx, out);
         } else if name == "transform" {
@@ -476,18 +489,18 @@ mod tests {
             map.get(node).expect("a style").clone()
         };
         let t = style("t");
-        // `text-anchor` and the font properties are inherited,
-        // `dominant-baseline` and `vector-effect` are not.
+        // `text-anchor`, `dominant-baseline` and the font properties are inherited,
+        // `vector-effect` is not.
         assert_eq!(t.text_anchor, TextAnchor::Middle);
-        assert_eq!(t.dominant_baseline, DominantBaseline::Auto);
+        assert_eq!(t.dominant_baseline, DominantBaseline::Middle);
         assert_eq!(t.vector_effect, VectorEffect::NonScalingStroke);
         assert_eq!((t.font_size, t.letter_spacing), (13.0, 2.0));
         assert_eq!(t.font_weight, 700.0);
         assert_eq!(style("s").dominant_baseline, DominantBaseline::Middle);
-        // `text-top` is not a value (Chromium 148 computes `auto`); a font
-        // size that is not a length is ignored.
+        // `text-top` is not a value and a font size that is not a length is ignored:
+        // the inherited values stay.
         let u = style("u");
-        assert_eq!(u.dominant_baseline, DominantBaseline::Auto);
+        assert_eq!(u.dominant_baseline, DominantBaseline::Middle);
         assert_eq!(u.font_size, 13.0);
     }
 

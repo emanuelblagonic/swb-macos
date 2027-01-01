@@ -106,6 +106,7 @@ impl PartialEq for DisplayItem {
                     && smoothing == sm2
                     && same(glyphs, g2)
             }
+            (D::SvgText(a), D::SvgText(b)) => same(a, b),
             (
                 D::Image {
                     image,

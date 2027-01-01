@@ -19,6 +19,7 @@ use super::specified::{
     SpecifiedFontSize, SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPosition, SpecifiedSize,
     SpecifiedTextAlign, SpecifiedVerticalAlign,
 };
+use super::svg::BaselineShift;
 use super::svg_geometry::PathValue;
 use super::transform::{SpecifiedClip, SpecifiedTransform, SpecifiedTransformOrigin};
 use crate::ComputedStyle;
@@ -30,24 +31,24 @@ use crate::animation::{Easing, FillMode, PlaybackDirection, Time};
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
-    Alignment, Appearance, AspectRatio, BackfaceVisibility, BackgroundAttachment, BackgroundBox,
-    BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
-    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color,
-    ColorInterpolationFilters, ColumnFill, ColumnSpan, CompositeOperator, Contain, ContainerName,
-    ContainerType, ContentVisibility, CornerShape, CounterList, Cursor, Direction, Display,
-    DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection, FlexWrap, Float,
-    FontFamily, FontKerning, FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps,
-    FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine,
-    GridTemplateAreas, Hyphens, ImageRendering, Interactivity, InterpolateSize, Isolation,
-    LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode, MaskType, MixBlendMode,
-    ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior,
-    PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize, Rotate, Scale,
-    ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop,
-    SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize,
-    StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor,
-    TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust,
-    TextTransform, TextWrapStyle, TransformBox, TransformStyle, TreeReference, UnicodeBidi,
-    UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
+    Alignment, AlignmentBaseline, Appearance, AspectRatio, BackfaceVisibility,
+    BackgroundAttachment, BackgroundBox, BackgroundRepeatKeyword, BorderCollapse,
+    BorderImageRepeat, BorderImageSlice, BorderStyle, BoxOrient, BoxSizing, BreakBetween,
+    BreakInside, CaptionSide, Clear, Color, ColorInterpolationFilters, ColumnFill, ColumnSpan,
+    CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility, CornerShape,
+    CounterList, Cursor, Direction, Display, DominantBaseline, EmptyCells, FieldSizing, FillRule,
+    FlexDirection, FlexWrap, Float, FontFamily, FontKerning, FontOpticalSizing, FontSmoothing,
+    FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust,
+    GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, ImageRendering, Interactivity,
+    InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode,
+    MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap,
+    Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes,
+    Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering,
+    SnapAlign, SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
+    SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
+    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
+    TextSizeAdjust, TextTransform, TextWrapStyle, TransformBox, TransformStyle, TreeReference,
+    UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -516,7 +517,7 @@ longhands! {
     ContainIntrinsicHeight "contain-intrinsic-height" reset contain_intrinsic_height: SpecifiedContainIntrinsic;
     ObjectFit "object-fit" reset object_fit: ObjectFit;
     MixBlendMode "mix-blend-mode" reset mix_blend_mode: MixBlendMode;
-    DominantBaseline "dominant-baseline" reset dominant_baseline: DominantBaseline;
+    DominantBaseline "dominant-baseline" inherited dominant_baseline: DominantBaseline;
     VectorEffect "vector-effect" reset vector_effect: VectorEffect;
     Resize "resize" reset resize: Resize;
     ScrollbarWidth "scrollbar-width" reset scrollbar_width: ScrollbarWidth;
@@ -617,6 +618,8 @@ longhands! {
     StopColor "stop-color" reset rare stop_color: Color;
     StopOpacity "stop-opacity" reset rare stop_opacity: f32;
     MaskType "mask-type" reset rare mask_type: MaskType;
+    BaselineShift "baseline-shift" reset rare baseline_shift: BaselineShift<Lp>;
+    AlignmentBaseline "alignment-baseline" reset rare alignment_baseline: AlignmentBaseline;
     FloodColor "flood-color" reset rare flood_color: Color;
     FloodOpacity "flood-opacity" reset rare flood_opacity: f32;
     LightingColor "lighting-color" reset rare lighting_color: Color;

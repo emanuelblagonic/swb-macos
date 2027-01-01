@@ -37,7 +37,7 @@ use crate::access::{Access, ImageKey};
 use crate::image_decode::{self, DecodedFile};
 use crate::image_source;
 use crate::resources::{AutoSizes, ImageState, Images, Pending, Requests};
-use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source, web_font_face};
+use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source};
 
 /// The image elements whose source a script wrote since the last selection.
 #[derive(Clone, Copy)]
@@ -561,7 +561,7 @@ impl DocumentState {
         let faces = stylist
             .font_faces(&env)
             .into_iter()
-            .map(web_font_face)
+            .map(swb_layout::web_font_face)
             .collect();
         fonts.set_web_fonts(faces);
         self.web_fonts

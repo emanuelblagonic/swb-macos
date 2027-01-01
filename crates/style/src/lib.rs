@@ -84,7 +84,7 @@ pub use cascade::targeted::{
 pub use cascade::{
     TransitionInputs, compute_element_styles_animated, compute_pseudo_element_style_animated,
     compute_styles, compute_styles_animated, compute_styles_reusing,
-    compute_styles_with_containers, sweep_animations,
+    compute_styles_with_containers, compute_styles_within, sweep_animations,
 };
 pub use color_scheme::{parse_meta_color_scheme, used_color_scheme};
 pub use computed::ComputedStyle;
@@ -107,6 +107,7 @@ pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properti
 pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use properties::rare::{RareInherited, RareStyle, SnapType};
+pub use properties::svg::BaselineShift;
 pub use properties::svg_geometry::{PathValue, SvgGeometry};
 pub use query::{Matcher, parse_selectors};
 pub use registered::LastRegistry;

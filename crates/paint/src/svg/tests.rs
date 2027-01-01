@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use swb_text::FontContext;
+
 use super::*;
 
 fn svg(attributes: &str, content: &str) -> String {
@@ -81,7 +83,9 @@ fn zero_negative_and_huge_sizes() {
         let image = decode(svg(&format!(r#"width="{width}" height="20""#), "").as_bytes()).unwrap();
         assert_eq!(image.natural_size(), sized(Some(0.0), Some(20.0), None));
         let size = IntSize::from_wh(10, 10).unwrap();
-        let pixmap = image.render(size, (10.0, 10.0)).unwrap();
+        let pixmap = image
+            .render(size, (10.0, 10.0), &FontContext::empty().glyphs())
+            .unwrap();
         assert!(pixmap.data().iter().all(|&b| b == 0));
     }
     // Huge sizes are clamped like layout lengths; rendering is bounded by
@@ -98,7 +102,11 @@ fn zero_negative_and_huge_sizes() {
     assert_eq!(huge.natural_size().width, Some(max));
     assert_eq!(huge.natural_size().height, Some(max));
     let pixmap = huge
-        .render(IntSize::from_wh(4, 4).unwrap(), (4.0, 4.0))
+        .render(
+            IntSize::from_wh(4, 4).unwrap(),
+            (4.0, 4.0),
+            &FontContext::empty().glyphs(),
+        )
         .unwrap();
     assert_eq!(
         pixmap.pixel(2, 2).map(tiny_skia::PremultipliedColorU8::red),
@@ -207,7 +215,11 @@ fn deep_nesting_fits_a_small_stack() {
         .stack_size(2 * 1024 * 1024)
         .spawn(move || {
             let image = decode(source.as_bytes()).unwrap();
-            let pixmap = image.render(IntSize::from_wh(8, 8).unwrap(), (8.0, 8.0));
+            let pixmap = image.render(
+                IntSize::from_wh(8, 8).unwrap(),
+                (8.0, 8.0),
+                &FontContext::empty().glyphs(),
+            );
             assert!(pixmap.is_some());
         })
         .unwrap()
@@ -227,6 +239,7 @@ fn render(source: &str, width: u32, height: u32) -> Pixmap {
         .render(
             IntSize::from_wh(width, height).unwrap(),
             (width as f32, height as f32),
+            &FontContext::empty().glyphs(),
         )
         .unwrap()
 }
@@ -312,7 +325,11 @@ fn renders_at_device_resolution() {
     let source = svg(r#"viewBox="0 0 10 10""#, r#"<circle cx="5" cy="5" r="5"/>"#);
     let image = decode(source.as_bytes()).unwrap();
     let pixmap = image
-        .render(IntSize::from_wh(30, 30).unwrap(), (10.0, 10.0))
+        .render(
+            IntSize::from_wh(30, 30).unwrap(),
+            (10.0, 10.0),
+            &FontContext::empty().glyphs(),
+        )
         .unwrap();
     assert_eq!(bounds(&pixmap, |c| c.3 > 128), Some((0, 0, 30, 30)));
     assert_eq!(pixel(&pixmap, 15, 15), BLACK);
@@ -476,7 +493,11 @@ fn expensive_renderings_get_a_lower_resolution() {
     );
     let image = decode(tile.as_bytes()).unwrap();
     let pixmap = image
-        .render(IntSize::from_wh(10, 10).unwrap(), (10.0, 10.0))
+        .render(
+            IntSize::from_wh(10, 10).unwrap(),
+            (10.0, 10.0),
+            &FontContext::empty().glyphs(),
+        )
         .unwrap();
     assert_eq!((pixmap.width(), pixmap.height()), (1, 1));
 }
@@ -631,7 +652,11 @@ fn reference_chains_fit_a_small_stack() {
             ] {
                 let image =
                     decode(chain(kind, links).as_bytes()).unwrap_or_else(|e| panic!("{kind}: {e}"));
-                let pixmap = image.render(IntSize::from_wh(8, 8).unwrap(), (8.0, 8.0));
+                let pixmap = image.render(
+                    IntSize::from_wh(8, 8).unwrap(),
+                    (8.0, 8.0),
+                    &FontContext::empty().glyphs(),
+                );
                 assert!(pixmap.is_some(), "{kind}");
                 assert!(decode(chain(kind, 1000).as_bytes()).is_err(), "{kind}");
             }
@@ -667,6 +692,7 @@ fn the_budget_is_taken_only_if_it_suffices() {
         elements: 10.0,
         segments: 10.0,
         raster_pixels: 100.0,
+        needs: needs::Needs::NONE,
     }));
     assert!(take(&budget, 5.0, 5.0, 60.0));
     assert!(!take(&budget, 0.0, 0.0, 60.0));

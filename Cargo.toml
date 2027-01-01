@@ -153,6 +153,8 @@ resvg = { version = "=0.48.1", default-features = false, features = ["raster-ima
 roxmltree = "=0.21.1"
 simplecss = "=0.2.2"
 svgtypes = "=0.16.1"
+# The `data:` URLs in SVG images that swb draws (ADR 0217); usvg uses it too.
+data-url = "0.3.2"
 tiny-skia = "0.12"
 usvg = { version = "=0.48.1", default-features = false }
 

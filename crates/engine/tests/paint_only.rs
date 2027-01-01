@@ -476,6 +476,17 @@ fn svg_with_structure_changes_lays_out() {
                 "<svg width=100 height=100><clipPath id=c><path d='M0 0H50V50z'/></clipPath>\
                  <rect width=80 height=80 fill='#0a0' clip-path='url(#c)'/></svg>"
             ),
+            // The text holds the lines of the elements around it, and the path that it is on.
+            page!(
+                "svg{display:block} svg:hover g{text-decoration:underline}",
+                "<svg width=100 height=100><g><text x=10 y=30>Text</text></g></svg>"
+            ),
+            page!(
+                "svg{display:block} path{transform:translateY(5px)} \
+                 svg:hover path{transform:translateY(20px)}",
+                "<svg width=100 height=100><defs><path id=p d='M0 30H90'/></defs>\
+                 <text><textPath href='#p'>Text</textPath></text></svg>"
+            ),
         ] {
             let outcome = run(html, &hover_steps());
             assert_eq!(outcome.refreshes, 0, "{html}: a refresh ran");

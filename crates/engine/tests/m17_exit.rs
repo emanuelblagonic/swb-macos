@@ -704,7 +704,18 @@ mod guards {
         );
         assert_eq!(cases.len(), 19);
         let (text, _) = hostile_functions("tools/swbtools/hostile_cases/svg_text.py", "svg_text_");
-        assert_eq!(text.len(), 7, "the seven text cases of step 2: {text:?}");
+        // The seven text cases of step 2; later steps added others.
+        for case in [
+            "svg_text_many_elements",
+            "svg_text_very_long",
+            "svg_text_huge_font_sizes",
+            "svg_text_position_lists",
+            "svg_text_deep_tspans",
+            "svg_text_tiny_dashes",
+            "svg_text_outline_budget",
+        ] {
+            assert!(text.iter().any(|name| name == case), "{case} is missing");
+        }
     }
 
     /// An entry of the step 1 list of hostile cases (`docs/milestone-records.md`, M17 "Step 1

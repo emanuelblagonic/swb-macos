@@ -29,23 +29,29 @@
 //!   concrete size, and the other axis is not scaled (measured with
 //!   Chromium 148). The root viewport clips the content.
 //!
-//! Deliberate deviations: `<text>` is not drawn (no fonts, see ADR 0011);
-//! only UTF-8 sources are accepted; percentages in an SVG image without
-//! `viewBox` and with a percentage or missing size resolve against 300×150,
-//! not against the concrete size; `ex` is half an `em`.
+//! An image that usvg cannot draw as a browser does, such as one with text, is
+//! drawn by swb itself ([`page`], ADR 0217); it passes the limits above first.
+//!
+//! Deliberate deviations: only UTF-8 sources are accepted; and for the images of
+//! usvg, percentages without `viewBox` and with a percentage or missing size
+//! resolve against 300×150, not against the concrete size; `ex` is half an `em`.
 
 mod cache;
 pub(crate) mod cost;
 mod css;
 mod entities;
 mod expansion;
+mod needs;
+mod page;
+mod paint_work;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use svgtypes::{Align, LengthUnit};
 use swb_layout::{DEFAULT_OBJECT_SIZE, NaturalSize};
+use swb_text::Glyphs;
 use tiny_skia::{IntSize, NonZeroRect, Pixmap, Transform};
 
 pub(crate) use cache::FrameBudget;
@@ -84,6 +90,7 @@ const BUDGET: Budget = Budget {
     elements: 200_000.0,
     segments: 2_000_000.0,
     raster_pixels: 16.0 * 1024.0 * 1024.0,
+    needs: needs::Needs::NONE,
 };
 
 /// The maximum number of levels of SVG images in `data:` URLs inside an SVG
@@ -126,6 +133,8 @@ pub(crate) struct SvgImage {
     /// into the size usvg computed for the root. `None` without a
     /// `viewBox` or a tree.
     root_mapping: Option<Mapping>,
+    /// The image as a document that swb draws, if usvg cannot draw all of it.
+    page: Option<page::Page>,
     /// The estimated cost of a rendering.
     cost: cost::Cost,
     /// Identifies the image in a [`VectorCache`].
@@ -140,15 +149,36 @@ pub(crate) fn decode(data: &[u8]) -> Result<SvgImage, ImageError> {
 
 /// Parses SVG data. Counting the spans of its paths takes from `counting`.
 pub(crate) fn decode_counting(data: &[u8], counting: &CountBudget) -> Result<SvgImage, ImageError> {
-    let budget = Arc::new(Mutex::new(BUDGET));
-    let converted = convert(data, 0, CONVERSION_LIMITS.depth, &budget)?;
+    decode_nested(data, counting, 0, &Arc::new(Mutex::new(BUDGET)))
+}
+
+/// [`decode_counting`] for an image in `nesting` SVG images, which share `budget`.
+fn decode_nested(
+    data: &[u8],
+    counting: &CountBudget,
+    nesting: u32,
+    budget: &SharedBudget,
+) -> Result<SvgImage, ImageError> {
+    let before = *lock(budget);
+    let converted = convert(data, nesting, CONVERSION_LIMITS.depth, budget)?;
+    let used = before.without(&lock(budget));
     let tree = converted.tree;
-    let cost = tree
+    let mut cost = tree
         .as_ref()
         .map(|tree| cost::estimate(tree, counting))
         .unwrap_or_default();
     if cost.fixed > MAX_RENDER_WORK {
         return Err(ImageError::Svg("too expensive to render".into()));
+    }
+    let mut page = None;
+    if let (Some(_), Some((page_work, each_pixel))) = (&tree, needs::work(&used)) {
+        if cost.fixed + page_work <= MAX_RENDER_WORK {
+            cost.fixed += page_work;
+            cost.linear += each_pixel;
+            page = Some(page::Page::new(source_text(data)?, nesting, used));
+        } else {
+            log::warn!("SVG image: too much text; it is not drawn");
+        }
     }
     let root_mapping = match (&tree, &converted.view_box) {
         (Some(tree), Some(view_box)) => Some(view_box.mapping(
@@ -163,6 +193,7 @@ pub(crate) fn decode_counting(data: &[u8], counting: &CountBudget) -> Result<Svg
         natural: converted.natural,
         view_box: converted.view_box,
         root_mapping,
+        page,
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
     })
 }
@@ -176,20 +207,39 @@ struct Budget {
     segments: f64,
     /// Pixels of embedded raster images, with copies.
     raster_pixels: f64,
+    /// What the images need a [`page::Page`] for. This grows.
+    needs: needs::Needs,
+}
+
+impl Budget {
+    /// What is used of this budget once `left` is left of it.
+    fn without(&self, left: &Budget) -> Budget {
+        Budget {
+            elements: self.elements - left.elements,
+            segments: self.segments - left.segments,
+            raster_pixels: self.raster_pixels - left.raster_pixels,
+            needs: left.needs.without(&self.needs),
+        }
+    }
 }
 
 /// A budget shared by the conversion of an image and of the images
 /// embedded in it (usvg converts an `<image>` again for every copy).
 type SharedBudget = Arc<Mutex<Budget>>;
 
+fn lock(budget: &SharedBudget) -> MutexGuard<'_, Budget> {
+    budget.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Takes `elements`, `segments` and `raster_pixels` from the budget, or
 /// returns false (and takes nothing) if it does not have them.
 fn take(budget: &SharedBudget, elements: f64, segments: f64, raster_pixels: f64) -> bool {
-    let mut budget = budget.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut budget = lock(budget);
     let left = Budget {
         elements: budget.elements - elements,
         segments: budget.segments - segments,
         raster_pixels: budget.raster_pixels - raster_pixels,
+        needs: budget.needs,
     };
     let enough = left.elements >= 0.0 && left.segments >= 0.0 && left.raster_pixels >= 0.0;
     if enough {
@@ -229,6 +279,7 @@ fn convert(
     if !take(budget, usage.elements, usage.segments, 0.0) {
         return Err(ImageError::Svg("too many elements or path segments".into()));
     }
+    lock(budget).needs.add(&needs::Needs::of(&xml, nesting));
     let (natural, view_box) = natural_size(root);
     // Embedded images are converted inside this conversion, so their depth
     // adds to this document's.
@@ -262,11 +313,24 @@ impl SvgImage {
     /// Renders the image for a concrete object size of `concrete` CSS px
     /// into a new pixmap of `size` pixels. If that would exceed the
     /// rendering budget, the pixmap is smaller (the drawing scales it up);
-    /// if even one pixel would, the pixmap is one transparent pixel.
-    pub(crate) fn render(&self, size: IntSize, concrete: (f32, f32)) -> Option<Pixmap> {
+    /// if even one pixel would, the pixmap is one transparent pixel. `glyphs`
+    /// are those of the page that shows the image.
+    pub(crate) fn render(
+        &self,
+        size: IntSize,
+        concrete: (f32, f32),
+        glyphs: &Glyphs<'_>,
+    ) -> Option<Pixmap> {
         let (Some(tree), Some((size, content))) = (&self.tree, self.plan(size, concrete)) else {
             return Pixmap::new(1, 1);
         };
+        if let Some(page) = &self.page {
+            let natural = self.stretched_size(concrete);
+            let work = self.render_work(size, concrete);
+            if let Some(pixmap) = page.draw(size, (concrete, natural), work, glyphs) {
+                return Some(pixmap);
+            }
+        }
         let mut pixmap = Pixmap::new(size.width(), size.height())?;
         let to_pixels = Transform::from_scale(
             size.width() as f32 / concrete.0,
@@ -281,6 +345,17 @@ impl SvgImage {
             return Pixmap::new(1, 1);
         }
         Some(pixmap)
+    }
+
+    /// What an image without a `viewBox` shows in an object of `concrete` CSS px: its natural
+    /// size, stretched. `None` with a `viewBox`.
+    fn stretched_size(&self, (width, height): (f32, f32)) -> Option<(f32, f32)> {
+        let side =
+            |natural: Option<f32>, concrete| natural.filter(|n| *n > 0.0).unwrap_or(concrete);
+        (self.view_box.is_none()).then_some((
+            side(self.natural.width, width),
+            side(self.natural.height, height),
+        ))
     }
 
     /// The estimated work of `render(size, concrete)` (see [`cost`]).

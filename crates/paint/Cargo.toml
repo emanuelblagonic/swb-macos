@@ -12,11 +12,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+data-url.workspace = true
 image.workspace = true
 log.workspace = true
 re_rav1d.workspace = true
 resvg.workspace = true
 roxmltree.workspace = true
+swb-css.workspace = true
 swb-dom.workspace = true
 swb-layout.workspace = true
 swb-style.workspace = true
@@ -25,6 +27,7 @@ simplecss.workspace = true
 svgtypes.workspace = true
 thiserror.workspace = true
 tiny-skia.workspace = true
+url.workspace = true
 usvg.workspace = true
 
 # The hand-written NEON code of the AV1 decoder (ADR 0207).
@@ -33,5 +36,3 @@ re_rav1d = { workspace = true, features = ["asm", "asm_arm64_dotprod", "asm_arm6
 
 [dev-dependencies]
 serde_json.workspace = true
-swb-css.workspace = true
-url.workspace = true

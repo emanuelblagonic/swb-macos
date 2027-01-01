@@ -65,7 +65,7 @@ pub use damage::{
 };
 pub use display_list::{
     CaretRect, DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights,
-    Radii, SELECTION_BACKGROUND, Scrolling, SpinState, build_display_list,
+    Radii, SELECTION_BACKGROUND, Scrolling, SpinState, SvgText, build_display_list,
 };
 pub use group_bounds::transform_ends;
 pub use hit_path::HitWork;

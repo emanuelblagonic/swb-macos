@@ -525,6 +525,12 @@ fn step_reach(primitive: &FilterPrimitive) -> Margins {
     }
 }
 
+/// The work of the steps of `graph` for each pixel, in units of one color pass.
+pub(super) fn list_work(graph: &FilterGraph) -> u64 {
+    let steps = graph.steps.iter();
+    (steps.map(|step| step_work(&step.primitive))).fold(2, u64::saturating_add)
+}
+
 /// The work of a step for each pixel, in units of one color pass.
 fn step_work(primitive: &FilterPrimitive) -> u64 {
     match primitive {

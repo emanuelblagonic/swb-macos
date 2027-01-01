@@ -1259,6 +1259,26 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// The `alignment-baseline` property (SVG 2 §11.10.2.3): the baseline of an element that
+    /// sits on the baseline of its parent. Only inline SVG reads it.
+    AlignmentBaseline {
+        Auto = "auto",
+        Baseline = "baseline",
+        BeforeEdge = "before-edge",
+        TextBeforeEdge = "text-before-edge",
+        Middle = "middle",
+        Central = "central",
+        AfterEdge = "after-edge",
+        TextAfterEdge = "text-after-edge",
+        Ideographic = "ideographic",
+        Alphabetic = "alphabetic",
+        Hanging = "hanging",
+        Mathematical = "mathematical",
+    }
+    default Auto
+}
+
+keyword_enum! {
     /// The `vector-effect` property (SVG 2 §13.8, Chromium 148's keywords):
     /// `non-scaling-stroke` strokes in the screen space.
     VectorEffect {
@@ -1512,7 +1532,8 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// `text-rendering` (SVG 1.1 §10.8): no effect, swb always kerns and shapes.
+    /// `text-rendering` (SVG 1.1 §10.8). swb always kerns and shapes; `geometricPrecision`
+    /// keeps the thickness of text as its font has it.
     TextRendering {
         Auto = "auto",
         OptimizeSpeed = "optimizespeed",

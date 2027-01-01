@@ -36,10 +36,12 @@ use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    CompositeOperator, ComputedStyle, FillRule, FilterFunction, LengthPercentage, MaskImage,
-    MaskMode, MixBlendMode, PointerEvents, Rgba, ShapePart, ShapeRendering, StrokeLinecap,
-    StrokeLinejoin, SvgPaint, TransformBox, VectorEffect, Visibility,
+    CompositeOperator, ComputedStyle, FillRule, FilterFunction, FontSmoothing, LengthPercentage,
+    MaskImage, MaskMode, MixBlendMode, PointerEvents, Rgba, ShapePart, ShapeRendering,
+    StrokeLinecap, StrokeLinejoin, SvgPaint, TextShadow, TransformBox, VectorEffect, Visibility,
 };
+
+use swb_text::{FontId, StrokeJoin};
 
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
 use super::filter;
@@ -48,11 +50,12 @@ use super::image::{self, SvgImage};
 use super::marker::{self, Place, Vertex};
 use super::path::{self, SvgPath};
 use super::references::{DrawPaint, MaskDef, ServerKind, Target, Used};
-use super::text::{PlacedText, place};
+use super::text::{GlyphRun, PlacedFragment, PlacedText, TextChars, place};
 use super::{
     Geometry, Group, GroupKind, InnerView, MAX_COPIES, Node, Shape, SvgContent, UseOffset,
     resolve_point, view_box_transform,
 };
+use crate::fragment::PositionedGlyph;
 use crate::geom::{Matrix, Point, Rect, Size, clamp_length};
 use crate::positioned::style_transform;
 
@@ -149,10 +152,37 @@ pub enum SvgDrawItem {
         /// See `Fill`.
         anti_alias: bool,
     },
+    /// Draw glyphs of one font.
+    Text(Box<SvgGlyphs>),
     /// Draw the picture of an `image` element.
     Image(Box<SvgImage>),
     /// The area of a shape that mouse events find (no pixels).
     Hit(Box<HitShape>),
+}
+
+/// Glyphs of a `<text>` that are drawn from masks, as HTML text is, and not as paths. So
+/// they have the weight that the system gives to text. Glyphs that are pictures too.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgGlyphs {
+    /// The font.
+    pub font: FontId,
+    /// The font size in the space of the glyphs.
+    pub size: f32,
+    /// The glyphs; their pen starts at the origin.
+    pub glyphs: Arc<[PositionedGlyph]>,
+    /// From the space of the glyphs to the content box.
+    pub transform: Matrix,
+    /// The color, with all opacities. Pictures take only its alpha.
+    pub color: Rgba,
+    /// The `-webkit-font-smoothing` of the element.
+    pub smoothing: FontSmoothing,
+    /// The width of the stroke around the glyphs and its corners; `None` for the fill.
+    pub stroke: Option<(f32, StrokeJoin)>,
+    /// True if the glyphs are pictures.
+    pub pictures: bool,
+    /// What the outlines of the glyphs and their stroke are in, in the space of the glyphs;
+    /// `None` for pictures.
+    pub ink: Option<Rect>,
 }
 
 /// The `filter` of an element.
@@ -217,6 +247,9 @@ struct Pass {
     warned: bool,
     /// The groups and shapes of masks and patterns that may still be drawn.
     copies_left: usize,
+    /// The commands of the shadows of text that may still be drawn: characters with places
+    /// of their own have each shadow for themselves.
+    shadows_left: usize,
     /// What `context-fill` and `context-stroke` paint: none outside of markers and
     /// of the copies of `use` elements.
     context: Option<Arc<ContextPaints>>,
@@ -264,6 +297,7 @@ impl Pass {
             clip_shapes_left: MAX_CLIP_SHAPES,
             warned: false,
             copies_left: MAX_COPIES,
+            shadows_left: MAX_COPIES,
             patterns: HashMap::new(),
         }
     }
@@ -310,6 +344,16 @@ impl Pass {
         self.context = around;
     }
 
+    /// Takes a shadow of `parts` commands; false if the `<svg>` has too many.
+    fn shadow(&mut self, parts: usize) -> bool {
+        let left = self.shadows_left.checked_sub(parts);
+        if left.is_none() {
+            log::debug!("inline SVG: the text of an <svg> has too many shadows");
+        }
+        self.shadows_left = left.unwrap_or(0);
+        left.is_some()
+    }
+
     /// The commands of the content of a pattern, in its own space.
     fn pattern(&mut self, content: &Arc<SvgContent>, viewport: Viewport) -> PatternItems {
         let size = [viewport.width, viewport.height].map(f32::to_bits);
@@ -333,7 +377,7 @@ pub(super) struct ShapeGeometry {
     pub(super) bbox: Rect,
     /// True if the box takes part in the box of the parent group.
     pub(super) contributes: bool,
-    /// For a `<text>`: its pieces placed in the viewport.
+    /// For a `<text>`: its characters placed in the viewport.
     pub(super) text: Option<Arc<PlacedText>>,
 }
 
@@ -382,6 +426,8 @@ struct Resolved {
     empty_offset: Option<Matrix>,
     /// For a shape.
     geometry: Option<Arc<ShapeGeometry>>,
+    /// For a text: the CSS px of a unit of its user space ([`Space::scale_in`]).
+    scale: f32,
     /// The basis of the percentages of the node and the reference box of
     /// its `transform`: those of the nearest viewport around it.
     viewport: Viewport,
@@ -400,6 +446,7 @@ impl Resolved {
             stroke_bbox: None,
             empty_offset: None,
             geometry: None,
+            scale: 1.0,
             viewport: Viewport::default(),
             reference: Rect::default(),
             view_rect: None,
@@ -445,6 +492,8 @@ struct Open {
     /// For an element with a viewport: the viewport and reference box
     /// around it, which apply again after it.
     outer_space: Option<(Viewport, Rect)>,
+    /// [`Space::linear`] around it.
+    linear: Matrix,
     /// The `viewBox` transform of that element.
     content: Matrix,
 }
@@ -465,6 +514,9 @@ struct Space {
     reference: Rect,
     /// The opacity of the groups around that have no layer.
     folded: f32,
+    /// The user space around the next node with respect to the content box, without
+    /// the translation: the size of the text on the screen depends on it.
+    linear: Matrix,
 }
 
 impl Space {
@@ -474,8 +526,41 @@ impl Space {
             viewport,
             reference: viewport.rect(),
             folded: 1.0,
+            linear: base,
         }
     }
+
+    /// How many CSS px a unit of the user space of an element with `style` is, on
+    /// average over the directions.
+    fn scale_in(&self, style: &ComputedStyle) -> f32 {
+        mean_scale(&self.linear_with(style))
+    }
+
+    /// [`Space::linear`] in an element with `style`.
+    fn linear_with(&self, style: &ComputedStyle) -> Matrix {
+        // The boxes change only the translation, but for percentages of a
+        // `transform-box`.
+        let boxes = OwnBoxes {
+            fill: Rect::default(),
+            stroke: Rect::default(),
+        };
+        let own = own_transform(style, self.reference, &boxes);
+        self.linear.multiply(&own)
+    }
+
+    /// [`Space::linear`] in `group`, without the `viewBox` of one.
+    fn linear_in(&self, group: &Group) -> Matrix {
+        match (&group.style, &group.kind) {
+            (Some(style), GroupKind::Plain | GroupKind::View(_)) => self.linear_with(style),
+            _ => self.linear,
+        }
+    }
+}
+
+/// How much longer `matrix` makes a line, on average over the directions.
+fn mean_scale(matrix: &Matrix) -> f32 {
+    let squares = [matrix.a, matrix.b, matrix.c, matrix.d].map(|v| v * v);
+    (squares.iter().sum::<f32>() / 2.0).sqrt()
 }
 
 impl SvgContent {
@@ -532,8 +617,10 @@ impl SvgContent {
                         stroke_acc: None,
                         offset: None,
                         outer_space: None,
+                        linear: cur.linear,
                         content: Matrix::IDENTITY,
                     };
+                    cur.linear = cur.linear_in(group);
                     out.push(Resolved {
                         viewport: cur.viewport,
                         reference: cur.reference,
@@ -545,6 +632,7 @@ impl SvgContent {
                         frame.outer_space = Some((cur.viewport, cur.reference));
                         cur.viewport = view.viewport;
                         cur.reference = view.viewport.rect();
+                        cur.linear = cur.linear.multiply(&view.content);
                     }
                     open.push(frame);
                 }
@@ -553,6 +641,7 @@ impl SvgContent {
                     let Some(frame) = open.pop() else {
                         continue;
                     };
+                    cur.linear = frame.linear;
                     if let Some((viewport, reference)) = frame.outer_space {
                         cur.viewport = viewport;
                         cur.reference = reference;
@@ -578,8 +667,12 @@ impl SvgContent {
 
     /// [`SvgContent::resolve`] for a shape, without the matrices around it.
     fn resolve_shape(&self, shape: &Shape, space: &Space) -> Resolved {
+        let scale = match shape.geometry {
+            Geometry::Text(_) => space.scale_in(&shape.style),
+            _ => 1.0,
+        };
         let geometry = match &shape.geometry {
-            Geometry::Text(block) => text_geometry(block, &shape.style, space.viewport),
+            Geometry::Text(block) => text_geometry(block, space.viewport, scale),
             other => shape_geometry(other, space.viewport),
         };
         let stroke = match shape.geometry {
@@ -595,6 +688,7 @@ impl SvgContent {
             bbox: Some(boxes.fill),
             stroke_bbox: Some(boxes.stroke),
             geometry: Some(Arc::new(geometry)),
+            scale,
             viewport: space.viewport,
             reference: space.reference,
             ..Resolved::none()
@@ -890,7 +984,7 @@ impl SvgContent {
                 })));
             }
         }
-        let parts = parts_of(shape, geometry, r.total);
+        let part = part_of(shape, geometry, r.total);
         let anti_alias = !matches!(
             style.shape_rendering,
             ShapeRendering::OptimizeSpeed | ShapeRendering::CrispEdges
@@ -912,19 +1006,17 @@ impl SvgContent {
         let layer = shape.layered && (two || blend != MixBlendMode::Normal);
         let paint_opacity = if layer { folded } else { opacity * folded };
         let mut inner = Vec::new();
-        for part in &parts {
-            self.paint_part(
-                &mut inner,
-                (part, shape),
-                r,
-                (paint_opacity, anti_alias),
-                pass,
-            );
+        let look = (paint_opacity, anti_alias);
+        if let Some(part) = &part {
+            self.paint_part(&mut inner, (part, shape), r, look, pass);
+        }
+        for fragment in geometry.text.iter().flat_map(|text| &text.fragments) {
+            self.draw_text(&mut inner, (fragment, shape), r, look, pass);
         }
         let picture = image.and_then(|image| image.picture(style, geometry.bbox, r.total));
         inner.extend(picture.map(|picture| SvgDrawItem::Image(Box::new(picture))));
         // A path that only moves has nothing else to draw.
-        if parts.is_empty() && shape.markers.draws {
+        if part.is_none() && shape.markers.draws {
             self.draw_markers(shape, r, paint_opacity, pass, &mut inner);
         }
         if inner.is_empty() && !has_filter {
@@ -967,13 +1059,7 @@ impl SvgContent {
                     let fill = (style.fill_opacity, paint_opacity);
                     let paint = (&style.fill, style);
                     if let Some(paint) = self.draw_paint(paint, (r, &part.transform), fill, pass) {
-                        out.push(SvgDrawItem::Fill {
-                            path: Arc::clone(&part.path),
-                            transform: part.transform,
-                            paint,
-                            rule: style.fill_rule,
-                            anti_alias,
-                        });
+                        part.fill(out, (paint, fill.0 * fill.1), anti_alias);
                     }
                 }
                 ShapePart::Stroke => {
@@ -987,6 +1073,50 @@ impl SvgContent {
         }
     }
 
+    /// Characters of a text: their shadows, the lines below them, the glyphs and the
+    /// lines over them.
+    fn draw_text(
+        &self,
+        out: &mut Vec<SvgDrawItem>,
+        (fragment, shape): (&PlacedFragment, &Shape),
+        r: &Resolved,
+        look: (f32, bool),
+        pass: &mut Pass,
+    ) {
+        let style = &fragment.style;
+        if style.visibility != Visibility::Visible {
+            return;
+        }
+        let transform = r.total.multiply(&fragment.matrix);
+        let glyphs = Part {
+            path: fragment.path.clone(),
+            glyphs: Arc::clone(&fragment.runs),
+            transform,
+            style: Arc::clone(style),
+        };
+        let lines = |over: bool| {
+            let lines = fragment.lines.iter().filter(move |line| line.over == over);
+            lines.map(|line| Part {
+                path: Some(Arc::clone(&line.path)),
+                glyphs: Arc::from([]),
+                transform,
+                style: Arc::clone(&line.style),
+            })
+        };
+        // The first shadow is on top.
+        for shadow in style.text_shadow.iter().rev() {
+            if self.paints(&style.fill, style, 1.0) && pass.shadow(1 + fragment.lines.len()) {
+                let lines = lines(false).chain(lines(true));
+                let parts: Vec<Part> = lines.chain([glyphs.copy()]).collect();
+                draw_shadow(out, &parts, shadow, (style, look), r.scale);
+            }
+        }
+        let parts = lines(false).chain([glyphs]).chain(lines(true));
+        for part in parts {
+            self.paint_part(out, (&part, shape), r, look, pass);
+        }
+    }
+
     /// The stroke of one part.
     fn stroke_part(
         &self,
@@ -997,27 +1127,35 @@ impl SvgContent {
         pass: &mut Pass,
     ) {
         let style = &*part.style;
-        let Some(mut stroke) = stroke_style(style, r.viewport) else {
+        let (Some(mut stroke), Some(path)) = (stroke_style(style, r.viewport), &part.path) else {
             return;
         };
-        if let Some(scale) = dash_scale(shape.path_length, &part.path) {
+        if let Some(scale) = dash_scale(shape.path_length, path) {
             stroke.scale_dashes(scale);
         }
         let (path, transform) = if style.vector_effect == VectorEffect::NonScalingStroke {
             // The stroke is made in the space of the content box (SVG 2
             // §13.8): the path goes there, and the width and dashes stay.
-            match part.path.transformed(&part.transform) {
+            match path.transformed(&part.transform) {
                 Some(path) => (Arc::new(path), Matrix::IDENTITY),
                 None => return,
             }
         } else {
-            (Arc::clone(&part.path), part.transform)
+            (Arc::clone(path), part.transform)
         };
         let opacity = (style.stroke_opacity, paint_opacity);
         let stroke_paint = (&style.stroke, style);
         let Some(paint) = self.draw_paint(stroke_paint, (r, &transform), opacity, pass) else {
             return;
         };
+        let size = part.glyphs.iter().map(|run| run.size).fold(0.0, f32::max);
+        if let Some(stroke) = glyph_stroke(&stroke, size)
+            && part.has_masks()
+            && style.vector_effect != VectorEffect::NonScalingStroke
+        {
+            part.glyph_masks(out, paint, Some(stroke));
+            return;
+        }
         out.push(SvgDrawItem::Stroke {
             path,
             transform,
@@ -1123,10 +1261,12 @@ impl SvgContent {
     /// the box of the content in the user space of the `<svg>`. One call
     /// serves all the elements of the `<svg>`, so a script that asks for
     /// many of them resolves the content once.
-    pub fn script_geometry(&self, size: Size) -> HashMap<Option<NodeId>, (Rect, f32)> {
+    ///
+    /// Also, for a `<text>` and the elements in it, the places of their characters.
+    pub fn script_geometry(&self, size: Size) -> ScriptGeometry {
         let space = self.space(size);
         let resolved = self.resolve(&space);
-        let mut all = HashMap::new();
+        let mut all = ScriptGeometry::default();
         // The union of the top-level boxes.
         let mut depth = 0_usize;
         let mut union_box: Option<Rect> = None;
@@ -1158,13 +1298,34 @@ impl SvgContent {
                     .and_then(|g| g.path.as_ref())
                     .map_or(0.0, |p| p.length());
                 // The first entry of an element wins.
-                all.entry(Some(id))
-                    .or_insert((r.bbox.unwrap_or_default(), length));
+                let boxes = &mut all.boxes;
+                let entry = boxes.entry(Some(id));
+                entry.or_insert((r.bbox.unwrap_or_default(), length));
+            }
+            if let Node::Shape(shape) = n
+                && let Geometry::Text(block) = &shape.geometry
+            {
+                for (node, chars) in block.chars(r.viewport, r.scale) {
+                    let bounds = chars.bounds().unwrap_or_default();
+                    all.boxes.entry(Some(node)).or_insert((bounds, 0.0));
+                    all.texts.entry(node).or_insert(chars);
+                }
             }
         }
-        all.insert(None, (union_box.unwrap_or_default(), 0.0));
+        (all.boxes).insert(None, (union_box.unwrap_or_default(), 0.0));
         all
     }
+}
+
+/// What scripts can ask about the elements of an `<svg>`
+/// ([`SvgContent::script_geometry`]).
+#[derive(Clone, Debug, Default)]
+pub struct ScriptGeometry {
+    /// The fill bounding box in the user space of each element that draws, and the
+    /// length of the path of a shape; under `None` the box of the content.
+    pub boxes: HashMap<Option<NodeId>, (Rect, f32)>,
+    /// The characters of each `<text>` and of the elements in it.
+    pub texts: HashMap<NodeId, TextChars>,
 }
 
 /// What a group of [`SvgContent::draw_in`] pushed.
@@ -1425,41 +1586,200 @@ fn grow(rect: Rect, by: f32) -> Rect {
     )
 }
 
-/// A path to paint with its transform and style: the path of a shape, or a
-/// piece of a text.
+/// What a shape paints with one transform and style: its path, or characters of a
+/// text.
 struct Part {
-    path: Arc<SvgPath>,
+    path: Option<Arc<SvgPath>>,
+    /// The glyphs of characters, whose outlines are `path`.
+    glyphs: Arc<[GlyphRun]>,
     transform: Matrix,
     style: Arc<ComputedStyle>,
 }
 
-/// What `shape` paints: its path, or the pieces of its text.
-fn parts_of(shape: &Shape, geometry: &ShapeGeometry, total: Matrix) -> Vec<Part> {
+impl Part {
+    fn copy(&self) -> Part {
+        Part {
+            path: self.path.clone(),
+            glyphs: Arc::clone(&self.glyphs),
+            transform: self.transform,
+            style: Arc::clone(&self.style),
+        }
+    }
+
+    /// Fills the part with `paint`. Glyphs that are pictures take its opacity,
+    /// `opacity` if it is no color.
+    fn fill(
+        &self,
+        out: &mut Vec<SvgDrawItem>,
+        (paint, opacity): (DrawPaint, f32),
+        anti_alias: bool,
+    ) {
+        let pictures = match &paint {
+            DrawPaint::Color(color) => *color,
+            _ => with_alpha(Rgba::BLACK, opacity),
+        };
+        for run in self.glyphs.iter().filter(|run| run.pictures) {
+            out.push(self.run(run, pictures, None));
+        }
+        let Some(path) = &self.path else {
+            return;
+        };
+        if self.has_masks() {
+            self.glyph_masks(out, paint, None);
+        } else {
+            out.push(SvgDrawItem::Fill {
+                path: Arc::clone(path),
+                transform: self.transform,
+                paint,
+                rule: self.style.fill_rule,
+                anti_alias,
+            });
+        }
+    }
+
+    /// True if the part is glyphs of a size that is drawn from masks.
+    fn has_masks(&self) -> bool {
+        let Matrix { a, b, c, d, .. } = self.transform;
+        let scale = (a * d - b * c).abs().sqrt();
+        let fits = |run: &GlyphRun| run.size * scale <= MAX_MASK_SIZE;
+        self.transform.is_affine()
+            && scale > 0.0
+            && scale.is_finite()
+            && !self.glyphs.is_empty()
+            && self.glyphs.iter().all(fits)
+    }
+
+    /// What the outlines of the glyphs with `stroke` are in: the corners of a stroke reach
+    /// out by two widths.
+    fn ink(&self, stroke: Option<(f32, StrokeJoin)>) -> Option<Rect> {
+        let path = self.path.as_ref()?;
+        Some(grow(
+            path.bounds(),
+            stroke.map_or(0.0, |(width, _)| 2.0 * width),
+        ))
+    }
+
+    /// The command for the glyphs of `run` in one color.
+    fn run(&self, run: &GlyphRun, color: Rgba, stroke: Option<(f32, StrokeJoin)>) -> SvgDrawItem {
+        SvgDrawItem::Text(Box::new(SvgGlyphs {
+            font: run.font,
+            size: run.size,
+            glyphs: Arc::clone(&run.glyphs),
+            transform: self.transform,
+            color,
+            smoothing: self.style.used_font_smoothing(),
+            stroke,
+            pictures: run.pictures,
+            ink: self.ink(stroke).filter(|_| !run.pictures),
+        }))
+    }
+
+    /// The glyphs that are no pictures, or their stroke, in `paint`. They are a mask for a
+    /// gradient or a pattern, as thick as black text (as in Chrome).
+    fn glyph_masks(
+        &self,
+        out: &mut Vec<SvgDrawItem>,
+        paint: DrawPaint,
+        stroke: Option<(f32, StrokeJoin)>,
+    ) {
+        let runs = self.glyphs.iter().filter(|run| !run.pictures);
+        if let DrawPaint::Color(color) = paint {
+            out.extend(runs.map(|run| self.run(run, color, stroke)));
+            return;
+        }
+        // The masks reach a little over the outlines.
+        let Some(ink) = self.ink(stroke) else {
+            return;
+        };
+        let size = self.glyphs.iter().map(|run| run.size).fold(0.0, f32::max);
+        let area = ink.outset(size * 0.1);
+        let Some(path) = path::rect_path(area, 0.0, 0.0, &mut 16) else {
+            return;
+        };
+        let clip = SvgDrawItem::PushClip(rect_region(&self.transform, area));
+        let runs = runs.map(|run| self.run(run, Rgba::BLACK, stroke));
+        let items = std::iter::once(clip)
+            .chain(runs)
+            .chain([SvgDrawItem::PopClip]);
+        out.push(SvgDrawItem::PushMask(Arc::from([SvgMaskLayer {
+            luminance: false,
+            composite: CompositeOperator::SourceOver,
+            items: items.collect(),
+            images: Arc::from([]),
+        }])));
+        out.push(SvgDrawItem::Fill {
+            path: Arc::new(path),
+            transform: self.transform,
+            paint,
+            rule: FillRule::NonZero,
+            anti_alias: false,
+        });
+        out.push(SvgDrawItem::PopMask);
+    }
+}
+
+/// The largest font size, in CSS px of the page, of glyphs that are drawn from masks.
+const MAX_MASK_SIZE: f32 = 256.0;
+
+/// The width and the corners of `stroke` around glyphs of the size `size`, if their masks
+/// can have it: it has no dashes and the usual limit of miters.
+fn glyph_stroke(stroke: &StrokeStyle, size: f32) -> Option<(f32, StrokeJoin)> {
+    let join = match stroke.join {
+        StrokeLinejoin::Miter => StrokeJoin::Miter,
+        StrokeLinejoin::Round => StrokeJoin::Round,
+        StrokeLinejoin::Bevel => StrokeJoin::Bevel,
+    };
+    let miter = join != StrokeJoin::Miter || stroke.miter_limit == 4.0;
+    (stroke.dashes.is_none() && miter && stroke.width <= size).then_some((stroke.width, join))
+}
+
+/// Draws `parts` as one shadow of a text with `style`, where a unit is `scale` CSS
+/// px. The lengths of the shadow are CSS px of the page, whatever the scale is
+/// (measured in Chrome 159).
+fn draw_shadow(
+    out: &mut Vec<SvgDrawItem>,
+    parts: &[Part],
+    shadow: &TextShadow,
+    (style, (opacity, anti_alias)): (&ComputedStyle, (f32, bool)),
+    scale: f32,
+) {
+    let units = if scale > 0.0 { 1.0 / scale } else { 1.0 };
+    let color = with_alpha(shadow.color.resolve(style.color), opacity);
+    let Some(first) = parts.first().filter(|_| !color.is_transparent()) else {
+        return;
+    };
+    let moved = Matrix::translate(shadow.x * units, shadow.y * units);
+    let blurred = shadow.blur > 0.0;
+    if blurred {
+        out.push(SvgDrawItem::PushFilter(Arc::new(SvgFilter {
+            functions: Arc::from([FilterFunction::Blur(shadow.blur / 2.0 * units)]),
+            color: style.color,
+            matrix: first.transform,
+        })));
+    }
+    for part in parts {
+        let part = Part {
+            transform: part.transform.multiply(&moved),
+            ..part.copy()
+        };
+        part.fill(out, (DrawPaint::Color(color), 1.0), anti_alias);
+    }
+    if blurred {
+        out.push(SvgDrawItem::PopFilter);
+    }
+}
+
+/// The path that `shape` paints; a text has its own way ([`SvgContent::draw_text`]).
+fn part_of(shape: &Shape, geometry: &ShapeGeometry, total: Matrix) -> Option<Part> {
     if let Geometry::Image(_) = shape.geometry {
-        return Vec::new();
+        return None;
     }
-    if let Some(text) = &geometry.text {
-        return text
-            .pieces
-            .iter()
-            .filter_map(|piece| {
-                Some(Part {
-                    path: Arc::clone(piece.path.as_ref()?),
-                    transform: total.multiply(&Matrix::translate(piece.offset.x, piece.offset.y)),
-                    style: Arc::clone(&piece.style),
-                })
-            })
-            .collect();
-    }
-    geometry
-        .path
-        .iter()
-        .map(|path| Part {
-            path: Arc::clone(path),
-            transform: total,
-            style: Arc::clone(&shape.style),
-        })
-        .collect()
+    Some(Part {
+        path: Some(Arc::clone(geometry.path.as_ref()?)),
+        glyphs: Arc::from([]),
+        transform: total,
+        style: Arc::clone(&shape.style),
+    })
 }
 
 /// The factor that `pathLength` gives to the dash lengths and the offset: the
@@ -1561,14 +1881,14 @@ fn dashes(array: &[LengthPercentage], diagonal: f32) -> Option<Arc<[f32]>> {
     )
 }
 
-/// The places of the pieces of a `<text>` with `style` and the box of the
-/// text, for a viewport.
+/// The places of the characters of a `<text>` and the box of the text, for a
+/// viewport whose user space has `scale` CSS px for each unit.
 pub(super) fn text_geometry(
     block: &super::text::TextBlock,
-    style: &ComputedStyle,
     viewport: Viewport,
+    scale: f32,
 ) -> ShapeGeometry {
-    let placed = place(block, style, viewport);
+    let placed = place(block, viewport, scale);
     ShapeGeometry {
         path: None,
         bbox: placed.bbox.unwrap_or_default(),
@@ -1590,7 +1910,7 @@ pub(super) fn shape_geometry(geometry: &Geometry, viewport: Viewport) -> ShapeGe
             ShapeGeometry::shape(Some(Arc::clone(p)), p.fill_bounds().unwrap_or_default())
         }
         Geometry::Point(Some(p)) => ShapeGeometry::shape(None, point_box(*p)),
-        // The pieces of a text are placed by `text_geometry`.
+        // The characters of a text are placed by `text_geometry`.
         Geometry::Text(_) | Geometry::Point(None) => ShapeGeometry::nothing(Rect::default()),
         Geometry::Rect {
             x,

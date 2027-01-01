@@ -950,6 +950,19 @@ pub struct AnimationState {
     pub notified: bool,
 }
 
+/// Where a character of an SVG text is, in the user space of the text.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SvgChar {
+    /// The start of the character on its line.
+    pub start: (f32, f32),
+    /// Its end.
+    pub end: (f32, f32),
+    /// The bounding box: x, y, width and height.
+    pub extent: [f32; 4],
+    /// The angle in degrees.
+    pub angle: f32,
+}
+
 /// What a script does with the SMIL timeline of an `svg` element (SVG 2
 /// §19.1, the time control of `SVGSVGElement`; ADR 0049).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2979,6 +2992,33 @@ pub trait EngineHost: Any {
     /// it.
     fn svg_geometry(&mut self, element: NodeId) -> Option<(DomRect, f64)> {
         let _ = element;
+        None
+    }
+
+    /// The number of characters of an SVG text element, after a layout flush; 0 if
+    /// layout drew nothing for it.
+    fn svg_text_count(&mut self, element: NodeId) -> usize {
+        let _ = element;
+        0
+    }
+
+    /// The length of the text of an SVG text element, or of the characters `part` (the
+    /// first one and how many), after a layout flush.
+    fn svg_text_length(&mut self, element: NodeId, part: Option<(usize, usize)>) -> f32 {
+        let _ = (element, part);
+        0.0
+    }
+
+    /// The character `index` of an SVG text element, after a layout flush.
+    fn svg_char(&mut self, element: NodeId, index: usize) -> Option<SvgChar> {
+        let _ = (element, index);
+        None
+    }
+
+    /// The character of an SVG text element at a point of its user space, after a
+    /// layout flush.
+    fn svg_char_at(&mut self, element: NodeId, point: (f32, f32)) -> Option<usize> {
+        let _ = (element, point);
         None
     }
 

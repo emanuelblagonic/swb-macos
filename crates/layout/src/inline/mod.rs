@@ -65,8 +65,8 @@ use crate::positioned::{StaticParent, placeholder};
 pub(crate) use ellipsis::cut_middle;
 pub(crate) use lines::text_align_offset;
 use overflow::{Cut, GroupText, Purpose};
-use shaping::{Piece, Run, snapped_width};
-pub(crate) use shaping::{ShapedText, shape as shape_ifc, style_features};
+pub(crate) use shaping::{Glyph, Run, ShapedText, shape as shape_ifc, shape_items};
+use shaping::{Piece, snapped_width};
 
 /// The result of laying out an inline formatting context.
 pub(crate) struct InlineLayout {

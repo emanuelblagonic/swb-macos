@@ -198,6 +198,9 @@ pub trait Element: Sized + Clone {
 /// The maximum number of elements that one call to [`matches()`] visits.
 pub const MATCH_BUDGET: u32 = 200_000;
 
+/// The bytes of an attribute that count as one step ([`MatchingContext::most_steps`]).
+const BYTES_OF_A_STEP: usize = 16;
+
 /// Settings and caches for matching.
 ///
 /// The caches assume that the document does not change. Create a new
@@ -218,6 +221,9 @@ pub struct MatchingContext {
     /// caller that bounds the total work of a query over many elements
     /// (each match has its own budget of [`MATCH_BUDGET`]).
     pub steps: u64,
+    /// The most that `steps` may become: from then on nothing matches. With it, `steps` also
+    /// counts the parts of the selectors and the length of the attributes that they look at.
+    pub most_steps: Option<u64>,
 }
 
 impl MatchingContext {
@@ -227,6 +233,13 @@ impl MatchingContext {
             quirks_mode,
             ..MatchingContext::default()
         }
+    }
+
+    /// The elements that the next match may visit.
+    fn budget(&self) -> u32 {
+        let left = self.most_steps.map(|most| most.saturating_sub(self.steps));
+        left.and_then(|left| u32::try_from(left).ok())
+            .map_or(MATCH_BUDGET, |left| left.min(MATCH_BUDGET))
     }
 }
 
@@ -371,20 +384,21 @@ fn run<E: Element, const SHADOW: bool>(
     context: &mut MatchingContext,
     body: impl FnOnce(&mut Matcher<'_, '_, E, SHADOW>) -> bool,
 ) -> bool {
+    let budget = context.budget();
     let mut matcher = Matcher {
         context,
         scope,
         host,
         in_host_argument: false,
         nesting: 0,
-        budget: MATCH_BUDGET,
+        budget,
         exhausted: false,
         at_subject: true,
         has_pseudo_element: selector.pseudo_element.is_some() || selector.shadow.is_some(),
     };
     let result = body(&mut matcher);
     let (left, exhausted) = (matcher.budget, matcher.exhausted);
-    context.steps += u64::from(MATCH_BUDGET - left);
+    context.steps += u64::from(budget - left);
     if exhausted {
         debug!("selector `{selector}` is too expensive to match; treated as no match");
         return false;
@@ -479,6 +493,22 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
         }
         self.budget -= 1;
         true
+    }
+
+    /// Takes the steps of `count` parts of a selector on `element`, or of the attribute `name`,
+    /// for a caller that wants all work counted.
+    #[inline]
+    fn count(&mut self, count: usize, attribute: Option<(&E, &str)>) {
+        if self.context.most_steps.is_none() {
+            return;
+        }
+        let value = attribute.and_then(|(element, name)| element.attribute(name));
+        let count = count + value.map_or(0, |value| value.len() / BYTES_OF_A_STEP);
+        let left = u32::try_from(count)
+            .ok()
+            .and_then(|count| self.budget.checked_sub(count));
+        self.exhausted |= left.is_none();
+        self.budget = left.unwrap_or(0);
     }
 
     fn quirks(&self) -> bool {
@@ -611,6 +641,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
         {
             return false;
         }
+        self.count(compound.len().saturating_sub(1), None);
         compound.iter().all(|c| self.match_simple(c, element))
     }
 
@@ -703,8 +734,14 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
             Component::Id(id) => element
                 .id()
                 .is_some_and(|value| self.id_and_class_case().eq(value, id)),
-            Component::Class(class) => element.has_class(class, self.id_and_class_case()),
-            Component::Attribute(attr) => match_attribute(attr, element),
+            Component::Class(class) => {
+                self.count(0, Some((element, "class")));
+                element.has_class(class, self.id_and_class_case())
+            }
+            Component::Attribute(attr) => {
+                self.count(0, Some((element, &attr.name.name)));
+                match_attribute(attr, element)
+            }
             Component::Nesting => self.match_pseudo_class(&PseudoClass::Scope, element),
             Component::PseudoClass(pc) => self.match_pseudo_class(pc, element),
             Component::VendorPseudo(_) => false,
@@ -787,6 +824,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
 
     fn match_nested_list(&mut self, list: &SelectorList, element: &E) -> bool {
         self.nesting += 1;
+        self.count(list.iter().count(), None);
         let result = list
             .iter()
             .any(|s| self.match_from(&s.components, element, None) == MatchResult::Matched);
@@ -1048,8 +1086,25 @@ fn match_attribute<E: Element>(attr: &AttributeSelector, element: &E) -> bool {
         AttrOperator::DashMatch => eq(Some(v), e) || (v.get(n) == Some(&b'-') && eq(v.get(..n), e)),
         AttrOperator::Prefix => n > 0 && eq(v.get(..n), e),
         AttrOperator::Suffix => n > 0 && eq(v.len().checked_sub(n).and_then(|s| v.get(s..)), e),
-        AttrOperator::Substring => n > 0 && v.windows(n).any(|w| eq(Some(w), e)),
+        AttrOperator::Substring if insensitive => contains_ignoring_case(value, expected),
+        AttrOperator::Substring => n > 0 && value.contains(&**expected),
     }
+}
+
+/// True if `value` contains `part`, which is not empty, with letters of any case.
+fn contains_ignoring_case(value: &str, part: &str) -> bool {
+    let (v, p) = (value.as_bytes(), part.as_bytes());
+    if p.is_empty() || p.len() > v.len() {
+        return false;
+    }
+    // Each position is compared with the whole part: for long texts that is the product of
+    // both lengths.
+    if v.len() * p.len() <= 4096 {
+        return v.windows(p.len()).any(|w| w.eq_ignore_ascii_case(p));
+    }
+    value
+        .to_ascii_lowercase()
+        .contains(&part.to_ascii_lowercase())
 }
 
 /// `:lang()`: the language is the `lang` attribute of the nearest

@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: text of SVG, in the page and in images
+
+- Text of inline SVG is laid out by characters and drawn with the glyph masks of HTML (ADR 0217): text on a path, `textLength`, `rotate`, baselines, lines, shadows, and the methods that measure it. 1,018
+  answers of scripts are as in Chrome 159.
+- SVG images show their text: the badges of a README had been empty boxes. swb draws such an image as a document of its own, with its own layout and the fonts of the system. 33 of 39 test images are as in
+  Chrome; before, none.
+- The weight of the letters took the longest. Chrome draws strokes of text lighter than a filled path, and badges lighter than the text around them: all of them ask for
+  `text-rendering: geometricPrecision`, which turns the thickening of macOS off. That was in no specification; a picture of one letter at 400 % showed it.
+- "Hoefler Text" had been drawn with ornaments in place of letters, in HTML too. A comparison of 60 installed fonts found it.
+- The tests of the animated clock failed with right pixels: the new item had generous bounds, so each frame drew most of the page again. Its bounds are those of the ink now.
+- A test with 250 groups around a text found that the two ways to draw an image have different limits. An image that is past the limits of inline SVG stays with the library, so it loses its text and nothing else.
+- The review found three ways to stop the page with one image: images in images each had the budget of the outermost, style sheets that the library skips had no limit, and the cost of selectors was not
+  counted. An estimate of that cost was 30 times too high for usual sheets, so the styles count their steps now. It also found that each copy of a long text was read in full.
+- A second review of these limits found eight gaps, most of one kind: the estimate and the drawing read the image with different rules (a `style` element of HTML, `@Font-Face`, a filter inside `@media`). The
+  estimate has the rules of the drawing now, and what the styles paint is measured in the display list. One gap was in pages too: a custom property of 1 MB that doubles 13 times made 16 GB of text.
+- The third review found what the limits had broken: the budget for paths, taken from the estimate, left out shapes of usual charts as soon as they had a label. The two counted in different units. It also
+  found glyphs that cover each other, which no estimate knew, and that large ones took gigabytes, on pages too: all their masks were made before the first was drawn.
+- The fourth review found that the new count took the text from usual images on screens with one pixel for a px: a seal with small letters on a ring, and a hundred ideographs. Each mask counted as
+  45 µs, which is right at 50 px and four times too much at 5 px. The formula now comes from 240 measured masks and is within a quarter of them. It counts the masks that the cache forgets, too.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9035 passed and one failed: an exit test that counts the
+  differences of the canvas, of which there is one less (text in an SVG image on a canvas). The count is corrected and the test passes. A run before the last fixes had found two
+  places where the new strokes of text were too coarse. On Linux the tests did not run.
+
 ## 2027-01-01: images in inline SVG
 
 - The `image` element loads and draws its picture, in patterns and masks too (ADR 0216). 93 of 96 drawings are as in Chrome 159; the three others have their causes in the backlog.

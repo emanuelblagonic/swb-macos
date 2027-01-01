@@ -20,6 +20,7 @@ use tiny_skia::{FillRule, LineJoin, Mask, Path, PathBuilder, Stroke, Transform};
 use crate::GlyphId;
 use crate::context::Synthesis;
 use crate::face::LoadedFace;
+use crate::glyphs::StrokeJoin;
 use crate::mask_cache::MAX_CACHED_MASK_PIXELS;
 use crate::smoothing::{self, Smoothing, growth};
 
@@ -63,15 +64,28 @@ pub enum OutlineSegment {
 #[derive(Debug)]
 pub(crate) struct ColorGlyph;
 
+/// How a mask differs from the outline in the font.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Look {
+    /// The offset in quarter pixels ([`crate::subpixel_offset`]).
+    pub(crate) subpixel: u8,
+    pub(crate) synthesis: Synthesis,
+    /// With a positive width, the mask is the stroke of the outline of that width instead
+    /// of the fill (`-webkit-text-stroke`).
+    pub(crate) stroke: (f32, StrokeJoin),
+    /// The matrix that turns or stretches the glyph.
+    pub(crate) turn: Option<[f32; 4]>,
+    /// Thickens the fill and makes the stroke lighter ([`crate::smoothing`]).
+    pub(crate) smoothing: Smoothing,
+}
+
 /// Rasterizes a glyph. `Ok(None)` means the glyph has nothing to draw.
 pub(crate) fn rasterize(
     face: &LoadedFace,
     coords: &[NormalizedCoord],
     glyph: GlyphId,
     size: f32,
-    subpixel: u8,
-    synthesis: Synthesis,
-    (stroke_width, smoothing): (f32, Smoothing),
+    look: &Look,
 ) -> Result<Option<GlyphMask>, ColorGlyph> {
     let Some(font) = face.font() else {
         return Ok(None);
@@ -108,13 +122,7 @@ pub(crate) fn rasterize(
     let Some(path) = pen.0.finish() else {
         return Ok(None);
     };
-    Ok(mask_of_path(
-        path,
-        size,
-        subpixel,
-        synthesis,
-        (stroke_width, smoothing),
-    ))
+    Ok(mask_of_path(path, size, look))
 }
 
 /// The unhinted outline of a glyph at `size` px, with the synthetic
@@ -186,111 +194,84 @@ impl OutlinePen for SegmentPen {
     }
 }
 
-/// Applies synthesis and the subpixel offset and makes the mask of the
-/// path. With a positive `outline_width`, the mask is the stroke of the
-/// outline of that width (miter joins) instead of the fill
-/// (`-webkit-text-stroke`).
-/// `smoothing` thickens the result ([`crate::smoothing`]).
-fn mask_of_path(
-    path: Path,
-    size: f32,
-    subpixel: u8,
-    synthesis: Synthesis,
-    (outline_width, smoothing): (f32, Smoothing),
-) -> Option<GlyphMask> {
-    let (path, synthesis) = if outline_width > 0.0 {
-        let outline_stroke = Stroke {
-            width: outline_width,
-            line_join: LineJoin::Miter,
-            ..Stroke::default()
-        };
-        (
-            path.stroke(&outline_stroke, 1.0)?,
-            Synthesis {
-                bold: false,
-                ..synthesis
-            },
-        )
+/// Applies the synthesis, the matrix and the subpixel offset to the path of a glyph of the
+/// size `size`, and makes its mask.
+fn mask_of_path(path: Path, size: f32, look: &Look) -> Option<GlyphMask> {
+    let Look {
+        synthesis,
+        stroke: (outline_width, join),
+        smoothing,
+        ..
+    } = *look;
+    let stroked = outline_width > 0.0;
+    let path = if stroked {
+        path.stroke(&pen(outline_width, join), 1.0)?
     } else {
-        (path, synthesis)
+        path
     };
-    let stroke = if synthesis.bold {
-        let stroke = Stroke {
-            width: size * fake_bold_scale(size),
-            line_join: LineJoin::Miter,
-            ..Stroke::default()
-        };
-        path.stroke(&stroke, 1.0)
+    let bold = if synthesis.bold && !stroked {
+        path.stroke(&pen(size * fake_bold_scale(size), StrokeJoin::Miter), 1.0)
     } else {
         None
     };
-    let grown = smoothing.curve().map(|_| growth(size));
+    let grown = smoothing.curve().filter(|_| !stroked).map(|_| growth(size));
     let skew = if synthesis.oblique { -0.25 } else { 0.0 };
+    let [a, b, c, d] = look.turn.unwrap_or([1.0, 0.0, 0.0, 1.0]);
+    let quarters = |steps: u8| f32::from(steps) / 4.0;
     let transform = Transform::from_row(
-        1.0,
-        0.0,
-        skew,
-        1.0,
-        f32::from(subpixel) / 4.0,
-        -grown.unwrap_or(0.0),
+        a,
+        b,
+        c + skew * a,
+        d + skew * b,
+        quarters(look.subpixel & 3),
+        quarters(look.subpixel >> 2) - grown.unwrap_or(0.0),
     );
-    let path = path.transform(transform)?;
-    let stroke = stroke.and_then(|s| s.transform(transform));
+    let mut shapes = vec![path.transform(transform)?];
+    shapes.extend(bold.and_then(|s| s.transform(transform)));
     // The outlines of the text and of its synthetic bold, grown.
     let growths: Vec<Path> = grown.map_or_else(Vec::new, |grown| {
-        let pen = Stroke {
-            width: 2.0 * grown,
-            line_join: LineJoin::Miter,
-            ..Stroke::default()
-        };
-        std::iter::once(&path)
-            .chain(&stroke)
-            .filter_map(|p| p.stroke(&pen, 1.0))
-            .collect()
+        let pen = pen(2.0 * grown, StrokeJoin::Miter);
+        shapes.iter().filter_map(|p| p.stroke(&pen, 1.0)).collect()
     });
-
-    let mut bounds = path.bounds();
-    for more in stroke.iter().chain(&growths) {
+    let mut bounds = shapes.first()?.bounds();
+    for more in shapes.iter().chain(&growths) {
         bounds = bounds.join(&more.bounds())?;
-    }
-    let left = bounds.left().floor();
-    let top = bounds.top().floor();
-    let width = (bounds.right().ceil() - left) as u32;
-    let height = (bounds.bottom().ceil() - top) as u32;
-    if width == 0 || height == 0 || width > MAX_MASK_SIDE || height > MAX_MASK_SIDE {
-        return None;
     }
     // Thin horizontal or vertical shapes have zero-size bounds in one
     // direction; tiny-skia cannot fill them.
     if bounds.width() <= f32::EPSILON || bounds.height() <= f32::EPSILON {
         return None;
     }
-    // Large glyphs do not need the precision, and their masks are not
-    // cached: the direct fill bounds their cost.
-    let ss = if (width as usize) * (height as usize) <= MAX_CACHED_MASK_PIXELS {
-        SUPERSAMPLE
+    // A stroke reaches the next pixel on both sides ([`smoothing::spread`]).
+    let margin = if stroked && smoothing.curve().is_some() {
+        1.0
     } else {
-        1
+        0.0
     };
-    let mut mask = Mask::new(width.checked_mul(ss)?, height.checked_mul(ss)?)?;
-    let to_mask = Transform::from_translate(-left, -top).post_scale(ss as f32, ss as f32);
-    mask.fill_path(&path, FillRule::Winding, true, to_mask);
-    if let Some(stroke) = &stroke {
-        mask.fill_path(stroke, FillRule::Winding, true, to_mask);
+    let left = bounds.left().floor() - margin;
+    let top = bounds.top().floor();
+    let width = (bounds.right().ceil() + margin - left) as u32;
+    let height = (bounds.bottom().ceil() - top) as u32;
+    if width == 0 || height == 0 || width > MAX_MASK_SIDE || height > MAX_MASK_SIDE {
+        return None;
     }
-    for growth in &growths {
-        // The larger value, not the sum: the growth covers the edges of the
-        // outline, so both have a part of the same pixels.
-        let mut more = Mask::new(mask.width(), mask.height())?;
-        more.fill_path(growth, FillRule::Winding, true, to_mask);
-        for (a, b) in mask.data_mut().iter_mut().zip(more.data()) {
-            *a = (*a).max(*b);
+    let area = Area {
+        left,
+        top,
+        width,
+        height,
+    };
+    let detail = detail(&area, look);
+    let data = match smoothing.curve() {
+        Some(curve) if stroked => stroke_coverage(&shapes, &area, detail, curve)?,
+        curve => {
+            let mut data = fill_coverage(&shapes, &growths, &area, detail)?;
+            if let Some(curve) = curve {
+                smoothing::apply(curve, &mut data);
+            }
+            data
         }
-    }
-    let mut data = downsample(mask.data(), width, height, ss);
-    if let Some(curve) = smoothing.curve() {
-        smoothing::apply(curve, &mut data);
-    }
+    };
     Some(GlyphMask {
         left: left as i32,
         top: top as i32,
@@ -298,6 +279,126 @@ fn mask_of_path(
         height,
         data,
     })
+}
+
+/// A stroke of the width `width` around an outline.
+fn pen(width: f32, join: StrokeJoin) -> Stroke {
+    Stroke {
+        width,
+        line_join: match join {
+            StrokeJoin::Miter => LineJoin::Miter,
+            StrokeJoin::Round => LineJoin::Round,
+            StrokeJoin::Bevel => LineJoin::Bevel,
+        },
+        ..Stroke::default()
+    }
+}
+
+/// The pixels of a mask.
+struct Area {
+    left: f32,
+    top: f32,
+    width: u32,
+    height: u32,
+}
+
+impl Area {
+    /// A mask with `columns` x `rows` values for each pixel, and the transform into it.
+    fn mask(&self, columns: u32, rows: u32) -> Option<(Mask, Transform)> {
+        let mask = Mask::new(
+            self.width.checked_mul(columns)?,
+            self.height.checked_mul(rows)?,
+        )?;
+        let place = Transform::from_translate(-self.left, -self.top);
+        Some((mask, place.post_scale(columns as f32, rows as f32)))
+    }
+}
+
+/// How much larger than its mask a glyph is filled: up to [`SUPERSAMPLE`]. Large glyphs do not
+/// need the precision, and their masks are not cached: the direct fill bounds their cost.
+/// Glyphs that are turned are often drawn once, at the angle of one frame or of one label,
+/// and a stroke has many edges: those of some size have less precision.
+fn detail(area: &Area, look: &Look) -> u32 {
+    let pixels = (area.width as usize) * (area.height as usize);
+    let (is_turned, is_stroked) = (look.turn.is_some(), look.stroke.0 > 0.0);
+    match pixels {
+        _ if pixels > MAX_CACHED_MASK_PIXELS => 1,
+        8193.. if is_turned => 1,
+        1025.. if is_turned => SUPERSAMPLE / 2,
+        8193.. if is_stroked => SUPERSAMPLE / 2,
+        _ => SUPERSAMPLE,
+    }
+}
+
+/// The coverage of `shapes` and their `growths`, filled `ss` times larger in each direction.
+fn fill_coverage(shapes: &[Path], growths: &[Path], area: &Area, ss: u32) -> Option<Vec<u8>> {
+    let (mut mask, to_mask) = area.mask(ss, ss)?;
+    for shape in shapes {
+        mask.fill_path(shape, FillRule::Winding, true, to_mask);
+    }
+    for growth in growths {
+        // The larger value, not the sum: the growth covers the edges of the
+        // outline, so both have a part of the same pixels.
+        let (mut more, to_mask) = area.mask(ss, ss)?;
+        more.fill_path(growth, FillRule::Winding, true, to_mask);
+        for (a, b) in mask.data_mut().iter_mut().zip(more.data()) {
+            *a = (*a).max(*b);
+        }
+    }
+    Some(downsample(mask.data(), area.width, area.height, ss))
+}
+
+/// The coverage of the stroke `shapes` of a glyph as Chrome on macOS draws it: four rows of
+/// samples in a pixel, and thirds of a pixel in the row, which take a part of their
+/// neighbours.
+fn stroke_coverage(shapes: &[Path], area: &Area, detail: u32, curve: u8) -> Option<Vec<u8>> {
+    const ROWS: u32 = 4;
+    /// tiny-skia computes with 16 bits before the point.
+    const MAX_COLUMNS: u32 = 16_384;
+    // A few samples in each third.
+    let sample_columns = 3 * detail;
+    let is_small = (area.width as usize) * (area.height as usize) <= MAX_CACHED_MASK_PIXELS;
+    let mut data = if is_small && area.width * sample_columns <= MAX_COLUMNS {
+        let (mut mask, to_mask) = area.mask(sample_columns, ROWS)?;
+        for shape in shapes {
+            mask.fill_path(shape, FillRule::Winding, false, to_mask);
+        }
+        let columns = (area.width * sample_columns) as usize;
+        let samples = (detail * ROWS) as u16;
+        let mut data = Vec::with_capacity((area.width * area.height) as usize);
+        // Two thirds more on each side, which are empty.
+        let mut thirds = vec![0; (area.width * 3) as usize + 4];
+        for rows in mask.data().chunks(columns * ROWS as usize) {
+            let (Some(sums), true) = (thirds.get_mut(2..), rows.iter().any(|&v| v != 0)) else {
+                data.resize(data.len() + area.width as usize, 0);
+                continue;
+            };
+            sums.fill(0);
+            for row in rows.chunks(columns) {
+                match detail {
+                    4 => add_samples::<4>(sums, row),
+                    2 => add_samples::<2>(sums, row),
+                    _ => add_samples::<1>(sums, row),
+                }
+            }
+            for sum in sums {
+                *sum = (*sum + samples / 2) / samples;
+            }
+            smoothing::spread(&thirds, &mut data);
+        }
+        data
+    } else {
+        fill_coverage(shapes, &[], area, 1)?
+    };
+    smoothing::apply_to_stroke(curve, &mut data);
+    Some(data)
+}
+
+/// Adds the sum of each `N` samples of `row` to the next one of `sums`.
+fn add_samples<const N: usize>(sums: &mut [u16], row: &[u8]) {
+    for (sum, samples) in sums.iter_mut().zip(row.as_chunks::<N>().0) {
+        *sum += samples.iter().map(|&v| u16::from(v)).sum::<u16>();
+    }
 }
 
 /// The edge precision factor: the outline is filled in a mask `SUPERSAMPLE`
@@ -396,8 +497,7 @@ mod tests {
         builder.line_to(0.0, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask =
-            mask_of_path(path, 10.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
+        let mask = mask_of_path(path, 10.0, &Look::default()).unwrap();
         assert_eq!(
             (mask.left, mask.top, mask.width, mask.height),
             (0, -4, 4, 4)
@@ -415,13 +515,37 @@ mod tests {
         builder.line_to(0.3, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask =
-            mask_of_path(path, 10.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
+        let mask = mask_of_path(path, 10.0, &Look::default()).unwrap();
         assert_eq!((mask.width, mask.height), (2, 4));
         let (left, right) = (i32::from(mask.data[0]), i32::from(mask.data[1]));
         // Exact coverage: 0.7 and 0.3 of 255.
         assert!((left - 179).abs() <= 8, "left {left}");
         assert!((right - 77).abs() <= 8, "right {right}");
+    }
+
+    /// The synthetic bold fills the same mask as the glyph: where the edges of both are in a
+    /// pixel, their parts add up.
+    #[test]
+    fn synthetic_bold_joins_the_glyph() {
+        let mut pb = PathBuilder::new();
+        pb.move_to(4.5, -12.0);
+        pb.line_to(8.5, -12.0);
+        pb.line_to(8.5, -4.0);
+        pb.line_to(4.5, -4.0);
+        pb.close();
+        let look = Look {
+            synthesis: Synthesis {
+                bold: true,
+                ..Synthesis::default()
+            },
+            ..Look::default()
+        };
+        // The stroke has a width of 24 / 24 = 1 px, half of it outside.
+        let mask = mask_of_path(pb.finish().unwrap(), 9.0, &look).unwrap();
+        let row = 4 * mask.width as usize;
+        let edge = mask.data.get(row..row + 2).unwrap();
+        assert!(edge[0] > 30, "{edge:?}");
+        assert_eq!(edge[1], 255);
     }
 
     /// Measured in Chrome 159 on macOS: at 64 px, black text grows by 0.3 px to
@@ -436,7 +560,11 @@ mod tests {
             pb.line_to(4.5, -2.0);
             pb.close();
             let path = pb.finish().unwrap();
-            mask_of_path(path, 64.0, 0, Synthesis::default(), (0.0, smoothing)).unwrap()
+            let look = Look {
+                smoothing,
+                ..Look::default()
+            };
+            mask_of_path(path, 64.0, &look).unwrap()
         };
         let plain = square(Smoothing::NONE);
         assert_eq!((plain.left, plain.top, plain.height), (4, -10, 8));
@@ -456,6 +584,53 @@ mod tests {
         }
     }
 
+    /// Measured in Chrome 159 on macOS: a stroke has soft edges to the sides, and its
+    /// lower edge is at one of four places.
+    #[test]
+    fn a_stroke_is_lighter_than_its_area() {
+        let mut pb = PathBuilder::new();
+        pb.move_to(4.0, -10.0);
+        pb.line_to(20.0, -10.0);
+        pb.line_to(20.0, 0.0);
+        pb.line_to(4.0, 0.0);
+        pb.close();
+        let look = Look {
+            stroke: (4.5, StrokeJoin::Miter),
+            smoothing: Smoothing::with_curve(0),
+            ..Look::default()
+        };
+        let mask = mask_of_path(pb.finish().unwrap(), 60.0, &look).unwrap();
+        let at = |x: i32, y: i32| {
+            let i = (y - mask.top) * mask.width as i32 + (x - mask.left);
+            mask.data[i as usize]
+        };
+        // The stroke is from 1.75 to 6.25 and from -2.25 to 2.25.
+        let row: Vec<u8> = (0..9).map(|x| at(x, -5)).collect();
+        // Chrome, with an edge 0.01 px further: 0, 42, 202, 255.
+        assert_eq!(row, [0, 41, 205, 255, 255, 205, 41, 0, 0]);
+        assert_eq!((at(10, 1), at(10, 2)), (255, 33));
+    }
+
+    /// A turned glyph grows in the space of the device: up, and not in its own direction.
+    #[test]
+    fn a_turned_glyph_grows_upwards() {
+        let mut pb = PathBuilder::new();
+        pb.move_to(0.0, -10.0);
+        pb.line_to(10.0, -10.0);
+        pb.line_to(10.0, 0.0);
+        pb.line_to(0.0, 0.0);
+        pb.close();
+        let look = Look {
+            turn: Some([-1.0, 0.0, 0.0, -1.0]),
+            smoothing: Smoothing::with_curve(0),
+            ..Look::default()
+        };
+        let mask = mask_of_path(pb.finish().unwrap(), 64.0, &look).unwrap();
+        assert_eq!((mask.left, mask.top), (-11, -1));
+        let middle = mask.data[mask.width as usize / 2];
+        assert!((i32::from(middle) - 143).abs() <= 8, "{middle}");
+    }
+
     #[test]
     fn large_glyphs_are_filled_directly() {
         // 300 x 300 px, more than the cache keeps: quarter-pixel edges.
@@ -466,8 +641,7 @@ mod tests {
         builder.line_to(0.3, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask =
-            mask_of_path(path, 400.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
+        let mask = mask_of_path(path, 400.0, &Look::default()).unwrap();
         assert_eq!((mask.width, mask.height), (301, 300));
         // Without supersampling, 0.7 coverage comes out as 0.75.
         let left = i32::from(mask.data[0]);

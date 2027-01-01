@@ -76,13 +76,13 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache, has_rounded_corner};
 use swb_style::{MixBlendMode, Rgba};
-use swb_text::{Glyphs, MaskStyle};
+use swb_text::{Glyphs, MaskStyle, StrokeJoin};
 use tiny_skia::{
     FillRule, FilterQuality, IntSize, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapMut,
     PixmapPaint, SpreadMode, Stroke, Transform,
 };
 
-use crate::display_list::{DisplayItem, ImageRef, Radii};
+use crate::display_list::{DisplayItem, ImageRef, Radii, SvgText};
 use crate::image::{DecodedImage, ImageKind};
 use crate::mask::{self, MaskLayer, MaskLayerImage};
 use crate::reduce::Reductions;
@@ -151,11 +151,13 @@ use image_fast::FastImage;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 #[cfg(test)]
 pub(crate) use parallel::TEST_BANDS;
+pub(crate) use path::outline_work;
 use region::Region;
 use share::Share;
 pub(crate) use strips::rasterize_part;
 pub use strips::{rasterize, rasterize_frame, rasterize_in_strips, rasterize_region};
 use svg_clip::ClipResult;
+pub(crate) use svg_paint::{pattern_tile, pixel_work};
 use transform_layer::GroupItems;
 
 /// The parts of a device px that the coordinates of a part of a layer have. A
@@ -233,6 +235,12 @@ pub trait ImageSource: Sync {
     /// image: 67 to 332, 266 wide). Default: no.
     fn rounds_size(&self, _image: &ImageRef) -> bool {
         false
+    }
+
+    /// The most work that SVG paths may take in each part of a raster (`raster/path.rs`), if
+    /// it is not that of a page: for an image in the page.
+    fn path_work(&self) -> Option<f64> {
+        None
     }
 
     /// The cache of the pixels of earlier rasters of the document
@@ -398,6 +406,9 @@ const MAX_FILTER_PIXELS: u64 = 128 * 1024 * 1024;
 /// fixed cost: a 1 px wide tile takes about 82 ns per pixel instead of
 /// 6.4 ns (measured).
 const ROW_COST_PIXELS: u64 = 16;
+
+/// The bytes of the masks of glyphs that one text has at the same time, about.
+const MASK_BYTES_AT_ONCE: f32 = 16.0 * 1024.0 * 1024.0;
 
 /// A `-webkit-text-stroke-width` (CSS px) from which no stroke paints, only
 /// the fill: Chromium 148 draws the stroke up to 8100 px (the ink of a
@@ -592,7 +603,7 @@ impl Rasterizer<'_> {
                 i = end + 1;
                 continue;
             }
-            if let Some(next) = self.blend_image_group(items, i..range.end, images) {
+            if let Some(next) = self.blend_image_group(items, i..range.end, (images, fonts)) {
                 i = next;
                 continue;
             }
@@ -683,6 +694,7 @@ impl Rasterizer<'_> {
                 (*color, Some(*width)),
                 fonts,
             ),
+            DisplayItem::SvgText(text) => self.svg_text(text, fonts),
             DisplayItem::Image {
                 image,
                 rect,
@@ -695,7 +707,7 @@ impl Rasterizer<'_> {
                     self.nearest_images = *pixelated;
                     self.decoded_image(
                         decoded,
-                        images.vector_cache(),
+                        (images.vector_cache(), fonts),
                         (*rect, *tile, *clip),
                         Edges::of(*snapped, images.rounds_size(image)),
                     );
@@ -706,7 +718,7 @@ impl Rasterizer<'_> {
                 image,
                 pixelated,
                 current_color,
-            } => self.border_image(image, *pixelated, *current_color, images),
+            } => self.border_image(image, *pixelated, *current_color, (images, fonts)),
             DisplayItem::LinearGradient {
                 rect,
                 tile,
@@ -1396,10 +1408,7 @@ impl Rasterizer<'_> {
         if color.is_transparent() {
             return;
         }
-        let (Some(surface), Some(visible)) = (
-            self.surface_rect(),
-            self.visible_area().and_then(|v| self.limit(v)),
-        ) else {
+        let Some(visible) = self.visible_area().and_then(|v| self.limit(v)) else {
             return;
         };
         let scale = self.params.scale;
@@ -1416,13 +1425,6 @@ impl Rasterizer<'_> {
         // Halves round up, also above the target: a baseline moved by whole
         // px rounds to the row moved by them (ADR 0075).
         let baseline_y = round_half_up(start.y);
-        // The clip in surface px.
-        let clip = Rect::new(
-            visible.x - surface.x,
-            visible.y - surface.y,
-            visible.width,
-            visible.height,
-        );
         if fonts.has_pictures(font) {
             if stroke.is_none() {
                 self.pictures((font, device_size), glyphs, start, color.a, fonts);
@@ -1450,28 +1452,121 @@ impl Rasterizer<'_> {
         let style = MaskStyle {
             font,
             size: device_size,
-            stroke: stroke.map(|width| width * scale),
+            stroke: stroke.map(|width| (width * scale, StrokeJoin::Miter)),
             smoothing,
+            turn: None,
         };
-        // All masks first, so that the threads of other bands do not wait for
-        // the drawing.
-        let mut masks = Vec::with_capacity(shown.len());
-        fonts.masks(&style, shown.iter().map(|g| (g.0, g.1)), |m| masks.push(m));
+        self.glyph_masks(&style, &shown, color, fonts);
+    }
+
+    /// Draws the masks of the glyphs `shown`: each with its offset in quarter pixels and its
+    /// pen position in whole device pixels.
+    fn glyph_masks(
+        &mut self,
+        style: &MaskStyle,
+        shown: &[(swb_text::GlyphId, u8, i64, i64)],
+        color: Rgba,
+        fonts: &Glyphs<'_>,
+    ) {
+        let (Some(surface), Some(visible)) = (
+            self.surface_rect(),
+            self.visible_area().and_then(|v| self.limit(v)),
+        ) else {
+            return;
+        };
+        // The clip in surface px.
+        let clip = Rect::new(
+            visible.x - surface.x,
+            visible.y - surface.y,
+            visible.width,
+            visible.height,
+        );
         let Some(mut pixmap) = self.surface_mut() else {
             return;
         };
-        for (&(_, _, x, y), mask) in shown.iter().zip(masks) {
-            let Some(mask) = mask else {
-                continue;
-            };
-            let left = x.saturating_add(i64::from(mask.left)) - surface.x as i64;
-            let top = y.saturating_add(i64::from(mask.top)) - surface.y as i64;
-            let alpha = AlphaMask {
-                data: &mask.data,
-                width: mask.width,
-                height: mask.height,
-            };
-            blit_mask(&mut pixmap, &alpha, (left, top), color, clip);
+        // First the masks, so that the threads of other bands do not wait for the drawing;
+        // a part of them at a time, because large ones are not kept by the cache.
+        let size = fonts.used_size(style.font, style.size);
+        let side = (size + style.stroke.map_or(0.0, |(width, _)| width)).max(1.0);
+        let at_once = (MASK_BYTES_AT_ONCE / (side * side)).clamp(1.0, 4096.0) as usize;
+        let mut masks = Vec::with_capacity(shown.len().min(at_once));
+        for shown in shown.chunks(at_once) {
+            fonts.masks(style, shown.iter().map(|g| (g.0, g.1)), |m| masks.push(m));
+            for (&(_, _, x, y), mask) in shown.iter().zip(masks.drain(..)) {
+                let Some(mask) = mask else {
+                    continue;
+                };
+                let left = x.saturating_add(i64::from(mask.left)) - surface.x as i64;
+                let top = y.saturating_add(i64::from(mask.top)) - surface.y as i64;
+                let alpha = AlphaMask {
+                    data: &mask.data,
+                    width: mask.width,
+                    height: mask.height,
+                };
+                blit_mask(&mut pixmap, &alpha, (left, top), color, clip);
+            }
+        }
+    }
+
+    /// Draws glyphs that are turned or stretched, each from a mask of its turned outline.
+    /// Chrome puts the baseline on a whole pixel if it is parallel to an axis, and else the
+    /// glyph on a quarter of a pixel in both directions (measured).
+    fn svg_text(&mut self, text: &SvgText, fonts: &Glyphs<'_>) {
+        let Some(visible) = self.visible_area().and_then(|v| self.limit(v)) else {
+            return;
+        };
+        let scale = self.params.scale;
+        let Matrix { a, b, c, d, .. } = text.transform;
+        let size = (a * d - b * c).abs().sqrt();
+        if text.color.is_transparent() || !(size > 0.0 && size.is_finite()) {
+            return;
+        }
+        let stroke = match text.stroke {
+            Some((width, join)) => match used_stroke_width(text.size, width) {
+                Some(used) => Some((used * size * scale, join)),
+                None => return,
+            },
+            None => None,
+        };
+        let is_zero = |v: f32| v.abs() <= size * 1e-5;
+        let (level, upright) = (is_zero(b) && is_zero(c), is_zero(a) && is_zero(d));
+        let device_size = text.size * size * scale;
+        let style = MaskStyle {
+            font: text.font,
+            size: device_size,
+            stroke,
+            smoothing: text.smoothing,
+            turn: (!level || !is_zero(a - d) || a < 0.0).then(|| [a, b, c, d].map(|v| v / size)),
+        };
+        // The farthest point of a glyph from its pen position (`DisplayItem::bounds`).
+        let stretch = a.hypot(b).max(c.hypot(d)) * scale;
+        let reach = 5.0 * (text.size + text.stroke.map_or(0.0, |s| s.0)) * stretch + 2.0;
+        let start = self.to_device_point(text.transform.apply(Point::default()));
+        // A pen position on a whole pixel, as that of an upright baseline.
+        let whole = |start: f32, offset: f32| (round_half_up(start) + offset.round(), 0);
+        let shown: Vec<_> = (text.glyphs.iter())
+            .filter_map(|g| {
+                let (x, y) = ((a * g.x + c * g.y) * scale, (b * g.x + d * g.y) * scale);
+                let (x, part_x) = if upright {
+                    whole(start.x, x)
+                } else {
+                    subpixel_position(start.x + x)
+                };
+                let (y, part_y) = if level {
+                    whole(start.y, y)
+                } else {
+                    subpixel_position(start.y + y)
+                };
+                let hidden = x - reach > visible.right()
+                    || x + reach < visible.x
+                    || y - reach > visible.bottom()
+                    || y + reach < visible.y;
+                let part = swb_text::subpixel_offset(part_x, part_y);
+                (!hidden).then_some((g.id, part, x as i64, y as i64))
+            })
+            .collect();
+        if !shown.is_empty() {
+            self.glyph_masks(&style, &shown, text.color, fonts);
         }
     }
 
@@ -1547,12 +1642,11 @@ impl Rasterizer<'_> {
     // ----- Images and gradients -----
 
     /// Draws a raster image, or a vector image rendered for the device
-    /// pixel size of `tile`. `rounds_size`: the rectangle snaps by rounding
-    /// its origin and size ([`ImageSource::rounds_size`]).
+    /// pixel size of `tile`. The fonts are those of the page.
     fn decoded_image(
         &mut self,
         image: &DecodedImage,
-        cache: Option<&VectorCache>,
+        (cache, fonts): (Option<&VectorCache>, &Glyphs<'_>),
         (area, tile, clip): (Rect, Rect, Rect),
         edges: Edges,
     ) {
@@ -1567,9 +1661,9 @@ impl Rasterizer<'_> {
         };
         let concrete = (tile.width, tile.height);
         let pixmap = match cache {
-            Some(cache) => cache.get(svg, size, concrete, self.vectors),
+            Some(cache) => cache.get(svg, size, concrete, self.vectors, fonts),
             None if self.vectors.take(svg.render_work(size, concrete)) => {
-                svg.render(size, concrete).map(Arc::new)
+                svg.render(size, concrete, fonts).map(Arc::new)
             }
             None => None,
         };

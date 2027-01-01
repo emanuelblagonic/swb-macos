@@ -454,6 +454,8 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::LightingColor(_)
         | V::StopOpacity(_)
         | V::MaskType(_)
+        | V::BaselineShift(_)
+        | V::AlignmentBaseline(_)
         | V::TransformBox(_)
         | V::X(_)
         | V::Y(_)

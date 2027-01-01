@@ -141,3 +141,4 @@ number that the original repository gives to one of its own.
 | 0213 | [Markers, nested viewports and geometry from CSS in inline SVG](0213-content-of-inline-svg.md) | 2027-01-01 | accepted (amends ADR 0023 and ADR 0194) |
 | 0215 | [The `filter` element](0215-svg-filters.md) | 2027-01-01 | accepted (amends ADR 0023, ADR 0028 and ADR 0033) |
 | 0216 | [Images in inline SVG](0216-images-in-inline-svg.md) | 2027-01-01 | accepted (amends ADR 0011, ADR 0188, ADR 0194 and ADR 0213) |
+| 0217 | [Text of SVG, in the page and in images](0217-text-of-svg.md) | 2027-01-01 | accepted (amends ADR 0006, ADR 0011, ADR 0050, ADR 0071 and ADR 0194) |

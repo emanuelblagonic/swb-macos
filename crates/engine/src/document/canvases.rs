@@ -287,15 +287,19 @@ impl DocumentState {
 
     /// The SVG image that the `img` element `node` shows, at about `size` pixels.
     pub(crate) fn vector_pixels(
-        &self,
+        &mut self,
         node: NodeId,
         draw: swb_web::VectorDraw,
         size: (u32, u32),
     ) -> Option<swb_web::ImagePixels> {
         let (image, origin_clean) = self.images.drawn_image(node, self.image_request(node))?;
-        let cache = self.images.vector_cache();
+        let image = Arc::clone(image);
+        let concrete = (draw.width, draw.height);
+        let pixels = self.with_lent_fonts(|doc, fonts| {
+            image.vector_pixels(concrete, size, doc.images.vector_cache(), fonts)
+        });
         Some(swb_web::ImagePixels {
-            pixels: image.vector_pixels((draw.width, draw.height), size, cache)?,
+            pixels: pixels.flatten()?,
             width: draw.width as u32,
             height: draw.height as u32,
             origin_clean,

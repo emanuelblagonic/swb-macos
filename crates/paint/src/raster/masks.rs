@@ -120,7 +120,7 @@ impl Rasterizer<'_> {
                 if let Some(decoded) = images.image(image) {
                     self.decoded_image(
                         decoded,
-                        images.vector_cache(),
+                        (images.vector_cache(), fonts),
                         (*area, *tile, *area),
                         Edges::Snapped,
                     );
@@ -264,6 +264,9 @@ fn content_work(items: &[DisplayItem]) -> u64 {
         .map(|item| match item {
             DisplayItem::Text { glyphs, .. } | DisplayItem::TextStroke { glyphs, .. } => {
                 (glyphs.len() as u64).saturating_mul(GLYPH_COST_PIXELS)
+            }
+            DisplayItem::SvgText(text) => {
+                (text.glyphs.len() as u64).saturating_mul(GLYPH_COST_PIXELS)
             }
             _ => ROW_COST_PIXELS,
         })

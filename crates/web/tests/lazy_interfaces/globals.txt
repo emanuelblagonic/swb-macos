@@ -503,6 +503,7 @@ SVGAnimateElement:dwc
 SVGSetElement:dwc
 SVGAnimateMotionElement:dwc
 SVGAnimateTransformElement:dwc
+SVGPoint:dwc
 SVGRect:dwc
 SVGGElement:dwc
 SVGDefsElement:dwc

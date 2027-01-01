@@ -62,10 +62,12 @@ mod items;
 pub use builder::build_display_list;
 #[cfg(test)]
 pub(crate) use builder::outline_radii;
-pub(crate) use builder::{layer_value, path_clip_item, resolve_radii, with_descendants};
+pub(crate) use builder::{
+    layer_value, path_clip_item, resolve_radii, smoothing_for, with_descendants,
+};
 pub use items::{
     CaretRect, DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights,
-    Radii, SELECTION_BACKGROUND, Scrolling, SpinState,
+    Radii, SELECTION_BACKGROUND, Scrolling, SpinState, SvgText,
 };
 pub(crate) use items::{UNBOUNDED, path_bounds, stroke_extent};
 

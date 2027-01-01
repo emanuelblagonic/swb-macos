@@ -855,6 +855,9 @@ impl Walk<'_> {
                         .path_origins(&state, transform)
                         .is_some_and(|[old, new]| scrolled.exact(old, new))
             }
+            DisplayItem::SvgText(text) => scrolled
+                .path_origins(&state, &text.transform)
+                .is_some_and(|[old, new]| scrolled.exact(old, new)),
             // The nine parts of a border image have scales of their own (the size of the snapped
             // area over the slice) and their copies start at fractions of a pixel, so their
             // samples are not those of a power of two scale (ADR 0077 section 10).
@@ -1038,7 +1041,9 @@ pub(super) fn item_kind(item: &DisplayItem) -> &'static str {
     match item {
         DisplayItem::Rect { .. } => "rectangle",
         DisplayItem::Border { .. } => "border",
-        DisplayItem::Text { .. } | DisplayItem::TextStroke { .. } => "text",
+        DisplayItem::Text { .. } | DisplayItem::TextStroke { .. } | DisplayItem::SvgText(_) => {
+            "text"
+        }
         DisplayItem::Image { .. } => "image",
         DisplayItem::LinearGradient { .. } => "linear gradient",
         DisplayItem::RadialGradient { .. } | DisplayItem::ConicGradient { .. } => "gradient",

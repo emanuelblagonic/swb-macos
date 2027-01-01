@@ -13,12 +13,7 @@ use std::sync::Arc;
 
 use crate::document::ScriptFaces;
 use swb_net::{ByteBudget, Reservation, Url};
-use swb_style::{FontFace, FontFaceSource, FontFaceStyle};
-use swb_text::{Feature, WebFaceId, WebFontFace, WebFontSet, WebFontStyle};
-
-/// The prefix of a `local()` source in the text crate's face set. A
-/// resolved URL always has a scheme, so it never starts with this.
-const LOCAL_PREFIX: &str = "local(";
+use swb_text::{WebFaceId, WebFontSet};
 
 /// A source of a face, as the page loads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,47 +26,12 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    /// Parses a source of the text crate's face set (see [`web_font_face`]).
+    /// Parses a source of the text crate's face set (see [`swb_layout::web_font_face`]).
     pub(crate) fn parse(source: &str) -> Source {
-        if let Some(name) = source.strip_prefix(LOCAL_PREFIX) {
-            return Source::Local(name.strip_suffix(')').unwrap_or(name).to_owned());
+        if let Some(name) = swb_layout::local_font_name(source) {
+            return Source::Local(name.to_owned());
         }
         Url::parse(source).map_or(Source::Invalid, Source::Url)
-    }
-}
-
-/// A face of an `@font-face` rule for the text crate. URL sources are
-/// absolute URL strings; `local()` sources are `local(name)`.
-pub(crate) fn web_font_face(face: &FontFace) -> WebFontFace {
-    WebFontFace {
-        family: face.family.to_string(),
-        weight: face.weight,
-        stretch: face.stretch,
-        style: match face.style {
-            FontFaceStyle::Auto => WebFontStyle::Auto,
-            FontFaceStyle::Normal => WebFontStyle::Normal,
-            FontFaceStyle::Italic => WebFontStyle::Italic,
-            FontFaceStyle::Oblique(min, max) => WebFontStyle::Oblique(min, max),
-        },
-        unicode_range: face.unicode_range.clone(),
-        size_adjust: face.size_adjust,
-        ascent_override: face.ascent_override,
-        descent_override: face.descent_override,
-        line_gap_override: face.line_gap_override,
-        variations: face.variation_settings.to_vec(),
-        features: face
-            .feature_settings
-            .iter()
-            .map(|&(tag, value)| Feature::from_setting(tag, value))
-            .collect(),
-        sources: face
-            .sources
-            .iter()
-            .map(|source| match source {
-                FontFaceSource::Url(url) => url.to_string(),
-                FontFaceSource::Local(name) => format!("{LOCAL_PREFIX}{name})"),
-            })
-            .collect(),
     }
 }
 
@@ -261,6 +221,10 @@ impl WebFonts {
 
 #[cfg(test)]
 mod tests {
+    use swb_layout::web_font_face;
+    use swb_style::{FontFace, FontFaceSource, FontFaceStyle};
+    use swb_text::{Feature, WebFontStyle};
+
     use super::*;
 
     #[test]

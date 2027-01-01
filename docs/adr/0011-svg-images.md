@@ -1,6 +1,6 @@
 # ADR 0011: SVG images
 
-- Status: accepted
+- Status: accepted; amended by ADR 0217 (text)
 - Date: 2026-10-03
 - Updated: 2026-10-04 (M3): see "Update (2026-10-04, masks)" at the end;
   2026-10-07: "Update (2026-10-07, video posters)". The decision did not

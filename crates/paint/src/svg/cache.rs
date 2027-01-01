@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use swb_text::Glyphs;
 use tiny_skia::{IntSize, Pixmap};
 
 use super::{MAX_FRAME_WORK, SvgImage};
@@ -37,6 +38,8 @@ pub struct VectorCache {
     state: Mutex<State>,
     budget_bytes: usize,
     max_entries: usize,
+    /// The work of the new renderings of one frame.
+    frame_work: f64,
 }
 
 impl Default for VectorCache {
@@ -164,6 +167,23 @@ impl VectorCache {
             state: Mutex::new(State::default()),
             budget_bytes,
             max_entries,
+            frame_work: MAX_FRAME_WORK,
+        }
+    }
+
+    /// A cache whose frames render at most `work` ([`MAX_FRAME_WORK`] for others).
+    pub(super) fn within(work: f64) -> Self {
+        VectorCache {
+            frame_work: work.min(MAX_FRAME_WORK),
+            ..Self::default()
+        }
+    }
+
+    /// The budget of a new frame.
+    pub(crate) fn new_frame(&self) -> FrameBudget {
+        FrameBudget {
+            work: self.frame_work,
+            ..FrameBudget::new()
         }
     }
 
@@ -176,6 +196,7 @@ impl VectorCache {
         size: IntSize,
         concrete: (f32, f32),
         frame: &mut FrameBudget,
+        glyphs: &Glyphs<'_>,
     ) -> Option<Arc<Pixmap>> {
         let key = Key {
             image: image.id(),
@@ -206,7 +227,7 @@ impl VectorCache {
             return self.lock().closest(key, frame.frame);
         }
         // Render without the lock.
-        let pixmap = Arc::new(image.render(size, concrete)?);
+        let pixmap = Arc::new(image.render(size, concrete, glyphs)?);
         self.insert(key, Arc::clone(&pixmap), frame.frame);
         Some(pixmap)
     }
@@ -285,6 +306,8 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use swb_text::FontContext;
+
     use super::*;
 
     fn image() -> SvgImage {
@@ -303,14 +326,32 @@ mod tests {
         let image = image();
         let mut frame = FrameBudget::new();
         let a = cache
-            .get(&image, size(10, 10), (10.0, 10.0), &mut frame)
+            .get(
+                &image,
+                size(10, 10),
+                (10.0, 10.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
             .unwrap();
         let b = cache
-            .get(&image, size(10, 10), (10.0, 10.0), &mut frame)
+            .get(
+                &image,
+                size(10, 10),
+                (10.0, 10.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
             .unwrap();
         assert!(Arc::ptr_eq(&a, &b));
         let c = cache
-            .get(&image, size(20, 20), (10.0, 10.0), &mut frame)
+            .get(
+                &image,
+                size(20, 20),
+                (10.0, 10.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
             .unwrap();
         assert_eq!((c.width(), c.height()), (20, 20));
         assert_eq!(cache.usage(), (2, (100 + 400) * 4));
@@ -324,7 +365,13 @@ mod tests {
         let image = image();
         let get = |concrete: f32| {
             let mut frame = FrameBudget::new();
-            cache.get(&image, size(10, 10), (concrete, concrete), &mut frame)
+            cache.get(
+                &image,
+                size(10, 10),
+                (concrete, concrete),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
         };
         let first = get(1.0).unwrap();
         get(2.0);
@@ -340,7 +387,13 @@ mod tests {
         // Too large for the budget: rendered, not kept.
         let mut frame = FrameBudget::new();
         let large = cache
-            .get(&image, size(20, 20), (1.0, 1.0), &mut frame)
+            .get(
+                &image,
+                size(20, 20),
+                (1.0, 1.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
             .unwrap();
         assert_eq!(large.width(), 20);
         assert_eq!(cache.usage(), (2, 800));
@@ -352,7 +405,13 @@ mod tests {
         let image = image();
         for i in 0..10 {
             let mut frame = FrameBudget::new();
-            cache.get(&image, size(1, 1), (i as f32, 1.0), &mut frame);
+            cache.get(
+                &image,
+                size(1, 1),
+                (i as f32, 1.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            );
         }
         assert_eq!(cache.usage().0, 3);
     }
@@ -365,13 +424,25 @@ mod tests {
         let image = image();
         let mut frame = FrameBudget::new();
         for width in 1..=200 {
-            let pixmap = cache.get(&image, size(width, 10), (width as f32, 10.0), &mut frame);
+            let pixmap = cache.get(
+                &image,
+                size(width, 10),
+                (width as f32, 10.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            );
             assert!(pixmap.is_some());
         }
         assert_eq!(cache.usage().0, MAX_PER_IMAGE);
         // The next frame renders sizes it has not used yet.
         let mut next = FrameBudget::new();
-        cache.get(&image, size(300, 10), (300.0, 10.0), &mut next);
+        cache.get(
+            &image,
+            size(300, 10),
+            (300.0, 10.0),
+            &mut next,
+            &FontContext::empty().glyphs(),
+        );
         assert_eq!(cache.usage().0, MAX_PER_IMAGE + 1);
     }
 
@@ -380,12 +451,24 @@ mod tests {
         let cache = VectorCache::default();
         let image = image();
         let mut frame = FrameBudget::new();
-        cache.get(&image, size(10, 10), (10.0, 10.0), &mut frame);
+        cache.get(
+            &image,
+            size(10, 10),
+            (10.0, 10.0),
+            &mut frame,
+            &FontContext::empty().glyphs(),
+        );
         assert!(!frame.skipped());
         frame.work = 0.0;
         // Out of budget: the closest rendering, and the frame records the skip.
         let closest = cache
-            .get(&image, size(40, 40), (40.0, 40.0), &mut frame)
+            .get(
+                &image,
+                size(40, 40),
+                (40.0, 40.0),
+                &mut frame,
+                &FontContext::empty().glyphs(),
+            )
             .unwrap();
         assert_eq!(closest.width(), 10);
         assert!(frame.skipped());

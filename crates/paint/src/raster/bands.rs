@@ -34,7 +34,7 @@ use super::{ImageSource, PixelRect, RasterParams, Skipped, parallel, snap_out};
 use crate::damage::{self, Backdrop, merge_until_disjoint};
 use crate::display_list::{DisplayItem, DisplayList};
 use crate::filter::grow;
-use crate::svg::FrameBudget;
+use crate::svg::{FrameBudget, VectorCache};
 
 /// Frames are drawn in bands on macOS, where the screens have 4 times the
 /// pixels. The pixels are the same with and without them; nobody has measured
@@ -211,7 +211,9 @@ pub(super) fn rasterize(
         return None;
     }
     let share = several.then(Share::default);
-    let total = Mutex::new((Skipped::default(), FrameBudget::new()));
+    let vectors = shared.images.vector_cache();
+    let vectors = vectors.map_or_else(FrameBudget::new, VectorCache::new_frame);
+    let total = Mutex::new((Skipped::default(), vectors));
     let pixels = parts.iter().map(PixelRect::area).sum::<u64>() as usize;
     parallel::for_each(bands, pixels, |mut band| {
         // The budgets of all bands belong to one frame.

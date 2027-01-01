@@ -1943,9 +1943,9 @@ fn replaced_content(
         (Some(media), _) => {
             BoxContent::Media(Arc::new(crate::media::content(ctx, r.node, media, size)))
         }
-        (None, Some(svg)) => {
-            BoxContent::Svg(crate::svg::SvgContent::with_text_shaped(svg, ctx.fonts))
-        }
+        (None, Some(svg)) => BoxContent::Svg(crate::svg::SvgContent::with_text_shaped(
+            svg, ctx.fonts, ctx.scale,
+        )),
         // A canvas paints its bitmap as the image of its node (ADR
         // 0051): nothing while it has no context.
         (None, None) if r.frame => BoxContent::Frame(r.node),

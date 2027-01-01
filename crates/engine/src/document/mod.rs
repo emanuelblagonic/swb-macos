@@ -2003,6 +2003,35 @@ impl swb_web::EngineHost for DocumentState {
         self.script_svg_geometry(element)
     }
 
+    fn svg_text_count(&mut self, element: NodeId) -> usize {
+        self.script_svg_text(element)
+            .map_or(0, swb_layout::svg::TextChars::len)
+    }
+
+    fn svg_text_length(&mut self, element: NodeId, part: Option<(usize, usize)>) -> f32 {
+        let text = self.script_svg_text(element);
+        text.map_or(0.0, |text| match part {
+            Some((first, count)) => text.part_length(first, count),
+            None => text.length(),
+        })
+    }
+
+    fn svg_char(&mut self, element: NodeId, index: usize) -> Option<swb_web::SvgChar> {
+        let text = self.script_svg_text(element)?;
+        let (start, end) = (text.start(index)?, text.end(index)?);
+        let extent = text.extent(index)?;
+        Some(swb_web::SvgChar {
+            start: (start.x, start.y),
+            end: (end.x, end.y),
+            extent: [extent.x, extent.y, extent.width, extent.height],
+            angle: text.angle(index)?,
+        })
+    }
+
+    fn svg_char_at(&mut self, element: NodeId, (x, y): (f32, f32)) -> Option<usize> {
+        self.script_svg_text(element)?.at(Point::new(x, y))
+    }
+
     fn svg_timeline(&mut self, svg: NodeId, command: swb_web::SvgTimelineCommand) -> (f32, bool) {
         self.script_svg_timeline(svg, command)
     }

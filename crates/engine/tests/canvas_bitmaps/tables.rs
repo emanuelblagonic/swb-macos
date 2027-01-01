@@ -45,11 +45,6 @@ pub(crate) const DEPARTURES: &[(&str, &str, &str)] = &[
         "foreign",
         "a foreignObject of an SVG image is not drawn (resvg has no foreignObject)",
     ),
-    (
-        "svg-sources",
-        "text_svg",
-        "text in an SVG image is not drawn (ADR 0011)",
-    ),
     ("svg-draw", "height__alpha", UNSIZED),
     ("svg-draw", "height__five", UNSIZED),
     ("svg-draw", "height__neg_dest", UNSIZED),

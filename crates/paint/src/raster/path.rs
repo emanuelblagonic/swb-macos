@@ -4,7 +4,8 @@
 //! The estimate uses the weights of `crate::path_cost` (the cost model that
 //! the estimate for SVG images shares, measured with tiny-skia): a fixed
 //! cost per path and per segment,
-//! the device pixels that the path's bounds cover inside the visible area, a
+//! the device pixels that the path's bounds cover inside the visible area (for
+//! a stroke at most those along the path), a
 //! cost per dash, and the cost of the edges (`crate::path_cost::edges`: the rows
 //! that they cross and the pairs of edges whose boxes overlap, so a dense
 //! path takes time in proportion to the square of its segments; a stroke of
@@ -88,6 +89,98 @@ impl Scan {
             grow,
         }
     }
+}
+
+impl Scan {
+    /// The pixels that a path with `device` can draw of the `visible` ones inside its
+    /// bounds. A stroke draws only along the path: a thin line across the page has large
+    /// bounds and few pixels.
+    fn pixels(&self, path: &SvgPath, device: &Matrix, visible: Rect) -> f64 {
+        let inside = f64::from(visible.width) * f64::from(visible.height);
+        if self.stroke_width.is_none() {
+            return inside;
+        }
+        let stretch = f64::from(matrix_stretch(device));
+        let across = 2.0 * f64::from(self.grow) * stretch;
+        // Each segment has an end that reaches over its points, and an edge a pixel more.
+        let along = f64::from(path.length_bound()) * stretch;
+        let along = along + path.segments().len() as f64 * (across + 2.0);
+        // (`min` ignores NaN.)
+        (along * (across + 2.0)).min(inside)
+    }
+}
+
+/// The work of a stroke of `path` but for its pixels and its edges, and its dashes; the
+/// latter are an error if they are too many.
+fn stroke_work(path: &SvgPath, stroke: &StrokeStyle) -> (f64, Result<Option<StrokeDash>, TooMany>) {
+    let work = SEGMENT * (STROKE_SEGMENTS - 1.0) * path.segments().len() as f64;
+    let Some(dashes) = &stroke.dashes else {
+        return (work, Ok(None));
+    };
+    let period: f32 = dashes.iter().sum();
+    let count = path.length_bound() / period * dashes.len() as f32;
+    if !(count.is_finite() && count <= MAX_DASHES) {
+        return (work, Err(TooMany));
+    }
+    let dash = StrokeDash::new(dashes.to_vec(), stroke.dash_offset);
+    (work + DASH * f64::from(count), Ok(dash))
+}
+
+/// A stroke has more than [`MAX_DASHES`] dashes.
+struct TooMany;
+
+/// The work of the fill or the stroke `item` but for its pixels, and the number of these, if
+/// `device` maps its coordinates to a target whose `area` is visible: what the rasterizer
+/// charges. Stops counting when the work is more than `room`.
+pub(crate) fn outline_work(
+    item: &DisplayItem,
+    device: &Matrix,
+    area: Rect,
+    room: f64,
+) -> (f64, f64) {
+    let (path, device, stroke, scan) = match item {
+        DisplayItem::FillPath {
+            path,
+            transform,
+            rule,
+            anti_alias,
+            ..
+        } => {
+            let scan = Scan::fill(*anti_alias, *rule);
+            (path, device.multiply(transform), None, scan)
+        }
+        DisplayItem::StrokePath {
+            path,
+            transform,
+            stroke,
+            anti_alias,
+            ..
+        } => {
+            let scan = Scan::stroke(*anti_alias, stroke.width, stroke_extent(stroke));
+            (path, device.multiply(transform), Some(stroke), scan)
+        }
+        _ => return (0.0, 0.0),
+    };
+    let seen = PATH + outline_charge(path.segments().len());
+    let bounds = path_bounds(path, &device, scan.grow);
+    let Some(visible) = area.intersection(&bounds).filter(|_| seen <= room) else {
+        return (seen, 0.0);
+    };
+    let window = (
+        (visible.y, visible.y + visible.height),
+        (visible.x, visible.x + visible.width),
+    );
+    let mut work = seen + edge_work(path, &device, window, scan, room - seen);
+    if let Some(stroke) = stroke {
+        let (more, dash) = stroke_work(path, stroke);
+        work += more;
+        if let (Ok(Some(dash)), true) = (dash, work <= room)
+            && let Some(path) = skia_path(path)
+        {
+            work += dashed_span_work(&path, (stroke, &dash), &device, visible, room - work);
+        }
+    }
+    (work, scan.pixels(path, &device, visible))
 }
 
 impl Rasterizer<'_> {
@@ -236,16 +329,11 @@ impl Rasterizer<'_> {
         let Some((device, bounds, mut work)) = self.plan_path(path, transform, paint, scan) else {
             return;
         };
-        work += SEGMENT * (STROKE_SEGMENTS - 1.0) * path.segments().len() as f64;
-        let dash = stroke.dashes.as_ref().and_then(|dashes| {
-            let period: f32 = dashes.iter().sum();
-            let count = path.length_bound() / period * dashes.len() as f32;
-            if !(count.is_finite() && count <= MAX_DASHES) {
-                self.budget.skipped.dashes = true;
-                return None;
-            }
-            work += DASH * f64::from(count);
-            StrokeDash::new(dashes.to_vec(), stroke.dash_offset)
+        let (more, dash) = stroke_work(path, stroke);
+        work += more;
+        let dash = dash.unwrap_or_else(|TooMany| {
+            self.budget.skipped.dashes = true;
+            None
         });
         if !self.path_work_fits(work) {
             return;
@@ -340,7 +428,7 @@ impl Rasterizer<'_> {
         let rows = (visible.y, visible.y + visible.height);
         let columns = (visible.x, visible.x + visible.width);
         let work = self.fill_work(path, &device, visible, (rows, columns), scan)?;
-        let pixels = f64::from(visible.width) * f64::from(visible.height);
+        let pixels = scan.pixels(path, &device, visible);
         let shading = BLEND * pixels * (svg_paint::pixel_work(paint) - 1.0);
         Some((device, bounds, work + shading))
     }
@@ -360,7 +448,7 @@ impl Rasterizer<'_> {
         window: ((f32, f32), (f32, f32)),
         scan: Scan,
     ) -> Option<f64> {
-        let pixels = f64::from(visible.width) * f64::from(visible.height);
+        let pixels = scan.pixels(path, device, visible);
         if !self.path_work_fits(outline_charge(path.segments().len())) {
             return None;
         }

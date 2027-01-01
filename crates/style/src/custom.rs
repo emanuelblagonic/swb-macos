@@ -13,13 +13,13 @@
 //!
 //! Substitution is bounded, so that hostile stylesheets cannot use
 //! exponential expansion or build deeply nested values: at most
-//! [`SUBSTITUTION_BUDGET`] component values (counted recursively) per
-//! resolution, [`MAX_DEPTH`] nested references, and [`MAX_NESTING`] levels
+//! [`SUBSTITUTION_BUDGET`] component values (counted recursively) for
+//! the custom properties of an element and for each other value, [`MAX_DEPTH`] nested references, and [`MAX_NESTING`] levels
 //! of functions and blocks in a result. Values over a limit are invalid at
 //! computed-value time.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -167,6 +167,8 @@ fn entry_hash(name: &str, value: &[ComponentValue]) -> u64 {
 #[derive(Debug, Default)]
 pub(crate) struct CustomPool {
     maps: RefCell<HashMap<u64, Vec<Arc<CustomProperties>>>>,
+    /// See [`CustomPool::steps`].
+    steps: Cell<u64>,
 }
 
 /// The most maps with one fingerprint that the pool keeps: equal
@@ -174,6 +176,17 @@ pub(crate) struct CustomPool {
 const MAX_PER_FINGERPRINT: usize = 8;
 
 impl CustomPool {
+    /// The component values that substitution made in this pass, and the entries of the maps
+    /// that it copied, for a caller that bounds the work of a pass.
+    pub(crate) fn steps(&self) -> u64 {
+        self.steps.get()
+    }
+
+    /// Adds to [`CustomPool::steps`].
+    pub(crate) fn count(&self, steps: u64) {
+        self.steps.set(self.steps.get().saturating_add(steps));
+    }
+
     /// Adds a map of the previous pass.
     pub(crate) fn seed(&self, map: &Arc<CustomProperties>) {
         let mut maps = self.maps.borrow_mut();
@@ -369,8 +382,55 @@ impl CustomProperties {
 }
 
 /// The maximum number of component values that substitution may produce
-/// for one value.
-const SUBSTITUTION_BUDGET: usize = 100_000;
+/// for one value, and of the bytes of the text in them. Pages have images in `data:` URLs of
+/// some megabytes in custom properties.
+const SUBSTITUTION_BUDGET: Budget = Budget {
+    values: 100_000,
+    text: 12 * 1024 * 1024,
+};
+
+/// The bytes of text that count as one step ([`CustomPool::steps`]), as in attributes.
+const BYTES_OF_A_STEP: usize = 16;
+
+/// What substitution may still produce.
+#[derive(Clone, Copy, Debug)]
+struct Budget {
+    values: usize,
+    text: usize,
+}
+
+impl Budget {
+    /// Takes values with `text` bytes of text; `None` if that is too much.
+    fn take(&mut self, values: usize, text: usize) -> Option<()> {
+        self.values = self.values.checked_sub(values)?;
+        self.text = self.text.checked_sub(text)?;
+        Some(())
+    }
+
+    /// Takes a copy of `value`, and gives its nesting depth; `None` if that is too much. What
+    /// was read to find that out counts too: an element can have many references to a value
+    /// that is too large.
+    fn take_copy(&mut self, value: &[ComponentValue]) -> Option<usize> {
+        let most = self.values;
+        // (The length of a list is known without reading it.)
+        if value.len() > most {
+            return None;
+        }
+        let mut size = Measure::default();
+        size.add(value, 0, most);
+        let fits = self.take(size.values, size.text);
+        if fits.is_none() {
+            self.values = most.saturating_sub(size.values);
+        }
+        fits.map(|()| size.depth)
+    }
+
+    /// The steps that it took from `self` to `left`.
+    fn steps_to(self, left: Budget) -> u64 {
+        let values = self.values.saturating_sub(left.values);
+        (values + self.text.saturating_sub(left.text) / BYTES_OF_A_STEP) as u64
+    }
+}
 
 /// The maximum depth of nested `var()` references between custom
 /// properties.
@@ -382,49 +442,101 @@ const MAX_DEPTH: usize = 128;
 /// (parsing, cloning, dropping) could overflow the stack.
 const MAX_NESTING: usize = 64;
 
-/// The number of component values in `values`, counted recursively, and
-/// their nesting depth. Values are at most [`MAX_NESTING`] deep (the CSS
-/// parser and substitution guarantee it), so the recursion is bounded.
-fn measure(values: &[ComponentValue]) -> (usize, usize) {
-    let mut count = values.len();
-    let mut depth = 0;
-    for v in values {
-        let inner = match v {
-            ComponentValue::Function(f) => &f.arguments,
-            ComponentValue::Block(b) => &b.contents,
-            _ => continue,
-        };
-        let (c, d) = measure(inner);
-        count = count.saturating_add(c);
-        depth = depth.max(d + 1);
+/// The bytes of the text of `value`, without what it contains.
+fn text_of(value: &ComponentValue) -> usize {
+    let text = match value {
+        ComponentValue::Ident(text)
+        | ComponentValue::String(text)
+        | ComponentValue::Url(text)
+        | ComponentValue::AtKeyword(text)
+        | ComponentValue::Hash { value: text, .. }
+        | ComponentValue::Dimension { unit: text, .. } => text,
+        ComponentValue::Function(f) => &f.name,
+        _ => return 0,
+    };
+    text.len()
+}
+
+/// The component values in a value, counted recursively, the bytes of the text in them,
+/// and their nesting depth.
+#[derive(Default)]
+pub(crate) struct Measure {
+    values: usize,
+    text: usize,
+    depth: usize,
+}
+
+impl Measure {
+    /// Adds `values`, which are `depth` deep; false as soon as there are more than `most`.
+    fn add(&mut self, values: &[ComponentValue], depth: usize, most: usize) -> bool {
+        self.values = self.values.saturating_add(values.len());
+        self.depth = self.depth.max(depth);
+        self.values <= most
+            && values.iter().all(|v| {
+                self.text = self.text.saturating_add(text_of(v));
+                match v {
+                    ComponentValue::Function(f) => self.add(&f.arguments, depth + 1, most),
+                    ComponentValue::Block(b) => self.add(&b.contents, depth + 1, most),
+                    _ => true,
+                }
+            })
     }
-    (count, depth)
+
+    /// The steps that reading or copying the value takes ([`CustomPool::steps`]).
+    pub(crate) fn steps(&self) -> usize {
+        self.values.saturating_add(self.text / BYTES_OF_A_STEP)
+    }
+}
+
+/// Measures a value. Values are at most [`MAX_NESTING`] deep (the CSS parser and
+/// substitution guarantee it), so the recursion is bounded.
+pub(crate) fn measure(values: &[ComponentValue]) -> Measure {
+    let mut all = Measure::default();
+    all.add(values, 0, usize::MAX);
+    all
 }
 
 /// Looks up the value of a custom property during substitution.
 trait VarLookup {
     /// The value of `name`, or `None` if it is undefined or invalid.
     fn lookup(&mut self, name: &str) -> Option<Arc<[ComponentValue]>>;
+
+    /// What substitution may still produce, in references too.
+    fn budget(&mut self) -> &mut Budget;
 }
 
-impl VarLookup for Option<&CustomProperties> {
+/// The computed custom properties of an element.
+struct Computed<'a> {
+    custom: Option<&'a CustomProperties>,
+    budget: Budget,
+}
+
+impl VarLookup for Computed<'_> {
     fn lookup(&mut self, name: &str) -> Option<Arc<[ComponentValue]>> {
-        self.and_then(|map| map.get(name).cloned())
+        self.custom.and_then(|map| map.get(name).cloned())
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
     }
 }
 
 /// Substitutes `var()` and `env()` in `tokens` using the element's computed
-/// custom properties. Returns `None` if the value is invalid at
-/// computed-value time.
+/// custom properties, and adds its steps to `steps` ([`CustomPool::steps`]). Returns `None`
+/// if the value is invalid at computed-value time.
 pub(crate) fn substitute(
     tokens: &[ComponentValue],
     custom: Option<&CustomProperties>,
+    steps: &mut u64,
 ) -> Option<Vec<ComponentValue>> {
-    let mut lookup = custom;
+    let mut lookup = Computed {
+        custom,
+        budget: SUBSTITUTION_BUDGET,
+    };
     let mut out = Vec::new();
-    let mut budget = SUBSTITUTION_BUDGET;
-    substitute_into(&mut lookup, tokens, &mut out, &mut budget, 0)?;
-    Some(out)
+    let result = substitute_into(&mut lookup, tokens, &mut out, 0);
+    *steps += SUBSTITUTION_BUDGET.steps_to(lookup.budget);
+    result.map(|()| out)
 }
 
 /// Substitutes references in `tokens` and appends the result to `out`,
@@ -433,36 +545,34 @@ fn substitute_into<L: VarLookup>(
     lookup: &mut L,
     tokens: &[ComponentValue],
     out: &mut Vec<ComponentValue>,
-    budget: &mut usize,
     depth: usize,
 ) -> Option<()> {
     for token in tokens {
-        *budget = budget.checked_sub(1)?;
+        lookup.budget().take(1, text_of(token))?;
         match token {
             ComponentValue::Function(f) if f.name.eq_ignore_ascii_case("var") => {
                 let (name, fallback) = reference_arguments(&f.arguments, true)?;
                 match lookup.lookup(name) {
                     Some(value) => {
-                        let (count, value_depth) = measure(&value);
-                        *budget = budget.checked_sub(count)?;
-                        if depth + value_depth > MAX_NESTING {
+                        let nested = lookup.budget().take_copy(&value)?;
+                        if depth + nested > MAX_NESTING {
                             return None;
                         }
                         out.extend(value.iter().cloned());
                     }
-                    None => substitute_into(lookup, fallback?, out, budget, depth)?,
+                    None => substitute_into(lookup, fallback?, out, depth)?,
                 }
             }
             ComponentValue::Function(f) if f.name.eq_ignore_ascii_case("env") => {
                 let (_, fallback) = reference_arguments(&f.arguments, false)?;
-                substitute_into(lookup, fallback?, out, budget, depth)?;
+                substitute_into(lookup, fallback?, out, depth)?;
             }
             ComponentValue::Function(_) | ComponentValue::Block(_) if depth >= MAX_NESTING => {
                 return None;
             }
             ComponentValue::Function(f) => {
                 let mut arguments = Vec::with_capacity(f.arguments.len());
-                substitute_into(lookup, &f.arguments, &mut arguments, budget, depth + 1)?;
+                substitute_into(lookup, &f.arguments, &mut arguments, depth + 1)?;
                 out.push(ComponentValue::Function(Function {
                     name: f.name.clone(),
                     arguments,
@@ -470,7 +580,7 @@ fn substitute_into<L: VarLookup>(
             }
             ComponentValue::Block(b) => {
                 let mut contents = Vec::with_capacity(b.contents.len());
-                substitute_into(lookup, &b.contents, &mut contents, budget, depth + 1)?;
+                substitute_into(lookup, &b.contents, &mut contents, depth + 1)?;
                 out.push(ComponentValue::Block(SimpleBlock {
                     kind: b.kind,
                     contents,
@@ -584,12 +694,16 @@ struct Resolver<'a> {
     states: HashMap<Arc<str>, State>,
     stack: Vec<Arc<str>>,
     cyclic: Vec<Arc<str>>,
-    budget: usize,
+    budget: Budget,
 }
 
 impl VarLookup for Resolver<'_> {
     fn lookup(&mut self, name: &str) -> Option<Arc<[ComponentValue]>> {
         self.resolve(name)
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
     }
 }
 
@@ -617,10 +731,7 @@ impl Resolver<'_> {
             None
         } else {
             let mut out = Vec::new();
-            let mut budget = self.budget;
-            let result = substitute_into(self, &raw, &mut out, &mut budget, 0).map(|()| out);
-            self.budget = budget;
-            result
+            substitute_into(self, &raw, &mut out, 0).map(|()| out)
         };
         self.stack.pop();
         self.states.insert(Arc::clone(&key), State::Done);
@@ -710,7 +821,6 @@ pub(crate) fn compute_custom_properties(
         }
     }
     if !states.is_empty() {
-        let names: Vec<Arc<str>> = states.keys().cloned().collect();
         let mut resolver = Resolver {
             registered,
             working,
@@ -720,15 +830,21 @@ pub(crate) fn compute_custom_properties(
             cyclic: Vec::new(),
             budget: SUBSTITUTION_BUDGET,
         };
-        for name in names {
-            resolver.resolve(&name);
+        // (In the order of the declarations: the budget then gives out at the same place in
+        // each run.)
+        for (name, _) in declared {
+            if resolver.states.contains_key(*name) {
+                resolver.resolve(name);
+            }
         }
+        pool.count(SUBSTITUTION_BUDGET.steps_to(resolver.budget));
         working = resolver.working;
     }
     let map = match working.map {
         Cow::Borrowed(_) => return parent.cloned(),
         Cow::Owned(map) => map,
     };
+    pool.count(map.entries.len() as u64);
     if map.is_blank() {
         return None;
     }
@@ -851,6 +967,63 @@ mod tests {
         assert_eq!(get(map.as_ref(), "--l11"), None);
     }
 
+    /// A reference to a value that is too large counts as what was read of it.
+    #[test]
+    fn values_that_are_too_large_are_read_once() {
+        let values = parse_component_values;
+        let budget = || Budget {
+            values: 100,
+            text: 1000,
+        };
+        let mut left = budget();
+        assert_eq!(left.take_copy(&values("a f(b (c))")), Some(2));
+        assert_eq!((left.values, left.text), (93, 996));
+        // Seen from its length.
+        assert_eq!(left.take_copy(&values(&"1 ".repeat(200))), None);
+        assert_eq!(left.values, 93);
+        assert_eq!(left.take_copy(&values(&"f(1)".repeat(90))), None);
+        assert_eq!(left.values, 0);
+        let mut left = budget();
+        assert_eq!(left.take_copy(&values(&"x".repeat(2000))), None);
+        assert_eq!((left.values, left.text), (99, 1000));
+    }
+
+    /// Long text counts too, in every kind of token: a name that doubles 13 times.
+    #[test]
+    fn the_text_of_an_expansion_is_bounded() {
+        let long = "x".repeat(100_000);
+        for first in [
+            format!("\"{long}\""),
+            long.clone(),
+            format!("{long}(1)"),
+            format!("#{long}"),
+            format!("@{long}"),
+            format!("1{long}"),
+            format!("url({long})"),
+        ] {
+            let mut pairs = vec![("--l0".to_owned(), first)];
+            for i in 1..14 {
+                let twice = format!("var(--l{0}) var(--l{0})", i - 1);
+                pairs.push((format!("--l{i}"), twice));
+            }
+            let mut pairs: Vec<(&str, &str)> = pairs
+                .iter()
+                .map(|(a, b)| (a.as_str(), b.as_str()))
+                .collect();
+            let map = compute(None, &pairs);
+            assert!(get(map.as_ref(), "--l3").is_some());
+            assert_eq!(get(map.as_ref(), "--l13"), None);
+            // Also if the last one is the first to be resolved.
+            pairs.reverse();
+            let map = compute(None, &pairs);
+            assert_eq!(get(map.as_ref(), "--l13"), None);
+        }
+        // An image of some megabytes in a `data:` URL goes through.
+        let url = format!("url(data:image/png;base64,{})", "A".repeat(6_000_000));
+        let map = compute(None, &[("--image", &url), ("--used", "var(--image) 0 0")]);
+        assert!(get(map.as_ref(), "--used").is_some_and(|text| text.len() > 6_000_000));
+    }
+
     #[test]
     fn nested_expansion_is_bounded() {
         // Each level wraps ten copies of the previous one in a block: the
@@ -897,14 +1070,14 @@ mod tests {
     fn substitution_in_values() {
         let map = compute(None, &[("--c", "blue"), ("--w", "2px")]);
         let tokens = parse_component_values("var(--w) solid var(--c)");
-        let out = substitute(&tokens, map.as_deref()).expect("valid");
+        let out = substitute(&tokens, map.as_deref(), &mut 0).expect("valid");
         assert_eq!(serialize_component_values(&out), "2px solid blue");
         let tokens = parse_component_values("var(--nope)");
-        assert_eq!(substitute(&tokens, map.as_deref()), None);
+        assert_eq!(substitute(&tokens, map.as_deref(), &mut 0), None);
         let tokens = parse_component_values("var(nope)");
-        assert_eq!(substitute(&tokens, map.as_deref()), None);
+        assert_eq!(substitute(&tokens, map.as_deref(), &mut 0), None);
         let tokens = parse_component_values("rgb(var(--nope, 1 2 3))");
-        let out = substitute(&tokens, map.as_deref()).expect("valid");
+        let out = substitute(&tokens, map.as_deref(), &mut 0).expect("valid");
         assert_eq!(serialize_component_values(&out), "rgb(1 2 3)");
     }
 

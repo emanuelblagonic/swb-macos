@@ -15,13 +15,16 @@
 //! - the time control of `SVGSVGElement` (`pauseAnimations`,
 //!   `unpauseAnimations`, `animationsPaused`, `getCurrentTime`,
 //!   `setCurrentTime`; ADR 0049), which the engine's SMIL timelines answer;
-//! - `geometry.rs`: `getBBox`, `getTotalLength`, `createSVGRect` and
-//!   `SVGRect` (feature 7b2).
+//! - `geometry.rs`: `getBBox`, `getTotalLength`, `createSVGRect`, `SVGRect`
+//!   (feature 7b2) and `SVGPoint`;
+//! - `text.rs`: the places of the characters of a text
+//!   (`SVGTextContentElement`, ADR 0217).
 //!
 //! `crates/web/idl/svg.idl` says which members of SVG 2 swb leaves out
 //! (animated lengths and the other value types, geometry, layout).
 
 mod geometry;
+mod text;
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

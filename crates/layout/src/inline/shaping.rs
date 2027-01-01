@@ -154,6 +154,16 @@ pub(crate) fn shape(
     }
 }
 
+/// The glyphs of a context without line breaking and without boxes, for SVG text: the
+/// runs of each item.
+pub(crate) fn shape_items(
+    fonts: &mut FontContext,
+    ifc: &InlineFormattingContext,
+    scale: f32,
+) -> Vec<Vec<Run>> {
+    shape_all_text(fonts, ifc, &[], scale)
+}
+
 /// Shapes all text of the context. Consecutive text items with the same
 /// font properties are shaped together, so that kerning and ligatures work
 /// across inline element boundaries (measured in Chromium 148: the space
@@ -252,16 +262,28 @@ fn same_font(a: &ComputedStyle, b: &ComputedStyle) -> bool {
             && a.word_spacing == b.word_spacing)
 }
 
+/// The features of all ligatures that are no necessary ones, turned off.
+const NO_LIGATURES: [([u8; 4], i32); 4] =
+    [(*b"liga", 0), (*b"clig", 0), (*b"dlig", 0), (*b"hlig", 0)];
+
 /// The OpenType features of `font-kerning`, `font-variant-ligatures`,
 /// `font-variant-numeric` and `font-feature-settings`, in this order: a
 /// later setting of a feature wins, so `font-feature-settings` overrides
-/// the variants (CSS Fonts 4 section 6.12; measured in Chromium 148).
+/// the variants (CSS Fonts 4 section 6.12; measured in Chromium 148). Letter spacing
+/// turns the ligatures off, also those that `font-variant-ligatures` asks for (CSS
+/// Text 3 section 8.2; measured in Chrome 159).
 pub(crate) fn style_features(style: &ComputedStyle) -> Vec<Feature> {
     let kerning =
         (style.rare_inherited().font_kerning == FontKerning::None).then_some((*b"kern", 0));
     kerning
         .into_iter()
         .chain(style.font_variant_ligatures.features())
+        .chain(
+            (style.letter_spacing != 0.0)
+                .then_some(NO_LIGATURES)
+                .into_iter()
+                .flatten(),
+        )
         .chain(style.font_variant_numeric.features())
         .chain(style.font_feature_settings.iter().copied())
         .map(|(tag, value)| Feature::from_setting(tag, value))

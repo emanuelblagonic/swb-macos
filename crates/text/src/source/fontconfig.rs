@@ -357,6 +357,13 @@ fn chrome_default_family(generic: GenericFamily) -> Option<&'static str> {
 }
 
 impl FontSource for FontconfigSource {
+    fn again(&self) -> super::LaterSource {
+        Box::new(|| match FontconfigSource::new() {
+            Some(source) => Box::new(source),
+            None => Box::new(super::EmptySource),
+        })
+    }
+
     fn local_face(&mut self, name: &str) -> Option<FaceDesc> {
         let name = face::normalize_local_name(name);
         if self.local_faces.is_none() {

@@ -14,6 +14,7 @@ use crate::query::{FontStyle, GenericFamily, GenericFamilyMap};
 use crate::source::FontSource;
 
 /// One face of the directory with its character mapping.
+#[derive(Clone)]
 struct DirFace {
     desc: FaceDesc,
     mapping: MappingIndex,
@@ -33,6 +34,7 @@ impl DirFace {
 }
 
 /// The fonts of one directory.
+#[derive(Clone)]
 pub(crate) struct DirectorySource {
     /// Faces sorted by file path, then face index.
     faces: Vec<DirFace>,
@@ -146,6 +148,11 @@ impl DirectorySource {
 }
 
 impl FontSource for DirectorySource {
+    fn again(&self) -> super::LaterSource {
+        let source = self.clone();
+        Box::new(|| Box::new(source))
+    }
+
     fn local_face(&mut self, name: &str) -> Option<FaceDesc> {
         let name = face::normalize_local_name(name);
         self.faces

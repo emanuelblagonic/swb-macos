@@ -13,11 +13,12 @@ use std::sync::Arc;
 
 use swb_css::{ParseError, Parser};
 
+use super::compute::ComputeContext;
 use crate::parse::ParseResult;
 use crate::parse::color::parse_color;
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{parse_non_negative_number, parse_number};
-use crate::values::{SpecifiedLengthPercentage as Lp, SvgPaint, TreeReference};
+use crate::values::{LengthPercentage, SpecifiedLengthPercentage as Lp, SvgPaint, TreeReference};
 
 /// The most entries of a `stroke-dasharray`. A longer list is invalid, so
 /// that a hostile page cannot make every element carry a huge list (real
@@ -88,6 +89,45 @@ pub(crate) fn parse_stroke_width(p: &mut Parser<'_>) -> ParseResult<Lp> {
 /// `stroke-dashoffset`: `<length-percentage> | <number>`.
 pub(crate) fn parse_dash_offset(p: &mut Parser<'_>) -> ParseResult<Lp> {
     parse_length_percentage(p, LengthOptions::LENGTH_PERCENTAGE.with_quirks(true))
+}
+
+/// `baseline-shift` (SVG 2 §11.10.2.4): how far the text of an element is above its baseline.
+/// `baseline` is the length 0. `L` is the type of the lengths: percentages are of the font size.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BaselineShift<L = LengthPercentage> {
+    Sub,
+    Super,
+    Length(L),
+}
+
+impl BaselineShift<Lp> {
+    pub(crate) fn compute(&self, cx: &ComputeContext<'_>) -> BaselineShift {
+        match self {
+            BaselineShift::Sub => BaselineShift::Sub,
+            BaselineShift::Super => BaselineShift::Super,
+            BaselineShift::Length(length) => BaselineShift::Length(cx.lp(length)),
+        }
+    }
+}
+
+impl Default for BaselineShift {
+    fn default() -> Self {
+        BaselineShift::Length(LengthPercentage::ZERO)
+    }
+}
+
+/// `baseline-shift`: `baseline | sub | super | <length-percentage> | <number>`.
+pub(crate) fn parse_baseline_shift(p: &mut Parser<'_>) -> ParseResult<BaselineShift<Lp>> {
+    for (name, value) in [
+        ("baseline", BaselineShift::Length(Lp::ZERO)),
+        ("sub", BaselineShift::Sub),
+        ("super", BaselineShift::Super),
+    ] {
+        if p.expect_ident_matching(name).is_ok() {
+            return Ok(value);
+        }
+    }
+    parse_dash_offset(p).map(BaselineShift::Length)
 }
 
 /// `stroke-miterlimit`: `<number [0,∞]>`. A negative value is invalid.

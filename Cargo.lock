@@ -3444,6 +3444,7 @@ dependencies = [
 name = "swb-paint"
 version = "0.1.0"
 dependencies = [
+ "data-url",
  "image",
  "log",
  "re_rav1d",

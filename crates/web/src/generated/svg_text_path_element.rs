@@ -19,6 +19,18 @@ pub fn define<H: SVGTextPathElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -
     let interface = rt.begin_interface(realm, super::SVG_TEXT_PATH_ELEMENT)?;
     let target = interface.prototype;
     let _ = target;
+    rt.define_value(interface.object, "TEXTPATH_METHODTYPE_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_METHODTYPE_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "TEXTPATH_METHODTYPE_ALIGN", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_METHODTYPE_ALIGN", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "TEXTPATH_METHODTYPE_STRETCH", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_METHODTYPE_STRETCH", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "TEXTPATH_SPACINGTYPE_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_SPACINGTYPE_UNKNOWN", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "TEXTPATH_SPACINGTYPE_AUTO", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_SPACINGTYPE_AUTO", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.object, "TEXTPATH_SPACINGTYPE_EXACT", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
+    rt.define_value(interface.prototype, "TEXTPATH_SPACINGTYPE_EXACT", swb_js::Value::Int(2), swb_js::Attributes::CONSTANT)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

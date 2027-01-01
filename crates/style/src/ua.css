@@ -521,6 +521,7 @@ iframe, embed, object { overflow: clip !important; }
    swb does not render). */
 svg:not(:root), symbol, image, marker, pattern, foreignObject { overflow: hidden; }
 svg text, foreignObject { display: block; }
+svg text { white-space: nowrap; }
 svg * { transform-origin: 0 0; }
 
 iframe { border: 2px inset; }

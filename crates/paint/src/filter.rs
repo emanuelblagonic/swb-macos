@@ -461,6 +461,18 @@ pub(crate) fn work(ops: &[Op], pixels: u64) -> u64 {
     units.saturating_mul(pixels)
 }
 
+/// The work of the functions for each pixel, in the units of [`work`], before the scale is
+/// known.
+pub(crate) fn list_work(list: &[FilterFunction]) -> u64 {
+    let units = list.iter().filter(|f| !is_identity(f)).map(|f| match f {
+        FilterFunction::Blur(_) => 6,
+        FilterFunction::DropShadow(_) => 8,
+        FilterFunction::Graph(graph) => graph::list_work(graph),
+        _ => 1,
+    });
+    units.fold(0, u64::saturating_add)
+}
+
 /// True if the steps of [`apply`] use its scratch buffer.
 pub(crate) fn uses_scratch(ops: &[Op]) -> bool {
     ops.iter()

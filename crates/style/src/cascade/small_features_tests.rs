@@ -305,3 +305,63 @@ fn a_failed_var_in_a_universal_registration_is_not_its_initial_value() {
     assert_eq!(custom(&doc, &map, "b", "--p"), None);
     assert_eq!(custom(&doc, &map, "c", "--p").as_deref(), Some("anything"));
 }
+
+/// The styles of an SVG image have a limit of steps: rules that are tried, selectors that
+/// walk, declarations and the values of `var()` all count.
+#[test]
+fn styles_within_a_number_of_steps() {
+    // (A `style` attribute: these do not share one style.)
+    let html = format!("<body>{}", "<p style='top: 0'><i>a</i></p>".repeat(200));
+    let doc = parse_html(&html);
+    let steps = |css: &str, most: u64| {
+        let stylist = stylist(&doc, css);
+        let env = MediaEnvironment::default();
+        compute_styles_within(&doc, &stylist, &env, &base(), most).map(|(_, steps)| steps)
+    };
+    let none = steps("", u64::MAX).unwrap();
+    let doubled = |n: usize| -> String {
+        let more = (1..n).map(|i| format!("--v{i}: var(--v{0}) var(--v{0});", i - 1));
+        format!("p {{ --v0: a; {} }}", more.collect::<String>())
+    };
+    for css in [
+        "i { color: red }".repeat(50),
+        "body > q ~ p i { color: red }".repeat(5),
+        "p { margin: 1px; padding: 1px; border: 1px solid red; inset: 1px }".into(),
+        doubled(8),
+        format!("i {{ --v: '{}' }}", "x".repeat(4_000)),
+        format!("i {{ stroke-dasharray: {} }}", "1,".repeat(30) + "1"),
+        format!(
+            "i:not(.a){}:not(:is({} b)) {{ color: red }}",
+            ":not(.a)".repeat(20),
+            "b,".repeat(20)
+        ),
+        format!(
+            "p[style*=z] {{ color: red }}{}",
+            "p[style$=z] { color: red }".repeat(20)
+        ),
+    ] {
+        let all = steps(&css, u64::MAX).unwrap();
+        assert!(all > none + 2_000, "{all} steps, {none} without {css}");
+        assert_eq!(steps(&css, all), Some(all), "{css}");
+        assert_eq!(steps(&css, all / 2), None, "{css}");
+    }
+}
+
+/// Text in custom properties counts in the limit of substitution: doubled strings end.
+#[test]
+fn doubled_strings_have_a_limit() {
+    let text = "x".repeat(200_000);
+    let more = (1..40).map(|i| format!("--v{i}: var(--v{0}) var(--v{0});", i - 1));
+    let css = format!("p {{ --v0: '{text}'; {} }}", more.collect::<String>());
+    let (doc, map) = render("<p id=p>", &css);
+    let style = style(&doc, &map, "p");
+    let bytes = |i: usize| {
+        let value = style
+            .custom_properties
+            .as_ref()
+            .and_then(|c| c.get(&format!("--v{i}")));
+        value.map_or(0, |value| value.len() * text.len())
+    };
+    assert!(bytes(2) >= 800_000);
+    assert_eq!(bytes(39), 0);
+}

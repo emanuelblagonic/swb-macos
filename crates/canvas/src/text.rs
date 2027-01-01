@@ -1243,7 +1243,10 @@ impl Canvas {
             let [r, g, b, _] = self.state.fill.color;
             [r, g, b]
         };
-        let smoothing = Smoothing::for_color(r, g, b);
+        let smoothing = match self.state.text.style.rendering {
+            TextRendering::GeometricPrecision => Smoothing::NONE,
+            _ => Smoothing::for_color(r, g, b),
+        };
         let mut placed: Vec<Placed> = Vec::new();
         for run in &laid.runs {
             for g in &run.glyphs {

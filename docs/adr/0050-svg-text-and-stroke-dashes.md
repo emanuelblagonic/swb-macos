@@ -1,6 +1,6 @@
 # ADR 0050: SVG text and stroke dashes in inline SVG
 
-- Status: accepted (2026-12-04)
+- Status: accepted (2026-12-04); ADR 0217 replaces what it says about text
 - Date: 2026-12-04
 
 ## Context

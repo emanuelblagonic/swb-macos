@@ -176,6 +176,7 @@ fn opacity_folds_into_one_paint_and_groups_two() {
             SvgDrawItem::PushFilter(_) => "filter".to_owned(),
             SvgDrawItem::PopFilter => "unfilter".to_owned(),
             SvgDrawItem::Image(_) => "image".to_owned(),
+            SvgDrawItem::Text(_) => "text".to_owned(),
             SvgDrawItem::Hit(_) => "hit".to_owned(),
         })
         .collect();
@@ -1224,6 +1225,7 @@ fn fills(items: &[SvgDrawItem]) -> Vec<(Rgba, Matrix)> {
             SvgDrawItem::Fill {
                 paint, transform, ..
             } => Some((solid(paint), *transform)),
+            SvgDrawItem::Text(text) if text.stroke.is_none() => Some((text.color, text.transform)),
             _ => None,
         })
         .collect()
@@ -1327,6 +1329,74 @@ fn position_lists_move_single_characters() {
     assert_eq!(places, [(10.0, 20.0), (30.0, 40.0)]);
 }
 
+/// The kinds of the commands of a text with `attributes`.
+fn text_commands(attributes: &str) -> Vec<&'static str> {
+    let html = format!(
+        "<svg width=900 height=900><linearGradient id=g><stop stop-color=red />\
+         <stop offset=1 stop-color=blue /></linearGradient>\
+         <text x=20 y=400 font-family='Liberation Sans' {attributes}>Hi</text></svg>"
+    );
+    draw(&html)
+        .iter()
+        .map(|i| match i {
+            SvgDrawItem::Fill { .. } => "fill",
+            SvgDrawItem::Stroke { .. } => "stroke",
+            SvgDrawItem::Text(text) if text.stroke.is_some() => "outlined glyphs",
+            SvgDrawItem::Text(_) => "glyphs",
+            SvgDrawItem::PushMask(layers) => {
+                assert!(layers.iter().all(|l| !l.luminance && l.items.len() == 3));
+                "mask"
+            }
+            SvgDrawItem::PopMask => "unmask",
+            _ => "other",
+        })
+        .collect()
+}
+
+#[test]
+fn text_is_drawn_from_masks_of_its_glyphs() {
+    assert_eq!(text_commands("font-size=20"), ["glyphs"]);
+    assert_eq!(
+        text_commands("font-size=20 transform='rotate(30 20 400)'"),
+        ["glyphs"]
+    );
+    assert_eq!(
+        text_commands("font-size=20 stroke=red"),
+        ["glyphs", "outlined glyphs"]
+    );
+    // A gradient shows through the glyphs.
+    assert_eq!(
+        text_commands("font-size=20 fill=url(#g)"),
+        ["mask", "fill", "unmask"]
+    );
+    assert_eq!(
+        text_commands("font-size=20 fill=none stroke=url(#g)"),
+        ["mask", "fill", "unmask"]
+    );
+}
+
+#[test]
+fn what_masks_cannot_have_is_drawn_from_the_outlines() {
+    // Large glyphs; a zoom by 20 makes them large too.
+    assert_eq!(
+        text_commands("font-size=300 stroke=red"),
+        ["fill", "stroke"]
+    );
+    assert_eq!(text_commands("font-size=20 transform=scale(20)"), ["fill"]);
+    for attributes in [
+        "stroke-dasharray=2",
+        "stroke-miterlimit=8",
+        "stroke-width=21",
+        "vector-effect=non-scaling-stroke",
+    ] {
+        assert_eq!(
+            text_commands(&format!("font-size=20 stroke=red {attributes}")),
+            ["glyphs", "stroke"],
+            "{attributes}"
+        );
+    }
+}
+
 #[test]
 fn text_without_fill_draws_nothing_and_is_hit_only_with_pointer_events_all() {
     let items = draw_all(&format!(
@@ -1344,13 +1414,65 @@ fn text_without_fill_draws_nothing_and_is_hit_only_with_pointer_events_all() {
 #[test]
 fn text_is_limited_by_the_characters_of_the_document() {
     let mut budget = SvgBudget::default();
-    let text = "x".repeat(text::MAX_TEXT_CHARS + 10);
+    let text = "x".repeat(MAX_TEXT_CHARS + 10);
     let content = build_with(
         &body(&format!("<svg><text>{text}</text><text>more</text></svg>")),
         &mut budget,
     );
     assert_eq!(budget.text_chars.left, 0);
     assert_eq!(shapes(&content), 2);
+}
+
+/// Copies read no more of the text than fits, and neither do spaces that collapse; the
+/// elements that decorate a text count with it.
+#[test]
+fn the_text_that_is_read_is_limited() {
+    let left = |content: &str| {
+        let mut budget = SvgBudget::default();
+        build_with(&body(&format!("<svg>{content}</svg>")), &mut budget);
+        (budget.text_chars.left, budget.text_read)
+    };
+    let text = "x".repeat(1_000_000);
+    let uses = "<use href='#t'/>".repeat(1_000);
+    let (chars, unread) = left(&format!("<defs><text id=t>{text}</text></defs>{uses}"));
+    assert_eq!(chars, 0);
+    assert!(
+        unread > text::MAX_TEXT_READ - 2 * MAX_TEXT_CHARS,
+        "{unread}"
+    );
+    let spaces = format!("a{}b", " ".repeat(300_000));
+    let (chars, unread) = left(&format!("<defs><text id=t>{spaces}</text></defs>{uses}"));
+    assert_eq!(unread, 0);
+    assert!(chars > MAX_TEXT_CHARS - 50, "{chars}");
+    let (open, close) = (
+        "<g text-decoration=underline>".repeat(20),
+        "</g>".repeat(20),
+    );
+    let (chars, _) = left(&format!("{open}{}{close}", "<text>ab</text>".repeat(100)));
+    assert_eq!(chars, MAX_TEXT_CHARS - 100 * (20 + 2));
+    // Lists without entries, and entries that are long.
+    for list in [",".repeat(300_000), "1".repeat(300_000)] {
+        let (chars, unread) = left(&format!("<defs><text id=t x={list}>ab</text></defs>{uses}"));
+        assert_eq!(unread, 0);
+        assert!(chars > MAX_TEXT_CHARS - 100, "{chars}");
+    }
+}
+
+/// Measured: an offset of 0 stays at the start of a path with a `pathLength` of 0, and
+/// another one hides the text.
+#[test]
+fn a_path_length_of_zero_keeps_the_start_of_the_path() {
+    let fills = |offset: &str| {
+        let items = draw_all(&format!(
+            "<svg width=240 height=100><path id=p d='M10 50H200' pathLength=0 fill=none />\
+             <text {TEXT_STYLE}><textPath href='#p' {offset}>Hello</textPath></text></svg>"
+        ));
+        fills(&items).len()
+    };
+    // (Each character has its own place on a path.)
+    assert_eq!(fills(""), 5);
+    assert_eq!(fills("startOffset=0"), 5);
+    assert_eq!(fills("startOffset=5"), 0);
 }
 
 #[test]
@@ -1462,8 +1584,8 @@ fn the_text_of_an_svg_is_shaped_once_per_box_tree() {
         &mut SvgBudget::default(),
     ));
     let mut fonts = swb_text::FontContext::for_tests();
-    let first = SvgContent::with_text_shaped(&content, &mut fonts);
-    let second = SvgContent::with_text_shaped(&content, &mut fonts);
+    let first = SvgContent::with_text_shaped(&content, &mut fonts, 1.0);
+    let second = SvgContent::with_text_shaped(&content, &mut fonts, 1.0);
     assert!(Arc::ptr_eq(&first, &second));
     assert!(!Arc::ptr_eq(&first, &content));
 }

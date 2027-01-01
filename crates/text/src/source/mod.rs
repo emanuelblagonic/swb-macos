@@ -106,7 +106,13 @@ pub(crate) trait FontSource: Send {
     /// case and spaces (see
     /// [`FontContext::web_font_local`](crate::FontContext::web_font_local)).
     fn local_face(&mut self, name: &str) -> Option<FaceDesc>;
+
+    /// Makes a new source of the same fonts.
+    fn again(&self) -> LaterSource;
 }
+
+/// Makes a source when it is needed: some take long to start.
+pub(crate) type LaterSource = Box<dyn FnOnce() -> Box<dyn FontSource> + Send>;
 
 /// A source without fonts.
 pub(crate) struct EmptySource;
@@ -135,5 +141,9 @@ impl FontSource for EmptySource {
 
     fn local_face(&mut self, _name: &str) -> Option<FaceDesc> {
         None
+    }
+
+    fn again(&self) -> LaterSource {
+        Box::new(|| Box::new(EmptySource))
     }
 }

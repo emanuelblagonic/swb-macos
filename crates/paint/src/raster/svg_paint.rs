@@ -107,7 +107,7 @@ pub(super) fn is_transparent(paint: &DrawPaint) -> bool {
 }
 
 /// The work of a pixel of `paint`, in pixels of a color.
-pub(super) fn pixel_work(paint: &DrawPaint) -> f64 {
+pub(crate) fn pixel_work(paint: &DrawPaint) -> f64 {
     match paint {
         DrawPaint::Color(_) => 1.0,
         DrawPaint::Gradient(gradient) => {
@@ -176,6 +176,31 @@ fn tile_pixels(width: f64, height: f64) -> Option<(u32, u32)> {
     Some((w as u32, h as u32))
 }
 
+/// The pixels of a tile of `pattern` for a path that `device` maps to pixels, and the matrix
+/// from the space of its items to them; `None` if the pattern draws nothing.
+pub(crate) fn pattern_tile(
+    pattern: &PatternPaint,
+    device: &Matrix,
+) -> Option<((u32, u32), Matrix)> {
+    let m = device.multiply(&pattern.transform);
+    let length = |x: f32, y: f32| f64::from(x).hypot(f64::from(y));
+    let (size, across, down) = (pattern.size, length(m.a, m.b), length(m.c, m.d));
+    let (width, height) = tile_pixels(
+        f64::from(size.width) * across,
+        f64::from(size.height) * down,
+    )?;
+    let content = Matrix::new(
+        width as f32 / size.width,
+        0.0,
+        0.0,
+        height as f32 / size.height,
+        0.0,
+        0.0,
+    )
+    .multiply(&pattern.content);
+    Some(((width, height), content))
+}
+
 impl Rasterizer<'_> {
     /// `paint` with the tile that it needs, for a path that `device` maps to
     /// target device px; `None` if it draws nothing or the tile does not fit
@@ -201,22 +226,7 @@ impl Rasterizer<'_> {
         fonts: &Glyphs<'_>,
         images: &dyn ImageSource,
     ) -> Option<Rc<Tile>> {
-        let m = device.multiply(&pattern.transform);
-        let length = |x: f32, y: f32| f64::from(x).hypot(f64::from(y));
-        let (size, across, down) = (pattern.size, length(m.a, m.b), length(m.c, m.d));
-        let (width, height) = tile_pixels(
-            f64::from(size.width) * across,
-            f64::from(size.height) * down,
-        )?;
-        let content = Matrix::new(
-            width as f32 / size.width,
-            0.0,
-            0.0,
-            height as f32 / size.height,
-            0.0,
-            0.0,
-        )
-        .multiply(&pattern.content);
+        let ((width, height), content) = pattern_tile(pattern, device)?;
         if let Some(tile) = &self.tile
             && Arc::ptr_eq(&tile.items, &pattern.items)
             && tile.content == content

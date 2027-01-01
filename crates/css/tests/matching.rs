@@ -335,6 +335,9 @@ fn attribute_selectors() {
         (d.content, "[data-x*='o B']", true),
         (d.content, "[data-x*='O b' i]", true),
         (d.content, "[data-x*='']", false),
+        (d.content, "[data-x*='' i]", false),
+        (d.content, "[data-x*='O C' i]", false),
+        (d.content, "[data-x*='foo bar and more' i]", false),
         (d.content, "[class|=box]", false),
         (d.body, "[lang|=en]", true),
         (d.body, "[lang|=EN]", true),
@@ -653,6 +656,43 @@ fn deep_trees_do_not_overflow() {
     assert!(check("html > div div div > span", leaf, &mut context));
     assert!(check(":has(span)", 0, &mut context));
     assert!(!check(":has(nav)", 0, &mut context));
+}
+
+/// With a limit, long selectors and attributes take more steps.
+#[test]
+fn all_work_counts_with_a_limit() {
+    let mut tree = Tree::default();
+    let class = "x ".repeat(3_000);
+    let p = tree.add(None, "p", &[("class", &class)]);
+    let steps = |selector: &str| {
+        let list = SelectorList::parse_str(selector).expect("valid");
+        let mut context = MatchingContext::default();
+        context.most_steps = Some(u64::MAX);
+        list.selectors()[0].matches(&tree.el(p), &mut context);
+        context.steps
+    };
+    assert!(steps("p") < 5);
+    assert!(steps(&format!("p{}", ":not(.y)".repeat(100))) >= 200);
+    assert!(steps(&format!("p:not({} b)", "b,".repeat(100))) >= 100);
+    assert!(steps("p[class*=y]") >= 370);
+}
+
+/// A caller can bound the steps of all its matches together.
+#[test]
+fn nothing_matches_after_the_most_steps() {
+    let d = doc();
+    let list = SelectorList::parse_str("html p").expect("valid");
+    let selector = &list.selectors()[0];
+    let p = d.tree.el(d.p1);
+    let mut context = MatchingContext::default();
+    assert!(selector.matches(&p, &mut context));
+    let steps = context.steps;
+    assert!(steps > 0);
+    context.most_steps = Some(3 * steps);
+    assert!(selector.matches(&p, &mut context));
+    assert!(selector.matches(&p, &mut context));
+    assert!(!selector.matches(&p, &mut context));
+    assert!(context.steps <= 3 * steps + 1);
 }
 
 #[test]

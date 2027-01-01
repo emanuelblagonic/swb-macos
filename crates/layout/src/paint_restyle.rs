@@ -32,7 +32,7 @@ use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use swb_dom::{Document, NodeId};
+use swb_dom::{Document, NodeId, ns};
 use swb_style::{
     ComputedStyle, Display, PaintChanges, PseudoKind, StyleMap, StylePair,
     copy_inherited_paint_properties, copy_paint_properties,
@@ -120,6 +120,14 @@ impl<'a> Refresh<'a> {
                 // out in `toggle_row_background`, the others are not.
                 return Err(Unsupported(
                     "the background of a table part appeared or went",
+                ));
+            }
+            let decorated = |style: &ComputedStyle| !style.text_decoration_line.is_empty();
+            let in_svg = |node| doc.element(node).is_some_and(|e| e.name.ns == ns!(svg));
+            if decorated(&pair.old) != decorated(&pair.new) && in_svg(pair.node) {
+                // The text in it holds the styles of the elements that decorate it.
+                return Err(Unsupported(
+                    "the lines of the text of an SVG element changed",
                 ));
             }
             let index = u32::try_from(i).map_err(|_| Unsupported("too many styles"))?;

@@ -64,7 +64,7 @@ const LIGHTING: f64 = 120.0;
 /// The cost of other filter primitives per pixel.
 const OTHER_FILTER: f64 = 30.0;
 /// The cost of decoding one pixel of an embedded raster image.
-const RASTER_DECODE: f64 = 10.0;
+pub(super) const RASTER_DECODE: f64 = 10.0;
 /// tiny-skia makes at most this many dashes per path.
 const MAX_CHARGED_DASHES: f64 = 1_000_000.0;
 /// Added to the fixed cost of what is too expensive to look at: more than
@@ -124,7 +124,7 @@ pub(super) struct Cost {
     /// The coefficient of the square root of the pixels: the rows that the
     /// edges cross.
     rows: f64,
-    linear: f64,
+    pub(super) linear: f64,
     quadratic: f64,
     /// The largest sum of nested layers, in canvases (the canvas itself is
     /// not counted).

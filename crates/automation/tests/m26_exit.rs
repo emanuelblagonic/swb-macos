@@ -957,10 +957,9 @@ mod item9_canvas_effects_exports {
     //! 8, `KEY_REASONS` 17, `DEPARTURES` 3, `NUMBER_TOLERANCES` 1) with 85 rows of the tolerance
     //! file: the blur of thin shapes (cause unknown, backlog), a box blur of `blur()` within 3
     //! levels, JPEG without chroma subsampling, lossless WebP, no taint for
-    //! `drop-shadow(currentcolor)`; `canvas_bitmaps/tables.rs` (`DEPARTURES` 59 rows and `BOUNDS`
-    //! 16 rows for pixel levels; the departures are the unsized SVG images, text in SVG images,
-    //! bitmaps of SVGs past the limits, no WebGL on an
-    //! `OffscreenCanvas`). Backlog
+    //! `drop-shadow(currentcolor)`; `canvas_bitmaps/tables.rs` (`DEPARTURES` 58 rows and `BOUNDS`
+    //! 16 rows for pixel levels; the departures are the unsized SVG images, bitmaps of SVGs
+    //! past the limits, no WebGL on an `OffscreenCanvas`). Backlog
     //! lines: "Canvas 2D effects (M26 step 8a", "Canvas 2D exports (M26 maintenance)", "Canvas 2D
     //! bitmaps and SVG images (M26 step 8b", "Canvas 2D in workers", "Canvas 2D `drawImage`", and
     //! "Exif (M25 step 4, ADR 0067)" for the Exif orientation of a bitmap.
@@ -1880,7 +1879,7 @@ mod guards {
             (
                 "crates/engine/tests/canvas_bitmaps/tables.rs",
                 "DEPARTURES",
-                59,
+                58,
             ),
             ("crates/engine/tests/canvas_bitmaps/tables.rs", "BOUNDS", 16),
             // M12's table: M26 step 8b removed the row of the offscreen canvas and changed the

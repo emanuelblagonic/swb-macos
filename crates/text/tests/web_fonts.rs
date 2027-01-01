@@ -720,6 +720,8 @@ fn size_adjust_scales_shaping_metrics_and_glyphs() {
         (mask.width, mask.height)
     };
     assert_eq!(mask(&mut ctx, "Half", 100.0), mask(&mut ctx, "P", 50.0));
+    let font = font_of(&mut ctx, "Half", 400.0, FontStyle::Normal);
+    assert_eq!(ctx.glyphs().used_size(font, 100.0), 50.0);
 }
 
 #[test]

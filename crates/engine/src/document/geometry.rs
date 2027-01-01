@@ -120,9 +120,9 @@ pub(crate) struct BoxGeometry {
 /// The boxes of the elements of a layout.
 pub(crate) type GeometryIndex = HashMap<NodeId, BoxGeometry>;
 
-/// `getBBox` and `getTotalLength` of the elements of one outer `<svg>`
-/// (`None`: the `<svg>` itself), from `SvgContent::script_geometry`.
-pub(crate) type SvgGeometry = HashMap<Option<NodeId>, (Rect, f32)>;
+/// What scripts can ask about the elements of one outer `<svg>`, from
+/// `SvgContent::script_geometry`.
+pub(crate) type SvgGeometry = swb_layout::svg::ScriptGeometry;
 
 /// The client rectangles of the elements at one scroll state, in document
 /// coordinates (CSS px).
@@ -1080,6 +1080,25 @@ impl DocumentState {
     /// it is not drawn (not in the document, `display: none`, an element
     /// that swb draws nothing for).
     pub(crate) fn script_svg_geometry(&mut self, node: NodeId) -> Option<(DomRect, f64)> {
+        let (all, root) = self.outer_svg_geometry(node)?;
+        let &(rect, length) = all.boxes.get(&(node != root).then_some(node))?;
+        let rect = DomRect {
+            x: f64::from(rect.x),
+            y: f64::from(rect.y),
+            width: f64::from(rect.width),
+            height: f64::from(rect.height),
+        };
+        Some((rect, f64::from(length)))
+    }
+
+    /// The characters of the SVG text element `node`, if it is drawn.
+    pub(crate) fn script_svg_text(&mut self, node: NodeId) -> Option<&swb_layout::svg::TextChars> {
+        self.outer_svg_geometry(node)?.0.texts.get(&node)
+    }
+
+    /// The geometry of the outer `<svg>` of the SVG element `node`, after a layout
+    /// flush, and that `<svg>`.
+    fn outer_svg_geometry(&mut self, node: NodeId) -> Option<(&SvgGeometry, NodeId)> {
         if !self.geometry_flush(node) {
             return None;
         }
@@ -1118,15 +1137,7 @@ impl DocumentState {
             });
             self.svg_geometry = Some((serial, root, found.unwrap_or_default()));
         }
-        let all = &self.svg_geometry.as_ref()?.2;
-        let &(rect, length) = all.get(&(node != root).then_some(node))?;
-        let rect = DomRect {
-            x: f64::from(rect.x),
-            y: f64::from(rect.y),
-            width: f64::from(rect.width),
-            height: f64::from(rect.height),
-        };
-        Some((rect, f64::from(length)))
+        Some((&self.svg_geometry.as_ref()?.2, root))
     }
 
     /// The origins of `offsetX` and `layerX` of a mouse event dispatched at

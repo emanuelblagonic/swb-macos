@@ -492,6 +492,16 @@ impl FontContext {
         self.load_web_face(id, desc.path, &data, desc.index)
     }
 
+    /// The bytes of the file of the installed font `name`, which
+    /// [`FontContext::web_font_local`] reads.
+    pub fn local_font_size(&mut self, name: &str) -> Option<u64> {
+        let desc = self.source.local_face(name)?;
+        match &desc.data {
+            Some(data) => Some(data.len() as u64),
+            None => std::fs::metadata(&desc.path).ok().map(|file| file.len()),
+        }
+    }
+
     /// Parses face `font_index` of `data` as the font of a requested web
     /// face.
     fn load_web_face(

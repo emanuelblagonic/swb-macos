@@ -79,8 +79,9 @@ Custom properties are inherited through a shared `Arc<HashMap>`. An element
 that declares none shares its parent's map. Declared values with `var()`
 are resolved with a depth-first search; properties in a cycle become
 invalid. Substitution is bounded (100,000 component values counted
-recursively, 128 nested references, 64 levels of functions and blocks in a
-result) so that exponential expansion cannot hang the browser and values
+recursively and 12 MB of text in them, for all custom properties of an
+element together and for each other value; 128 nested references; 64 levels
+of functions and blocks in a result) so that exponential expansion cannot hang the browser and values
 cannot grow deep enough to overflow the stack.
 
 ### User-agent stylesheet and presentational hints

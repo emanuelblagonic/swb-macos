@@ -1340,8 +1340,8 @@ findings to the area where they belong.
   7a2 review)
 - `layout`/`web`: a culled inline box (no borders, padding or background)
   gives one rectangle per line in `getClientRects`; Chromium gives the
-  rectangles of its children. SVG `text` and `foreignObject` (and its HTML
-  content) have no boxes for geometry; an `area` without an image has no
+  rectangles of its children. `foreignObject` (and its HTML
+  content) has no boxes for geometry; an `area` without an image has no
   rectangle (Chromium: the `map`'s position). Chromium's largest box is
   33554428 px, swb's 33554432. (M8 feature 7b1) The layout box dump has the
   same gap: an inline element without decorations reports its own line box,
@@ -1475,10 +1475,6 @@ findings to the area where they belong.
   accepts repeated keywords and `aspect-ratio` accepts `auto auto`; image
   URLs of pseudo-elements are requested in hash-map order, not in document
   order. (M1 maintenance)
-- Style: the substitution budget of custom properties is not what ADR 0007
-  says: a nested `var()` reference costs only the size of its result
-  (`Resolver::resolve` in `custom.rs`), so one element can copy up to about
-  128 × 100,000 component values. Still bounded. (M1 maintenance)
 - Parser gaps: `font-family` serializes `-apple-system, BlinkMacSystemFont`
   as `system-ui, system-ui` (on macOS as `-apple-system, system-ui`).
   (M10 diagnosis)
@@ -1748,8 +1744,7 @@ findings to the area where they belong.
 - stripe.com shows its page since 2026-12-23. Open there: the "Sign in" button
   is white without its text, React reports hydration errors (#418, #425, #422:
   the page does not match the HTML of the server; the cause is not known). The button
-  is a mask with `<text>`: text in SVG `<mask>` and `<clipPath>` does not cut the
-  shape.
+  is a mask with `<text>`, which acts since ADR 0194.
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
@@ -2067,8 +2062,7 @@ findings to the area where they belong.
   animated or not (the `shimmer` pixel test). (M13 feature 2c review,
   feature 3b)
 - Text clip boxes: `<tr>` and column backgrounds and the root canvas paint
-  `text` as `border-box`; a list marker is in the text mask (Chromium: not);
-  SVG `<text>` is not drawn. (M13 feature 2c)
+  `text` as `border-box`; a list marker is in the text mask (Chromium: not). (M13 feature 2c)
 - Underline of large text: the underline and line-through of large text lie
   lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
   at y + 75). (M13 feature 2c)
@@ -2291,7 +2285,7 @@ findings to the area where they belong.
   without a `viewBox` and without both a width and a height draws the percentages of its
   content against 100 px (usvg) instead of the size at which it draws (the fix is a root
   size from the canvas before the tree is made, or a viewport in `SvgImage::render`);
-  `<text>` and `foreignObject` of SVG images are not drawn; `<img crossorigin>` makes no CORS
+  `foreignObject` of SVG images is not drawn; `<img crossorigin>` makes no CORS
   request (the fork's f244f73e has it); an SVG render has no work budget per task (the time of
   the task bounds a loop of renders); `createImageBitmap` of a whole SVG image whose rounded
   size is past the limits of a bitmap (32,767 a side, 64 Mpx) rejects, where Chromium 148
@@ -2328,22 +2322,13 @@ findings to the area where they belong.
 
 #### SVG
 
-- SVG text and the time text of the media controls take their line metrics at
-  scale 1 (`layout/src/svg/text.rs`, `layout/src/media.rs`), not at the scale
+- The time text of the media controls takes its line metrics at
+  scale 1 (`layout/src/media.rs`), not at the scale
   of the page: on macOS and with a page zoom a baseline can be off by up to
   0.5 CSS px. (merge of M24)
-- SVG text (ADR 0050), in the order of the likely need: the text API of
-  `SVGTextContentElement` (`getComputedTextLength`, `getNumberOfChars`,
-  `getStartPositionOfChar`, `getExtentOfChar`, `getSubStringLength`,
-  `getCharNumAtPosition`; the pieces have the advances); `<tspan>` boxes
-  for `getBBox()` and hit testing; `dominant-baseline`,
-  `alignment-baseline` per element and `baseline-shift` (the baseline of
-  the whole text is that of the first piece); `rotate` on glyphs and
-  `textLength`; `direction: rtl`; text decoration; `<textPath>`; synthetic bold of
-  outlines; Chromium's box includes the ink overhang of a glyph and is
-  measured at the font size that the transform scale gives (up to 1 px in
-  `getBBox()`); text in SVG image files (resvg has no fonts there).
-  (M17 step 2)
+- SVG text (ADR 0217): right-to-left and vertical text; lines that stop around descenders (in HTML too), and wavy,
+  dotted and double ones; `vertical-align` with a length and `baseline-source`; text in `defs` has no answers
+  for scripts; text after a `textPath` without a length; `text-rendering: optimizeSpeed`.
 - SVG lengths (not verified): `parse_length` in
   `crates/layout/src/svg/mod.rs` tries the mixed form `calc(Apx + B%)`
   (made for SMIL values) for every length attribute, so a static
@@ -2366,13 +2351,19 @@ findings to the area where they belong.
   percentages in the `transform-origin` of a symbol are not measured. A `use` of a symbol with
   `width=0`: Chromium's box dump gives the content box untransformed at
   (0,0), swb a zero box. (M12 feature 3)
-- SVG images are drawn by `resvg` (ADR 0011), not by swb's own code for inline SVG: they have no
-  text at all (the badges of a README are empty boxes), and percentages in an image without a size
-  refer to 100 x 100, where Chromium takes the size that it is drawn for.
+- SVG images without text are drawn by `resvg` (ADR 0011, ADR 0217), not by swb's own code for inline
+  SVG: percentages in an image without a size refer to 100 x 100, where Chromium takes the size that it
+  is drawn for.
+- Text has no time budget: a page with 8,000 glyphs of 500 px that cover each other takes 15 s to draw
+  (with 65 MB; ADR 0217 bounds the memory, and the time for images only).
+- Custom properties: each element with a `var()` of a long text has a copy of its own, up to 12 MB (a
+  `background-image: var(--picture)` with a `data:` URL of some megabytes on many elements).
+- SVG images with text (ADR 0217): their animations do not run (Chromium plays them: the "typing"
+  headers of READMEs); `opacity` on the root element acts on its background too.
 - `image` elements (ADR 0216): a broken one has no icon; a `load` handler in an attribute runs once
   and not for each copy of a `use`; `set` and `animate` do not change `href`.
 - `pointer-events: bounding-box` is not known.
-- Inline SVG content (ADR 0213): the departures of the ADR; `foreignObject` and `textPath`; the
+- Inline SVG content (ADR 0213): the departures of the ADR; `foreignObject`; the
   `miter-clip` and `arcs` joins; `getCTM()`, `getScreenCTM()`, `getPointAtLength()`, `isPointInFill()` and
   the value interfaces (`SVGAnimatedLength` and so on).
 - `clip-path` beyond ADR 0023: the snapping of a clip rectangle of an
@@ -2388,7 +2379,7 @@ findings to the area where they belong.
   before rasterizing, if a page needs it. (M4)
 - SVG images: percentages in an image without a `viewBox` and without a size
   are of 100 px (`usvg`), not of the size at which the image is drawn;
-  `<text>` is not drawn (no fonts in resvg); non-UTF-8 sources
+  non-UTF-8 sources
   are rejected; `list-style-image` is not drawn (also for raster images);
   percentages inside an SVG without `viewBox` and absolute size resolve
   against 300×150; `ex` is half an `em`; decoding and rendering run on the

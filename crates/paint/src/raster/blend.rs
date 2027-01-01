@@ -7,6 +7,7 @@
 
 use swb_layout::Rect;
 use swb_style::MixBlendMode;
+use swb_text::Glyphs;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::{Edges, ImageSource, Layer, Rasterizer};
@@ -86,7 +87,7 @@ impl Rasterizer<'_> {
         &mut self,
         items: &[DisplayItem],
         range: std::ops::Range<usize>,
-        images: &dyn ImageSource,
+        (images, fonts): (&dyn ImageSource, &Glyphs<'_>),
     ) -> Option<usize> {
         let DisplayItem::PushOpacity {
             opacity,
@@ -121,7 +122,7 @@ impl Rasterizer<'_> {
         if let Some(decoded) = images.image(image) {
             self.decoded_image(
                 decoded,
-                images.vector_cache(),
+                (images.vector_cache(), fonts),
                 (*rect, *tile, *clip),
                 Edges::of(*snapped, images.rounds_size(image)),
             );

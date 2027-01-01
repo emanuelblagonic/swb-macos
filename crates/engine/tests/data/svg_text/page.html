@@ -1,0 +1,22 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;font-family:"Liberation Sans"}svg{display:block}text{font:20px "Liberation Sans"}</style>
+<svg id=s width=800 height=600></svg>
+<script>
+const s = document.getElementById('s'), out = [];
+const r = v => Math.round(v * 100) / 100 + 0;
+const p = q => r(q.x) + ',' + r(q.y);
+const b = q => [q.x, q.y, q.width, q.height].map(r).join(',');
+const t = f => { try { return f(); } catch (e) { return e.name; } };
+const all = (name, e) => {
+  const n = e.getNumberOfChars(), a = [];
+  for (let i = 0; i < n; i++) a.push(t(() => p(e.getStartPositionOfChar(i))) + '>' + t(() => p(e.getEndPositionOfChar(i))) + (e.getRotationOfChar(i) ? '@' + r(e.getRotationOfChar(i)) : ''));
+  out.push(name + ' = ' + n + ' | ' + r(e.getComputedTextLength()) + ' | ' + b(e.getBBox()) + ' | ' + a.join(' '));
+};
+const run = cases => {
+  for (const [name, markup] of Object.entries(cases)) {
+    s.innerHTML = markup;
+    const e = s.querySelector('#x') || s.querySelector('text');
+    all(name, e);
+    e.querySelectorAll('tspan,textPath').forEach((e, i) => all(name + ' / ' + e.localName + ' ' + i, e));
+  }
+};
+</script>

@@ -313,7 +313,10 @@ Rules:
   that, images use the closest cached rendering or are not drawn until a
   later repaint. Counting the spans of a decoded SVG image draws on a
   budget per document (`CountBudget` in `Images`, 2 billion units, ADR
-  0023 part 3); past it, images use the bound without counting.
+  0023 part 3); past it, images use the bound without counting. An image that
+  usvg cannot draw as a browser does, above all one with text, is a document of its
+  own: `svg/page.rs` (ADR 0217) parses, styles, lays out and draws it for each size,
+  with a font context that the images of a page share (`Glyphs::with_image_fonts`).
 - **AVIF images** (`paint/src/avif/`, ADR 0055): `decode` and
   `raster_size` in `image.rs` take an AVIF file by its `ftyp` brands
   (content, not the URL or the type). `container.rs` reads the HEIF boxes
@@ -355,7 +358,8 @@ Rules:
   `layout/src/svg/clip.rs`, and to gradients, patterns and masks,
   `references.rs`, ADR 0194, to markers, `marker.rs`, ADR 0213, and to `filter` elements,
   `filter.rs`, ADR 0215; `image` elements, `image.rs`, ADR 0216, whose pictures the engine
-  loads as those of `img`; those of boxes of HTML are in
+  loads as those of `img`; the characters of `text` elements, `text/`, ADR 0217, which
+  drawing, hits and the methods of scripts read; those of boxes of HTML are in
   `FragmentTree::svg_effects`, `effects.rs`). The descendants get no
   boxes of their own: `FragmentTree::element_boxes_scrolled` adds the
   bounding boxes of `g`, shapes and `use` that `SvgContent::element_boxes`

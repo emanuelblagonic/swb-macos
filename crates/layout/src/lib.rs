@@ -82,6 +82,7 @@ mod table;
 #[cfg(test)]
 mod top_layer_tests;
 mod unscrolled;
+mod web_face;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -125,6 +126,7 @@ pub use shape::{
 };
 pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
 pub use unscrolled::{BoxOwner, UnscrolledBox};
+pub use web_face::{local_font_name, web_font_face};
 
 use block::ContainingBlock;
 use box_tree::BuildContext;
@@ -385,7 +387,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         }
     }
     let svg_effects = std::mem::take(&mut boxes.svg_effects);
-    svg_effects.shape_text(ctx.fonts);
+    svg_effects.shape_text(ctx.fonts, ctx.scale);
     let complete = ctx.within_limits() && !boxes.text_cut;
     ctx.memory.end(boxes, complete);
     let scroll_size = scroll::viewport_scroll_size(root.iter().chain(&top_layer), input.viewport);

@@ -378,7 +378,10 @@ impl CoreTextSource {
         }
         // The order of the descriptors is not stable.
         members.sort_by(|a, b| a.0.cmp(&b.0));
+        // With "the full name is that of the family".
         let mut faces = Vec::new();
+        let full_name = face::normalize_local_name(&family_name);
+        let is_named = |f: &FileFace| f.local_names.contains(&full_name);
         for (path, names) in members {
             let file = self.file(&path);
             let before = faces.len();
@@ -390,7 +393,7 @@ impl CoreTextSource {
                 if italic && desc.style == FaceStyle::Normal {
                     desc.style = FaceStyle::Italic;
                 }
-                Some(desc)
+                Some((is_named(f), desc))
             }));
             if faces.len() == before {
                 // Core Text can give a variable font only names of
@@ -402,11 +405,17 @@ impl CoreTextSource {
                                 .iter()
                                 .any(|n| n.eq_ignore_ascii_case(&family_name))
                         })
-                        .map(|f| f.desc.clone()),
+                        .map(|f| (is_named(f), f.desc.clone())),
                 );
             }
         }
-        family(family_name, faces)
+        // Of two faces that match equally, the first one wins: not the ornaments of
+        // Hoefler Text, which are in a file of their own.
+        faces.sort_by_key(|(named, _)| !named);
+        family(
+            family_name,
+            faces.into_iter().map(|(_, face)| face).collect(),
+        )
     }
 
     /// The single face with the PostScript name `name`, as a family.
@@ -664,6 +673,10 @@ impl FontSource for CoreTextSource {
             .find(|(names, _)| names.contains(&name))
             .map(|(_, face)| face.clone())
     }
+
+    fn again(&self) -> super::LaterSource {
+        Box::new(|| Box::new(CoreTextSource::default()))
+    }
 }
 
 /// False for the private use characters, except U+F8FF (Apple's logo): their
@@ -837,6 +850,20 @@ mod tests {
     /// The family of the first fallback candidate for `c`.
     fn fallback(source: &mut CoreTextSource, c: char, language: &str) -> Option<String> {
         source.fallback_face(c, language, 0).map(|(_, f)| f.family)
+    }
+
+    /// The family has a face of ornaments, which matches as well as the regular one.
+    #[test]
+    fn the_face_with_the_name_of_the_family_comes_first() {
+        let mut source = source();
+        let Some(family) = source.named_family("Hoefler Text") else {
+            return;
+        };
+        let names: Vec<_> = (family.faces.iter())
+            .map(|f| f.path.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names.first().map(String::as_str), Some("Hoefler Text"));
+        assert!(names.len() > 1, "{names:?}");
     }
 
     #[test]

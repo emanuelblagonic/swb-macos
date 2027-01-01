@@ -988,6 +988,14 @@ impl Stylist {
         self.close_part(cx.base_url)
     }
 
+    /// Adds rules of the browser: their `!important` declarations win over all others.
+    pub fn add_user_agent_sheet(&mut self, sheet: &Stylesheet) -> SheetPart {
+        let cx = ParserContext::user_agent();
+        let origin = CascadeOrigin::UserAgent;
+        self.add_rules(&sheet.rules, &cx, origin, Scope::default(), None);
+        self.close_part(cx.base_url)
+    }
+
     /// The element states that some selector depends on. When other
     /// states change, styles stay the same.
     pub fn state_dependencies(&self) -> ElementState {
@@ -2039,6 +2047,7 @@ impl Stylist {
             // section 5): the document's author rules do not match it.
             scratch.retain(|&i| self.rules[i as usize].origin != CascadeOrigin::Author);
         }
+        context.steps += scratch.len() as u64;
         // The distances to the scoping roots of the rules in `@scope`.
         let mut distances: Vec<(u32, u32)> = Vec::new();
         for &index in scratch.iter() {

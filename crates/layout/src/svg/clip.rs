@@ -512,7 +512,10 @@ impl ClipDef {
     pub(super) fn styles(&self) -> impl Iterator<Item = &Arc<ComputedStyle>> {
         let shapes = self.shapes.iter().flat_map(|shape| {
             let text = match &shape.geometry {
-                Geometry::Text(block) => Some(block.styles().map(|(_, style)| style)),
+                Geometry::Text(block) => {
+                    let styles = block.styles().map(|(_, style)| style);
+                    Some(styles.chain(block.path_styles()))
+                }
                 _ => None,
             };
             [&shape.style]
@@ -530,7 +533,12 @@ impl ClipDef {
     }
 
     /// Shapes the characters of the `<text>` elements, the first time.
-    pub(super) fn shape_text(&self, fonts: &mut swb_text::FontContext, segments: &mut usize) {
+    pub(super) fn shape_text(
+        &self,
+        fonts: &mut swb_text::FontContext,
+        scale: f32,
+        segments: &mut usize,
+    ) {
         if !self.has_text || self.text_shaped.set(()).is_err() {
             return;
         }
@@ -538,13 +546,13 @@ impl ClipDef {
             if let Geometry::Text(block) = &shape.geometry {
                 shape.shaped.get_or_init(|| {
                     let mut block = TextBlock::clone(block);
-                    block.shape(fonts, segments);
+                    block.shape(fonts, scale, segments);
                     block
                 });
             }
         }
         for clip in self.inner() {
-            clip.shape_text(fonts, segments);
+            clip.shape_text(fonts, scale, segments);
         }
     }
 }
@@ -630,28 +638,29 @@ impl ClipShapeDef {
         match self.shaped.get() {
             // Many elements can use one long text.
             Some(block) if block.is_fixed() => {
-                let outline = self.fixed.get_or_init(|| self.outline(block, viewport));
+                let outline = self.fixed.get_or_init(|| outline(block, viewport));
                 outline.clone()
             }
-            Some(block) => self.outline(block, viewport),
+            Some(block) => outline(block, viewport),
             None => (None, Rect::default()),
         }
     }
+}
 
-    /// The visible glyphs of `block`, the text of the shape, in one path.
-    fn outline(&self, block: &TextBlock, viewport: Viewport) -> TextOutline {
-        let placed = text_geometry(block, &self.style, viewport);
-        let pieces = placed.text.iter().flat_map(|text| &text.pieces);
-        let mut segments: Vec<PathSegment> = Vec::new();
-        for piece in pieces.filter(|p| p.style.visibility == Visibility::Visible) {
-            let offset = Matrix::translate(piece.offset.x, piece.offset.y);
-            if let Some(path) = piece.path.as_ref().and_then(|p| p.transformed(&offset)) {
-                segments.extend_from_slice(path.segments());
-            }
+/// The visible glyphs of `block`, the text of the shape, in one path.
+fn outline(block: &TextBlock, viewport: Viewport) -> TextOutline {
+    // The size on the screen is not known here: many elements can share the clip.
+    let placed = text_geometry(block, viewport, 1.0);
+    let fragments = placed.text.iter().flat_map(|text| &text.fragments);
+    let mut segments: Vec<PathSegment> = Vec::new();
+    for fragment in fragments.filter(|f| f.style.visibility == Visibility::Visible) {
+        let path = fragment.path.as_ref();
+        if let Some(path) = path.and_then(|p| p.transformed(&fragment.matrix)) {
+            segments.extend_from_slice(path.segments());
         }
-        let path = SvgPath::from_segments(&segments).map(Arc::new);
-        (path, placed.bbox)
     }
+    let path = SvgPath::from_segments(&segments).map(Arc::new);
+    (path, placed.bbox)
 }
 
 /// What [`resolve`] needs from the drawing pass.

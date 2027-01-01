@@ -393,7 +393,7 @@ pub(super) fn rasterize_strip(
             max_mask_pixels: MAX_MASK_PIXELS.max(mask_budget),
             max_filter_pixels: MAX_FILTER_PIXELS.max(pixels.saturating_mul(8)),
             max_transform_pixels: MAX_TRANSFORM_PIXELS.max(pixels.saturating_mul(8)),
-            max_path_work: path::MAX_PATH_WORK,
+            max_path_work: images.path_work().unwrap_or(path::MAX_PATH_WORK),
             ..Budget::default()
         },
         clips: Vec::new(),

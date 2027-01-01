@@ -34,7 +34,7 @@ use crate::values::{
 use crate::values::{
     BackfaceVisibility, BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing,
     FontVariantLigatures, FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak,
-    OverflowAnchor, OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust,
+    OverflowAnchor, OverscrollBehavior, Rotate, Scale, TextRendering, TextShadow, TextSizeAdjust,
     TransformFunction, TransformOrigin, TransformStyle, Translate,
 };
 
@@ -97,7 +97,7 @@ pub struct ComputedStyle {
     pub tap_highlight_color: Color,
     /// `text-size-adjust` (no effect).
     pub text_size_adjust: TextSizeAdjust,
-    /// `-webkit-font-smoothing` (no effect).
+    /// `-webkit-font-smoothing`. Read it with [`ComputedStyle::used_font_smoothing`].
     pub font_smoothing: FontSmoothing,
     /// `line-break`.
     pub line_break: LineBreak,
@@ -167,6 +167,8 @@ pub struct ComputedStyle {
     pub image_rendering: ImageRendering,
     /// `text-anchor` (SVG text).
     pub text_anchor: TextAnchor,
+    /// `dominant-baseline` (SVG text).
+    pub dominant_baseline: DominantBaseline,
     /// `clip-path`: `none` or a reference to a `clipPath` element.
     pub clip_path: ClipPath,
     /// `filter`: `none` or a list of filter functions (Filter Effects 1).
@@ -378,8 +380,6 @@ pub struct ComputedStyle {
     /// `mix-blend-mode` (not inherited): the element and its descendants
     /// are a stacking context and blend with what is painted below.
     pub mix_blend_mode: MixBlendMode,
-    /// `dominant-baseline` (SVG text, not inherited).
-    pub dominant_baseline: DominantBaseline,
     /// `vector-effect` (SVG, not inherited).
     pub vector_effect: VectorEffect,
     /// `resize` (not inherited): a box with a value other than `none` that
@@ -561,6 +561,7 @@ impl ComputedStyle {
             shape_rendering: ShapeRendering::Auto,
             image_rendering: ImageRendering::Auto,
             text_anchor: TextAnchor::Start,
+            dominant_baseline: DominantBaseline::Auto,
             clip_path: ClipPath::None,
             filter: Filter::NONE,
             backdrop_filter: Filter::NONE,
@@ -711,7 +712,6 @@ impl ComputedStyle {
             contain_intrinsic_height: ContainIntrinsic::NONE,
             object_fit: ObjectFit::Fill,
             mix_blend_mode: MixBlendMode::Normal,
-            dominant_baseline: DominantBaseline::Auto,
             vector_effect: VectorEffect::None,
             resize: Resize::None,
             scrollbar_width: ScrollbarWidth::Auto,
@@ -777,6 +777,15 @@ impl ComputedStyle {
     /// The computed values of the inherited properties that few elements set.
     pub fn rare_inherited(&self) -> &RareInherited {
         rare::get(self.rare_inherited.as_ref())
+    }
+
+    /// The `-webkit-font-smoothing` that text has: with `text-rendering:
+    /// geometricPrecision` it is not thickened (Chrome on macOS, measured).
+    pub fn used_font_smoothing(&self) -> FontSmoothing {
+        match self.rare_inherited().text_rendering {
+            TextRendering::GeometricPrecision => FontSmoothing::Antialiased,
+            _ => self.font_smoothing,
+        }
     }
 
     /// The computed values of the geometry properties of SVG elements.
@@ -1167,8 +1176,22 @@ impl ComputedStyle {
 }
 
 #[cfg(test)]
-mod line_height_tests {
+mod text_tests {
     use super::*;
+
+    /// Chrome 159 on macOS: the same pixels as with `antialiased`.
+    #[test]
+    fn precise_text_is_not_thickened() {
+        let used = |rendering| {
+            let mut style = ComputedStyle::new_initial();
+            rare::update(&mut style.rare_inherited, |r| r.text_rendering = rendering);
+            style.used_font_smoothing()
+        };
+        assert_eq!(used(TextRendering::Auto), FontSmoothing::Auto);
+        assert_eq!(used(TextRendering::OptimizeLegibility), FontSmoothing::Auto);
+        let precise = used(TextRendering::GeometricPrecision);
+        assert_eq!(precise, FontSmoothing::Antialiased);
+    }
 
     fn lh(font_size: f32, line_height: LineHeight) -> ComputedStyle {
         ComputedStyle {

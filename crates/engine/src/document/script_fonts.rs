@@ -15,7 +15,8 @@ use swb_text::{FontContext, WebFaceId};
 use swb_web::{FontFaceError, FontFaceStatus, ScriptFontFace};
 
 use super::DocumentState;
-use crate::web_fonts::{FACE_COST, web_font_face};
+use crate::web_fonts::FACE_COST;
+use swb_layout::web_font_face;
 
 /// The most faces of scripts that a document has at a time.
 const MAX_FACES: usize = 4096;

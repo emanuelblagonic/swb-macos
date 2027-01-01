@@ -74,36 +74,6 @@ const INK_FLOOR: f64 = 0.5;
 /// The largest difference of one channel at a point.
 const PIXEL_TOLERANCE: i32 = 64;
 
-/// The points of `pixels` rows where swb departs from Chromium: (case,
-/// point, why). The point is not compared; a point that is equal now fails
-/// the test.
-const PIXEL_DEPARTURES: &[(&str, [i64; 2], &str)] = &[
-    (
-        "first-view-capture-time",
-        [328, 114],
-        "the edge of a glyph of a label: swb's unhinted outlines (ADR 0050)",
-    ),
-    (
-        "motion-at-full-minute-t3599_5",
-        [381, 337],
-        "the edge of the K of the label TK: swb's unhinted outlines (ADR 0050)",
-    ),
-    (
-        "motion-at-full-minute-t3599_5",
-        [109, 319],
-        "the edge of the S of the label SF: swb's unhinted outlines (ADR 0050)",
-    ),
-    (
-        "motion-at-full-minute-t3601",
-        [381, 337],
-        "the edge of the K of the label TK: swb's unhinted outlines (ADR 0050)",
-    ),
-    (
-        "motion-at-full-minute-t3601",
-        [109, 319],
-        "the edge of the S of the label SF: swb's unhinted outlines (ADR 0050)",
-    ),
-];
 /// The cases of `smil.json` that differ from Chromium in swb, by reason
 /// (M17 step 3b; `docs/milestone-records.md`, M17 "Step 3b results"). Reasons marked "not
 /// in M17" are outside the plan's works item 7.
@@ -312,8 +282,6 @@ fn run_case(case: &Value, results: &Value) -> Vec<String> {
     let rows = results["results"].as_array().unwrap();
     let mut failures = Vec::new();
     let mut shot: Option<Pixmap> = None;
-    // For each of `PIXEL_DEPARTURES`: whether a row of this case differs at it.
-    let mut departing = vec![false; PIXEL_DEPARTURES.len()];
     for (row, result) in rows.iter().enumerate() {
         let failure = match result["kind"].as_str().unwrap() {
             "js" => {
@@ -334,36 +302,12 @@ fn run_case(case: &Value, results: &Value) -> Vec<String> {
                 if kind == "ink" {
                     probe_rows::ink_row(name, row, pixmap, result, INK_TOLERANCE, INK_FLOOR)
                 } else {
-                    for (i, d) in PIXEL_DEPARTURES.iter().enumerate() {
-                        // The departure still differs in this row.
-                        let differs = d.0 == name
-                            && probe_rows::pixels_row(name, row, pixmap, result, |point, _| {
-                                (point == d.1).then_some(PIXEL_TOLERANCE)
-                            })
-                            .is_some();
-                        departing[i] |= differs;
-                    }
-                    probe_rows::pixels_row(name, row, pixmap, result, |point, _| {
-                        let departs = PIXEL_DEPARTURES.iter().any(|d| d.0 == name && d.1 == point);
-                        (!departs).then_some(PIXEL_TOLERANCE)
-                    })
+                    probe_rows::pixels_row(name, row, pixmap, result, |_, _| Some(PIXEL_TOLERANCE))
                 }
             }
             other => Some(format!("{name} #{row}: unknown kind {other}")),
         };
         failures.extend(failure);
-    }
-    // A point of the list that no row of the case has, or that is equal to
-    // Chromium's in every row that has it: the list is out of date.
-    for (d, _) in PIXEL_DEPARTURES
-        .iter()
-        .zip(&departing)
-        .filter(|(d, departing)| d.0 == name && !**departing)
-    {
-        failures.push(format!(
-            "{name}: the pixel departure {:?} is equal to Chromium's now or is not a point of the case; remove it from PIXEL_DEPARTURES ({})",
-            d.1, d.2
-        ));
     }
     failures
 }

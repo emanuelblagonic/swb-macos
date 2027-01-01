@@ -40,7 +40,7 @@ original would have to look at each of them, above all at "What changes on Linux
 | `-apple-system` is no family | `style/src/values/mod.rs` (`APPLE_SYSTEM_IS_GENERIC`) | Linux: the system font | c830ee81 | 0006 |
 | Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/ime.rs` (`place_candidates`, `sync_ime`), `macos/src/input_method.rs` | The code is for all systems. Linux turns input methods on where the page can be edited, macOS always (dead keys), with only keyboard layouts in a password field | c830ee81 | 0168 §7 |
 | Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
-| Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
+| Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts; lighter strokes, and no thickening with `text-rendering: geometricPrecision` (ADR 0217) | ac85ce0d | 0006 |
 | Device pixels on Retina | `layout/src/fonts.rs` (`line_metrics`), `text/src/shape.rs` (`css_size`) | The layout at the device scale is the original's (M24). On macOS each line metric is rounded by itself, and the system font keeps the tracking of its CSS size | 975e2978 | 0006, 0063 |
 | List symbols, sizes of form controls | `layout/src/list_symbol.rs`, `layout/src/control.rs` (`FontContext::mac_rules`) | Off on Linux and with the test fonts | 975e2978 | 0006 |
 | JavaScript in the window | `crates/swb/build.rs` (main stack of 16 MiB), `swb/src/stack.rs:56` (crate `stacker`) | Linux reads `getrlimit`; macOS does not report the real size there | e5c7b93a | 0028 §2 |
@@ -298,6 +298,11 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - The `image` element of inline SVG loads and draws its picture (ADR 0216). The size of an SVG image whose root has `preserveAspectRatio="none"` and not both sizes in absolute units is
   now that of its box, also for `img` and backgrounds. An `img` loses its old picture when a script gives it a source that is broken or takes the source away
   (by its own attributes: a change of a `source` in its `picture` keeps the old picture, as before). `defer` in `preserveAspectRatio` is invalid, so the default acts; before, swb skipped the word.
+- Text of inline SVG (ADR 0217) is drawn with the glyph masks of HTML text, where it was filled as a path: its edges change by a few levels, and its metrics are those of the size that is drawn. `textPath`,
+  `textLength`, `rotate`, `baseline-shift`, `alignment-baseline`, `text-decoration` and `text-shadow` act. `tspan` elements have boxes, `getBBox()` of a text has the ink of its glyphs, and
+  `SVGTextContentElement` has its methods. Turned and stroked masks above 1,024 pixels have half the precision, also those of `-webkit-text-stroke` in HTML.
+- SVG images with text show it (ADR 0217). Those images, and images with a background on the root element or with `@media` and `var()` in their styles, are drawn by swb and not by `resvg`.
+- `letter-spacing` turns common ligatures off (`fi`), in HTML too, as in Chrome.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

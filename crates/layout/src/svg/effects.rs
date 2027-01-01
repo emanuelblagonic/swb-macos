@@ -185,14 +185,15 @@ impl<'a> BoxEffectsPass<'a> {
 }
 
 impl BoxEffects {
-    /// Shapes the characters of the `<text>` elements in the definitions.
-    pub(crate) fn shape_text(&self, fonts: &mut swb_text::FontContext) {
+    /// Shapes the characters of the `<text>` elements in the definitions, for a page
+    /// with `scale` device pixels per px.
+    pub(crate) fn shape_text(&self, fonts: &mut swb_text::FontContext, scale: f32) {
         let mut segments = super::text::MAX_OUTLINE_SEGMENTS;
         for clip in self.clips.values().flatten() {
-            clip.shape_text(fonts, &mut segments);
+            clip.shape_text(fonts, scale, &mut segments);
         }
         for content in self.references.contents() {
-            SvgContent::with_text_shaped(content, fonts);
+            SvgContent::with_text_shaped(content, fonts, scale);
         }
     }
 
