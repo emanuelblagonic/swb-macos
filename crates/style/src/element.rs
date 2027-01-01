@@ -928,8 +928,11 @@ impl Element for DomElement<'_> {
 
     /// `a` and `area` elements with `href` (HTML: "all a elements that have
     /// an href attribute, and all area elements that have an href
-    /// attribute"), and the SVG `a` elements with `href` or `xlink:href`.
+    /// attribute"), and the SVG `a` elements with `href` or `xlink:href`. None in an SVG image.
     fn is_link(&self) -> bool {
+        if self.doc.without_links {
+            return false;
+        }
         let html = (self.data.is_html_named(&local_name!("a"))
             || self.data.is_html_named(&local_name!("area")))
             && self.data.has_attr("href");

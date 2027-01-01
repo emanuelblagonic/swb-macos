@@ -58,6 +58,7 @@ mod list_marker;
 mod list_symbol;
 #[cfg(all(test, target_os = "macos"))]
 mod macos_tests;
+mod made_styles;
 mod media;
 mod memory;
 #[cfg(test)]
@@ -382,7 +383,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         &build,
         ctx.memory.last_id(),
         ctx.memory.svg_paths(),
-        ctx.memory.missing_styles(),
+        ctx.memory.made_styles(),
     );
     ctx.memory.adopt(&mut boxes);
     let icb = ContainingBlock {

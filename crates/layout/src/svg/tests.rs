@@ -54,20 +54,21 @@ fn draw_all(html: &str) -> Vec<SvgDrawItem> {
 }
 
 #[test]
-fn svg_is_a_replaced_box_and_its_descendants_have_boxes_only_in_the_svg_namespace() {
+fn svg_is_a_replaced_box_and_its_descendants_have_boxes_of_their_own() {
     let layout = layout_html(&body(
         "<svg id=s width=40 height=20><title>Title</title><g id=g><path id=p d='M0 0h10v10z'/>\
          </g>loose text<foreignObject><div id=d>html</div></foreignObject></svg>after",
     ));
     assert_eq!(layout.rect("s"), Rect::new(0.0, 0.0, 40.0, 20.0));
     let boxes = layout.tree.element_boxes();
-    // `g` and `path` have their bounding boxes; the HTML content of a
-    // `foreignObject` is not laid out.
+    // `g` and `path` have their bounding boxes. A `foreignObject` without a size has one of 0x0,
+    // and its HTML has boxes: `#d` is as wide as it.
     assert_eq!(boxes[&layout.node("g")], Rect::new(0.0, 0.0, 10.0, 10.0));
     assert_eq!(boxes[&layout.node("p")], Rect::new(0.0, 0.0, 10.0, 10.0));
-    assert!(!boxes.contains_key(&layout.node("d")), "#d has a box");
+    let inner = boxes[&layout.node("d")];
+    assert_eq!((inner.x, inner.y, inner.width), (0.0, 0.0, 0.0));
     let texts: Vec<String> = layout.texts().into_iter().map(|(_, t)| t).collect();
-    assert_eq!(texts, vec!["after".to_owned()]);
+    assert_eq!(texts, vec!["html".to_owned(), "after".to_owned()]);
 }
 
 #[test]
@@ -176,6 +177,7 @@ fn opacity_folds_into_one_paint_and_groups_two() {
             SvgDrawItem::PushFilter(_) => "filter".to_owned(),
             SvgDrawItem::PopFilter => "unfilter".to_owned(),
             SvgDrawItem::Image(_) => "image".to_owned(),
+            SvgDrawItem::Html(_) => "html".to_owned(),
             SvgDrawItem::Text(_) => "text".to_owned(),
             SvgDrawItem::Hit(_) => "hit".to_owned(),
         })

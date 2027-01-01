@@ -1337,8 +1337,7 @@ findings to the area where they belong.
   7a2 review)
 - `layout`/`web`: a culled inline box (no borders, padding or background)
   gives one rectangle per line in `getClientRects`; Chromium gives the
-  rectangles of its children. `foreignObject` (and its HTML
-  content) has no boxes for geometry; an `area` without an image has no
+  rectangles of its children. An `area` without an image has no
   rectangle (Chromium: the `map`'s position). Chromium's largest box is
   33554428 px, swb's 33554432. (M8 feature 7b1) The layout box dump has the
   same gap: an inline element without decorations reports its own line box,
@@ -2279,7 +2278,7 @@ findings to the area where they belong.
   without a `viewBox` and without both a width and a height draws the percentages of its
   content against 100 px (usvg) instead of the size at which it draws (the fix is a root
   size from the canvas before the tree is made, or a viewport in `SvgImage::render`);
-  `foreignObject` of SVG images is not drawn; `<img crossorigin>` makes no CORS
+  `<img crossorigin>` makes no CORS
   request (the fork's f244f73e has it); an SVG render has no work budget per task (the time of
   the task bounds a loop of renders); `createImageBitmap` of a whole SVG image whose rounded
   size is past the limits of a bitmap (32,767 a side, 64 Mpx) rejects, where Chromium 148
@@ -2357,7 +2356,12 @@ findings to the area where they belong.
 - `image` elements (ADR 0216): a `load` handler in an attribute runs once
   and not for each copy of a `use`; `set` and `animate` do not change `href`.
 - `pointer-events: bounding-box` is not known.
-- Inline SVG content (ADR 0213): the departures of the ADR; `foreignObject`; the
+- HTML in SVG (ADR 0225): the region of a `filter` on a `foreignObject`; form controls in SVG images. Selections in transformed boxes
+  (the entry on `transform` in this list) are missing there too.
+- Hits at rounded corners: `elementFromPoint()` finds a box with `border-radius`, and what a rounded `overflow: hidden` cuts off, outside of the curve. Chromium does not. (ADR 0225)
+- `@namespace` and selectors with a namespace (`svg|a`) are not supported. The rules of the user agent for SVG are hints for that reason (ADR 0225), so `revert` on an SVG `a` gives the color of a link.
+- `window.find()` is missing (a script that calls it stops with a `TypeError`).
+- Inline SVG content (ADR 0213): the departures of the ADR; the
   `miter-clip` and `arcs` joins; `getCTM()`, `getScreenCTM()`, `getPointAtLength()`, `isPointInFill()` and
   the value interfaces (`SVGAnimatedLength` and so on).
 - `clip-path` beyond ADR 0023: the snapping of a clip rectangle of an
@@ -4572,9 +4576,8 @@ findings to the area where they belong.
     texture of `RGB10_A2` (`tex-image-10bpc`).
   - The alpha of a VP8 or VP9 video is not decoded
     (`texture-video-transparent`).
-  - An SVG image with `foreignObject` and an image of another origin taints
-    a canvas in Chrome. swb draws neither of the two and loads nothing for
-    them, so nothing leaks; it matters when swb draws `foreignObject`.
+  - An SVG image with `foreignObject` taints a canvas in Chrome unless it has a
+    `data:` URL. swb follows HTML, where it does not (ADR 0225).
 - Canvases in messages and workers, WebGL in workers (ADR 0183 section
   3), what is open:
   - The Khronos page

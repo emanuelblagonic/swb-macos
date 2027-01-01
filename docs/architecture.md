@@ -364,7 +364,8 @@ outlines from `text/src/ink.rs` and the joining of gaps from
   `references.rs`, ADR 0194, to markers, `marker.rs`, ADR 0213, and to `filter` elements,
   `filter.rs`, ADR 0215; `image` elements, `image.rs`, ADR 0216, whose pictures the engine
   loads as those of `img`; the characters of `text` elements, `text/`, ADR 0217, which
-  drawing, hits and the methods of scripts read; those of boxes of HTML are in
+  drawing, hits and the methods of scripts read; the HTML in `foreignObject` elements, `html.rs`, ADR 0225, whose boxes belong to the box of the `<svg>`
+  and have a matrix as their content, `BoxContent::SvgHtml`; the effects of boxes of HTML are in
   `FragmentTree::svg_effects`, `effects.rs`). The descendants get no
   boxes of their own: `FragmentTree::element_boxes_scrolled` adds the
   bounding boxes of `g`, shapes and `use` that `SvgContent::element_boxes`
@@ -1595,7 +1596,7 @@ runtime (ADR 0028 section 15).
   out again only then (ADR 0200).
 - `replaced.rs` sizes replaced elements (CSS 2.2 §10.3.2, §10.6.2, with
   the min/max rules of §10.4); `missing.rs` builds the boxes of images that
-  did not load: an icon, the alternative text and a frame (ADR 0224;
+  did not load: an icon, the alternative text and a frame (ADR 0224; the styles that it makes are kept in `made_styles.rs`;
   `paint/src/missing_image.rs` draws the icon); `intrinsic.rs` computes min-content and
   max-content widths for shrink-to-fit boxes, flex base sizes, grid
   tracks and tables. `keywords.rs` says what `min-content`, `max-content`, `fit-content` and `stretch` stand for in the

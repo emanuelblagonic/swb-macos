@@ -46,6 +46,7 @@ use swb_text::{FontId, StrokeJoin};
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
 use super::filter;
 use super::home::{Home, Outer};
+use super::html::HtmlPlace;
 use super::image::{self, SvgImage};
 use super::marker::{self, Place, Vertex};
 use super::path::{self, SvgPath};
@@ -156,6 +157,9 @@ pub enum SvgDrawItem {
     Text(Box<SvgGlyphs>),
     /// Draw the picture of an `image` element.
     Image(Box<SvgImage>),
+    /// Draw the box of a `foreignObject` element, a child of the box of the `<svg>`
+    /// ([`crate::BoxContent::SvgHtml`]).
+    Html(NodeId),
     /// The area of a shape that mouse events find (no pixels).
     Hit(Box<HitShape>),
 }
@@ -676,7 +680,7 @@ impl SvgContent {
             other => shape_geometry(other, space.viewport),
         };
         let stroke = match shape.geometry {
-            Geometry::Image(_) => geometry.bbox,
+            Geometry::Image(_) | Geometry::Html(_) => geometry.bbox,
             _ => self.stroke_box(&shape.style, space.viewport, geometry.bbox),
         };
         let boxes = OwnBoxes {
@@ -964,7 +968,8 @@ impl SvgContent {
         };
         // A filter can draw without a source.
         let has_filter = style.has_filter();
-        if hit_path.is_none() && !shape.markers.draws && !has_filter {
+        let html = (shape.node).filter(|_| matches!(shape.geometry, Geometry::Html(_)));
+        if hit_path.is_none() && !shape.markers.draws && !has_filter && html.is_none() {
             return;
         }
         let image = match &shape.geometry {
@@ -998,6 +1003,7 @@ impl SvgContent {
         let two = opacity < 1.0
             && (geometry.text.is_some()
                 || image.is_some()
+                || html.is_some()
                 || shape.markers.draws
                 || style.has_filter()
                 || self.paints(&style.fill, style, style.fill_opacity)
@@ -1015,6 +1021,7 @@ impl SvgContent {
         }
         let picture = image.and_then(|image| image.picture(style, geometry.bbox, r.total));
         inner.extend(picture.map(|picture| SvgDrawItem::Image(Box::new(picture))));
+        inner.extend(html.map(SvgDrawItem::Html));
         // A path that only moves has nothing else to draw.
         if part.is_none() && shape.markers.draws {
             self.draw_markers(shape, r, paint_opacity, pass, &mut inner);
@@ -1240,6 +1247,8 @@ impl SvgContent {
         for (node, r) in self.nodes.iter().zip(&resolved) {
             let id = match node {
                 Node::BeginGroup(group) => group.node,
+                // It has a box of its own in the tree.
+                Node::Shape(shape) if matches!(shape.geometry, Geometry::Html(_)) => None,
                 Node::Shape(shape) => shape.node,
                 Node::EndGroup => None,
             };
@@ -1253,6 +1262,26 @@ impl SvgContent {
             boxes.push((id, r.total.map_rect(&local)));
         }
         boxes
+    }
+
+    /// The places of the `foreignObject` elements for a content box of `size`, in document
+    /// order.
+    pub(super) fn html_places(&self, size: Size) -> Vec<HtmlPlace> {
+        let resolved = self.resolve(&self.space(size));
+        let mut places = Vec::new();
+        for (node, r) in self.nodes.iter().zip(&resolved) {
+            if let Node::Shape(shape) = node
+                && let (Geometry::Html(_), Some(node)) = (&shape.geometry, shape.node)
+            {
+                let area = r.bbox.unwrap_or_default();
+                places.push(HtmlPlace {
+                    node,
+                    size: Size::new(area.width, area.height),
+                    matrix: r.total.multiply(&Matrix::translate(area.x, area.y)),
+                });
+            }
+        }
+        places
     }
 
     /// For scripts (`getBBox`, `getTotalLength`): for each element that
@@ -1771,7 +1800,7 @@ fn draw_shadow(
 
 /// The path that `shape` paints; a text has its own way ([`SvgContent::draw_text`]).
 fn part_of(shape: &Shape, geometry: &ShapeGeometry, total: Matrix) -> Option<Part> {
-    if let Geometry::Image(_) = shape.geometry {
+    if let Geometry::Image(_) | Geometry::Html(_) = shape.geometry {
         return None;
     }
     Some(Part {
@@ -1944,6 +1973,8 @@ pub(super) fn shape_geometry(geometry: &Geometry, viewport: Viewport) -> ShapeGe
                 bbox,
             )
         }
+        // Its box is found by events.
+        Geometry::Html(html) => ShapeGeometry::shape(None, html.area(viewport)),
         Geometry::Circle { cx, cy, r } => {
             let c = resolve_point(cx, cy, size);
             let r = finite(r.resolve(viewport.diagonal));

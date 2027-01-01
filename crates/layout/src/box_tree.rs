@@ -43,8 +43,9 @@ use swb_style::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::control::FormControls;
+use crate::made_styles::MadeStyles;
 use crate::media::Media;
-use crate::missing::{MissingImage, MissingStyles};
+use crate::missing::MissingImage;
 use crate::replaced::{Natural, NaturalUse};
 use crate::source_map::{CharSource, SourceMap};
 use crate::svg::{ParsedPaths, SvgBudget, SvgContent};
@@ -163,7 +164,7 @@ pub(crate) enum IndependentContents {
 }
 
 /// A replaced element.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Replaced {
     pub(crate) node: NodeId,
     /// The natural dimensions: 0 by 0 for an image that is not loaded or is
@@ -173,6 +174,8 @@ pub(crate) struct Replaced {
     pub(crate) media: Option<Media>,
     /// The content of an inline `<svg>` element.
     pub(crate) svg: Option<Arc<SvgContent>>,
+    /// The boxes of the `foreignObject` elements in it.
+    pub(crate) html: Vec<IndependentBox>,
     pub(crate) kind: ReplacedKind,
 }
 
@@ -448,8 +451,8 @@ pub(crate) struct BuildState {
     svg: SvgBudget,
     /// The styles of the boxes that refer to a clip path or a mask.
     effects: Vec<Arc<ComputedStyle>>,
-    /// The styles of the boxes of missing images.
-    pub(crate) missing: MissingStyles,
+    /// The styles that layout made.
+    pub(crate) made: MadeStyles,
 }
 
 impl BuildState {
@@ -528,24 +531,24 @@ pub(crate) struct BoxTree {
     pub(crate) text_cut: bool,
     /// The path data of inline SVG, for the next box tree.
     pub(crate) svg_paths: ParsedPaths,
-    /// The styles of the missing images, for the next box tree.
-    pub(crate) missing: MissingStyles,
+    /// The styles that layout made, for the next box tree.
+    pub(crate) made: MadeStyles,
     /// The clip paths and masks that the boxes refer to.
     pub(crate) svg_effects: crate::svg::BoxEffects,
 }
 
 /// Builds the box of the root element and the boxes of the top layer (one
 /// numbering of boxes for both). The numbers start after `last_id`;
-/// `svg_paths` and `missing` are those of the box tree before.
+/// `svg_paths` and `made` are those of the box tree before.
 pub(crate) fn build_boxes(
     ctx: &BuildContext<'_>,
     last_id: usize,
     svg_paths: ParsedPaths,
-    missing: MissingStyles,
+    made: MadeStyles,
 ) -> BoxTree {
     let mut state = BuildState {
         last_id,
-        missing: missing.next(),
+        made: made.next(),
         svg: SvgBudget::new(svg_paths),
         ..BuildState::default()
     };
@@ -572,7 +575,7 @@ pub(crate) fn build_boxes(
         last_id: state.last_id,
         text_cut: state.generated_cut,
         svg_paths: state.svg.into_paths(),
-        missing: state.missing,
+        made: state.made,
     }
 }
 
@@ -710,6 +713,33 @@ pub(crate) fn build_independent(
     }
 }
 
+/// The box of the `foreignObject` element `node`, a block with the style `style`, or `None`
+/// below the limit of the depth.
+pub(crate) fn build_html_of_svg(
+    ctx: &BuildContext<'_>,
+    node: NodeId,
+    style: Arc<ComputedStyle>,
+    state: &mut BuildState,
+) -> Option<IndependentBox> {
+    if state.depth >= MAX_BOX_DEPTH {
+        return None;
+    }
+    state.depth += 1;
+    let base = state.numbered(BoxBase {
+        node: Some(node),
+        pseudo: None,
+        style,
+        id: 0,
+    });
+    let contents = IndependentContents::Flow(build_block_container(ctx, &base, state));
+    state.depth -= 1;
+    Some(IndependentBox {
+        base,
+        contents,
+        marker: None,
+    })
+}
+
 /// The replaced element `node` (an image, a video or audio, an inline
 /// `<svg>`, a `<canvas>` in a document with scripting enabled), or `None`
 /// if it is not one. With scripting disabled, `<canvas>` is not: it shows
@@ -730,11 +760,13 @@ fn replaced(
         let images = ctx.svg_images();
         let content =
             crate::svg::build(ctx.doc, ctx.styles, ctx.smil, images, node, &mut state.svg);
+        let html = crate::svg::build_html_boxes(ctx, &content, state);
         return Some(Replaced {
             node,
             natural: Natural::fixed(natural_size),
             media: None,
             svg: Some(Arc::new(content)),
+            html,
             kind: ReplacedKind::Picture,
         });
     }
@@ -753,6 +785,7 @@ fn replaced(
             ),
             media: None,
             svg: None,
+            html: Vec::new(),
             kind: ReplacedKind::Frame,
         });
     }
@@ -773,6 +806,7 @@ fn replaced(
             natural: Natural::fixed(natural_size),
             media: None,
             svg: None,
+            html: Vec::new(),
             kind: ReplacedKind::Picture,
         });
     }
@@ -802,6 +836,7 @@ fn replaced(
         natural,
         media,
         svg: None,
+        html: Vec::new(),
         kind: match ctx.replaced.missing(node) {
             Some(MissingImage::NoSource) if media.is_none() => ReplacedKind::Outline,
             _ => ReplacedKind::Picture,
@@ -1168,7 +1203,7 @@ impl ContainerBuilder {
         let Some(style) = ctx.placed_style(node) else {
             return;
         };
-        if style.display == Display::None {
+        if style.display == Display::None || crate::svg::is_svg_without_root(ctx.doc, node) {
             return;
         }
         if state.depth >= MAX_BOX_DEPTH {
@@ -1218,6 +1253,7 @@ impl ContainerBuilder {
                     if ctx
                         .placed_style(node)
                         .is_none_or(|s| s.display == Display::None)
+                        || crate::svg::is_svg_without_root(ctx.doc, node)
                     {
                         continue;
                     }

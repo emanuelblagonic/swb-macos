@@ -32,6 +32,7 @@ MODULES = (
     "svg_text",
     "text_lines",
     "counter_styles",
+    "html_in_svg",
     "missing_images",
     "svg_content",
     "svg_filters",

@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use swb_dom::{NodeId, QuirksMode, local_name, ns};
+use swb_layout::svg::is_foreign_object;
 use swb_layout::{
     BoxContent, BoxFragment, Caret, Fragment, FragmentRef, Matrix, Point, Rect, Size,
     scrolling_area,
@@ -207,7 +208,7 @@ fn snap_box(b: &BoxFragment, rect: Rect, scale: f32) -> Rect {
 /// `f32`, as Chromium 148 maps a box through a transform: its size is the
 /// difference of the edges (a box translated by 3.3 px is 7.999999 px
 /// wide; a rotation by 45 degrees gives the same `f32` values as
-/// Chromium's).
+/// Chromium's). Empty if the matrix gives no numbers (an SVG of a huge scale).
 pub(super) fn map_rect(matrix: &Matrix, rect: Rect) -> Rect {
     if *matrix == Matrix::IDENTITY {
         return rect;
@@ -224,6 +225,9 @@ pub(super) fn map_rect(matrix: &Matrix, rect: Rect) -> Rect {
         y0 = y0.min(p.y);
         x1 = x1.max(p.x);
         y1 = y1.max(p.y);
+    }
+    if x0 > x1 || y0 > y1 {
+        return Rect::default();
     }
     Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
@@ -714,7 +718,7 @@ impl DocumentState {
             styles.get(ancestor).is_some_and(|s| {
                 s.is_transform_containing_block()
                     || (s.is_filter_containing_block() && Some(ancestor) != root)
-            })
+            }) || is_foreign_object(&self.dom, ancestor)
         })
     }
 
@@ -770,7 +774,7 @@ impl DocumentState {
             }
             // An SVG `foreignObject` holds its HTML content as a containing
             // block does (Chromium: the offset parent of a `div` in it).
-            if element.name.ns == ns!(svg) && *name == local_name!("foreignObject") {
+            if is_foreign_object(&self.dom, ancestor) {
                 return Some(ancestor);
             }
         }
@@ -1121,9 +1125,9 @@ impl DocumentState {
         };
         let in_svg = |n: NodeId| self.dom.element(n).is_some_and(|e| e.name.ns == ns!(svg));
         // The outer `<svg>`: the last `svg` element of the chain of SVG
-        // elements from `node` up.
+        // elements from `node` up, in the same `foreignObject`.
         let root = std::iter::once(node)
-            .chain(self.dom.ancestors(node))
+            .chain((self.dom.ancestors(node)).take_while(|&n| !is_foreign_object(&self.dom, n)))
             .take_while(|&n| in_svg(n))
             .filter(|&n| is_svg(n))
             .last()?;

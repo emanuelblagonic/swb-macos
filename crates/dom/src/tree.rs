@@ -687,6 +687,9 @@ pub struct Document {
     /// The quirks mode of the document of [`NodeId::DOCUMENT`], set by the
     /// parser.
     pub quirks_mode: QuirksMode,
+    /// True for the document of an SVG image: an `a` element with `href` is no link in it, for
+    /// selectors (measured in Chrome 159).
+    pub without_links: bool,
     /// The scripting flag of the document: true if the document was
     /// created with JavaScript on (ADR 0028 section 15). The parser reads it
     /// as its scripting flag; media queries, the serializer, media
@@ -846,6 +849,7 @@ impl Document {
             used_up: 0,
             scrap: GONE.clone(),
             quirks_mode: QuirksMode::NoQuirks,
+            without_links: false,
             scripting: false,
             design_mode: false,
             journal: Journal::default(),

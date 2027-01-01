@@ -56,7 +56,7 @@ Chrome 159, headless, 800x600 (`crates/engine/tests/css_starting_style.rs`, `int
 ## Departures
 
 - Chrome takes the end value of a keyframe without that property from the starting style. swb takes it from the style after the change.
-- swb does not lay out the HTML in a `foreignObject`, so a hit test finds the shape below it; elements of MathML have no `focus()`.
+- swb does not lay out the HTML in a `foreignObject`, so a hit test finds the shape below it (until ADR 0225); elements of MathML have no `focus()`.
 - `interpolate-size` is missing, so a height does not animate to `auto`.
 - Contents that `content-visibility` skips have styles in swb, so their transitions start.
 - Chrome keeps `user-select: text` of a modal dialog while the dialog leaves.

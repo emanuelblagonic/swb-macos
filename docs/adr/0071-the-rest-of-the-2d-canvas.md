@@ -542,7 +542,7 @@ Step 8b (probe `tools/probes/canvas-2d-bitmaps.json`, 16 cases, answers in
   the canvas draws it at (Chromium): the content is too small. With a `viewBox`, or with both
   sizes, the boxes of the red and blue quarters are equal for 3, 5 and 9 arguments, a scaled
   context and patterns.
-- `<text>` and `foreignObject` of an SVG image are not drawn (ADR 0011).
+- `<text>` and `foreignObject` of an SVG image are not drawn (ADR 0011; they are since ADR 0217 and ADR 0225).
 - A box of visible pixels of a rotated or fractionally sized SVG rendering is 1 px off at an
   anti-aliased edge.
 - The bilinear sampling of `createImageBitmap` with a resize and of `drawImage` differs by up

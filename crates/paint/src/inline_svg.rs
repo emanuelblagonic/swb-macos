@@ -26,6 +26,7 @@
 
 use std::sync::Arc;
 
+use swb_dom::NodeId;
 use swb_layout::svg::{
     ClipPath, ClipRegion, HitShape, SvgContent, SvgDrawItem, SvgFilter, SvgGlyphs, SvgImage,
     SvgMaskLayer,
@@ -37,7 +38,6 @@ use crate::display_list::{DisplayItem, ImageRef, SvgText, path_bounds, smoothing
 use crate::group_bounds::{finish_groups, union_areas};
 use crate::mask::{MaskLayer, MaskLayerImage};
 use crate::missing_image;
-use crate::rope::ItemRope;
 
 /// `content` moved to a whole device pixel at `scale` device pixels per
 /// CSS px. Chromium paints the content of an `<svg>` from the pixel-snapped
@@ -57,10 +57,29 @@ fn snap_origin(content: Rect, scale: f32) -> Rect {
     )
 }
 
-/// Appends the items of `svg` drawn into the content box `content` (list
+/// Where the content of an inline `<svg>` draws.
+pub(crate) trait Canvas {
+    fn push(&mut self, item: DisplayItem);
+
+    /// Draws the box of the `foreignObject` element `node` of the content, which is the next
+    /// one in document order. `to_list` maps the content box to the coordinates of the list
+    /// at this place.
+    fn html(&mut self, node: NodeId, to_list: &Matrix);
+}
+
+/// For the content of a pattern or of a mask, which has no HTML.
+impl Canvas for Vec<DisplayItem> {
+    fn push(&mut self, item: DisplayItem) {
+        Vec::push(self, item);
+    }
+
+    fn html(&mut self, _: NodeId, _: &Matrix) {}
+}
+
+/// Draws `svg` into the content box `content` (list
 /// coordinates) of an element with style `style`.
 pub(crate) fn paint(
-    list: &mut ItemRope,
+    list: &mut dyn Canvas,
     svg: &SvgContent,
     style: &ComputedStyle,
     content: Rect,
@@ -79,7 +98,7 @@ pub(crate) fn paint(
     let origin = Matrix::translate(content.x, content.y);
     let viewport = Rect::new(0.0, 0.0, content.width, content.height);
     let clipped = clips_overflow.then_some(viewport);
-    convert(items, &origin, clipped, &mut |item| list.push(item));
+    convert(items, &origin, clipped, list);
     if clips_overflow {
         list.push(DisplayItem::PopClip);
     }
@@ -93,18 +112,18 @@ pub(crate) fn items(
     origin: &Matrix,
 ) -> Vec<DisplayItem> {
     let mut out = Vec::new();
-    convert(items, origin, None, &mut |item| out.push(item));
+    convert(items, origin, None, &mut out);
     out
 }
 
-/// Gives the display items of `items` to `push`. `origin` maps the content box
+/// Draws `items` on `canvas`. `origin` maps the content box
 /// to the coordinates of the list; the part `clipped` of the content box is
 /// visible (`None`: all of it).
 fn convert(
     items: impl IntoIterator<Item = SvgDrawItem>,
     origin: &Matrix,
     clipped: Option<Rect>,
-    push: &mut dyn FnMut(DisplayItem),
+    canvas: &mut dyn Canvas,
 ) {
     // The kind of each open clip.
     let mut clips: Vec<ClipKind> = Vec::new();
@@ -154,7 +173,7 @@ fn convert(
                 let (group, rest) = filter_group(&filter, origin);
                 filters.push((*origin, rest.is_some()));
                 if let Some((transform, inside)) = rest {
-                    push(transform_group(transform));
+                    canvas.push(transform_group(transform));
                     current = inside;
                 }
                 group
@@ -163,7 +182,7 @@ fn convert(
                 let (outside, transformed) = filters.pop().unwrap_or((*origin, false));
                 current = outside;
                 if transformed {
-                    push(DisplayItem::PopFilter);
+                    canvas.push(DisplayItem::PopFilter);
                     DisplayItem::PopTransform
                 } else {
                     DisplayItem::PopFilter
@@ -196,16 +215,20 @@ fn convert(
                 anti_alias,
             },
             SvgDrawItem::Text(run) => {
-                glyphs(&run, origin, push);
+                glyphs(&run, origin, &mut |item| canvas.push(item));
                 continue;
             }
             SvgDrawItem::Image(image) => {
-                picture(&image, origin, push);
+                picture(&image, origin, &mut |item| canvas.push(item));
+                continue;
+            }
+            SvgDrawItem::Html(node) => {
+                canvas.html(node, origin);
                 continue;
             }
             SvgDrawItem::Hit(hit) => hit_shape(&hit, origin),
         };
-        push(next);
+        canvas.push(next);
     }
 }
 
@@ -339,7 +362,7 @@ fn glyphs(run: &SvgGlyphs, origin: &Matrix, push: &mut dyn FnMut(DisplayItem)) {
 }
 
 /// The start of a group with `transform`, without its bounds.
-fn transform_group(transform: Matrix) -> DisplayItem {
+pub(crate) fn transform_group(transform: Matrix) -> DisplayItem {
     DisplayItem::PushTransform {
         transform: GroupTransform::Matrix(transform),
         bounds: Rect::default(),

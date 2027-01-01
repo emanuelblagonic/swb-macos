@@ -37,7 +37,7 @@ fn speaks(tag: &str) -> bool {
 }
 
 /// The child that the `switch` element `node` renders.
-pub(super) fn chosen_child(doc: &Document, node: NodeId) -> Option<NodeId> {
+pub fn chosen_child(doc: &Document, node: NodeId) -> Option<NodeId> {
     doc.element_children(node)
         .find(|&child| doc.element(child).is_some_and(pass))
 }

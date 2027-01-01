@@ -33,13 +33,14 @@ fn from_the_focus(step: SelectionStep) -> bool {
 }
 
 impl DocumentState {
-    /// The view of the paragraphs around the selection: the editing host, or
-    /// the page.
+    /// The view of the paragraphs around the selection: the editing host or the
+    /// page, or the HTML of an SVG in it.
     fn motion_view(&self, at: NodeId) -> Option<View<'_>> {
         let host = self.dom.editing_host(at).map(|h| h.node);
         let root = host
             .or_else(|| self.dom.body())
             .or_else(|| self.dom.document_element())?;
+        let root = super::flow::root_of(&self.dom, root, at, at);
         Some(View {
             dom: &self.dom,
             styles: self.styles.as_ref(),
@@ -322,7 +323,7 @@ impl DocumentState {
             dom: &self.dom,
             styles: self.styles.as_ref(),
             copies: None,
-            root: host,
+            root: super::flow::root_of(&self.dom, host, at.node, at.node),
             editable: true,
         };
         let paragraph = view.place(at)?.paragraph;

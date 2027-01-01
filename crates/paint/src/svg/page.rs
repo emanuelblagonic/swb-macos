@@ -217,6 +217,7 @@ fn read(source: &str, view: &View, natural: Option<(f32, f32)>) -> Option<Docume
         .children(xml)
         .find(|&node| doc.element(node).is_some())?;
     doc.append_child(NodeId::DOCUMENT, root).ok()?;
+    doc.without_links = true;
     if let Some((width, height)) = natural.filter(|&size| view.stretches(size)) {
         let view_box = format!("0 0 {width} {height}");
         doc.set_attr(root, "viewBox", &view_box).ok()?;
@@ -313,7 +314,7 @@ fn data_of(url: &str) -> Option<(String, Vec<u8>)> {
 /// The images in an SVG image, all from `data:` URLs.
 struct Images {
     decoded: Vec<DecodedImage>,
-    /// The image of each `image` element.
+    /// The image of each `image` element, and of each `img` of HTML in a `foreignObject`.
     nodes: HashMap<NodeId, usize>,
     /// The image of each URL in the styles.
     urls: HashMap<Arc<str>, usize>,
@@ -341,8 +342,13 @@ impl Images {
             counting: CountBudget::default(),
         });
         let nodes = doc.descendants(NodeId::DOCUMENT).filter_map(|node| {
-            let e = doc.element(node).filter(|e| &**e.local_name() == "image")?;
-            Some((node, reader.borrow_mut().image(e.svg_href()?.trim())?))
+            let e = doc.element(node)?;
+            let url = match &**e.local_name() {
+                "image" => e.svg_href(),
+                "img" if hidden && e.is_html() => e.attr("src"),
+                _ => None,
+            };
+            Some((node, reader.borrow_mut().image(url?.trim())?))
         });
         let nodes = nodes.collect();
         let urls = if hidden {

@@ -40,11 +40,6 @@ pub(crate) const DEPARTURES: &[(&str, &str, &str)] = &[
     ("svg-bitmap-size", "32768x1__plain", NO_HUGE_BITMAPS),
     ("svg-bitmap-size", "40000x10__flip", NO_HUGE_BITMAPS),
     ("svg-bitmap-size", "40000x10__plain", NO_HUGE_BITMAPS),
-    (
-        "svg-sources",
-        "foreign",
-        "a foreignObject of an SVG image is not drawn (resvg has no foreignObject)",
-    ),
     ("svg-draw", "height__alpha", UNSIZED),
     ("svg-draw", "height__five", UNSIZED),
     ("svg-draw", "height__neg_dest", UNSIZED),

@@ -54,4 +54,4 @@ The tests in `crates/engine/tests/svg_content.rs` hold 263 lines of boxes, compu
   The same holds now for SMIL: 10,000 animated radii cost 5 µs of style each in a frame, where the layout used to read them alone (a frame of 230 ms in place of 136 ms in the headless frame loop, which updates three times a frame).
 - Departures: a `marker` with `display: none` draws nothing (Chrome: it draws); a path of moves only draws one marker, not two; `d: revert` leaves the attribute;
   a relative `url()` in a computed `marker-start` stays relative, as in `clip-path`. A point exactly on the edge of a shape can hit the other side.
-- Still missing: `image`, `foreignObject`, `textPath`, `getCTM()` and the other methods that give matrices and points.
+- Still missing: `image` (until ADR 0216), `foreignObject` (until ADR 0225), `textPath` (until ADR 0217), `getCTM()` and the other methods that give matrices and points.

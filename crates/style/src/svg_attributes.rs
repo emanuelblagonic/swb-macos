@@ -39,8 +39,10 @@ use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::properties::ids::{LonghandId, LonghandValue};
 use crate::properties::specified::SpecifiedSize;
 use crate::properties::transform::SpecifiedTransformFunction;
-use crate::properties::{PropertyDeclaration, parse_declaration};
-use crate::values::{Length, SpecifiedLengthPercentage as Lp};
+use crate::properties::{CssWideKeyword, PropertyDeclaration, parse_declaration};
+use crate::values::{
+    Display, Length, SpaceCollapse, SpecifiedLengthPercentage as Lp, TextDecorationLine,
+};
 
 /// The presentation attributes that map to the property of the same name.
 const PROPERTY_ATTRIBUTES: &[&str] = &[
@@ -119,6 +121,35 @@ pub(crate) fn is_outer_svg(doc: &Document, node: NodeId, e: &ElementData) -> boo
             })
 }
 
+/// Appends the rules of the user agent for elements of SVG that a selector of `ua.css` cannot tell
+/// from HTML with the same names in a `foreignObject`.
+/// <https://svgwg.org/svg2-draft/styling.html#UAStyleSheet>
+fn user_agent_hints(e: &ElementData, outer: bool, out: &mut Vec<PropertyDeclaration>) {
+    use LonghandValue as V;
+    let mut set = |value: V| out.push(PropertyDeclaration::Value(value));
+    if !outer {
+        // Around the origin of the user space.
+        set(V::TransformOrigin((Lp::ZERO, Lp::ZERO, Lp::ZERO)));
+    }
+    match &**e.local_name() {
+        "text" => {
+            set(V::Display(Display::Block));
+            set(V::WhiteSpaceCollapse(SpaceCollapse::Collapse));
+            set(V::TextWrapMode(false));
+        }
+        // An `a` with `href` is a link, but has only the cursor of one (measured: computed color
+        // and decoration of an SVG `a`).
+        "a" => {
+            set(V::TextDecorationLine(TextDecorationLine::empty()));
+            out.push(PropertyDeclaration::CssWide(
+                LonghandId::Color,
+                CssWideKeyword::Inherit,
+            ));
+        }
+        _ => {}
+    }
+}
+
 /// Appends the declarations of the presentation attributes of SVG element
 /// `e` to `out`; `outer` as [`is_outer_svg`] says. `cx` is the author parser context of the
 /// document.
@@ -132,6 +163,7 @@ pub(crate) fn collect_svg_hints(
         quirks: false,
         ..cx.clone()
     };
+    user_agent_hints(e, outer, out);
     for attr in e.attributes() {
         let name = &*attr.name.local;
         let value = &*attr.value;
@@ -541,7 +573,7 @@ mod tests {
         assert_eq!(s.stroke_width, LengthPercentage::Px(2.0));
         assert_eq!(s.fill, color(255, 0, 0));
         assert_eq!(s.opacity, 0.5);
-        assert_eq!(style("n").display, crate::values::Display::None);
+        assert_eq!(style("n").display, Display::None);
         assert_eq!(
             &*s.transform,
             &[TransformFunction::Matrix([1.0, 0.0, 0.0, 1.0, 1.0, 2.0])]

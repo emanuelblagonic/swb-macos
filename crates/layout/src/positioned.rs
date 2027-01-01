@@ -208,7 +208,16 @@ pub(crate) fn add_placeholders(
 /// "transformable element").
 #[inline]
 pub fn has_transform(fragment: &BoxFragment) -> bool {
-    fragment.style.has_transform() && !fragment.is_inline
+    fragment.style.has_transform() && !fragment.is_inline || svg_matrix(fragment).is_some()
+}
+
+/// The matrix of the box of a `foreignObject` from its units to the content box of the `<svg>`.
+#[inline]
+fn svg_matrix(fragment: &BoxFragment) -> Option<&Matrix> {
+    match &fragment.content {
+        BoxContent::SvgHtml(matrix) => Some(matrix),
+        _ => None,
+    }
 }
 
 /// True if the box paints and contains as a transformed box does: it has a
@@ -216,6 +225,7 @@ pub fn has_transform(fragment: &BoxFragment) -> bool {
 #[inline]
 pub fn makes_transform_context(fragment: &BoxFragment) -> bool {
     fragment.style.is_transform_containing_block() && !fragment.is_inline
+        || svg_matrix(fragment).is_some()
 }
 
 /// True if the 3D transforms of the children of the box go on in the space
@@ -623,7 +633,9 @@ fn out_of_flow_boxes(root: Item<'_>) -> HashMap<usize, &IndependentBox> {
                         | crate::control::ControlContents::Date { .. }
                         | crate::control::ControlContents::Text { .. } => {}
                     },
-                    IndependentContents::Replaced(_) => {}
+                    IndependentContents::Replaced(r) => {
+                        stack.extend(r.html.iter().map(Item::Box));
+                    }
                 }
             }
             Item::Container(BlockContainer::Blocks(children)) => {
@@ -1732,7 +1744,7 @@ impl Ancestry {
         if let Some(m) = self.plane(b, rect) {
             return vec![GroupTransform::Matrix(project(&m, rect))];
         }
-        if !matches!(style.position, Position::Fixed | Position::Sticky) && !style.has_transform() {
+        if !matches!(style.position, Position::Fixed | Position::Sticky) && !has_transform(b) {
             return Vec::new();
         }
         let mut groups = Vec::new();
@@ -1988,6 +2000,11 @@ impl GroupTransform {
 /// transform. A transform with infinite or NaN entries maps everything to
 /// one point, so that the box is not visible.
 pub fn transform_matrix(fragment: &BoxFragment, border_rect: Rect) -> Option<Matrix> {
+    if let Some(matrix) = svg_matrix(fragment) {
+        let (x, y) = (border_rect.x, border_rect.y);
+        let placed = Matrix::translate(x, y).multiply(matrix);
+        return Some(placed.multiply(&Matrix::translate(-x, -y)));
+    }
     if !has_transform(fragment) {
         return None;
     }
@@ -2052,7 +2069,7 @@ pub(crate) fn transform_in_perspective(
     border_rect: Rect,
     perspective: Option<(f32, Point)>,
 ) -> Option<Matrix> {
-    if perspective.is_none() || !has_transform(fragment) {
+    if perspective.is_none() || !has_transform(fragment) || svg_matrix(fragment).is_some() {
         return transform_matrix(fragment, border_rect);
     }
     let m = own_space(fragment, border_rect, perspective);

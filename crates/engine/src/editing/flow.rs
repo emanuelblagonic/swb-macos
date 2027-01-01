@@ -420,6 +420,18 @@ pub(crate) fn around(dom: &Document, node: NodeId, after: bool) -> Boundary {
     }
 }
 
+/// The root of the paragraphs around `from` and `to`, which are in `outer` (an editing
+/// host or the body): the HTML of an SVG that both are in, or `outer`. For the text
+/// around it, an `<svg>` is one character.
+pub(crate) fn root_of(dom: &Document, outer: NodeId, from: NodeId, to: NodeId) -> NodeId {
+    let has = |root: NodeId| root == to || dom.ancestors(to).any(|n| n == root);
+    std::iter::once(from)
+        .chain(dom.ancestors(from))
+        .take_while(|&n| n != outer)
+        .find(|&n| swb_layout::svg::is_foreign_object(dom, n) && has(n))
+        .unwrap_or(outer)
+}
+
 /// The child of `b.node` at the offset, for a point that is not in a text.
 pub(crate) fn child_at(dom: &Document, b: Boundary) -> Option<NodeId> {
     let count = dom.child_count(b.node);

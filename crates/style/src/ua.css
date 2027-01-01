@@ -198,10 +198,8 @@ ruby > rt { font-size: 50%; text-align: start; }
 a:any-link { color: LinkText; text-decoration: underline; cursor: pointer; }
 a:any-link:active { color: ActiveText; }
 area:any-link { cursor: pointer; }
-/* An SVG `a` with `href` is a link, but has only the cursor (measured:
-   the color and the text decoration stay as inherited). */
-svg a:any-link { color: inherit; text-decoration: none; }
-svg a:any-link:active { color: inherit; }
+/* An SVG `a` with `href` is a link, but has only the cursor: a hint
+   (`svg_attributes.rs`). */
 
 :focus-visible { outline: auto 1px -webkit-focus-ring-color; }
 a:any-link:focus-visible { outline-offset: 1px; }
@@ -515,14 +513,12 @@ iframe, embed, object { overflow: clip !important; }
 
 /* SVG 2, "User agent style sheet"
    (https://svgwg.org/svg2-draft/styling.html#UAStyleSheet): an inline
-   svg clips its content to its viewport, and SVG content transforms
-   around the origin of its user space. swb has no @namespace, so the
-   second rule also matches the HTML content of a foreignObject (which
-   swb does not render). */
+   svg clips its content to its viewport. The rules for all SVG content, for
+   `text` and for `a` are hints (`user_agent_hints` of `svg_attributes.rs`):
+   without @namespace, rules here would match the HTML content of a
+   foreignObject too. */
 svg:not(:root), symbol, image, marker, pattern, foreignObject { overflow: hidden; }
-svg text, foreignObject { display: block; }
-svg text { white-space: nowrap; }
-svg * { transform-origin: 0 0; }
+foreignObject { display: block; }
 
 iframe { border: 2px inset; }
 video { object-fit: contain; }

@@ -139,6 +139,8 @@ impl DocumentState {
     /// The context of an edit in `host` with the current selection.
     fn edit_cx(&mut self, host: EditingHost) -> Option<Cx<'_>> {
         let s = self.dom.selection()?;
+        let (start, end) = (s.range.start.node, s.range.end.node);
+        let root = super::flow::root_of(&self.dom, host.node, start, end);
         let typing = match &self.editor.typing {
             Some((at, typing))
                 if s.range.is_collapsed()
@@ -160,7 +162,7 @@ impl DocumentState {
         Some(Cx {
             edits: Edits::new(&mut self.dom),
             styles: self.styles.as_ref(),
-            root: host.node,
+            root,
             plain: host.plain,
             separator: separator(&self.editor),
             css: self.editor.css,
@@ -192,8 +194,10 @@ impl DocumentState {
             EditUnit::Word => Amount::Word,
             EditUnit::Line => {
                 self.unnoted_layout_flush();
-                let end = self.edit_cx(host).and_then(|cx| cx.caret());
-                let end = end.and_then(|place| self.line_ends(host.node, true, &place));
+                let end = self
+                    .edit_cx(host)
+                    .and_then(|cx| Some((cx.root, cx.caret()?)));
+                let end = end.and_then(|(root, place)| self.line_ends(root, true, &place));
                 Amount::Line(end.map(|(from, to)| if forward { to } else { from }))
             }
         }
@@ -699,7 +703,7 @@ impl DocumentState {
             dom: &self.dom,
             styles: self.styles.as_ref(),
             copies: None,
-            root: point.host,
+            root: super::flow::root_of(&self.dom, point.host, point.at.node, point.at.node),
             editable: true,
         };
         let offsets = self.scroll_offsets();

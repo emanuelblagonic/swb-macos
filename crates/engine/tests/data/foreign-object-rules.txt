@@ -1,0 +1,16 @@
+pseudos f = "[",rgb(255, 0, 0),inline,auto | "]",rgb(0, 0, 0),inline,auto
+pseudos g = "[",rgb(255, 0, 0),inline,auto | "]",rgb(0, 0, 0),inline,auto
+pseudos t = "[",rgb(255, 0, 0),inline,auto | "]",rgb(0, 0, 0),inline,auto
+pseudos r = "[",rgb(255, 0, 0),inline,auto | "]",rgb(0, 0, 0),inline,auto
+counter = counter(x),rgb(0, 0, 0),inline,auto | true
+list item = list-item | normal,rgb(0, 0, 255),inline-block,auto
+link a = rgb(0, 0, 0) | none | pointer
+link n = rgb(0, 0, 0) | none | auto
+link h = rgb(0, 0, 238) | underline | pointer
+link b = rgb(0, 0, 0) | none | pointer
+text t = block | nowrap
+text ht = inline | normal
+text bt = block | nowrap
+revert = rgb(0, 0, 0)
+attribute = rgb(0, 255, 0)
+display attribute = none

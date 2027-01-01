@@ -1,0 +1,14 @@
+div = body a
+div bg = body a
+child = body b
+svg = body b
+fo = a f
+fo bg = a f
+fo visible = a f
+fo child = a b
+fo child visible = b b
+fo clip = a b
+fo clip wide = b b
+fo clip url = b b
+fo clip box = b b
+rect clip = a f

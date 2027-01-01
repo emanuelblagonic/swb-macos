@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: HTML in SVG
+
+- The HTML in a `foreignObject` shows, in inline SVG and in SVG images (ADR 0225). Diagram tools write their labels this way, and libraries that take a picture of a page depend on it.
+- The box of the element belongs to the replaced box of the `<svg>`, and its fragment carries a matrix as its content. Hit tests, geometry and scrolling knew transformed boxes already, so they needed few lines.
+- The rules of the user agent for SVG `a` and `text` matched the HTML inside of an SVG with the same names: its links had lost their color and their line. swb has no `@namespace`, so these rules are hints now.
+- Elements of SVG without an `<svg>` around them showed their text as HTML. Chrome gives them no boxes at all.
+- While the caret was compared, a larger gap showed: clicks and drags in transformed boxes find the wrong place in the text. It is next.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9,095 passed, 1 failed: the
+  computed `width` of an SVG shape outside an `<svg>`, a real fault of this change. It is
+  corrected, and the tests of the engine ran again: 2,425 passed. The Linux tests did not run.
+
 ## 2027-01-01: images without a picture, and image buttons
 
 - An image that does not load shows an icon, its alternative text or a frame, as in Chrome 159 (ADR 0224). swb had left an empty place. The icon is a drawing of our own.

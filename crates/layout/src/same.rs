@@ -91,7 +91,7 @@ impl Matcher {
             last_id: _,
             text_cut: _,
             svg_paths: _,
-            missing: _,
+            made: _,
             svg_effects: _,
         } = new;
         match (root, &old.root) {
@@ -260,7 +260,8 @@ impl Matched for IndependentBox {
             (IndependentContents::Flex(new), IndependentContents::Flex(old))
             | (IndependentContents::Grid(new), IndependentContents::Grid(old)) => m.list(new, old),
             (IndependentContents::Replaced(new), IndependentContents::Replaced(old)) => {
-                same_replaced(new, old, base.style.aspect_ratio, &mut m.clips)
+                let html = m.list(&mut new.html, &old.html);
+                same_replaced(new, old, base.style.aspect_ratio, &mut m.clips) && html
             }
             (IndependentContents::Table(new), IndependentContents::Table(old)) => new.adopt(old, m),
             (IndependentContents::Control(new), IndependentContents::Control(old)) => {
@@ -294,7 +295,11 @@ impl IndependentContents {
             }
             IndependentContents::Table(table) => table.ids(ids),
             IndependentContents::Control(control) => control.contents.ids(ids),
-            IndependentContents::Replaced(_) => {}
+            IndependentContents::Replaced(replaced) => {
+                for html in &replaced.html {
+                    html.ids(ids);
+                }
+            }
         }
     }
 }
@@ -534,6 +539,8 @@ fn same_replaced(
         natural,
         media,
         svg,
+        // `Matched::adopt` compares them.
+        html: _,
         kind,
     } = new;
     let same = *node == old.node

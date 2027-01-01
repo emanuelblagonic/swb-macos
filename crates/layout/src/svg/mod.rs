@@ -82,6 +82,7 @@ mod draw;
 mod effects;
 mod filter;
 mod home;
+mod html;
 mod image;
 mod marker;
 mod path;
@@ -94,7 +95,7 @@ use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 
-use swb_dom::{Document, ElementData, NodeId, ns};
+use swb_dom::{Document, ElementData, NodeId, local_name, ns};
 use swb_style::smil::SmilDocument;
 use swb_style::{
     ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, PathValue, Size, StyleMap,
@@ -103,11 +104,14 @@ use swb_style::{
 
 pub(crate) use clip::{ClipDef, SameClips};
 pub use clip::{ClipPath, ClipRegion, ClipShape};
+pub use conditions::chosen_child;
 pub use draw::{
     HitShape, ScriptGeometry, StrokeStyle, SvgDrawItem, SvgFilter, SvgGlyphs, SvgMaskLayer,
 };
 pub use effects::{BoxEffects, BoxEffectsPass, BoxMask};
 pub(crate) use effects::{box_effects, refers};
+pub(crate) use html::lay_out as lay_out_html;
+pub(crate) use html::{box_style as html_box_style, build_boxes as build_html_boxes};
 pub use image::SvgImage;
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
 pub(crate) use path::{ellipse_segments, rounded_rect_segments};
@@ -120,6 +124,7 @@ use crate::ReplacedSizes;
 use crate::geom::Point;
 use crate::replaced::NaturalUse;
 use filter::FilterDef;
+use html::HtmlGeometry;
 use image::ImageGeometry;
 use marker::{MarkerDef, MarkerUse};
 use references::{Definitions, MaskDef, References, Server};
@@ -299,6 +304,9 @@ impl SvgContent {
     pub(crate) fn replace_styles(&mut self, f: &mut StyleReplacer<'_>) -> Result<(), &'static str> {
         let references = &self.references;
         for node in &mut self.nodes {
+            // Layout makes the style of the box of a `foreignObject` from its own.
+            let is_html =
+                matches!(node, Node::Shape(shape) if matches!(shape.geometry, Geometry::Html(_)));
             let (element, slot) = match node {
                 Node::BeginGroup(group) => (group.node, group.style.as_mut()),
                 Node::Shape(shape) => (shape.node, Some(&mut shape.style)),
@@ -307,7 +315,8 @@ impl SvgContent {
             if let Some(slot) = slot
                 && let Some(new) = f(element, slot)
             {
-                if structure(slot) != structure(&new)
+                if is_html
+                    || structure(slot) != structure(&new)
                     || slot.clip_path != new.clip_path
                     || !references.cover(&new)
                 {
@@ -736,6 +745,8 @@ pub(crate) enum Geometry {
     },
     /// `image`: its rectangle and the fit of its picture (`image.rs`).
     Image(Box<ImageGeometry>),
+    /// `foreignObject`: the rectangle of its HTML (`html.rs`).
+    Html(Box<HtmlGeometry>),
     /// `text`: its characters (`text.rs`).
     Text(Arc<text::TextBlock>),
 }
@@ -1017,7 +1028,26 @@ impl SvgBudget {
 /// of its own.
 pub(crate) fn is_inside_svg(doc: &Document, node: NodeId) -> bool {
     let is_svg = |n: NodeId| doc.element(n).is_some_and(|e| e.name.ns == ns!(svg));
-    is_svg(node) && doc.parent(node).is_some_and(is_svg)
+    is_svg(node)
+        && doc
+            .parent(node)
+            .is_some_and(|parent| is_svg(parent) && !is_foreign_object(doc, parent))
+}
+
+/// True for a `foreignObject` element, whose children are HTML in the SVG.
+pub fn is_foreign_object(doc: &Document, node: NodeId) -> bool {
+    doc.element(node)
+        .is_some_and(|e| e.name.ns == ns!(svg) && *e.local_name() == local_name!("foreignObject"))
+}
+
+/// True for an SVG element outside of an `<svg>`, other than an `<svg>`: nothing in it has a
+/// box. That is also so for a child of a `foreignObject`.
+pub fn is_svg_without_root(doc: &Document, node: NodeId) -> bool {
+    let is_svg = |n: NodeId| doc.element(n).filter(|e| e.name.ns == ns!(svg));
+    is_svg(node).is_some_and(|e| *e.local_name() != local_name!("svg"))
+        && doc
+            .flat_parent(node)
+            .is_none_or(|parent| is_svg(parent).is_none() || is_foreign_object(doc, parent))
 }
 
 /// Builds the content of the outer `<svg>` element `node`.
@@ -1120,6 +1150,9 @@ impl Builder<'_> {
                 self.shape(node, e, style);
             }
             "text" => self.text(node, e, style),
+            // Only the element itself shows its HTML: not a copy, and not one in a pattern, a
+            // mask or a clip path (Chrome 159).
+            "foreignObject" if !self.copy => self.shape(node, e, style),
             _ => {}
         }
     }
@@ -1159,7 +1192,7 @@ impl Builder<'_> {
             kind: GroupKind::Plain,
         })));
         if &**e.local_name() == "switch" {
-            if let Some(child) = conditions::chosen_child(self.doc, node) {
+            if let Some(child) = chosen_child(self.doc, node) {
                 self.element(child, depth + 1);
             }
         } else {
@@ -1349,7 +1382,7 @@ impl Builder<'_> {
                 !has_two_paints(&shape.style)
                     && !shape.markers.draws
                     && !shape.style.has_filter()
-                    && !matches!(shape.geometry, Geometry::Image(_))
+                    && !matches!(shape.geometry, Geometry::Image(_) | Geometry::Html(_))
             }
             _ => false,
         }
@@ -1400,7 +1433,7 @@ impl Builder<'_> {
         let clip = self.clip_for(style);
         let markers = self.marker_references(style, &geometry);
         self.rotated = rotated;
-        let is_image = matches!(geometry, Geometry::Image(_));
+        let is_image = matches!(geometry, Geometry::Image(_) | Geometry::Html(_));
         let many =
             is_text || is_image || markers.draws || has_two_paints(style) || style.has_filter();
         let needs_layer = (style.opacity < 1.0 && many) || style.has_blend_mode();
@@ -1505,6 +1538,7 @@ impl Builder<'_> {
                 self.charge(4)?;
                 Geometry::Image(Box::new(self.image_geometry(node, e, style)))
             }
+            "foreignObject" => Geometry::Html(Box::new(HtmlGeometry::of(style))),
             "line" => {
                 self.charge(2)?;
                 Geometry::Line {

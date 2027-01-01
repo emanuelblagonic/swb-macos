@@ -162,8 +162,13 @@ impl DocumentState {
         let Some(style) = self.query_computed_style(node, pseudo) else {
             return String::new();
         };
+        // The size of a `foreignObject` is that of its geometry, whatever its border takes of it.
+        let geometry = || {
+            matches!(&*property.to_ascii_lowercase(), "width" | "height")
+                && swb_layout::svg::is_foreign_object(&self.dom, node)
+        };
         if pseudo.is_none()
-            && used.is_none()
+            && (used.is_none() || geometry())
             && let Some(value) = self.svg_element_value(node, property, &style)
         {
             return value;
@@ -206,7 +211,9 @@ impl DocumentState {
         let applies = match name.as_str() {
             "transform" => return Some(resolved::svg_transform(style)),
             "d" => element == "path",
-            "width" | "height" => matches!(element, "rect" | "image" | "foreignObject"),
+            "width" | "height" => {
+                matches!(element, "rect" | "image" | "foreignObject") && self.is_in_svg(node)
+            }
             _ => false,
         };
         if !applies {
@@ -247,6 +254,16 @@ impl DocumentState {
             }
             _ => Some("0px".to_owned()),
         }
+    }
+
+    /// True if `node` is content of an `<svg>`, not of the HTML around or in one.
+    fn is_in_svg(&self, node: NodeId) -> bool {
+        let mut above = self.dom.ancestors(node).map_while(|n| {
+            let e = self.dom.element(n)?;
+            let inside = e.name.ns == swb_dom::ns!(svg) && &**e.local_name() != "foreignObject";
+            inside.then(|| &**e.local_name() == "svg")
+        });
+        above.any(|svg| svg)
     }
 
     /// The size of the viewport that the percentages of the SVG element

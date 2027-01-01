@@ -277,6 +277,10 @@ pub(crate) fn viewport_scroll_size<'a>(
         if inner.content && inner.absolute && (inner.fixed || !transformed) {
             return;
         }
+        // Neither the shapes of an `<svg>` nor the HTML in it count (Chrome 159).
+        if matches!(b.content, BoxContent::Svg(_)) {
+            return;
+        }
         let below = Above {
             origin: rect.origin(),
             matrix,
@@ -639,8 +643,9 @@ fn add_box(
         extent.add(box_overflow_rect(b, limit).translate(origin));
     }
     let style = &b.style;
-    // Paint containment clips the overflow of the box.
-    if style.clips_x() && style.clips_y() {
+    // Paint containment clips the overflow of the box. What an `<svg>` shows outside of its
+    // box does not count (Chrome 159), also HTML in it.
+    if style.clips_x() && style.clips_y() || matches!(b.content, BoxContent::Svg(_)) {
         return;
     }
     let mut inner = Extent::NONE;

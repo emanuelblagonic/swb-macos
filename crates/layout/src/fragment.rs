@@ -399,6 +399,10 @@ pub enum BoxContent {
     /// An inline `<svg>` element: its content, painted into the content
     /// box.
     Svg(Arc<crate::svg::SvgContent>),
+    /// A `foreignObject` element, a child of the box of its `<svg>` (`svg/html.rs`). Its border
+    /// box is at the corner of the content box of the `<svg>`, in the units of the element; the
+    /// matrix leads from there to its place. It acts as a transform ([`crate::transform_matrix`]).
+    SvgHtml(Matrix),
     /// An `<iframe>` element: the document of its frame shows in the
     /// content box (ADR 0031 section 4). The engine finds the frame by the
     /// element.

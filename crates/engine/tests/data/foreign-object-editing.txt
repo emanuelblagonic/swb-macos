@@ -1,0 +1,18 @@
+move forward character = hello big world:8-hello big world:8
+move backward character = hello big world:6-hello big world:6
+move forward word = hello big world:9-hello big world:9
+move backward word = hello big world:6-hello big world:6
+extend forward word = hello big world:7-hello big world:9
+move forward line = after:5-after:5
+move forward lineboundary = hello big world:15-hello big world:15
+move backward lineboundary = hello big world:0-hello big world:0
+insertText = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello bXig world</div></foreignObject></svg><p id="q">after</p> | hello bXig world:8-hello bXig world:8
+delete = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello ig world</div></foreignObject></svg><p id="q">after</p> | hello ig world:6-hello ig world:6
+forwardDelete = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello bg world</div></foreignObject></svg><p id="q">after</p> | hello bg world:7-hello bg world:7
+insertParagraph = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello b</div><div id="d">ig world</div></foreignObject></svg><p id="q">after</p> | ig world:0-ig world:0
+bold = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello <b>big</b> world</div></foreignObject></svg><p id="q">after</p> | big:0-big:3
+insertHTML = true | <p id="p">before</p><svg ><foreignObject ><div id="d">hello b<i>y</i>ig world</div></foreignObject></svg><p id="q">after</p> | y:1-y:1
+from p 6 forward = hello big world:0-hello big world:0
+from p 6 backward = before:5-before:5
+from q 0 forward = after:1-after:1
+from q 0 backward = hello big world:15-hello big world:15

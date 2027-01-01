@@ -28,10 +28,16 @@ fn nested_document(names: &[&str], style: &str) -> Document {
             "table" => local_name!("table"),
             "tr" => local_name!("tr"),
             "td" => local_name!("td"),
+            "svg" => local_name!("svg"),
+            "foreignObject" => local_name!("foreignObject"),
             _ => local_name!("div"),
         };
+        let namespace = match names[i % names.len()] {
+            "svg" | "foreignObject" => ns!(svg),
+            _ => ns!(html),
+        };
         let child = doc
-            .create_element(QualName::new(None, ns!(html), local), Vec::new())
+            .create_element(QualName::new(None, namespace, local), Vec::new())
             .expect("the document has room");
         doc.append_child(parent, child).expect("a valid tree");
         parent = child;
@@ -183,4 +189,9 @@ fn nested_positioned_boxes() {
 fn nested_absolute_inline_boxes() {
     let style = "span { position: absolute } div { position: relative; display: inline }";
     assert!(layout_on_small_stack(&["div", "span"], style) > 100);
+}
+
+#[test]
+fn nested_svg_with_html() {
+    assert!(layout_on_small_stack(&["svg", "foreignObject", "div"], "") > 100);
 }

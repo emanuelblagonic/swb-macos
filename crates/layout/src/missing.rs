@@ -3,7 +3,6 @@
 //! 0224). HTML leaves the looks to the browser
 //! (<https://html.spec.whatwg.org/multipage/rendering.html#images-3>); these follow Chrome 159.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use swb_dom::{ElementData, NodeId, QuirksMode, local_name};
@@ -115,7 +114,14 @@ pub(crate) fn build(
     let button = (ctx.doc.element(node)).is_some_and(ElementData::is_image_button)
         && !is_flex_or_grid_item(ctx, node);
     let quirks = ctx.doc.quirks_mode == QuirksMode::Quirks;
-    let made = (state.missing).styles(&base.style, button, look.frame, quirks);
+    let made_for = MadeFor {
+        style: Arc::as_ptr(&base.style).addr(),
+        button,
+        framed: look.frame,
+        quirks,
+    };
+    let make = || Made::new(Arc::clone(&base.style), button, look.frame, quirks);
+    let made = state.made.missing.get(made_for, make);
     let base = BoxBase {
         style: Arc::clone(&made.outer),
         ..*base
@@ -159,7 +165,7 @@ fn anonymous(style: &Arc<ComputedStyle>, state: &mut BuildState) -> BoxBase {
 
 /// What the styles of the boxes of a missing image depend on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct MadeFor {
+pub(crate) struct MadeFor {
     /// The address of the style of the element, which `Made::_of` keeps alive.
     style: usize,
     button: bool,
@@ -169,7 +175,7 @@ struct MadeFor {
 
 /// The styles of the boxes of a missing image, made from the one of its element.
 #[derive(Clone, Debug)]
-struct Made {
+pub(crate) struct Made {
     _of: Arc<ComputedStyle>,
     outer: Arc<ComputedStyle>,
     /// The style of the box around the icon and the text: the frame, if there is one.
@@ -193,48 +199,6 @@ impl Made {
             outer,
             inner,
         }
-    }
-}
-
-/// The styles of the missing images of a box tree. Images with the same style share them. The
-/// boxes of two layouts are the same only if their text has the same style objects (`same.rs`),
-/// so each box tree takes those of the one before.
-#[derive(Debug, Default)]
-pub(crate) struct MissingStyles {
-    current: HashMap<MadeFor, Made>,
-    before: HashMap<MadeFor, Made>,
-}
-
-impl MissingStyles {
-    /// For the next box tree.
-    pub(crate) fn next(self) -> Self {
-        MissingStyles {
-            before: self.current,
-            current: HashMap::new(),
-        }
-    }
-
-    /// The styles for an image with the style `style`, of this box tree, of the one before, or
-    /// new.
-    fn styles(
-        &mut self,
-        style: &Arc<ComputedStyle>,
-        button: bool,
-        framed: bool,
-        quirks: bool,
-    ) -> Made {
-        let key = MadeFor {
-            style: Arc::as_ptr(style).addr(),
-            button,
-            framed,
-            quirks,
-        };
-        let before = &mut self.before;
-        let made = self.current.entry(key).or_insert_with(|| {
-            (before.remove(&key))
-                .unwrap_or_else(|| Made::new(Arc::clone(style), button, framed, quirks))
-        });
-        made.clone()
     }
 }
 
@@ -324,6 +288,7 @@ fn icon(made: &Made, node: NodeId, state: &mut BuildState) -> IndependentBox {
             natural: Natural::fixed(NaturalSize::fixed(ICON_SIZE, ICON_SIZE)),
             media: None,
             svg: None,
+            html: Vec::new(),
             kind: ReplacedKind::MissingIcon,
         }),
         marker: None,

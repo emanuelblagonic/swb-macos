@@ -58,8 +58,6 @@ fn authors_do_not_set_overlay() {
         include_str!("data/overlay-and-inert.js"),
         include_str!("data/overlay-and-inert.txt"),
         &[
-            // swb does not lay out the content of a `foreignObject`: the shape below it is hit.
-            ("inert on svg elements", "auto,y,c,c,y", "auto,c,c,c,y"),
             // Elements of MathML have no `focus()`.
             (
                 "inert on mathml",

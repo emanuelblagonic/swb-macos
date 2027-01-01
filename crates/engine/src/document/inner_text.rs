@@ -73,7 +73,9 @@ fn being_rendered(dom: &Document, styles: &StyleMap, element: NodeId) -> bool {
         match children_of(dom, styles, ancestor) {
             Children::None => return false,
             Children::Options if !is_option(dom, child) => return false,
-            Children::Summary(summary) if Some(child) != summary => return false,
+            Children::Summary(shown) | Children::Chosen(shown) if Some(child) != shown => {
+                return false;
+            }
             _ => {}
         }
         child = ancestor;
@@ -90,12 +92,19 @@ enum Children {
     Options,
     /// Only the summary (a closed `details`).
     Summary(Option<NodeId>),
+    /// The elements, not the text between them (SVG outside of `text`).
+    Elements,
+    /// One element (an SVG `switch`).
+    Chosen(Option<NodeId>),
 }
 
 fn children_of(dom: &Document, styles: &StyleMap, element: NodeId) -> Children {
     let Some(e) = dom.element(element) else {
         return Children::All;
     };
+    if e.name.ns == ns!(svg) {
+        return svg_children(dom, element, &e.name.local);
+    }
     if e.name.ns != ns!(html) {
         return Children::All;
     }
@@ -114,6 +123,37 @@ fn children_of(dom: &Document, styles: &StyleMap, element: NodeId) -> Children {
             Children::Summary(dom.details_summary(element))
         }
         _ => Children::All,
+    }
+}
+
+/// The children of the SVG element `node` with the name `name` that have text (measured in Chrome
+/// 159): text is that of `text` elements, also in a `defs` or a `symbol`, and the HTML of a
+/// `foreignObject` where SVG is drawn.
+fn svg_children(dom: &Document, node: NodeId, name: &str) -> Children {
+    if swb_layout::svg::is_svg_without_root(dom, node) {
+        return Children::None;
+    }
+    let inside = |names: &[&str]| {
+        dom.ancestors(node)
+            .map_while(|n| dom.element(n).filter(|e| e.name.ns == ns!(svg)))
+            .take_while(|e| &*e.name.local != "foreignObject")
+            .any(|e| names.contains(&&*e.name.local))
+    };
+    match name {
+        "text" | "tspan" | "textPath" => Children::All,
+        "a" if inside(&["text"]) => Children::All,
+        "switch" => Children::Chosen(swb_layout::svg::chosen_child(dom, node)),
+        "svg" | "g" | "a" | "defs" | "symbol" | "pattern" | "clipPath" | "mask" | "marker" => {
+            Children::Elements
+        }
+        "foreignObject"
+            if !inside(&[
+                "text", "defs", "symbol", "pattern", "clipPath", "mask", "marker",
+            ]) =>
+        {
+            Children::All
+        }
+        _ => Children::None,
     }
 }
 
@@ -305,7 +345,15 @@ fn enter(
                 .filter(|&c| is_option(dom, c))
                 .map(|c| Step::Enter(c, scope)),
         ),
-        Children::Summary(summary) => stack.extend(summary.map(|c| Step::Enter(c, scope))),
+        Children::Summary(child) | Children::Chosen(child) => {
+            stack.extend(child.map(|c| Step::Enter(c, scope)));
+        }
+        Children::Elements => {
+            // (HTML directly in SVG has no box.)
+            let is_svg = |&c: &NodeId| dom.element(c).is_some_and(|e| e.name.ns == ns!(svg));
+            let children = dom.element_children(node).filter(is_svg);
+            stack.extend(children.map(|c| Step::Enter(c, scope)));
+        }
     }
     stack[first..].reverse();
 }

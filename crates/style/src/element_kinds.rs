@@ -120,12 +120,12 @@ pub(crate) fn ignores_counter_properties(element: &ElementData) -> bool {
 }
 
 /// True if `::before` and `::after` apply: not for replaced elements, form
-/// controls and SVG elements. An `img` has them only while its picture is missing, which
+/// controls and SVG elements other than `foreignObject`. An `img` has them only while its picture is missing, which
 /// layout decides (ADR 0224). (Measured differences from Chromium 148,
 /// not changed here: Chromium generates them for `canvas`, `object` and
 /// list-box `select` elements, and not for `math`.)
 pub(crate) fn generates_content_pseudos(element: &ElementData) -> bool {
-    element.name.ns != ns!(svg)
+    (element.name.ns != ns!(svg) || &**element.local_name() == "foreignObject")
         && !(element.is_html()
             && matches!(
                 &**element.local_name(),

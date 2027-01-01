@@ -1894,6 +1894,9 @@ fn compute_sized(
     fragment.record_flow(flow, specified_height.is_some() && !grows);
     if let IndependentContents::Replaced(r) = &ib.contents {
         fragment.content = replaced_content(ctx, r, crate::geom::Size::new(content_width, height));
+        if !r.html.is_empty() {
+            crate::svg::lay_out_html(ctx, &r.html, &mut fragment);
+        }
     } else if crate::scroll::is_scroll_container(style) {
         crate::scroll::set_scrollable_overflow(&mut fragment, inflow);
     }

@@ -84,4 +84,4 @@ Departures, in the backlog:
 - Lines do not stop around the descenders of glyphs (HTML neither). No wavy, dotted or double lines.
 - Text after a `textPath` without a length is farther on in Chrome. Characters on an arc are up to 0.27 px off. `getEndPositionOfChar()` of turned characters in a stretched text differs.
 - Text in `defs` has answers in Chrome and none here.
-- In images: animations do not run, `foreignObject` is missing, `opacity` on the root element acts on its background too, and `optimizeSpeed` is as `auto`.
+- In images: animations do not run, `foreignObject` is missing (until ADR 0225), `opacity` on the root element acts on its background too, and `optimizeSpeed` is as `auto`.

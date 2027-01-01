@@ -45,6 +45,7 @@ mod groups;
 mod layers;
 mod list_symbol;
 mod planes;
+mod svg_html;
 mod text_clip;
 
 use decoration::{Decoration, Lined, around_child, child_decorations, text_length};
@@ -581,7 +582,7 @@ impl Builder<'_> {
         let outer_clips = (self.absolute_clips, self.fixed_clips);
         let clip_property = self.push_clip_property(b, rect, clip_depth);
         let backdrop_root = self.open_backdrop(b, origin, &group);
-        self.paint_box(b, origin, is_root);
+        self.paint_box(b, origin, is_root, ancestry);
         let own = child_decorations(b, rect, decorations, passes_decorations(b));
         let negative_z_at = self.list.len();
         let clips_outside = self.clips.len();
@@ -675,6 +676,10 @@ impl Builder<'_> {
         in_inline: bool,
         ancestry: &Ancestry,
     ) {
+        if let BoxContent::Svg(_) = b.content {
+            // Its children are among its shapes (`svg_html.rs`).
+            return;
+        }
         let registers = if in_inline {
             Phase::Foreground
         } else {
@@ -748,7 +753,7 @@ impl Builder<'_> {
     ) {
         let group = self.open_group(b, origin, false, None);
         let backdrop_root = self.open_backdrop(b, origin, &group);
-        self.paint_box(b, origin, false);
+        self.paint_box(b, origin, false, ancestry);
         let negative_z_at = self.list.len();
         let rect = b.border_rect.translate(origin);
         let own = child_decorations(b, rect, decorations, passes_decorations(b));
@@ -779,7 +784,7 @@ impl Builder<'_> {
         phase: Phase,
     ) {
         if phase == Phase::Backgrounds {
-            self.paint_box(b, origin, false);
+            self.paint_box(b, origin, false, ancestry);
         }
         let rect = b.border_rect.translate(origin);
         let own = child_decorations(b, rect, decorations, passes_decorations(b));
@@ -851,14 +856,13 @@ impl Builder<'_> {
     }
 
     /// The box's own hit region, background, border and replaced content.
-    fn paint_box(&mut self, b: &BoxFragment, origin: Point, is_root: bool) {
+    fn paint_box(&mut self, b: &BoxFragment, origin: Point, is_root: bool, ancestry: &Ancestry) {
         let style = &b.style;
         if style.visibility != Visibility::Visible || b.content == BoxContent::GeometryOnly {
             // SVG shapes have their own `visibility` (inherited, so a
             // shape can be visible in a hidden `<svg>`).
             if let BoxContent::Svg(svg) = &b.content {
-                let content = b.content_rect().translate(origin);
-                crate::inline_svg::paint(&mut self.list, svg, style, content, self.scale);
+                svg_html::paint(self, (b, svg), origin, ancestry);
             }
             return;
         }
@@ -906,6 +910,7 @@ impl Builder<'_> {
             | BoxContent::Part(_)
             | BoxContent::Media(_)
             | BoxContent::Svg(_)
+            | BoxContent::SvgHtml(_)
             | BoxContent::Frame(_)
             | BoxContent::MissingIcon
             | BoxContent::MissingOutline
@@ -936,12 +941,12 @@ impl Builder<'_> {
             self.border(b, border_rect, radii);
         }
         self.column_rules(b, rect.origin());
-        self.box_content(b, origin);
+        self.box_content(b, origin, ancestry);
     }
 
     /// The content of a control with the native look and of a replaced
     /// element.
-    fn box_content(&mut self, b: &BoxFragment, origin: Point) {
+    fn box_content(&mut self, b: &BoxFragment, origin: Point, ancestry: &Ancestry) {
         let style = &b.style;
         let rect = b.border_rect.translate(origin);
         if let BoxContent::Control(c) = &b.content {
@@ -975,7 +980,7 @@ impl Builder<'_> {
                 (self.list).extend(missing_image::outline(content, self.scale));
             }
             BoxContent::Svg(svg) => {
-                crate::inline_svg::paint(&mut self.list, svg, style, content, self.scale);
+                svg_html::paint(self, (b, svg), origin, ancestry);
             }
             BoxContent::Frame(node) if content.width > 0.0 && content.height > 0.0 => {
                 // The user-agent style sheet gives an `iframe` `overflow:

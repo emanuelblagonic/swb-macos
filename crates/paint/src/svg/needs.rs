@@ -117,7 +117,8 @@ pub(super) struct Needs {
     nodes: f64,
     /// The elements with more than [`MAX_ATTRIBUTES`].
     crowded: f64,
-    /// The characters of their text, and of the text that `use` elements copy.
+    /// The characters of their text and of the HTML in them, and of the text that `use`
+    /// elements copy.
     pub(super) characters: f64,
     copied: f64,
     /// Their `@font-face` rules, and the bytes of the fonts that these may load.
@@ -147,6 +148,7 @@ impl Needs {
         type Node<'a, 'b> = roxmltree::Node<'a, 'b>;
         let is_svg = |e: &Node<'_, '_>| e.tag_name().namespace() == Some(super::SVG_NAMESPACE);
         let is_text = |e: &Node<'_, '_>| is_svg(e) && e.tag_name().name() == "text";
+        let is_html = |e: &Node<'_, '_>| is_svg(e) && e.tag_name().name() == "foreignObject";
         let root_style = xml.root_element().attribute("style");
         let mut needed = root_style.is_some_and(|style| mentions(&lower(style), &ROOT_BOX));
         let (mut styled, mut has_images, mut data) = (false, false, false);
@@ -178,10 +180,14 @@ impl Needs {
                 needs.add_fonts(&sheet);
             } else if name == "image" && is_svg(&e) {
                 has_images = true;
-            } else if is_text(&e) && e.ancestors().take(MAX_DEPTH + 2).count() <= MAX_DEPTH + 1 {
+            } else if name == "img" && e.tag_name().namespace() == Some(XHTML_NAMESPACE) {
+                data = true;
+            } else if (is_text(&e) || is_html(&e))
+                && e.ancestors().take(MAX_DEPTH + 2).count() <= MAX_DEPTH + 1
+            {
                 needed = true;
-                // (Text in text counts once.)
-                if e.ancestors().skip(1).any(|a| is_text(&a)) {
+                // (Text in text and in HTML counts once.)
+                if e.ancestors().skip(1).any(|a| is_text(&a) || is_html(&a)) {
                     continue;
                 }
                 let texts = (e.descendants().filter(Node::is_text)).filter_map(|n| n.text());

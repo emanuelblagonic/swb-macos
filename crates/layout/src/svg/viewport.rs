@@ -79,6 +79,10 @@ impl Default for PreserveAspectRatio {
     }
 }
 
+/// A view box with a smaller width or height is as one without (Chrome 159: 3e-7 is, 1e-6
+/// is not).
+const MIN_VIEW_BOX: f32 = 1e-6;
+
 /// The `viewBox` of `e`, if it is valid (four numbers, width and height
 /// positive). A width or height of 0 disables rendering in SVG 2; Chromium
 /// sizes such an element as if it had no `viewBox` (measured) and draws
@@ -87,7 +91,7 @@ pub(crate) fn view_box(e: &ElementData) -> Option<Rect> {
     let vb = svgtypes::ViewBox::from_str(e.attr("viewBox")?).ok()?;
     let r = Rect::new(vb.x as f32, vb.y as f32, vb.w as f32, vb.h as f32);
     let finite = [r.x, r.y, r.width, r.height].iter().all(|v| v.is_finite());
-    (finite && r.width > 0.0 && r.height > 0.0).then_some(r)
+    (finite && r.width >= MIN_VIEW_BOX && r.height >= MIN_VIEW_BOX).then_some(r)
 }
 
 /// True if `e` has a `viewBox` of four numbers with a width or height of
@@ -245,8 +249,10 @@ mod tests {
         assert_eq!(natural("width=-10").width, Some(0.0));
         assert_eq!(natural("viewBox='0 0 -1 5'").ratio, None);
         assert_eq!(natural("viewBox='0 0 0 5'").ratio, None);
+        // (Chrome 159: a width or height below 1e-6 is as none.)
+        assert_eq!(natural("viewBox='0 0 1e-30 1e30'").ratio, None);
         assert_eq!(
-            natural("viewBox='0 0 1e-30 1e30'").ratio.map(|r| r > 0.0),
+            natural("viewBox='0 0 1e-6 1e30'").ratio.map(|r| r > 0.0),
             Some(true)
         );
     }
