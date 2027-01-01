@@ -12,7 +12,11 @@
 
 use std::sync::Arc;
 
+use swb_dom::NodeId;
+
 use super::color::Color;
+use super::filter_graph::FilterGraph;
+use super::svg::TreeReference;
 
 /// The largest `blur()` or `drop-shadow()` blur radius that is computed, in
 /// px (Chromium: 2^25).
@@ -45,11 +49,11 @@ pub enum FilterFunction {
     Sepia(f32),
     /// `drop-shadow(<color>? <length>{2,3})`.
     DropShadow(DropShadow),
-    /// `url(...)`: a reference to an SVG `filter` element, as written.
-    /// swb does not paint it (the element is drawn as without the
-    /// function), but it makes the element a stacking context and a
-    /// containing block, as in Chromium.
-    Url(Arc<str>),
+    /// `url(...)`: a reference to an SVG `filter` element.
+    Url(TreeReference),
+    /// What a reference gives for one element. No style has it: layout makes it
+    /// for the display list (ADR 0215).
+    Graph(Arc<FilterGraph>),
 }
 
 /// A computed `drop-shadow()`.
@@ -90,6 +94,25 @@ impl Filter {
     /// The functions, in order (empty for `none`).
     pub fn functions(&self) -> &[FilterFunction] {
         self.0.as_deref().unwrap_or(&[])
+    }
+
+    /// The references to `filter` elements.
+    pub fn references(&self) -> impl Iterator<Item = &TreeReference> {
+        self.functions().iter().filter_map(|f| match f {
+            FilterFunction::Url(reference) => Some(reference),
+            _ => None,
+        })
+    }
+
+    /// Gives the references without a tree the tree `tree`.
+    pub(crate) fn enter_tree(&mut self, tree: NodeId) {
+        if self.references().any(|r| !r.has_tree()) {
+            for f in Arc::make_mut(self.0.get_or_insert_default()) {
+                if let FilterFunction::Url(reference) = f {
+                    reference.enter(tree);
+                }
+            }
+        }
     }
 
     /// The shared list, for display items.

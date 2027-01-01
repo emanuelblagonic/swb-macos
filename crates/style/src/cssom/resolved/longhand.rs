@@ -1304,7 +1304,8 @@ fn filter(s: &ComputedStyle, value: &crate::values::Filter) -> String {
                 px(d.y),
                 px(d.blur)
             ),
-            F::Url(u) => url(u),
+            F::Url(u) => url(u.text()),
+            F::Graph(_) => String::new(),
         })
         .collect();
     items.join(" ")

@@ -29,7 +29,7 @@ use crate::parse::math::parse_math_function;
 use crate::parse::{ParseResult, ParserContext, parse_angle};
 use crate::values::{
     Color, DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS,
-    SpecifiedLengthPercentage as Lp,
+    SpecifiedLengthPercentage as Lp, TreeReference,
 };
 
 /// A specified `filter`.
@@ -247,7 +247,7 @@ impl SpecifiedFunction {
                     blur: blur.as_ref().map_or(0.0, |b| length(cx, b)),
                 })
             }
-            SpecifiedFunction::Url(url) => FilterFunction::Url(Arc::clone(url)),
+            SpecifiedFunction::Url(url) => FilterFunction::Url(TreeReference::new(Arc::clone(url))),
         }
     }
 }
@@ -375,7 +375,7 @@ mod tests {
                 blur: 3.0,
             })]
         );
-        assert_eq!(f("url(#a)"), [F::Url(Arc::from("#a"))]);
+        assert_eq!(f("url(#a)"), [F::Url(TreeReference::new(Arc::from("#a")))]);
         assert!(computed("none").expect("valid").is_none());
     }
 

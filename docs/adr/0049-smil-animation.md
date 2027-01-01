@@ -501,7 +501,8 @@ deterministic test that the GUI item lacked. No Chromium run was needed.
      paint servers, `class`, `href` and `viewBox`. Inside it: the computed
      value of a `currentColor` mix, a color at an exact half of an 8-bit
      step, `inherit` as a color, `flood-color`, geometry as CSS properties
-     and the `to` value under an author rule (roadmap backlog).
+     and the `to` value under an author rule (roadmap backlog). (`flood-color` animates since
+     ADR 0215, the geometry since ADR 0213.)
   8. Hostile pages and the other targets: *met*. The default hostile set
      (684 cases): all 19 `smil-*` and the 7 `svg-text-*` cases ok (72 to
      298 MiB; 1,102 MiB for `smil-100500-animations-by-innerhtml` against

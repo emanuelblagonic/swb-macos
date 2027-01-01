@@ -341,7 +341,8 @@ Chromium 148 runs). Measured rules are marked (M); the rest is the design.
   relative colors above in ADR 0208.)
 - The `caret-color`, `column-rule-color`, `text-emphasis-color`,
   `accent-color`, `stop-color`, `flood-color` and `lighting-color`
-  properties do not exist in swb (none is on the page). (`stop-color` does since ADR 0194.)
+  properties do not exist in swb (none is on the page). (`stop-color` does since ADR 0194, the last
+  two since ADR 0215.)
 - `background-origin: content-box` is painted as `padding-box` (older
   limit); `background-repeat: round` paints as `repeat`.
 - `CSS.supports('all', 'unset !important')` is true in Chromium and false

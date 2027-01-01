@@ -125,7 +125,7 @@ fn initial_of(f: &FilterFunction) -> Option<FilterFunction> {
             y: 0.0,
             blur: 0.0,
         }),
-        F::Url(_) => return None,
+        F::Url(_) | F::Graph(_) => return None,
     })
 }
 

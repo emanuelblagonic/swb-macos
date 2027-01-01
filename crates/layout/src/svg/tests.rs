@@ -173,6 +173,8 @@ fn opacity_folds_into_one_paint_and_groups_two() {
             SvgDrawItem::PopClip => "unclip".to_owned(),
             SvgDrawItem::PushMask(_) => "mask".to_owned(),
             SvgDrawItem::PopMask => "unmask".to_owned(),
+            SvgDrawItem::PushFilter(_) => "filter".to_owned(),
+            SvgDrawItem::PopFilter => "unfilter".to_owned(),
             SvgDrawItem::Hit(_) => "hit".to_owned(),
         })
         .collect();

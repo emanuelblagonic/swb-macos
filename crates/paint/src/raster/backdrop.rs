@@ -26,13 +26,12 @@
 //! - The steps count against the filter work budget and the layer budget as
 //!   a filter group does. A backdrop that does not fit stays unfiltered.
 
-use swb_layout::Rect;
+use swb_layout::{Point, Rect};
 use swb_style::{FilterFunction, Rgba};
 use tiny_skia::{
     FillRule, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, SpreadMode, Transform,
 };
 
-use super::filter_layer::grow;
 use super::{
     Layer, LayerKind, Rasterizer, rounded_rect_path, scale_radii, skia_rect, snap, snap_out,
 };
@@ -106,7 +105,8 @@ impl Rasterizer<'_> {
         let Some(surface) = self.surface_rect() else {
             return;
         };
-        let ops = filter::device_ops(list, current_color, self.params.scale);
+        let origin = self.to_device_point(Point::default());
+        let mut ops = filter::device_ops(list, current_color, self.params.scale, origin);
         if ops.is_empty() {
             return;
         }
@@ -134,22 +134,20 @@ impl Rasterizer<'_> {
         else {
             return;
         };
-        let working = grow(output, filter::backward_reach(&ops))
+        let working = filter::needed(&ops, output)
             .intersection(&source)
             .unwrap_or(output);
-        let Some((mut pixmap, scratch)) = self.filter_layer(&ops, working) else {
+        let Some((mut pixmap, reserved)) = self.filter_layer(&ops, working) else {
             return;
         };
+        filter::move_to(&mut ops, working.x as i32, working.y as i32);
         self.read_backdrop(own_layers, working, &mut pixmap);
         let (width, height) = (pixmap.width() as usize, pixmap.height() as usize);
         // The mirrored blur needs no buffer from here: it makes its own,
         // about as large as the one that the budget reserved.
         filter::apply_mirrored(pixmap.data_mut(), width, height, &ops);
         self.release(&pixmap);
-        if scratch {
-            let pixels = (width as u64) * (height as u64);
-            self.budget.layer_pixels = self.budget.layer_pixels.saturating_sub(pixels);
-        }
+        self.budget.layer_pixels = self.budget.layer_pixels.saturating_sub(reserved);
         self.draw_backdrop(&pixmap, working, (device, output), (radii, alpha));
     }
 

@@ -21,9 +21,14 @@ fn layer(color: [u8; 4]) -> Vec<u8> {
 }
 
 fn run(data: &mut [u8], list: &[F], scale: f32) {
-    let ops = device_ops(list, Rgba::BLACK, scale);
+    let ops = device_ops(list, Rgba::BLACK, scale, Point::default());
     let mut scratch = vec![0_u8; data.len()];
     apply(data, &mut scratch, SIZE, SIZE, &ops);
+}
+
+/// How far beyond the input rectangle the output of `ops` can have ink.
+fn growth(ops: &[Op]) -> Margins {
+    extents(ops).0
 }
 
 /// The pixel (x, y) over white, as the page shows it.
@@ -148,7 +153,7 @@ fn color_functions_match_chromium() {
     ];
     for (input, list, expected) in cases {
         let mut data = vec![input[0], input[1], input[2], 255];
-        let ops = device_ops(&list, Rgba::BLACK, 1.0);
+        let ops = device_ops(&list, Rgba::BLACK, 1.0, Point::default());
         let mut scratch = vec![0_u8; 4];
         apply(&mut data, &mut scratch, 1, 1, &ops);
         assert_close(&data[..3], &expected, 1, &format!("{list:?} on {input:?}"));
@@ -161,19 +166,19 @@ fn color_functions_keep_the_alpha_and_work_on_the_color() {
     // white is 191 in red; the color is inverted without the alpha.
     let mut data = vec![128, 0, 0, 128];
     let list = [F::Invert(1.0)];
-    let ops = device_ops(&list, Rgba::BLACK, 1.0);
+    let ops = device_ops(&list, Rgba::BLACK, 1.0, Point::default());
     apply(&mut data, &mut [0; 4], 1, 1, &ops);
     assert_eq!(data[3], 128);
     // Inverted red is cyan: green and blue are the alpha.
     assert_eq!(&data[..3], &[0, 128, 128]);
     let list = [F::Invert(1.0), F::Opacity(0.5)];
     let mut data = vec![128, 0, 0, 128];
-    let ops = device_ops(&list, Rgba::BLACK, 1.0);
+    let ops = device_ops(&list, Rgba::BLACK, 1.0, Point::default());
     apply(&mut data, &mut [0; 4], 1, 1, &ops);
     assert_eq!(data[3], 64);
     // Transparent pixels stay transparent.
     let mut data = vec![0, 0, 0, 0];
-    let ops = device_ops(&[F::Invert(1.0)], Rgba::BLACK, 1.0);
+    let ops = device_ops(&[F::Invert(1.0)], Rgba::BLACK, 1.0, Point::default());
     apply(&mut data, &mut [0; 4], 1, 1, &ops);
     assert_eq!(data, [0, 0, 0, 0]);
 }
@@ -256,7 +261,7 @@ fn the_current_color_is_the_default_of_a_shadow() {
         y: 0.0,
         blur: 0.0,
     });
-    let ops = device_ops(&[shadow], Rgba::rgb(0, 100, 0), 1.0);
+    let ops = device_ops(&[shadow], Rgba::rgb(0, 100, 0), 1.0, Point::default());
     let [Op::Shadow(s)] = ops.as_slice() else {
         panic!("{ops:?}");
     };
@@ -277,11 +282,17 @@ fn identities_and_urls_make_no_steps() {
         F::Opacity(1.0),
         F::Saturate(1.0),
         F::Sepia(0.0),
-        F::Url("#a".into()),
+        F::Url(swb_style::TreeReference::new("#a".into())),
     ];
     assert!(!paints(&list));
-    assert_eq!(device_ops(&list, Rgba::BLACK, 1.0).len(), 0);
-    assert!(paints(&[F::Url("#a".into()), F::Invert(1.0)]));
+    assert_eq!(
+        device_ops(&list, Rgba::BLACK, 1.0, Point::default()).len(),
+        0
+    );
+    assert!(paints(&[
+        F::Url(swb_style::TreeReference::new("#a".into())),
+        F::Invert(1.0)
+    ]));
 }
 
 #[test]
@@ -295,6 +306,7 @@ fn consecutive_color_functions_make_one_pass() {
         ],
         Rgba::BLACK,
         1.0,
+        Point::default(),
     );
     assert_eq!(ops.len(), 3);
     assert!(matches!(&ops[0], Op::Colors(steps) if steps.len() == 2));
@@ -303,20 +315,20 @@ fn consecutive_color_functions_make_one_pass() {
 
 #[test]
 fn extents_of_the_steps() {
-    let blur = device_ops(&[F::Blur(5.0)], Rgba::BLACK, 1.0);
+    let blur = device_ops(&[F::Blur(5.0)], Rgba::BLACK, 1.0, Point::default());
     // d = 9: each of the three boxes reaches 4 px.
-    let m = forward_growth(&blur);
+    let m = growth(&blur);
     assert!(m.left >= 12 && m.left <= 14, "{m:?}");
     assert_eq!(m, backward_reach(&blur));
-    assert_eq!(forward_growth(&[]), Margins::default());
+    assert_eq!(growth(&[]), Margins::default());
     let shadow = F::DropShadow(DropShadow {
         color: Color::Rgba(Rgba::BLACK),
         x: 10.0,
         y: -5.0,
         blur: 0.0,
     });
-    let ops = device_ops(&[shadow], Rgba::BLACK, 1.0);
-    let grow = forward_growth(&ops);
+    let ops = device_ops(&[shadow], Rgba::BLACK, 1.0, Point::default());
+    let grow = growth(&ops);
     assert_eq!(
         (grow.left, grow.right, grow.top, grow.bottom),
         (0, 10, 5, 0)
@@ -330,18 +342,23 @@ fn extents_of_the_steps() {
 
 #[test]
 fn a_huge_blur_is_limited() {
-    let ops = device_ops(&[F::Blur(1e9)], Rgba::BLACK, 1.0);
+    let ops = device_ops(&[F::Blur(1e9)], Rgba::BLACK, 1.0, Point::default());
     let [Op::Blur(sigma)] = ops.as_slice() else {
         panic!("{ops:?}");
     };
     assert_eq!(*sigma, MAX_SIGMA);
-    let m = forward_growth(&ops);
+    let m = growth(&ops);
     assert!(m.left < 1000, "{m:?}");
 }
 
 #[test]
 fn work_counts_the_passes() {
-    let ops = device_ops(&[F::Invert(1.0), F::Blur(3.0)], Rgba::BLACK, 1.0);
+    let ops = device_ops(
+        &[F::Invert(1.0), F::Blur(3.0)],
+        Rgba::BLACK,
+        1.0,
+        Point::default(),
+    );
     assert_eq!(work(&ops, 100), (1 + 6) * 100);
     assert_eq!(work(&[], 100), 0);
 }

@@ -457,6 +457,8 @@ impl ComputedStyle {
         if let ClipPath::Url(url) = &mut self.clip_path {
             url.enter(tree);
         }
+        self.filter.enter_tree(tree);
+        self.backdrop_filter.enter_tree(tree);
         let inherited = self.rare_inherited();
         if (inherited.markers().into_iter().flatten()).any(|m| !m.has_tree()) {
             rare::update(&mut self.rare_inherited, |r| {
@@ -482,6 +484,8 @@ impl ComputedStyle {
         paint(&self.fill)
             || paint(&self.stroke)
             || matches!(self.clip_path, ClipPath::Url(_))
+            || self.filter.references().next().is_some()
+            || self.backdrop_filter.references().next().is_some()
             || (self.mask_image.iter()).any(|layer| matches!(layer, MaskImage::Reference(_)))
             || self.rare_inherited().markers().iter().any(Option::is_some)
     }

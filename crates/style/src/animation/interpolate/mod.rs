@@ -456,6 +456,27 @@ fn interpolate_typed(
             });
             true
         }
+        L::FloodColor => {
+            let (x, y) = (a.rare().flood_color, b.rare().flood_color);
+            rare::update(&mut s.rare, |r| {
+                r.flood_color = color::mix(x, y, current, p);
+            });
+            true
+        }
+        L::FloodOpacity => {
+            let (x, y) = (a.rare().flood_opacity, b.rare().flood_opacity);
+            rare::update(&mut s.rare, |r| {
+                r.flood_opacity = lerp(x, y, p).clamp(0.0, 1.0);
+            });
+            true
+        }
+        L::LightingColor => {
+            let (x, y) = (a.rare().lighting_color, b.rare().lighting_color);
+            rare::update(&mut s.rare, |r| {
+                r.lighting_color = color::mix(x, y, current, p);
+            });
+            true
+        }
         L::X | L::Y | L::Cx | L::Cy | L::R | L::Rx | L::Ry | L::D => svg_geometry(id, a, b, p, s),
         L::TextIndent => length!(text_indent, false),
         L::PaddingTop => length!(padding_top, true),

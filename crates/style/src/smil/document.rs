@@ -65,6 +65,43 @@ const GEOMETRY: &[&str] = &[
     "patternTransform",
 ];
 
+/// The attributes of filter primitives and their functions and lights that take numbers
+/// (Filter Effects 1 §9), besides those of [`GEOMETRY`].
+const PRIMITIVE: &[&str] = &[
+    "amplitude",
+    "azimuth",
+    "baseFrequency",
+    "bias",
+    "diffuseConstant",
+    "divisor",
+    "dx",
+    "dy",
+    "elevation",
+    "exponent",
+    "intercept",
+    "k1",
+    "k2",
+    "k3",
+    "k4",
+    "kernelMatrix",
+    "limitingConeAngle",
+    "numOctaves",
+    "pointsAtX",
+    "pointsAtY",
+    "pointsAtZ",
+    "radius",
+    "scale",
+    "seed",
+    "slope",
+    "specularConstant",
+    "specularExponent",
+    "stdDeviation",
+    "surfaceScale",
+    "tableValues",
+    "values",
+    "z",
+];
+
 /// The kind of an animation element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -854,7 +891,7 @@ fn note_change(
 }
 
 fn is_geometry_name(name: &str) -> bool {
-    GEOMETRY.contains(&name)
+    GEOMETRY.contains(&name) || PRIMITIVE.contains(&name)
 }
 
 fn is_svg_size(name: &str) -> bool {
@@ -955,10 +992,12 @@ const INHERITED: &[&str] = &[
 /// colors, for the value under an animation when nothing sets it.
 fn initial_value(attribute: &str) -> Option<&'static str> {
     Some(match attribute {
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-width" | "stop-opacity" => "1",
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-width" | "stop-opacity"
+        | "flood-opacity" => "1",
         "stroke-miterlimit" => "4",
         "stroke-dashoffset" => "0",
-        "fill" | "stop-color" => "black",
+        "fill" | "stop-color" | "flood-color" => "black",
+        "lighting-color" => "white",
         _ => return None,
     })
 }
@@ -1026,7 +1065,8 @@ fn shape_of(attribute: &str) -> Shape {
         "fill" | "stroke" | "color" | "stop-color" | "flood-color" | "lighting-color" => {
             Shape::Color
         }
-        "stroke-dasharray" | "points" => Shape::NumberList,
+        "stroke-dasharray" | "points" | "baseFrequency" | "kernelMatrix" | "radius"
+        | "stdDeviation" | "tableValues" | "values" => Shape::NumberList,
         "d" => Shape::Path,
         _ => Shape::Scalar,
     }
@@ -1059,7 +1099,12 @@ fn function_of(
     // from `100%` to `20%` has no effect, `type-number-opacity-percent`).
     let number_property = matches!(
         attribute,
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-miterlimit" | "stop-opacity"
+        "opacity"
+            | "fill-opacity"
+            | "stroke-opacity"
+            | "stroke-miterlimit"
+            | "stop-opacity"
+            | "flood-opacity"
     );
     let property_valid = |v: &str| {
         crate::svg_attributes::presentation_declarations(attribute, v, context).is_some()
@@ -1149,7 +1194,8 @@ fn channel_of(target: &ElementData, attribute: &str, kind: Kind) -> Option<Chann
                     "d" => name == "path",
                     "points" => matches!(name, "polygon" | "polyline"),
                     "fx" | "fy" | "fr" => name == "radialGradient",
-                    "offset" => name == "stop",
+                    "offset" => name == "stop" || name.starts_with("feFunc"),
+                    _ if PRIMITIVE.contains(&attribute) => name.starts_with("fe"),
                     "gradientTransform" | "patternTransform" => false,
                     _ => true,
                 };

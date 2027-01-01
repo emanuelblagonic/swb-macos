@@ -1,0 +1,301 @@
+<!DOCTYPE html><html lang=en><meta charset=utf-8><style>body{margin:0}#w{width:992px}.c{float:left;width:120px;height:90px;margin:0 4px 4px 0;overflow:hidden;position:relative}svg{display:block}</style>
+<svg width=0 height=0 style="position:absolute"><defs>
+<filter id="blur"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="blurs" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="blurx"><feGaussianBlur stdDeviation="6 0"/></filter>
+<filter id="blur0"><feGaussianBlur stdDeviation="0"/></filter>
+<filter id="blurn"><feGaussianBlur stdDeviation="-3"/></filter>
+<filter id="empty"></filter>
+<filter id="off"><feOffset dx="15" dy="10"/></filter>
+<filter id="offs" color-interpolation-filters="sRGB"><feOffset dx="15" dy="10"/></filter>
+<filter id="offb" primitiveUnits="objectBoundingBox"><feOffset dx=".5" dy=".25"/></filter>
+<filter id="flood"><feFlood flood-color="teal" flood-opacity=".5"/></filter>
+<filter id="floodsub"><feFlood flood-color="teal" x="30" y="20" width="20" height="30"/></filter>
+<filter id="floodu" filterUnits="userSpaceOnUse" x="10" y="10" width="50" height="40"><feFlood flood-color="teal"/></filter>
+<filter id="ds"><feDropShadow dx="6" dy="6" stdDeviation="3" flood-color="blue"/></filter>
+<filter id="dsd"><feDropShadow/></filter>
+<filter id="fig" x="0" y="0" width="120" height="90" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/><feOffset dy="4"/><feGaussianBlur stdDeviation="5"/><feComposite in2="hardAlpha" operator="out"/><feColorMatrix type="matrix" values="0 0 0 0 0.2 0 0 0 0 0 0 0 0 0 0.6 0 0 0 0.7 0"/><feBlend mode="normal" in2="BackgroundImageFix" result="effect1"/><feBlend mode="normal" in="SourceGraphic" in2="effect1" result="shape"/></filter>
+<filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/><feColorMatrix in="b" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter>
+<filter id="sat"><feColorMatrix type="saturate" values="0"/></filter>
+<filter id="hue"><feColorMatrix type="hueRotate" values="90"/></filter>
+<filter id="l2a"><feColorMatrix type="luminanceToAlpha"/></filter>
+<filter id="cmbad"><feColorMatrix values="1 2 3"/></filter>
+<filter id="merge"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="8" dy="8" result="o"/><feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="ct" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="table" tableValues="1 0"/><feFuncB type="linear" slope=".5" intercept=".25"/><feFuncA type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer></filter>
+<filter id="cin"><feFlood flood-color="orange" result="f"/><feComposite in="f" in2="SourceAlpha" operator="in"/></filter>
+<filter id="cout"><feFlood flood-color="orange" result="f"/><feComposite in="f" in2="SourceAlpha" operator="out"/></filter>
+<filter id="cxor"><feOffset dx="10" dy="10" result="o"/><feComposite in="o" in2="SourceGraphic" operator="xor"/></filter>
+<filter id="car"><feOffset dx="10" dy="10" result="o"/><feComposite in="o" in2="SourceGraphic" operator="arithmetic" k1=".5" k2=".5" k3=".5" k4="0"/></filter>
+<filter id="car4"><feComposite in="SourceGraphic" in2="SourceGraphic" operator="arithmetic" k4=".3"/></filter>
+<filter id="bm"><feOffset dx="10" dy="10" result="o"/><feBlend mode="multiply" in="o" in2="SourceGraphic"/></filter>
+<filter id="bs"><feOffset dx="10" dy="10" result="o"/><feBlend mode="screen" in="o" in2="SourceGraphic"/></filter>
+<filter id="bh"><feOffset dx="10" dy="10" result="o"/><feBlend mode="hue" in="o" in2="SourceGraphic"/></filter>
+<filter id="mo"><feMorphology operator="dilate" radius="4"/></filter>
+<filter id="me"><feMorphology operator="erode" radius="4 2"/></filter>
+<filter id="turb"><feTurbulence baseFrequency=".05" numOctaves="2"/></filter>
+<filter id="noise" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".4" numOctaves="3" stitchTiles="stitch"/></filter>
+<filter id="disp"><feTurbulence baseFrequency=".03" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="20" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="tile"><feFlood x="25" y="15" width="8" height="8" flood-color="red" result="f"/><feOffset in="f" x="25" y="15" width="12" height="12"/><feTile/></filter>
+<filter id="light"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feSpecularLighting surfaceScale="5" specularConstant="1" specularExponent="20" lighting-color="white"><fePointLight x="20" y="10" z="60"/></feSpecularLighting><feComposite in2="SourceAlpha" operator="in"/></filter>
+<filter id="dlight"><feDiffuseLighting in="SourceAlpha" surfaceScale="5" diffuseConstant="1" lighting-color="yellow"><feDistantLight azimuth="45" elevation="40"/></feDiffuseLighting></filter>
+<filter id="conv"><feConvolveMatrix order="3" kernelMatrix="0 -1 0 -1 5 -1 0 -1 0"/></filter>
+<filter id="unk"><feFoo/><feOffset dx="10"/></filter>
+<filter id="badin"><feOffset in="nothing" dx="10"/></filter>
+<filter id="small" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="w0" width="0"><feOffset dx="10"/></filter>
+<filter id="wneg" width="-1"><feOffset dx="10"/></filter>
+<filter id="bg"><feFlood flood-color="red"/><feBlend in="BackgroundImage" in2="SourceGraphic"/></filter>
+<filter id="sub"><feOffset dx="10" dy="10" x="30" y="30" width="30" height="20"/></filter>
+<filter id="subp"><feFlood x="10%" y="10%" width="50%" height="50%" flood-color="red"/></filter>
+<filter id="chainds"><feGaussianBlur stdDeviation="2"/><feDropShadow dx="4" dy="4" stdDeviation="0" flood-color="red"/></filter>
+<linearGradient id="lg"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
+</defs></svg>
+
+<svg width=0 height=0 style="position:absolute"><defs>
+<filter id="ds"><feDropShadow dx="6" dy="6" stdDeviation="3" flood-color="blue"/></filter>
+<filter id="offs" color-interpolation-filters="sRGB"><feOffset dx="15" dy="10"/></filter>
+<filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="subblur"><feFlood x="30" y="20" width="20" height="20" flood-color="red"/><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="subblur2"><feFlood x="30" y="20" width="20" height="20" flood-color="red"/><feGaussianBlur stdDeviation="3" x="32" y="22" width="30" height="30"/></filter>
+<filter id="turb1" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency=".05 .1" numOctaves="1" seed="5"/></filter>
+<filter id="turb2" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="4" seed="-2.6"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1"/></filter>
+<filter id="turb3" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".037 .051" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1"/></filter>
+<filter id="turb0" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise"/></filter>
+<filter id="spec" x="0" y="0" width="1" height="1"><feSpecularLighting surfaceScale="5" specularConstant="1" specularExponent="10" lighting-color="white"><fePointLight x="60" y="45" z="40"/></feSpecularLighting></filter>
+<filter id="spec2" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feSpecularLighting in="SourceAlpha" surfaceScale="4" specularConstant=".8" specularExponent="12" lighting-color="#fa0"><feDistantLight azimuth="225" elevation="45"/></feSpecularLighting></filter>
+<filter id="spot" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feDiffuseLighting in="SourceAlpha" surfaceScale="2" diffuseConstant="1" lighting-color="#fff"><feSpotLight x="20" y="10" z="50" pointsAtX="60" pointsAtY="45" pointsAtZ="0" specularExponent="8" limitingConeAngle="30"/></feDiffuseLighting></filter>
+<filter id="emboss" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="4" result="b"/><feDiffuseLighting in="b" surfaceScale="6" lighting-color="#8cf"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting><feComposite in2="SourceAlpha" operator="in"/></filter>
+<filter id="bevel" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="2" result="b"/><feSpecularLighting in="b" surfaceScale="5" specularConstant=".75" specularExponent="20" lighting-color="#bbb" result="s"><fePointLight x="-50" y="-100" z="200"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s"/><feComposite in="SourceGraphic" in2="s" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/></filter>
+<filter id="mo0"><feMorphology operator="dilate" radius="0"/></filter>
+<filter id="mox"><feMorphology operator="dilate" radius="5 0"/></filter>
+<filter id="mon"><feMorphology operator="dilate" radius="-2"/></filter>
+<filter id="mon0"><feMorphology/></filter>
+<filter id="cb" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" kernelMatrix="1 1 1 1 1 1 1 1 1"/></filter>
+<filter id="ce" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" kernelMatrix="1 0 0 0 0 0 0 0 -1" bias=".5" preserveAlpha="true"/></filter>
+<filter id="co" color-interpolation-filters="sRGB"><feConvolveMatrix order="5 1" kernelMatrix="1 2 3 4 5" edgeMode="none" targetX="0"/></filter>
+<filter id="cw" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feConvolveMatrix order="5" kernelMatrix="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1" edgeMode="wrap"/></filter>
+<filter id="cbad"><feConvolveMatrix order="3" kernelMatrix="1 1"/></filter>
+<filter id="cdiv" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" divisor="18" kernelMatrix="1 1 1 1 1 1 1 1 1"/></filter>
+<filter id="ctl"><feComponentTransfer><feFuncR type="linear" slope=".5"/><feFuncG type="linear" intercept=".3"/></feComponentTransfer></filter>
+<filter id="ctt" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0 .8 .2 1"/><feFuncB type="discrete" tableValues="1 .5 0"/></feComponentTransfer></filter>
+<filter id="ctg" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent=".4"/><feFuncB type="gamma" amplitude="2" exponent="3" offset=".1"/><feFuncR type="identity"/></feComponentTransfer></filter>
+<filter id="cta" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope=".5"/></feComponentTransfer></filter>
+<filter id="merge0"><feMerge/></filter>
+<filter id="mergen"><feOffset dx="10" result="a"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="fwd"><feOffset in="later" dx="10"/><feOffset dy="10" result="later"/></filter>
+<filter id="fwd2"><feOffset dx="10" result="a"/><feOffset in="later" dy="10"/><feFlood flood-color="red" result="later"/><feMerge><feMergeNode in="a"/></feMerge></filter>
+<filter id="same"><feOffset dx="10" result="a"/><feOffset in="a" dy="10" result="a"/><feMerge><feMergeNode in="a"/></feMerge></filter>
+<filter id="lin"><feOffset dx="0" color-interpolation-filters="sRGB"/><feComponentTransfer color-interpolation-filters="sRGB"><feFuncR type="linear" slope=".5"/></feComponentTransfer></filter>
+<filter id="cur" color="green"><feFlood flood-color="currentColor"/></filter>
+<filter id="floa"><feFlood flood-color="rgba(255,0,0,.5)" flood-opacity=".5"/></filter>
+<filter id="flos" style="flood-color:red"><feFlood/></filter>
+<filter id="flod"><feFlood/></filter>
+<filter id="bbblur" primitiveUnits="objectBoundingBox"><feGaussianBlur stdDeviation=".1"/></filter>
+<filter id="bbsub" primitiveUnits="objectBoundingBox"><feFlood x=".25" y=".25" width=".5" height=".5" flood-color="red"/></filter>
+<filter id="bbmor" primitiveUnits="objectBoundingBox"><feMorphology operator="dilate" radius=".1"/></filter>
+<filter id="edup" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="5" edgeMode="duplicate"/></filter>
+<filter id="blurone"><feGaussianBlur stdDeviation="0 5"/></filter>
+<filter id="blur3v"><feGaussianBlur stdDeviation="3 foo"/></filter>
+<filter id="blur3w"><feGaussianBlur stdDeviation="3 3 3"/></filter>
+<filter id="blurd"><feGaussianBlur/></filter>
+<filter id="fimg"><feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Crect width='40' height='20' fill='teal'/%3E%3C/svg%3E"/></filter>
+<filter id="fimgs"><feImage x="40" y="30" width="20" height="20" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Crect width='40' height='20' fill='teal'/%3E%3C/svg%3E"/></filter>
+<filter id="fimgr"><feImage href="#target"/></filter>
+<filter id="srcp"><feMerge><feMergeNode in="FillPaint"/></feMerge></filter>
+<filter id="hrf" href="#offs"></filter>
+<filter id="hid" style="display:none"><feOffset dx="20"/></filter>
+<filter id="rgn" filterUnits="userSpaceOnUse" x="0%" y="0%" width="50%" height="50%"><feFlood flood-color="red"/></filter>
+<filter id="rgnd" filterUnits="userSpaceOnUse"><feFlood flood-color="red"/></filter>
+<filter id="blendc"><feFlood flood-color="#08f" result="f"/><feBlend mode="color-dodge" in="SourceGraphic" in2="f"/></filter>
+<filter id="blendl" color-interpolation-filters="sRGB"><feFlood flood-color="#08f" result="f"/><feBlend mode="overlay" in="SourceGraphic" in2="f"/></filter>
+<filter id="catop"><feFlood flood-color="#08f" x="20" y="10" width="40" height="30" result="f"/><feComposite operator="atop" in="f" in2="SourceGraphic"/></filter>
+<filter id="clight"><feFlood flood-color="#08f" flood-opacity=".5" result="f"/><feComposite operator="lighter" in="f" in2="SourceGraphic"/></filter>
+<filter id="dispa" color-interpolation-filters="sRGB"><feFlood flood-color="#c04080" flood-opacity=".8" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="30" xChannelSelector="R" yChannelSelector="B"/></filter>
+<filter id="dispd"><feDisplacementMap in="SourceGraphic" in2="SourceGraphic" scale="30"/></filter>
+<filter id="tile2" x="0" y="0" width="1" height="1"><feOffset x="30" y="20" width="14" height="9"/><feTile x="35" y="25" width="40" height="30"/></filter>
+<linearGradient id="lg"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
+<circle id="target" r="12" cx="20" cy="20" fill="purple"/>
+</defs></svg>
+
+<svg width=0 height=0 style="position:absolute"><filter id="q" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency=".05" numOctaves="1" seed="5"/></filter><filter id="q2" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency=".05" numOctaves="1" seed="5" x="20" y="15" width="30" height="30"/></filter><filter id="qt" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency=".05" numOctaves="1" seed="5" x="20" y="15" width="30" height="30"/><feTile/></filter></svg>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="d1" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feFlood flood-color="#000"/><feDisplacementMap in="SourceGraphic" scale=".4" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="d2" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation=".1 .1"/></filter>
+<filter id="d3" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feMorphology operator="dilate" radius=".1 .1"/></filter>
+<filter id="d4" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feMorphology operator="dilate" radius=".1"/></filter>
+<filter id="d5" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation=".1"/></filter>
+<filter id="d6" x="-1" y="-1" width="3" height="3" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feDropShadow dx=".2" dy=".2" stdDeviation="0" flood-color="red"/></filter>
+<filter id="d7" x="-1" y="-1" width="3" height="3" color-interpolation-filters="sRGB"><feFlood flood-color="#000"/><feDisplacementMap in="SourceGraphic" scale="10" xChannelSelector="R" yChannelSelector="G"/></filter>
+</defs></svg>
+
+<div id=w>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#blur)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#blurs)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#blur)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" filter="url(#blurx)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="green" filter="url(#blur0)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="green" filter="url(#blurn)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="green" filter="url(#empty)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="green" filter="url(#nope)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#off)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#offs)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#offb)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#flood)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#floodsub)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#floodu)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#ds)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#dsd)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="40" r="25" fill="#fc0" filter="url(#fig)"/></svg></div>
+<div class=c><svg width=120 height=90><g filter="url(#goo)" fill="purple"><circle cx="45" cy="45" r="16"/><circle cx="75" cy="45" r="16"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#sat)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#hue)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#l2a)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#cmbad)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#merge)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" fill-opacity=".7" filter="url(#ct)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" filter="url(#cin)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" filter="url(#cout)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c50" filter="url(#cxor)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c50" filter="url(#car)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c50" filter="url(#car4)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c5a" filter="url(#bm)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c5a" filter="url(#bs)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#bh)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M40 45H80M60 25V65" stroke="#c50" stroke-width="4" filter="url(#mo)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c50" filter="url(#me)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" filter="url(#turb)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#noise)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#disp)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#tile)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#light)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#dlight)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="25" fill="#c50" filter="url(#conv)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#unk)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#badin)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#small)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#w0)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#wneg)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#bg)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#sub)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#subp)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#chainds)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" style="filter:blur(4px)"/></svg></div>
+<div class=c><svg width=120 height=90><g style="filter:drop-shadow(4px 4px 2px blue)"><rect x="30" y="20" width="50" height="40" fill="#c50"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" style="filter:url(#offs) blur(2px)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(2)"><rect x="15" y="10" width="25" height="20" fill="#c50" filter="url(#ds)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="rotate(30 60 45)"><rect x="35" y="25" width="50" height="40" fill="#c50" filter="url(#ds)"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="35" y="25" width="50" height="40" fill="#c50" filter="url(#blurx)" transform="rotate(45 60 45)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#ds)" opacity=".5" style="clip-path:circle(30px at 60px 45px)"/></svg></div>
+<div class=c><svg width=120 height=90><g filter="url(#flood)"></g></svg></div>
+<div class=c><svg width=120 height=90><g filter="url(#floodu)"></g></svg></div>
+<div class=c><svg width=120 height=90><svg x="10" y="10" width="80" height="60" filter="url(#blur)"><rect x="10" y="10" width="40" height="30" fill="teal"/></svg></svg></div>
+<div class=c><svg width=120 height=90><defs><rect id="fr" width="40" height="30" fill="teal"/></defs><use href="#fr" x="30" y="25" filter="url(#ds)"/></svg></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="margin:20px 30px;width:50px;height:40px;background:#c50;filter:url(#ds)"></div></div></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="margin:20px 30px;width:50px;height:40px;background:#c50;filter:url(#fig)"></div></div></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="margin:20px 30px;width:50px;height:40px;background:#c50;filter:url(#disp)"></div></div></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="filter:url(#goo);padding:20px"><i style="display:inline-block;width:30px;height:30px;border-radius:50%;background:purple"></i><i style="display:inline-block;width:30px;height:30px;border-radius:50%;background:purple;margin-left:2px"></i></div></div></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="margin:20px 30px;width:50px;height:40px;background:#c50;filter:url(#nope)"></div></div></div>
+<div class=c><div style="width:120px;height:90px;overflow:hidden"><div style="margin:20px 30px;width:50px;height:40px;background:#c50;filter:url(#empty)"></div></div></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" style="filter:url(#offs) url(#ds)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 40H90" stroke="red" stroke-width="6" filter="url(#ds)"/></svg></div>
+<div class=c><svg width=120 height=90><g filter="url(#rgnd)"><path d="M20 40H90" stroke="red" stroke-width="6"/></g></svg></div>
+<div class=c><svg width=120 height=90><svg viewBox="0 0 60 45" width="120" height="90"><rect x="15" y="10" width="25" height="20" fill="#c50" filter="url(#ds)"/></svg></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(2 1)"><rect x="15" y="20" width="25" height="40" fill="#c50" filter="url(#ds)"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="20" y="10" width="70" height="60" filter="url(#subblur)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="20" y="10" width="70" height="60" filter="url(#subblur2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#turb1)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#turb2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#turb3)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#turb0)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#spec)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 20H100V70H20z M0 0H120V90H0z" fill-rule="evenodd" filter="url(#spec2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="10" y="10" width="100" height="70" filter="url(#spot)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="30" filter="url(#emboss)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="60" cy="45" r="30" fill="#36c" filter="url(#bevel)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#mo0)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="30" height="40" fill="#c50" filter="url(#mox)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#mon)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#mon0)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M30 20L80 30L50 70z" fill="#c50" filter="url(#cb)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#ce)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#co)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#cw)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#cbad)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#cdiv)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#ctl)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#ctt)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#ctg)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="url(#lg)" filter="url(#cta)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#merge0)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#mergen)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#fwd)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#fwd2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#same)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#lin)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" color="red" filter="url(#cur)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#floa)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#flos)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#flod)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#bbblur)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#bbsub)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#bbmor)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#edup)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#blurone)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#blur3v)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#blur3w)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#blurd)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#srcp)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#hrf)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#hid)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#rgn)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#rgnd)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="url(#lg)" filter="url(#blendc)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="url(#lg)" filter="url(#blendl)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#catop)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#clight)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="url(#lg)" filter="url(#dispa)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="url(#dispd)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx="45" cy="30" r="15" fill="#c50" filter="url(#tile2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="blur(3)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" filter="blur(3px)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="60" height="40" fill="#c50" color="green" style="filter:drop-shadow(5px 5px 0)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(2)"><rect x="15" y="10" width="30" height="20" fill="#c50" style="filter:blur(2px)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="rotate(30 60 45)"><rect x="35" y="25" width="50" height="40" fill="#c50" style="filter:drop-shadow(8px 0 0 blue)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g style="filter:grayscale(1)"><rect x="30" y="20" width="60" height="40" fill="url(#lg)"/></g></svg></div>
+<div class=c><svg width="120" height="90" style="filter:url(#ds)"><rect x="30" y="20" width="50" height="40" fill="#c50"/></svg></div>
+<div class=c><svg width="100" height="70" style="filter:url(#bbsub)"><rect x="30" y="20" width="50" height="40" fill="#c50"/></svg></div>
+<div class=c><div style="margin:10px 15px;width:25px;height:20px;background:#c50;transform:scale(2);transform-origin:0 0;filter:url(#ds)"></div></div>
+<div class=c><div style="margin:25px 35px;width:50px;height:40px;background:#c50;transform:rotate(30deg);filter:url(#ds)"></div></div>
+<div class=c><div style="margin:20px 30px;width:40px;height:30px;border:5px solid #333;background:#c50;filter:url(#flood2)"><div style="width:70px;height:10px;background:blue"></div></div></div>
+<div class=c><div style="margin:10px 20px;width:80px;height:60px;background:#c50;filter:url(#rgn)"></div></div>
+<div class=c><div style="margin:20px 30px;width:40px;height:30px;background:#c50;filter:url(#offs)"><div style="width:70px;height:10px;background:blue"></div></div></div>
+<div class=c><div style="padding:30px 20px;font:20px Helvetica"><span style="filter:url(#ds);background:#fc0">abc</span></div></div>
+<div class=c><div style="position:absolute;left:20px;top:10px;width:60px;height:60px;background:linear-gradient(90deg,red,blue)"></div><div style="position:absolute;left:40px;top:25px;width:50px;height:40px;backdrop-filter:url(#ctl)"></div></div>
+<div class=c><svg width=120 height=90><g filter="url(#ds)"><g clip-path="circle(20px at 55px 40px)"><rect x="30" y="20" width="50" height="40" fill="#c50"/></g></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#ds)" mask="url(#mk)"/><mask id="mk"><rect width="60" height="90" fill="#fff"/></mask></svg></div>
+<div class=c><svg width=120 height=90><filter id="an"><feGaussianBlur stdDeviation="6"><set attributeName="stdDeviation" to="0" dur="99s"/></feGaussianBlur></filter><rect x="30" y="20" width="50" height="40" fill="#c50" filter="url(#an)"/></svg></div>
+<div class=c><svg width=120 height=90><rect width="100" height="80" filter="url(#q)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(4)"><rect width="25" height="20" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(.5)"><rect width="200" height="160" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(1.25)"><rect width="80" height="60" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(4 .5)"><rect width="25" height="160" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="translate(7.5 3.5)"><rect width="100" height="80" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><g transform="matrix(-1 0 0 1 100 0)"><rect width="100" height="80" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="5.3" y="5.3" width="90" height="70" filter="url(#q)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="5" y="5" width="90" height="70" filter="url(#q2)"/></svg></div>
+<div class=c><div style="margin:10px;width:90px;height:60px;filter:url(#q)"></div></div>
+<div class=c><svg width=120 height=90><rect x="5" y="5" width="90" height="70" filter="url(#qt)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="rotate(20)"><rect x="25" y="5" width="70" height="40" filter="url(#q)"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="30" width="40" height="30" fill="red" filter="url(#d1)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="60" fill="red" filter="url(#d1)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="30" y="40" width="60" height="10" fill="red" filter="url(#d1)"/></svg></div>
+<div class=c><div style="position:absolute;left:40px;top:20px;width:20px;height:60px;background:red;filter:url(#d1)"></div></div>
+<div class=c><svg width=120 height=90><rect x="40" y="30" width="40" height="30" fill="red" filter="url(#d3)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="60" fill="red" filter="url(#d3)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="60" fill="red" filter="url(#d4)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="50" fill="red" filter="url(#d6)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(1.5 .8)"><rect x="20" y="40" width="20" height="40" fill="red" filter="url(#d7)"/></g></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="50" fill="red" filter="url(#d2)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x="40" y="20" width="20" height="50" fill="red" filter="url(#d5)"/></svg></div>
+</div>

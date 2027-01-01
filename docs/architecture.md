@@ -353,7 +353,8 @@ Rules:
   around a copy, whose styles inherit from the `use` element:
   `style/src/cascade/use_instances.rs`; references to `clipPath` elements,
   `layout/src/svg/clip.rs`, and to gradients, patterns and masks,
-  `references.rs`, ADR 0194, and to markers, `marker.rs`, ADR 0213; those of boxes of HTML are in
+  `references.rs`, ADR 0194, to markers, `marker.rs`, ADR 0213, and to `filter` elements,
+  `filter.rs`, ADR 0215; those of boxes of HTML are in
   `FragmentTree::svg_effects`, `effects.rs`). The descendants get no
   boxes of their own: `FragmentTree::element_boxes_scrolled` adds the
   bounding boxes of `g`, shapes and `use` that `SvgContent::element_boxes`
@@ -1794,7 +1795,8 @@ runtime (ADR 0028 section 15).
   part of its result and what the steps read around it
   (`paint/src/raster/filter_layer.rs`); `paint/src/filter.rs` applies the
   steps when the group ends (one color pass for consecutive color
-  functions, a blur of three box blurs per axis, a drop shadow), and the
+  functions, a blur of three box blurs per axis, a drop shadow, and the primitives of a
+  `filter` element, each with a picture of its own: `filter/graph.rs`, ADR 0215), and the
   clips apply to the composited result. The results of the steps are cached
   by a hash of the layer's pixels (`paint/src/raster/filter_cache.rs`, ADR
   0045 amendment): a box shadow that a page draws again in every frame is

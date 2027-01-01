@@ -18,12 +18,17 @@
 //! of the element's content. The paints of the paths (gradients and patterns)
 //! are in the space of the path and stay as they are; the rasterizer converts
 //! the content of a pattern with [`items`] for the pixels of its tile.
+//!
+//! The `filter` of an element (ADR 0215) works in the user space of the element, at
+//! the resolution of the device: its axes are those of the list but for a scale. Where
+//! the element is rotated or skewed, the filter group is inside a transform group that
+//! holds the rest of its matrix.
 
 use std::sync::Arc;
 
-use swb_layout::svg::{ClipPath, ClipRegion, SvgContent, SvgDrawItem, SvgMaskLayer};
-use swb_layout::{Matrix, Rect, Size};
-use swb_style::ComputedStyle;
+use swb_layout::svg::{ClipPath, ClipRegion, SvgContent, SvgDrawItem, SvgFilter, SvgMaskLayer};
+use swb_layout::{GroupTransform, Matrix, Rect, Size};
+use swb_style::{ComputedStyle, FilterFunction, FilterGraph};
 
 use crate::display_list::{DisplayItem, path_bounds};
 use crate::group_bounds::{finish_groups, union_areas};
@@ -99,7 +104,12 @@ fn convert(
 ) {
     // The kind of each open clip.
     let mut clips: Vec<ClipKind> = Vec::new();
+    // Inside a filter group: `origin` outside of it, and whether it has a transform group.
+    let mut filters: Vec<(Matrix, bool)> = Vec::new();
+    let mut current = *origin;
     for item in items {
+        let here = current;
+        let origin = &here;
         let next = match item {
             SvgDrawItem::PushOpacity(opacity, blend) => {
                 DisplayItem::opacity_group(opacity.max(0.0), blend)
@@ -109,7 +119,8 @@ fn convert(
             // that the content box clip does not (the usual icon: a
             // `clipPath` of the size of the `viewBox`).
             SvgDrawItem::PushClip(ClipRegion::Rect(rect))
-                if clipped.is_some_and(|clipped| rect.contains_rect(&clipped, 1e-3)) =>
+                if filters.is_empty()
+                    && clipped.is_some_and(|clipped| rect.contains_rect(&clipped, 1e-3)) =>
             {
                 clips.push(ClipKind::Redundant);
                 continue;
@@ -133,21 +144,33 @@ fn convert(
                 Some(ClipKind::Path) => DisplayItem::PopSvgClip,
                 Some(ClipKind::Redundant) | None => continue,
             },
-            SvgDrawItem::PushMask(layers) => {
-                let layers: Arc<[MaskLayer]> = layers
-                    .iter()
-                    .map(|layer| mask_layer(layer, origin))
-                    .collect();
-                DisplayItem::PushMask {
-                    bounds: layers
-                        .iter()
-                        .map(MaskLayer::extent)
-                        .fold(None, union_areas)
-                        .unwrap_or_default(),
-                    layers,
+            SvgDrawItem::PushMask(layers) => mask_group(&layers, origin),
+            SvgDrawItem::PopMask => DisplayItem::PopMask,
+            SvgDrawItem::PushFilter(filter) => {
+                let (group, rest) = filter_group(&filter, origin);
+                filters.push((*origin, rest.is_some()));
+                if let Some((transform, inside)) = rest {
+                    push(DisplayItem::PushTransform {
+                        transform: GroupTransform::Matrix(transform),
+                        bounds: Rect::default(),
+                        hit_bounds: Rect::default(),
+                        fixed_bounds: None,
+                        composited: false,
+                    });
+                    current = inside;
+                }
+                group
+            }
+            SvgDrawItem::PopFilter => {
+                let (outside, transformed) = filters.pop().unwrap_or((*origin, false));
+                current = outside;
+                if transformed {
+                    push(DisplayItem::PopFilter);
+                    DisplayItem::PopTransform
+                } else {
+                    DisplayItem::PopFilter
                 }
             }
-            SvgDrawItem::PopMask => DisplayItem::PopMask,
             SvgDrawItem::Fill {
                 path,
                 transform,
@@ -183,6 +206,77 @@ fn convert(
             },
         };
         push(next);
+    }
+}
+
+/// The item that starts the group of the masks `layers`, which `origin` maps.
+fn mask_group(layers: &[SvgMaskLayer], origin: &Matrix) -> DisplayItem {
+    let layers: Arc<[MaskLayer]> = layers
+        .iter()
+        .map(|layer| mask_layer(layer, origin))
+        .collect();
+    DisplayItem::PushMask {
+        bounds: layers
+            .iter()
+            .map(MaskLayer::extent)
+            .fold(None, union_areas)
+            .unwrap_or_default(),
+        layers,
+    }
+}
+
+/// The item that starts the group of `filter`, whose content box is at `origin`. If the
+/// element is rotated or skewed, also the transform of the group around it, and where the
+/// content box is inside.
+fn filter_group(filter: &SvgFilter, origin: &Matrix) -> (DisplayItem, Option<(Matrix, Matrix)>) {
+    let total = origin.multiply(&filter.matrix);
+    let [a, b, c, d] = [total.a, total.b, total.c, total.d].map(|v| v);
+    let (scale, rest) = if b == 0.0 && c == 0.0 {
+        ([a, d], None)
+    } else {
+        ([a.hypot(b), c.hypot(d)], Some(total))
+    };
+    // A matrix without an area draws nothing; neither does the content.
+    let inside = rest.and_then(|total| {
+        let scaled = Matrix::new(scale[0], 0.0, 0.0, scale[1], 0.0, 0.0);
+        let transform = total.multiply(&scaled.invert()?);
+        Some((transform, transform.invert()?.multiply(origin)))
+    });
+    let place = if inside.is_some() {
+        [0.0, 0.0]
+    } else {
+        [total.e, total.f]
+    };
+    let functions = (filter.functions.iter()).map(|f| scaled(f, scale, place));
+    let group = DisplayItem::PushFilter {
+        filter: functions.collect(),
+        current_color: filter.color,
+        bounds: Rect::default(),
+        fixed_bounds: None,
+        escapes_clips: false,
+    };
+    (group, inside)
+}
+
+/// `function` with its lengths, in user units, in px of the list: `scale` px per unit,
+/// with the origin of the user space at `origin`.
+fn scaled(function: &FilterFunction, scale: [f32; 2], origin: [f32; 2]) -> FilterFunction {
+    let size = (scale[0] * scale[1]).abs().sqrt();
+    match function {
+        FilterFunction::Blur(sigma) => FilterFunction::Blur(sigma * size),
+        FilterFunction::DropShadow(shadow) => {
+            let mut shadow = *shadow;
+            shadow.x *= scale[0];
+            shadow.y *= scale[1];
+            shadow.blur *= size;
+            FilterFunction::DropShadow(shadow)
+        }
+        FilterFunction::Graph(graph) => FilterFunction::Graph(Arc::new(FilterGraph {
+            scale,
+            origin,
+            ..FilterGraph::clone(graph)
+        })),
+        other => other.clone(),
     }
 }
 

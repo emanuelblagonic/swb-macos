@@ -1,4 +1,5 @@
-//! `clip-path: url(#id)` and `mask: url(#id)` on boxes: on all that is not
+//! `clip-path: url(#id)`, `mask: url(#id)`, `filter: url(#id)` and
+//! `backdrop-filter: url(#id)` on boxes: on all that is not
 //! inside an `<svg>`, and on the `<svg>` itself (CSS Masking 1 §5 and §8; ADR
 //! 0194).
 //!
@@ -22,20 +23,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use swb_dom::Document;
 use swb_style::smil::SmilDocument;
-use swb_style::{ClipPath, ComputedStyle, StyleMap, TreeReference};
+use swb_style::{ClipPath, ComputedStyle, Filter, FilterFunction, StyleMap, TreeReference};
 
 use super::clip::{ClipDef, ClipRegion};
-use super::draw::{SvgMaskLayer, box_clip_region, box_mask_layer};
+use super::draw::{SvgMaskLayer, Viewport, box_clip_region, box_mask_layer};
 use super::references::{References, mask_ids};
-use super::{Builder, DefinitionStyles, MAX_COPIES, SvgBudget, SvgContent};
-use crate::geom::Size;
+use super::{Builder, DefinitionStyles, MAX_COPIES, SvgBudget, SvgContent, filter};
+use crate::geom::{Rect, Size};
 
-/// The clip paths and masks that the boxes of a document refer to.
+/// The clip paths, masks and filters that the boxes of a document refer to.
 #[derive(Clone, Debug, Default)]
 pub struct BoxEffects {
     /// By the text of the `url()`; `None` for a reference without effect.
     clips: BTreeMap<TreeReference, Option<Arc<ClipDef>>>,
-    masks: References,
+    references: References,
     /// The log has the warning about [`MAX_COPIES`]: one for all the passes.
     warned: Arc<AtomicBool>,
 }
@@ -61,9 +62,11 @@ pub enum BoxMask {
     PastLimits,
 }
 
-/// True if a box with `style` refers to a clip path or a mask.
+/// True if a box with `style` refers to a clip path, a mask or a filter.
 pub(crate) fn refers(style: &ComputedStyle) -> bool {
-    matches!(style.clip_path, ClipPath::Url(_)) || mask_ids(style).next().is_some()
+    matches!(style.clip_path, ClipPath::Url(_))
+        || mask_ids(style).next().is_some()
+        || filter::refers(style)
 }
 
 /// Reads what `boxes`, the styles of the boxes that [`refers`] found, refer to.
@@ -82,7 +85,7 @@ pub(crate) fn box_effects(
         smil,
         budget,
         nodes: &mut nodes,
-        references: &mut effects.masks,
+        references: &mut effects.references,
         scope: None,
         copy: true,
         rotated: false,
@@ -96,6 +99,7 @@ pub(crate) fn box_effects(
             effects.clips.insert(url.clone(), clip);
         }
         builder.read_masks(style);
+        builder.read_filters(style);
     }
     effects
 }
@@ -130,13 +134,35 @@ impl<'a> BoxEffectsPass<'a> {
         (style, index): (&ComputedStyle, usize),
         size: Size,
     ) -> BoxMask {
-        let Some(Some(mask)) = self.effects.masks.masks.get(id) else {
+        let Some(Some(mask)) = self.effects.references.masks.get(id) else {
             return BoxMask::Missing;
         };
         if !self.take(mask.cost()) {
             return BoxMask::PastLimits;
         }
         BoxMask::Layer(box_mask_layer(mask, style, index, size))
+    }
+
+    /// The functions of `filter`, the `filter` or the `backdrop-filter` of a box, with
+    /// what its references give for a border box of `size` and the bounding box `bbox`,
+    /// both in the space of the border box. `None` if nothing is left to do.
+    pub fn filter(
+        &self,
+        filter: &Filter,
+        size: Size,
+        bbox: impl FnOnce() -> Option<Rect>,
+    ) -> Option<Arc<[FilterFunction]>> {
+        let filters = &self.effects.references.filters;
+        let defs = filter
+            .references()
+            .filter_map(|id| filters.get(id)?.as_ref());
+        let cost = defs.fold(0, |cost, def| def.cost().saturating_add(cost));
+        let bbox = if cost > 0 { bbox()? } else { Rect::default() };
+        if cost > 0 && !self.take(cost) {
+            return None;
+        }
+        let viewport = Viewport::of(size.width, size.height);
+        filter::functions(filter, filters, (Some(bbox), viewport), false)
     }
 
     /// Takes `cost` groups and shapes; false (with a warning, once per box
@@ -163,7 +189,7 @@ impl BoxEffects {
         for clip in self.clips.values().flatten() {
             clip.shape_text(fonts, &mut segments);
         }
-        for content in self.masks.contents() {
+        for content in self.references.contents() {
             SvgContent::with_text_shaped(content, fonts);
         }
     }
@@ -174,7 +200,8 @@ impl BoxEffects {
             ClipPath::Url(url) => self.clips.contains_key(url),
             _ => true,
         };
-        clip && mask_ids(style).all(|id| self.masks.masks.contains_key(id))
+        clip && mask_ids(style).all(|id| self.references.masks.contains_key(id))
+            && filter::filter_ids(style).all(|id| self.references.filters.contains_key(id))
     }
 
     /// True if a style in the definitions satisfies `pred`: a paint-only restyle
@@ -184,6 +211,7 @@ impl BoxEffects {
             pred,
             seen: std::collections::HashSet::new(),
         };
-        self.clips.values().flatten().any(|clip| walk.clip(clip)) || walk.references(&self.masks)
+        self.clips.values().flatten().any(|clip| walk.clip(clip))
+            || walk.references(&self.references)
     }
 }

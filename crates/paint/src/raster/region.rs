@@ -64,7 +64,7 @@ impl Region {
         let parts = self
             .parts
             .iter()
-            .filter_map(|p| super::filter_layer::grow(*p, m).intersection(&within))
+            .filter_map(|p| crate::filter::grow(*p, m).intersection(&within))
             .collect();
         Region::new(parts)
     }

@@ -27,13 +27,13 @@ use swb_layout::{Point, Rect};
 use swb_style::Rgba;
 use swb_text::Glyphs;
 
-use super::filter_layer::grow;
 use super::region::Region;
 use super::share::Share;
 use super::strips::{Strip, copy_part, fill_part, pixel_part, rasterize_strip};
 use super::{ImageSource, PixelRect, RasterParams, Skipped, parallel, snap_out};
 use crate::damage::{self, Backdrop, merge_until_disjoint};
 use crate::display_list::{DisplayItem, DisplayList};
+use crate::filter::grow;
 use crate::svg::FrameBudget;
 
 /// Frames are drawn in bands on macOS, where the screens have 4 times the

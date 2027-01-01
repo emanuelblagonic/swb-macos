@@ -35,7 +35,13 @@ pub(crate) fn visual_rect(style: &ComputedStyle, rect: Rect) -> Rect {
     if style.outline_width > 0.0 && style.outline_style != swb_style::OutlineStyle::None {
         grow = grow.max(style.outline_width + style.outline_offset.max(0.0));
     }
-    let grow = if grow.is_finite() { grow } else { 1e9 };
+    // A `filter` element can draw anywhere.
+    let anywhere = style.filter.references().next().is_some();
+    let grow = if grow.is_finite() && !anywhere {
+        grow
+    } else {
+        1e9
+    };
     let rect = Rect::new(
         rect.x - grow,
         rect.y - grow,

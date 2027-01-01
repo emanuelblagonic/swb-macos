@@ -922,6 +922,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "view-timeline-axis"
         | "timeline-scope"
         | "mask-type"
+        | "color-interpolation-filters"
         | "transform-box"
         | "marker-start"
         | "marker-mid"
@@ -943,6 +944,8 @@ fn ser_of(name: &'static str) -> Ser {
         | "outline-color"
         | "column-rule-color"
         | "stop-color"
+        | "flood-color"
+        | "lighting-color"
         | "-webkit-text-stroke-color"
         | "-webkit-text-fill-color"
         | "-webkit-tap-highlight-color"
@@ -972,7 +975,9 @@ fn ser_of(name: &'static str) -> Ser {
         "d" => Ser::PathData,
         "filter" | "backdrop-filter" => Ser::Filter,
         "z-index" | "-webkit-line-clamp" | "orphans" | "widows" => Ser::Integer,
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" => Ser::Opacity,
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "flood-opacity" => {
+            Ser::Opacity
+        }
         "display" => Ser::Display,
         "text-decoration-line" => Ser::DecorationLine,
         "contain" => Ser::Contain,

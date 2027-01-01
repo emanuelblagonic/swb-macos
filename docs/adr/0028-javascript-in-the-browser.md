@@ -3269,7 +3269,8 @@ the colors of a screenshot at points) and `tools/probes/gradients.json`
   is inverted to black; without a background nothing of the canvas is
   filtered). The `filter` of an `<svg>` element is painted; that of a
   shape or group inside inline SVG (the property or the attribute) is not
-  (Chromium paints it; backlog). An inline box that wraps over lines is
+  (Chromium paints it; backlog). (ADR 0215: the `filter` elements act, and the filters of shapes
+  and groups too.) An inline box that wraps over lines is
   filtered as Chromium does (measured on a box of four lines).
 - **Side effects** (`layout/src/positioned.rs`). A filter other than
   `none`, also `url()`, `blur(0)` and any identity function, makes the

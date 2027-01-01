@@ -5,6 +5,7 @@
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::{ExtendedColorType, ImageEncoder};
+use swb_layout::Point;
 use swb_style::{FilterFunction, Rgba};
 
 use crate::filter;
@@ -17,7 +18,7 @@ impl CanvasFilter {
     /// The filter of `list` with `current_color` for `drop-shadow`, `None`
     /// if it changes nothing.
     pub fn new(list: &[FilterFunction], current_color: Rgba) -> Option<CanvasFilter> {
-        let ops = filter::device_ops(list, current_color, 1.0);
+        let ops = filter::device_ops(list, current_color, 1.0, Point::default());
         (!ops.is_empty()).then_some(CanvasFilter(ops))
     }
 

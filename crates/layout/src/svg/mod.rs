@@ -80,6 +80,7 @@ mod clip;
 mod conditions;
 mod draw;
 mod effects;
+mod filter;
 mod home;
 mod marker;
 mod path;
@@ -100,7 +101,7 @@ use swb_style::{
 
 pub(crate) use clip::{ClipDef, SameClips};
 pub use clip::{ClipPath, ClipRegion, ClipShape};
-pub use draw::{HitShape, StrokeStyle, SvgDrawItem, SvgMaskLayer};
+pub use draw::{HitShape, StrokeStyle, SvgDrawItem, SvgFilter, SvgMaskLayer};
 pub use effects::{BoxEffects, BoxEffectsPass, BoxMask};
 pub(crate) use effects::{box_effects, refers};
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
@@ -110,6 +111,7 @@ pub(crate) use viewport::natural_size;
 pub(crate) use viewport::{PreserveAspectRatio, view_box_transform};
 
 use crate::geom::Point;
+use filter::FilterDef;
 use marker::{MarkerDef, MarkerUse};
 use references::{Definitions, MaskDef, References, Server};
 
@@ -431,11 +433,12 @@ impl<F: FnMut(&Arc<ComputedStyle>) -> bool> DefinitionStyles<F> {
         clips.any(|clip| self.clip(clip)) || self.references(&content.references)
     }
 
-    /// The paint servers and masks of `references`.
+    /// The paint servers, masks, markers and filters of `references`.
     fn references(&mut self, references: &References) -> bool {
         references
             .servers()
             .any(|server| self.first(server) && server.styles().any(|s| (self.pred)(s)))
+            || references.filter_styles().any(|style| (self.pred)(style))
             || references.contents().any(|inner| {
                 self.first(inner)
                     && (inner.any_style(|_, style| (self.pred)(style)) || self.around(inner))
@@ -480,14 +483,16 @@ fn replace_text_styles(
 
 /// What [`build`] derives from a style besides its drawing values: whether
 /// the opacity needs a layer, whether a shape may have two paints, a blend
-/// mode, a rotating transform, a paint of the context.
-fn structure(style: &ComputedStyle) -> [bool; 5] {
+/// mode, a rotating transform, a paint of the context, a filter (the opacity applies to
+/// its result).
+fn structure(style: &ComputedStyle) -> [bool; 6] {
     [
         style.opacity < 1.0,
         has_two_paints(style),
         style.has_blend_mode(),
         rotates(style),
         uses_context(style),
+        style.has_filter(),
     ]
 }
 
@@ -768,6 +773,7 @@ pub(crate) struct SvgBudget {
     servers: Definitions<Server>,
     masks: Definitions<MaskDef>,
     markers: Definitions<MarkerDef>,
+    filters: Definitions<FilterDef>,
     /// The paint server, mask and marker elements being built (to cut cycles).
     reference_stack: Vec<NodeId>,
     paths: ParsedPaths,
@@ -825,6 +831,7 @@ impl Default for SvgBudget {
             servers: HashMap::new(),
             masks: HashMap::new(),
             markers: HashMap::new(),
+            filters: HashMap::new(),
             reference_stack: Vec::new(),
             paths: ParsedPaths::default(),
         }
@@ -1098,7 +1105,7 @@ impl Builder<'_> {
         let rotated = self.rotated;
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
-        self.mask_references(style);
+        self.effect_references(style);
         let start = self.nodes.len();
         self.nodes.push(Node::BeginGroup(Box::new(Group {
             style: Some(Arc::clone(style)),
@@ -1128,8 +1135,8 @@ impl Builder<'_> {
             return;
         }
         self.nodes.push(Node::EndGroup);
-        let needs_layer =
-            style.has_blend_mode() || (style.opacity < 1.0 && !self.single_paint(start + 1));
+        let needs_layer = style.has_blend_mode()
+            || (style.opacity < 1.0 && (style.has_filter() || !self.single_paint(start + 1)));
         if !empty && needs_layer {
             let layer = self.budget.take_layer();
             if let Some(Node::BeginGroup(group)) = self.nodes.get_mut(start) {
@@ -1154,7 +1161,7 @@ impl Builder<'_> {
         let rotated = self.rotated;
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
-        self.mask_references(style);
+        self.effect_references(style);
         let geometry = style.svg_geometry();
         let offset = UseOffset {
             x: geometry.x.clone(),
@@ -1269,7 +1276,7 @@ impl Builder<'_> {
             clip,
         };
         let clip = self.clip_for(style);
-        self.mask_references(style);
+        self.effect_references(style);
         let start = self.nodes.len();
         // Only an `<svg>` that no `use` draws is an element of the content.
         let node = self.dom_node(target).filter(|_| use_element.is_none());
@@ -1295,7 +1302,7 @@ impl Builder<'_> {
     fn single_paint(&self, from: usize) -> bool {
         match self.nodes.get(from..) {
             Some([Node::Shape(shape), Node::EndGroup]) => {
-                !has_two_paints(&shape.style) && !shape.markers.draws
+                !has_two_paints(&shape.style) && !shape.markers.draws && !shape.style.has_filter()
             }
             _ => false,
         }
@@ -1346,10 +1353,10 @@ impl Builder<'_> {
         let clip = self.clip_for(style);
         let markers = self.marker_references(style, &geometry);
         self.rotated = rotated;
-        let many = is_text || markers.draws || has_two_paints(style);
+        let many = is_text || markers.draws || has_two_paints(style) || style.has_filter();
         let needs_layer = (style.opacity < 1.0 && many) || style.has_blend_mode();
         let layered = !needs_layer || self.budget.take_layer();
-        self.mask_references(style);
+        self.effect_references(style);
         match &geometry {
             Geometry::Text(block) => {
                 for (_, style) in block.styles() {

@@ -415,7 +415,7 @@ impl Builder<'_> {
             return;
         }
         let clip = self.clip_for(style);
-        self.mask_references(style);
+        self.effect_references(style);
         let start = self.nodes.len();
         self.nodes.push(Node::BeginGroup(Box::new(Group {
             style: Some(Arc::clone(style)),

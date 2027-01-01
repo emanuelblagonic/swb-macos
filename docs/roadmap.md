@@ -1545,8 +1545,7 @@ findings to the area where they belong.
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no
-  `text-emphasis-color`,
-  `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
+  `text-emphasis-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthand
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
@@ -2363,8 +2362,8 @@ findings to the area where they belong.
   resolution; a dash on a circle ends up to 0.2 px before Chromium's (its
   circle measure is 0.1 % to 0.16 % short, swb's is exact);
   `getTotalLength()` of a circle is 0.1 % above Chromium's. (M17 step 2)
-- Inline SVG has no filters (`feGaussianBlur`, the shadows of the OSM pins on the
-  map). (M12 feature 3)
+- Filters of inline SVG (ADR 0215): `feImage`; a `filter` on a `tspan`; the pieces of an
+  inline box on several lines as one picture; `ctx.filter = 'url(#a)'` on a canvas.
 - Inline SVG details: the `refX` and `refY` of a `symbol` are ignored (not measured);
   percentages in the `transform-origin` of a symbol are not measured. A `use` of a symbol with
   `width=0`: Chromium's box dump gives the content box untransformed at
@@ -2395,8 +2394,6 @@ findings to the area where they belong.
   until a repaint. The limits mirror resvg, usvg, roxmltree, svgtypes and
   simplecss as pinned in `Cargo.toml` (kurbo through `Cargo.lock`): an
   update of any of them needs the same adversarial review. (M2)
-- Paint: `filter` on shapes and groups inside inline SVG; SVG `filter`
-  elements and `filter: url()`. (M8 feature 12c)
 
 #### Layers, paint order and compositing
 

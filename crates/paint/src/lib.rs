@@ -41,6 +41,7 @@ mod group_bounds;
 mod hit_path;
 mod image;
 mod image_animation;
+mod ink;
 mod inline_svg;
 mod mask;
 mod media;

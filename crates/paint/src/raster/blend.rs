@@ -37,7 +37,7 @@ pub(super) fn single_image_group(
 }
 
 /// The tiny-skia operator of a `mix-blend-mode` (`plus-lighter` is `Plus`).
-pub(super) fn blend_mode(mode: MixBlendMode) -> tiny_skia::BlendMode {
+pub(crate) fn blend_mode(mode: MixBlendMode) -> tiny_skia::BlendMode {
     use MixBlendMode as M;
     use tiny_skia::BlendMode as B;
     match mode {

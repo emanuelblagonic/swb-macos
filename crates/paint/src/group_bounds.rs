@@ -212,7 +212,7 @@ fn close(item: &mut DisplayItem, areas: Areas, sticky: &mut StickyCache) -> Area
             *fixed_bounds = areas.fixed_paint;
             *escapes_clips = areas.escapes;
             Areas {
-                paint: areas.paint.map(|r| crate::filter::css_output(r, filter)),
+                paint: crate::filter::css_output_of(areas.paint, filter),
                 fixed_paint: areas
                     .fixed_paint
                     .map(|r| crate::filter::css_output(r, filter)),

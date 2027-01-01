@@ -8,6 +8,7 @@ mod effects;
 pub use color_mix::{ColorId, reset_color_table_warnings};
 mod conic;
 mod filter;
+mod filter_graph;
 mod font_variant;
 mod gradient;
 mod grid;
@@ -32,6 +33,11 @@ pub(crate) use color::{named_color, system_color};
 pub use conic::{ConicGradient, ConicItem, ConicPosition};
 pub use effects::{BoxShadow, CornerShape, Rotate, Scale, TextShadow, Translate};
 pub use filter::{DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS};
+pub use filter_graph::{
+    CompositeStep, Convolution, ConvolveEdge, FilterArea, FilterColor, FilterGraph, FilterInput,
+    FilterPrimitive, FilterStep, Light, Lighting, TransferFunction, Turbulence, hue_rotate_matrix,
+    saturate_matrix,
+};
 pub use font_variant::{FeatureSetting, FontVariantLigatures, FontVariantNumeric};
 pub use gradient::{ColorPair, GradientDirection, Interpolation, LinearGradient};
 pub use grid::{

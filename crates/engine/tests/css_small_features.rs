@@ -90,16 +90,6 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "swb has no computed value for this shorthand (backlog)",
     ),
     (
-        "cm-prop-flood_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
-        "cm-prop-lighting_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "ap-register-property",
         &[0],
         "`CSS.registerProperty` (backlog: GitHub's scripts do not call it)",

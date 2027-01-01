@@ -7,21 +7,21 @@
 //! the blur of a box at the edge of a clip reads the pixels behind the edge.
 //! The clips apply to the result. The layer covers the part of the
 //! output that can be visible, and around it what the steps read
-//! (`crate::filter::backward_reach`), inside the area that the content and
+//! (`crate::filter::needed`), inside the area that the content and
 //! the filter can reach. The groups inside the layer draw in a
 //! larger visible area than the enclosing one. The steps count against the
-//! layer budget (the layer, and the scratch buffer of a blur) and the
+//! layer budget (the layer, and the buffers of the steps) and the
 //! filter work budget (`MAX_FILTER_PIXELS`); a group that does not fit
 //! draws its content without the filter.
 
-use swb_layout::Rect;
+use swb_layout::{Point, Rect};
 use swb_style::{FilterFunction, Rgba};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::cache::RasterCache;
 use super::region::Region;
 use super::{Layer, LayerKind, Rasterizer, layer_rect, part_of, snap_out};
-use crate::filter::{self, Margins, Op};
+use crate::filter::{self, Op, grow};
 
 /// What a filter group needs when it ends.
 pub(super) struct FilterLayer {
@@ -37,8 +37,8 @@ pub(super) struct FilterLayer {
     /// True if the group contains content fixed to the viewport, which the
     /// enclosing clips do not clip.
     escapes_clips: bool,
-    /// True if the budget holds the pixels of a scratch buffer.
-    scratch: bool,
+    /// The pixels of the buffers of the steps that the budget holds.
+    reserved: u64,
 }
 
 impl Rasterizer<'_> {
@@ -54,7 +54,8 @@ impl Rasterizer<'_> {
         escapes_clips: bool,
     ) {
         self.mask = None;
-        let ops = filter::device_ops(list, current_color, self.params.scale);
+        let origin = self.to_device_point(Point::default());
+        let ops = filter::device_ops(list, current_color, self.params.scale, origin);
         if ops.is_empty() {
             self.layers.push(passthrough());
             return;
@@ -75,23 +76,22 @@ impl Rasterizer<'_> {
             content = Some(content.map_or(at, |c| c.union(&at)));
         }
         let content = content.map(snap_out);
-        let output = content.map(|c| grow(c, filter::forward_growth(&ops)));
+        // The layer holds what the steps read, and the results of the steps
+        // on the way (a shadow is blurred before it is moved).
+        let (output, working) = filter::output_areas(&ops, content);
         let shown = visible
             .zip(output)
             .and_then(|(v, o)| o.intersection(&v))
             .filter(|r| r.width >= 1.0 && r.height >= 1.0);
-        let (Some(shown), Some(output)) = (shown, output) else {
+        let (Some(shown), Some(working)) = (shown, working) else {
             self.layers.push(hidden());
             return;
         };
-        // The layer holds what the steps read, and the results of the steps
-        // on the way (a shadow is blurred before it is moved).
-        let working = content.map_or(output, |c| grow(c, filter::peak_extent(&ops)));
-        let area = grow(shown, filter::backward_reach(&ops))
+        let area = filter::needed(&ops, shown)
             .intersection(&working)
             .unwrap_or(shown);
         match self.filter_layer(&ops, area) {
-            Some((pixmap, scratch)) => {
+            Some((pixmap, reserved)) => {
                 // In a raster of parts, the content is drawn where the
                 // steps read it for the part.
                 let content = self
@@ -109,7 +109,7 @@ impl Rasterizer<'_> {
                     visible: self.visible,
                     region: self.region.take(),
                     escapes_clips,
-                    scratch,
+                    reserved,
                 };
                 self.visible = self.visible_for(content_area);
                 self.region = match content {
@@ -131,14 +131,12 @@ impl Rasterizer<'_> {
         }
     }
 
-    /// The layer of a group in `area` (target device px) and whether the
-    /// budget holds a scratch buffer for it, if the steps fit into the
-    /// budgets.
-    pub(super) fn filter_layer(&mut self, ops: &[Op], area: Rect) -> Option<(Pixmap, bool)> {
+    /// The layer of a group in `area` (target device px) and the pixels of other
+    /// buffers that the budget holds for it, if the steps fit into the budgets.
+    pub(super) fn filter_layer(&mut self, ops: &[Op], area: Rect) -> Option<(Pixmap, u64)> {
         let pixels = (area.width as u64).saturating_mul(area.height as u64);
         let work = filter::work(ops, pixels);
-        let needs_scratch = ops.iter().any(|op| !matches!(op, Op::Colors(_)));
-        let reserve = if needs_scratch { pixels } else { 0 };
+        let reserve = pixels.saturating_mul(filter::buffers(ops));
         if self.budget.filter_pixels.saturating_add(work) > self.budget.max_filter_pixels
             || self
                 .budget
@@ -157,7 +155,7 @@ impl Rasterizer<'_> {
         let pixmap = self.layer_pixmap(area.width as u32, area.height as u32)?;
         self.add_layer_pixels(reserve);
         self.budget.filter_pixels += work;
-        Some((pixmap, needs_scratch))
+        Some((pixmap, reserve))
     }
 
     /// `area` (target device px) as the area that culls items: in the
@@ -183,12 +181,12 @@ impl Rasterizer<'_> {
         cache: Option<&RasterCache>,
     ) {
         let FilterLayer {
-            ops,
+            mut ops,
             clips,
             visible,
             region,
             escapes_clips,
-            scratch,
+            reserved,
         } = filter;
         self.visible = visible;
         self.region = region;
@@ -196,11 +194,8 @@ impl Rasterizer<'_> {
             self.clips = clips;
             return;
         };
-        let pixels = u64::from(pixmap.width()) * u64::from(pixmap.height());
         self.release(&pixmap);
-        if scratch {
-            self.budget.layer_pixels = self.budget.layer_pixels.saturating_sub(pixels);
-        }
+        self.budget.layer_pixels = self.budget.layer_pixels.saturating_sub(reserved);
         let mut origin = layer.origin;
         if let Some(region) = &self.region {
             // Only what the steps read for the pixels that matter: the result
@@ -223,7 +218,8 @@ impl Rasterizer<'_> {
                 origin = (read.x as i32, read.y as i32);
             }
         }
-        apply_cached(&mut pixmap, scratch, &ops, cache);
+        filter::move_to(&mut ops, origin.0, origin.1);
+        apply_cached(&mut pixmap, reserved > 0, &ops, cache);
         if escapes_clips {
             // Only the viewport of an enclosing frame clips the result.
             self.clips.clear();
@@ -292,14 +288,14 @@ fn whole_pixels(clip: Rect, parent: Rect) -> bool {
 /// Applies the steps `ops` to the pixels of `pixmap`: with the result that
 /// the cache kept for these pixels and steps if it has one (see
 /// `filter_cache.rs`), else by `filter::apply`, which the cache may keep.
-/// `scratch` is true if the budget holds the buffer that the steps need.
-fn apply_cached(pixmap: &mut Pixmap, scratch: bool, ops: &[Op], cache: Option<&RasterCache>) {
+/// `buffers` is true if the steps need buffers.
+fn apply_cached(pixmap: &mut Pixmap, buffers: bool, ops: &[Op], cache: Option<&RasterCache>) {
     let (width, height) = (pixmap.width() as usize, pixmap.height() as usize);
     let filters = cache.map(RasterCache::filters);
     // Only the steps that need the buffer (blurs, shadows) are worth a
     // lookup: a color pass costs about as much.
     let key = filters
-        .filter(|_| scratch)
+        .filter(|_| buffers)
         .and_then(|f| f.key(ops, pixmap.data(), width, height));
     if let (Some(f), Some(key)) = (filters, &key)
         && let Some(output) = f.find(key)
@@ -308,7 +304,12 @@ fn apply_cached(pixmap: &mut Pixmap, scratch: bool, ops: &[Op], cache: Option<&R
         pixmap.data_mut().copy_from_slice(&output);
         return;
     }
-    let mut buffer = vec![0_u8; if scratch { width * height * 4 } else { 0 }];
+    let scratch = if filter::uses_scratch(ops) {
+        width * height * 4
+    } else {
+        0
+    };
+    let mut buffer = vec![0_u8; scratch];
     filter::apply(pixmap.data_mut(), &mut buffer, width, height, ops);
     drop(buffer);
     if let (Some(f), Some(key)) = (filters, key) {
@@ -325,14 +326,4 @@ fn passthrough() -> Layer {
 /// A layer that draws nothing (the group is not visible).
 fn hidden() -> Layer {
     Layer::new(None, false, (0, 0), 1.0, LayerKind::Opacity)
-}
-
-/// `r` grown by `m` px on each side.
-pub(super) fn grow(r: Rect, m: Margins) -> Rect {
-    Rect::new(
-        r.x - m.left as f32,
-        r.y - m.top as f32,
-        r.width + (m.left + m.right) as f32,
-        r.height + (m.top + m.bottom) as f32,
-    )
 }

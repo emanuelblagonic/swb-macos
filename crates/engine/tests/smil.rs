@@ -155,10 +155,8 @@ const SMIL_3B_DEPARTURES: &[&str] = &[
     "color-keytimes",
     // `currentColor` mix: see `type-color-fill-currentcolor`.
     "color-to-currentcolor",
-    // `inherit` as a color value (the parent's fill) and `flood-color` (no
-    // filter primitives with their own properties).
+    // `inherit` as a color value (the parent's fill).
     "color-inherit",
-    "color-flood",
     // The value under a `to` animation from an author style rule (the
     // cascaded value; swb reads the `style` attribute, the attribute, the
     // ancestors and the initial value).

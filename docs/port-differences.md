@@ -294,6 +294,7 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - The `inert` attribute and `interactivity` act (ADR 0211); before, the attribute was only reflected.
 - Inline SVG (ADR 0213): markers, nested `<svg>`, `switch`, `systemLanguage`, `paint-order`, `context-fill`, and `transform-box` (on boxes of HTML too) act; before, such content was missing or in
   another place. `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry` and `d` are properties, and the attributes are hints for them, so a rule wins over an attribute.
+- `filter: url(#a)` and the `filter` element act, on SVG elements and on boxes of HTML (ADR 0215); the filter functions act on SVG elements too. Before, both changed nothing.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

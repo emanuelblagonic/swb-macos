@@ -92,7 +92,7 @@ use crate::svg::{FrameBudget, VectorCache};
 
 mod backdrop;
 mod bands;
-mod blend;
+pub(crate) mod blend;
 mod border;
 mod border_image;
 mod cache;

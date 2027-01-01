@@ -4,6 +4,7 @@
 //! `items.rs`. The paint order and its simplifications are in the module
 //! documentation of `display_list`.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -60,6 +61,7 @@ pub fn build_display_list(
         list: ItemRope::default(),
         images,
         effects: BoxEffectsPass::new(&tree.svg_effects),
+        ink_left: Cell::new(crate::ink::MAX_FRAGMENTS),
         highlights,
         caret: highlights.caret(),
         planes: Vec::new(),
@@ -334,6 +336,8 @@ struct Builder<'a> {
     list: ItemRope,
     images: &'a dyn ImageSizes,
     effects: BoxEffectsPass<'a>,
+    /// The fragments that the boxes with a `filter` element can still look at.
+    ink_left: Cell<usize>,
     highlights: &'a dyn Highlights,
     /// The caret of editable content.
     caret: Option<CaretRect>,

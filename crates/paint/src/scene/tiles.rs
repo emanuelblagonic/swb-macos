@@ -1147,7 +1147,7 @@ impl<'a> Frame<'a> {
     /// A `backdrop-filter`; `None` if it does not show.
     pub(super) fn backdrop(&self, b: &SceneBackdrop) -> Result<Option<Backdrop>, Unfit> {
         let scale = self.scale;
-        let ops = filter::device_ops(&b.filter, b.current_color, scale);
+        let ops = filter::device_ops(&b.filter, b.current_color, scale, Point::default());
         let mut clip = self.clip(b.clip)?;
         let shown = self.place(b.space).multiply(&b.local).map_rect(&b.rect);
         let rect = if b.radii.is_some() {

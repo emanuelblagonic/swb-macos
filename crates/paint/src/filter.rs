@@ -28,8 +28,16 @@
 //! A deviation: the standard deviation is limited to [`MAX_SIGMA`] device
 //! px (ADR 0028 section 16; Chromium has no limit).
 
-use swb_layout::Rect;
-use swb_style::{FilterFunction, Rgba};
+mod graph;
+mod light;
+mod noise;
+mod space;
+mod window;
+
+use swb_layout::{Point, Rect};
+use swb_style::{FilterFunction, Rgba, hue_rotate_matrix, saturate_matrix};
+
+use graph::Graph;
 
 /// The largest standard deviation of a blur, in device px.
 pub(crate) const MAX_SIGMA: f32 = 256.0;
@@ -59,6 +67,8 @@ pub(crate) enum Op {
     Blur(f32),
     /// `drop-shadow()`.
     Shadow(Shadow),
+    /// The steps of a `filter` element.
+    Graph(Graph),
 }
 
 /// A `drop-shadow()` in device px.
@@ -89,12 +99,21 @@ impl Margins {
             bottom: self.bottom.saturating_add(other.bottom),
         }
     }
+
+    fn max(self, other: Margins) -> Margins {
+        Margins {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
 }
 
 // ----- The functions as steps -----
 
-/// True if the function changes nothing (or is not painted): `url()`,
-/// `blur(0)` and the amounts that are the identity.
+/// True if the function changes nothing: `blur(0)`, the amounts that are the identity, and
+/// a `url()` that the builder of the list did not replace (it has no `filter` element).
 pub(crate) fn is_identity(f: &FilterFunction) -> bool {
     match *f {
         FilterFunction::Blur(v) => v <= 0.0,
@@ -106,7 +125,7 @@ pub(crate) fn is_identity(f: &FilterFunction) -> bool {
             v == 0.0
         }
         FilterFunction::HueRotate(v) => v % 360.0 == 0.0,
-        FilterFunction::DropShadow(_) => false,
+        FilterFunction::DropShadow(_) | FilterFunction::Graph(_) => false,
         FilterFunction::Url(_) => true,
     }
 }
@@ -160,41 +179,24 @@ fn color_step(f: &FilterFunction) -> Option<ColorStep> {
                 0.131 + 0.869 * k,
             ])
         }
-        FilterFunction::Saturate(s) => ColorStep::Matrix([
-            0.213 + 0.787 * s,
-            0.715 - 0.715 * s,
-            0.072 - 0.072 * s,
-            0.213 - 0.213 * s,
-            0.715 + 0.285 * s,
-            0.072 - 0.072 * s,
-            0.213 - 0.213 * s,
-            0.715 - 0.715 * s,
-            0.072 + 0.928 * s,
-        ]),
-        FilterFunction::HueRotate(degrees) => {
-            let (sin, cos) = (degrees % 360.0).to_radians().sin_cos();
-            ColorStep::Matrix([
-                0.213 + cos * 0.787 - sin * 0.213,
-                0.715 - cos * 0.715 - sin * 0.715,
-                0.072 - cos * 0.072 + sin * 0.928,
-                0.213 - cos * 0.213 + sin * 0.143,
-                0.715 + cos * 0.285 + sin * 0.140,
-                0.072 - cos * 0.072 - sin * 0.283,
-                0.213 - cos * 0.213 - sin * 0.787,
-                0.715 - cos * 0.715 + sin * 0.715,
-                0.072 + cos * 0.928 + sin * 0.072,
-            ])
-        }
-        FilterFunction::Blur(_) | FilterFunction::DropShadow(_) | FilterFunction::Url(_) => {
-            return None;
-        }
+        FilterFunction::Saturate(s) => ColorStep::Matrix(saturate_matrix(s)),
+        FilterFunction::HueRotate(degrees) => ColorStep::Matrix(hue_rotate_matrix(degrees)),
+        FilterFunction::Blur(_)
+        | FilterFunction::DropShadow(_)
+        | FilterFunction::Url(_)
+        | FilterFunction::Graph(_) => return None,
     })
 }
 
 /// The steps of a filter at the device scale `scale` (device px per CSS
-/// px), with the color of `currentColor` in a shadow. The functions that
-/// change nothing are left out.
-pub(crate) fn device_ops(list: &[FilterFunction], current_color: Rgba, scale: f32) -> Vec<Op> {
+/// px), with the color of `currentColor` in a shadow. The origin of the list is at
+/// `origin` of the target (device px). The functions that change nothing are left out.
+pub(crate) fn device_ops(
+    list: &[FilterFunction],
+    current_color: Rgba,
+    scale: f32,
+    origin: Point,
+) -> Vec<Op> {
     let mut ops: Vec<Op> = Vec::new();
     for f in list {
         if is_identity(f) {
@@ -208,6 +210,9 @@ pub(crate) fn device_ops(list: &[FilterFunction], current_color: Rgba, scale: f3
             continue;
         }
         match *f {
+            FilterFunction::Graph(ref graph) => {
+                ops.push(Op::Graph(Graph::new(graph, scale, origin)));
+            }
             FilterFunction::Blur(sigma) => {
                 let sigma = (sigma * scale).clamp(0.0, MAX_SIGMA);
                 if box_size(sigma) >= 2 {
@@ -277,10 +282,35 @@ pub(crate) fn css_output(content: Rect, list: &[FilterFunction]) -> Rect {
                 );
                 area = area.union(&moved);
             }
+            FilterFunction::Graph(graph) => area = graph::output(graph),
             _ => {}
         }
     }
     area
+}
+
+/// [`css_output`] for content that can be empty: a `filter` element can draw without
+/// any. `None` if nothing is drawn.
+pub(crate) fn css_output_of(content: Option<Rect>, list: &[FilterFunction]) -> Option<Rect> {
+    let draws_alone = list.iter().any(|f| matches!(f, FilterFunction::Graph(_)));
+    if content.is_none() && !draws_alone {
+        return None;
+    }
+    let area = css_output(content.unwrap_or_default(), list);
+    (area.width > 0.0 && area.height > 0.0).then_some(area)
+}
+
+/// How far the functions move ink in a target of `scale` px for each CSS px, in its px.
+/// Generous.
+pub(crate) fn list_reach(list: &[FilterFunction], scale: f32) -> f32 {
+    list.iter()
+        .map(|f| match f {
+            FilterFunction::Blur(sigma) if *sigma > 0.0 => css_reach(*sigma) * scale,
+            FilterFunction::DropShadow(s) => (css_reach(s.blur) + s.x.abs().max(s.y.abs())) * scale,
+            FilterFunction::Graph(graph) => graph::reach_at(graph, scale),
+            _ => 0.0,
+        })
+        .sum()
 }
 
 /// The window of the box blur for the standard deviation `sigma`: below 2
@@ -309,37 +339,75 @@ fn uniform(r: u32) -> Margins {
     }
 }
 
-/// How far beyond the input rectangle the output of the steps can have
-/// ink.
-pub(crate) fn forward_growth(ops: &[Op]) -> Margins {
-    extents(ops).0
+/// `r` grown by `m` px on each side.
+pub(crate) fn grow(r: Rect, m: Margins) -> Rect {
+    Rect::new(
+        r.x - m.left as f32,
+        r.y - m.top as f32,
+        r.width + m.left as f32 + m.right as f32,
+        r.height + m.top as f32 + m.bottom as f32,
+    )
 }
 
-/// How far beyond the input rectangle any result of the steps (also the
-/// blurred shadow before it is moved) can have ink: the size of the
-/// layer that the steps work on.
+fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.union(&b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// Where the output of the steps can have ink for a layer with ink in `content`, and
+/// where any result of the steps (also the blurred shadow before it is moved) can: what
+/// the layer that the steps work on has to hold (device px of the target).
+pub(crate) fn output_areas(ops: &[Op], content: Option<Rect>) -> (Option<Rect>, Option<Rect>) {
+    let (mut output, mut all) = (content, content);
+    for part in ops.split_inclusive(|op| matches!(op, Op::Graph(_))) {
+        let (growth, peak) = extents(part);
+        all = union(all, output.map(|r| grow(r, peak)));
+        output = output.map(|r| grow(r, growth));
+        if let Some(Op::Graph(graph)) = part.last() {
+            all = union(all, graph.room(output));
+            output = graph.output().rect();
+        }
+    }
+    (output, all)
+}
+
+/// What the steps read and draw for the part `shown` of their output (device px).
+pub(crate) fn needed(ops: &[Op], shown: Rect) -> Rect {
+    let mut need = Some(shown);
+    let mut all = shown;
+    for op in ops.iter().rev() {
+        if let Op::Graph(graph) = op {
+            let (source, drawn) = need.map(|need| graph.needs(&need)).unwrap_or_default();
+            need = source;
+            all = drawn.map_or(all, |drawn| all.union(&drawn));
+        } else {
+            need = need.map(|need| grow(need, backward_reach(std::slice::from_ref(op))));
+        }
+        all = need.map_or(all, |need| all.union(&need));
+    }
+    all
+}
+
+/// How far beyond the input rectangle the steps of a canvas filter, which has no
+/// `filter` element, can have ink on the way.
 pub(crate) fn peak_extent(ops: &[Op]) -> Margins {
     extents(ops).1
 }
 
 /// The extents of the output of the steps, and the largest extents of all
-/// results on the way, beyond the input rectangle.
+/// results on the way, beyond the input rectangle; without those of a [`Op::Graph`].
 fn extents(ops: &[Op]) -> (Margins, Margins) {
     let mut m = Margins::default();
     let mut peak = m;
-    let max = |a: Margins, b: Margins| Margins {
-        left: a.left.max(b.left),
-        top: a.top.max(b.top),
-        right: a.right.max(b.right),
-        bottom: a.bottom.max(b.bottom),
-    };
     for op in ops {
         match op {
-            Op::Colors(_) => {}
+            Op::Colors(_) | Op::Graph(_) => {}
             Op::Blur(sigma) => m = m.add(uniform(blur_reach(*sigma))),
             Op::Shadow(s) => {
                 let r = i64::from(blur_reach(s.sigma));
-                peak = max(peak, m.add(uniform(r as u32)));
+                peak = peak.max(m.add(uniform(r as u32)));
                 let grow = |old: u32, delta: i64| (i64::from(old) + delta.max(0)) as u32;
                 m = Margins {
                     left: grow(m.left, r - i64::from(s.dx)),
@@ -349,7 +417,7 @@ fn extents(ops: &[Op]) -> (Margins, Margins) {
                 };
             }
         }
-        peak = max(peak, m);
+        peak = peak.max(m);
     }
     (m, peak)
 }
@@ -360,6 +428,7 @@ pub(crate) fn backward_reach(ops: &[Op]) -> Margins {
     for op in ops {
         match op {
             Op::Colors(_) => {}
+            Op::Graph(graph) => m = m.add(graph.reach()),
             Op::Blur(sigma) => m = m.add(uniform(blur_reach(*sigma))),
             Op::Shadow(s) => {
                 let r = i64::from(blur_reach(s.sigma));
@@ -386,9 +455,35 @@ pub(crate) fn work(ops: &[Op], pixels: u64) -> u64 {
             Op::Colors(steps) => 1 + steps.len() as u64 / 4,
             Op::Blur(_) => 6,
             Op::Shadow(_) => 8,
+            Op::Graph(graph) => graph.work(),
         })
         .sum();
     units.saturating_mul(pixels)
+}
+
+/// True if the steps of [`apply`] use its scratch buffer.
+pub(crate) fn uses_scratch(ops: &[Op]) -> bool {
+    ops.iter()
+        .any(|op| matches!(op, Op::Blur(_) | Op::Shadow(_)))
+}
+
+/// The buffers of the size of the layer that the steps need besides the layer.
+pub(crate) fn buffers(ops: &[Op]) -> u64 {
+    let each = ops.iter().map(|op| match op {
+        Op::Colors(_) => 0,
+        Op::Blur(_) | Op::Shadow(_) => 1,
+        Op::Graph(graph) => graph.pictures(),
+    });
+    each.max().unwrap_or(0)
+}
+
+/// Moves the places in the steps to a layer with its corner at (`x`, `y`) of the target.
+pub(crate) fn move_to(ops: &mut [Op], x: i32, y: i32) {
+    for op in ops {
+        if let Op::Graph(graph) = op {
+            graph.moved_to(x, y);
+        }
+    }
 }
 
 // ----- Applying -----
@@ -438,12 +533,13 @@ fn apply_with(
         match op {
             Op::Colors(steps) => color_pass(data, steps),
             Op::Blur(sigma) if has_scratch => {
-                box_blur::<4>(data, scratch, width, height, *sigma, edge);
+                box_blur::<4>(data, scratch, width, height, [*sigma; 2], edge);
             }
             Op::Shadow(shadow) if has_scratch => {
                 drop_shadow(data, scratch, width, height, shadow, edge);
             }
             Op::Blur(_) | Op::Shadow(_) => {}
+            Op::Graph(graph) => graph.apply(data, width, height),
         }
     }
 }
@@ -524,37 +620,44 @@ fn box_passes(d: usize) -> [BoxPass; 3] {
     }
 }
 
-/// Blurs `N` interleaved channels of `data` with the standard deviation
-/// `sigma`. `scratch` has the size of `data`.
+/// Blurs `N` interleaved channels of `data` with the standard deviations
+/// `sigma` of the two axes. `scratch` has the size of `data`.
 fn box_blur<const N: usize>(
     data: &mut [u8],
     scratch: &mut [u8],
     width: usize,
     height: usize,
-    sigma: f32,
+    sigma: [f32; 2],
     edge: Edge,
 ) {
-    let d = box_size(sigma.min(MAX_SIGMA));
-    if d < 2 || width == 0 || height == 0 {
+    let [across, down] = sigma.map(|s| box_size(s.min(MAX_SIGMA)));
+    if across < 2 && down < 2 || width == 0 || height == 0 {
         return;
     }
     if edge == Edge::Mirror {
-        box_blur_mirrored::<N>(data, width, height, sigma);
+        box_blur_mirrored::<N>(data, width, height, sigma[0]);
         return;
     }
-    let passes = box_passes(d);
     // Each pass reads one buffer and writes the other. The three
     // horizontal passes end in `scratch`, the three vertical ones in
-    // `data`.
-    let mut sums = vec![0_u32; width * N];
-    for (i, pass) in passes.iter().enumerate() {
-        if i % 2 == 0 {
-            horizontal::<N>(data, scratch, width, height, *pass);
-        } else {
-            horizontal::<N>(scratch, data, width, height, *pass);
+    // `data`. A window of one pixel or none changes nothing on its axis.
+    if across < 2 {
+        scratch.copy_from_slice(data);
+    } else {
+        for (i, pass) in box_passes(across).iter().enumerate() {
+            if i % 2 == 0 {
+                horizontal::<N>(data, scratch, width, height, *pass);
+            } else {
+                horizontal::<N>(scratch, data, width, height, *pass);
+            }
         }
     }
-    for (i, pass) in passes.iter().enumerate() {
+    if down < 2 {
+        data.copy_from_slice(scratch);
+        return;
+    }
+    let mut sums = vec![0_u32; width * N];
+    for (i, pass) in box_passes(down).iter().enumerate() {
         if i % 2 == 0 {
             vertical::<N>(scratch, data, width, height, *pass, &mut sums);
         } else {
@@ -916,7 +1019,7 @@ fn drop_shadow(
         Edge::Transparent => scratch.get_mut(..pixels),
     };
     if let Some(plane) = plane {
-        box_blur::<1>(&mut alpha, plane, width, height, shadow.sigma, edge);
+        box_blur::<1>(&mut alpha, plane, width, height, [shadow.sigma; 2], edge);
     }
     let [red, green, blue, color_alpha] = shadow.color;
     for y in 0..height {

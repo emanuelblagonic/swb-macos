@@ -651,7 +651,8 @@ impl Walk<'_> {
                 if fixed_bounds.is_some() {
                     return Group::Whole;
                 }
-                let ops = filter::device_ops(filter, *current_color, scrolled.scale);
+                let ops =
+                    filter::device_ops(filter, *current_color, scrolled.scale, Point::default());
                 let m = filter::backward_reach(&ops);
                 let more = [m.left, m.top, m.right, m.bottom].map(|v| v as f32);
                 let mut inside = inside;

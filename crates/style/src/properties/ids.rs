@@ -32,22 +32,22 @@ use crate::parse::image::SpecifiedImage;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackfaceVisibility, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
-    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, ColumnFill,
-    ColumnSpan, CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility,
-    CornerShape, CounterList, Cursor, Direction, Display, DominantBaseline, EmptyCells,
-    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontKerning,
-    FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
-    FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens,
-    ImageRendering, Interactivity, InterpolateSize, Isolation, LineBreak, ListStylePosition,
-    ListStyleType, MaskClip, MaskMode, MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
-    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
-    PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter,
-    ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop, SpaceCollapse,
-    SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
-    StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor, TextDecorationLine,
-    TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle,
-    TransformBox, TransformStyle, TreeReference, UnicodeBidi, UserSelect, VectorEffect, Visibility,
-    WordBreak, ZIndex,
+    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color,
+    ColorInterpolationFilters, ColumnFill, ColumnSpan, CompositeOperator, Contain, ContainerName,
+    ContainerType, ContentVisibility, CornerShape, CounterList, Cursor, Direction, Display,
+    DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection, FlexWrap, Float,
+    FontFamily, FontKerning, FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps,
+    FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine,
+    GridTemplateAreas, Hyphens, ImageRendering, Interactivity, InterpolateSize, Isolation,
+    LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode, MaskType, MixBlendMode,
+    ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior,
+    PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize, Rotate, Scale,
+    ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop,
+    SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize,
+    StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor,
+    TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust,
+    TextTransform, TextWrapStyle, TransformBox, TransformStyle, TreeReference, UnicodeBidi,
+    UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -617,6 +617,9 @@ longhands! {
     StopColor "stop-color" reset rare stop_color: Color;
     StopOpacity "stop-opacity" reset rare stop_opacity: f32;
     MaskType "mask-type" reset rare mask_type: MaskType;
+    FloodColor "flood-color" reset rare flood_color: Color;
+    FloodOpacity "flood-opacity" reset rare flood_opacity: f32;
+    LightingColor "lighting-color" reset rare lighting_color: Color;
     TransformBox "transform-box" reset rare transform_box: TransformBox;
     X "x" reset svg_geometry x: Lp;
     Y "y" reset svg_geometry y: Lp;
@@ -631,6 +634,7 @@ longhands! {
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;
     Quotes "quotes" inherited rare_inherited quotes: Quotes;
     PaintOrder "paint-order" inherited rare_inherited paint_order: PaintOrder;
+    ColorInterpolationFilters "color-interpolation-filters" inherited rare_inherited color_interpolation_filters: ColorInterpolationFilters;
     MarkerStart "marker-start" inherited rare_inherited marker_start: Option<TreeReference>;
     MarkerMid "marker-mid" inherited rare_inherited marker_mid: Option<TreeReference>;
     MarkerEnd "marker-end" inherited rare_inherited marker_end: Option<TreeReference>;

@@ -753,7 +753,7 @@ impl Walk<'_> {
                 ..
             } => {
                 let clip = if *escapes_clips { None } else { state.clip };
-                let grown = filter::css_output(*bounds, filter);
+                let grown = filter::css_output_of(Some(*bounds), filter).unwrap_or_default();
                 self.add(device.map_visible(&grown), clip, state.resampled);
                 fixed(self, *fixed_bounds, &|r| filter::css_output(r, filter));
             }
@@ -817,18 +817,8 @@ fn filter_reach(item: &DisplayItem, state: &State, walk: &Walk<'_>) -> Option<(u
     let DisplayItem::PushFilter { filter, .. } = item else {
         return None;
     };
-    let reach = css_reach(filter) * walk.device(state).max_scale();
+    let reach = filter::list_reach(filter, walk.device(state).max_scale());
     Some((walk.out.len(), reach))
-}
-
-/// How far the `filter` functions move ink, in CSS px of the group.
-fn css_reach(list: &[swb_style::FilterFunction]) -> f32 {
-    let out = filter::css_output(Rect::default(), list);
-    (-out.x)
-        .max(-out.y)
-        .max(out.right())
-        .max(out.bottom())
-        .max(0.0)
 }
 
 /// Grows the damage `out[start..]` of the content of a filter group by its
@@ -1014,7 +1004,7 @@ pub(crate) fn backdrops(
             }
             DisplayItem::PushFilter { filter, .. } => {
                 stack.push((matrix, grow));
-                grow += css_reach(filter) * base.multiply(&matrix).max_scale();
+                grow += filter::list_reach(filter, base.multiply(&matrix).max_scale());
             }
             DisplayItem::PushOpacity { .. }
             | DisplayItem::PushMask { .. }
@@ -1041,7 +1031,7 @@ pub(crate) fn backdrops(
                 boxes.push(Backdrop {
                     rect: base.multiply(&matrix).map_visible(rect).outset(grow),
                     reach: direct.then(|| {
-                        let ops = filter::device_ops(filter, *current_color, s);
+                        let ops = filter::device_ops(filter, *current_color, s, Point::default());
                         filter::backward_reach(&ops)
                     }),
                 });

@@ -5,8 +5,10 @@
 
 use std::sync::Arc;
 
-use swb_layout::{BoxContent, BoxFragment, GroupTransform, Point, Rect, has_rounded_corner};
-use swb_style::Visibility;
+use swb_layout::{BoxContent, BoxFragment, GroupTransform, Point, Rect, Size, has_rounded_corner};
+use swb_style::{Filter, FilterFunction, FilterGraph, Visibility};
+
+use crate::ink::Ink;
 
 use super::{Builder, DisplayItem, MaskBoxes, MaskLayer, columns, mask};
 
@@ -130,9 +132,10 @@ impl Builder<'_> {
             clip.pop
         });
         // The filter applies first, inside the clip (Filter Effects 1 §5).
-        // A `url()` and functions that change nothing paint no group.
+        // Functions that change nothing, and a `url()` without a `filter` element, paint
+        // no group.
         let filtered = b.style.has_filter();
-        let filter = filtered && self.push_filter(b);
+        let filter = filtered && self.push_filter(b, origin);
         if (opacity_item.is_some() || mask_item.is_some() || clip_pop.is_some() || filtered)
             && outer_depth == 0
         {
@@ -207,11 +210,8 @@ impl Builder<'_> {
         is_root: bool,
     ) -> bool {
         let style = &b.style;
-        let Some(list) = style.backdrop_filter.list() else {
-            return false;
-        };
         if is_root
-            || !crate::filter::paints(list)
+            || !style.has_backdrop_filter()
             || style.visibility != Visibility::Visible
             || b.content == BoxContent::GeometryOnly
         {
@@ -221,10 +221,16 @@ impl Builder<'_> {
         if !(rect.width > 0.0 && rect.height > 0.0) {
             return false;
         }
+        // The bounding box of a backdrop is the border box.
+        let border = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let Some(filter) = self.filter_functions(&style.backdrop_filter, rect, || Some(border))
+        else {
+            return false;
+        };
         let radii = columns::box_radii(b, rect);
         let rounded = has_rounded_corner(&radii);
         self.list.push(DisplayItem::BackdropFilter {
-            filter: Arc::clone(list),
+            filter,
             current_color: style.color,
             rect,
             radii: rounded.then_some(radii),
@@ -241,17 +247,45 @@ impl Builder<'_> {
         }
     }
 
+    /// The functions of `filter` for a box at `rect` (list coordinates) with the
+    /// bounding box `bbox` in the space of its border box, if they paint. The `filter`
+    /// elements of its references are placed.
+    fn filter_functions(
+        &self,
+        filter: &Filter,
+        rect: Rect,
+        bbox: impl FnOnce() -> Option<Rect>,
+    ) -> Option<Arc<[FilterFunction]>> {
+        let size = Size::new(rect.width, rect.height);
+        let functions = self.effects.filter(filter, size, bbox)?;
+        if !crate::filter::paints(&functions) {
+            return None;
+        }
+        if filter.references().next().is_none() {
+            return Some(functions);
+        }
+        let placed = functions.iter().map(|function| match function {
+            FilterFunction::Graph(graph) => FilterFunction::Graph(Arc::new(FilterGraph {
+                origin: [rect.x, rect.y],
+                snapped: true,
+                ..FilterGraph::clone(graph)
+            })),
+            other => other.clone(),
+        });
+        Some(placed.collect())
+    }
+
     /// Starts the filter group of a box if its `filter` paints. Returns
-    /// true if it did. The bounds are computed when the list is finished.
-    pub(super) fn push_filter(&mut self, b: &BoxFragment) -> bool {
-        let Some(list) = b.style.filter.list() else {
+    /// true if it did. `origin` is the parent's border-box origin. The bounds are
+    /// computed when the list is finished.
+    pub(super) fn push_filter(&mut self, b: &BoxFragment, origin: Point) -> bool {
+        let rect = b.border_rect.translate(origin);
+        let ink = || Ink::new(&self.effects, &self.ink_left).of(b);
+        let Some(filter) = self.filter_functions(&b.style.filter, rect, ink) else {
             return false;
         };
-        if !crate::filter::paints(list) {
-            return false;
-        }
         self.list.push(DisplayItem::PushFilter {
-            filter: Arc::clone(list),
+            filter,
             current_color: b.style.color,
             bounds: Rect::default(),
             fixed_bounds: None,

@@ -153,7 +153,8 @@ pub enum ColorStep {
     Opacity(f32),
 }
 
-/// The steps of a filter for a [`Backdrop`]; `None` if one of them is a shadow.
+/// The steps of a filter for a [`Backdrop`]; `None` if one of them is a shadow or a
+/// `filter` element.
 fn filter_steps(ops: &[filter::Op]) -> Option<Vec<FilterStep>> {
     let color = |step: &filter::ColorStep| match *step {
         filter::ColorStep::Linear { slope, intercept } => ColorStep::Linear { slope, intercept },
@@ -166,7 +167,7 @@ fn filter_steps(ops: &[filter::Op]) -> Option<Vec<FilterStep>> {
             filter::Op::Colors(steps) => {
                 Some(FilterStep::Colors(steps.iter().map(color).collect()))
             }
-            filter::Op::Shadow(_) => None,
+            filter::Op::Shadow(_) | filter::Op::Graph(_) => None,
         })
         .collect()
 }

@@ -36,12 +36,13 @@ use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    CompositeOperator, ComputedStyle, FillRule, LengthPercentage, MaskImage, MaskMode,
-    MixBlendMode, PointerEvents, Rgba, ShapePart, ShapeRendering, StrokeLinecap, StrokeLinejoin,
-    SvgPaint, TransformBox, VectorEffect, Visibility,
+    CompositeOperator, ComputedStyle, FillRule, FilterFunction, LengthPercentage, MaskImage,
+    MaskMode, MixBlendMode, PointerEvents, Rgba, ShapePart, ShapeRendering, StrokeLinecap,
+    StrokeLinejoin, SvgPaint, TransformBox, VectorEffect, Visibility,
 };
 
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
+use super::filter;
 use super::home::{Home, Outer};
 use super::marker::{self, Place, Vertex};
 use super::path::{self, SvgPath};
@@ -115,6 +116,10 @@ pub enum SvgDrawItem {
     PushMask(Arc<[SvgMaskLayer]>),
     /// End the innermost masked group.
     PopMask,
+    /// Start a group that `filter` changes when it ends.
+    PushFilter(Arc<SvgFilter>),
+    /// End the innermost filter group.
+    PopFilter,
     /// Fill a path.
     Fill {
         /// The path in user units.
@@ -145,6 +150,18 @@ pub enum SvgDrawItem {
     },
     /// The area of a shape that mouse events find (no pixels).
     Hit(Box<HitShape>),
+}
+
+/// The `filter` of an element.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgFilter {
+    /// The functions, with their lengths in the user space of the element. The
+    /// references are resolved.
+    pub functions: Arc<[FilterFunction]>,
+    /// The `color` of the element, for a `drop-shadow()` without a color.
+    pub color: Rgba,
+    /// From the user space to the content box.
+    pub matrix: Matrix,
 }
 
 /// The mask that one `mask` element makes for an element.
@@ -660,6 +677,7 @@ impl SvgContent {
                         layer,
                         clips,
                         masked: false,
+                        filtered: false,
                         folded,
                         context: None,
                     };
@@ -670,6 +688,7 @@ impl SvgContent {
                     }
                     if let Some(style) = &group.style {
                         open.masked = self.push_mask(style, r, pass, out);
+                        open.filtered = self.push_filter(style, r, out);
                     }
                     if let GroupKind::UseOffset(UseOffset { context: true, .. }) = group.kind
                         && let Some(style) = before
@@ -735,6 +754,21 @@ impl SvgContent {
             return false;
         }
         out.push(SvgDrawItem::PushMask(Arc::from(layers)));
+        true
+    }
+
+    /// Starts the filter group of an element with `style`; false if it has no filter.
+    fn push_filter(&self, style: &ComputedStyle, r: &Resolved, out: &mut Vec<SvgDrawItem>) -> bool {
+        let place = (r.bbox, r.viewport);
+        let filters = &self.references.filters;
+        let Some(functions) = filter::functions(&style.filter, filters, place, true) else {
+            return false;
+        };
+        out.push(SvgDrawItem::PushFilter(Arc::new(SvgFilter {
+            functions,
+            color: style.color,
+            matrix: r.total,
+        })));
         true
     }
 
@@ -821,7 +855,9 @@ impl SvgContent {
             Some(text) => text.hit.as_ref(),
             None => geometry.path.as_ref(),
         };
-        if hit_path.is_none() && !shape.markers.draws {
+        // A filter can draw without a source.
+        let has_filter = style.has_filter();
+        if hit_path.is_none() && !shape.markers.draws && !has_filter {
             return;
         }
         if let (Some(node), Some(path)) = (shape.node.or(shape.hit), hit_path) {
@@ -841,6 +877,7 @@ impl SvgContent {
         let two = opacity < 1.0
             && (geometry.text.is_some()
                 || shape.markers.draws
+                || style.has_filter()
                 || self.paints(&style.fill, style, style.fill_opacity)
                     && self.paints(&style.stroke, style, style.stroke_opacity)
                     && stroke_style(style, viewport).is_some());
@@ -860,14 +897,18 @@ impl SvgContent {
         if parts.is_empty() && shape.markers.draws {
             self.draw_markers(shape, r, paint_opacity, pass, &mut inner);
         }
-        if inner.is_empty() {
+        if inner.is_empty() && !has_filter {
             return;
         }
         if layer {
             out.push(SvgDrawItem::PushOpacity(opacity, blend));
         }
         let masked = self.push_mask(style, r, pass, out);
+        let filtered = self.push_filter(style, r, out);
         out.append(&mut inner);
+        if filtered {
+            out.push(SvgDrawItem::PopFilter);
+        }
         if masked {
             out.push(SvgDrawItem::PopMask);
         }
@@ -1101,6 +1142,7 @@ struct OpenGroup {
     layer: bool,
     clips: usize,
     masked: bool,
+    filtered: bool,
     /// The opacity that applied to the paints before it.
     folded: f32,
     /// The context paints around it, if it has its own.
@@ -1114,6 +1156,9 @@ impl OpenGroup {
     fn end(self, pass: &mut Pass, out: &mut Vec<SvgDrawItem>) {
         if let Some(AroundPaints(context)) = self.context {
             pass.context = context;
+        }
+        if self.filtered {
+            out.push(SvgDrawItem::PopFilter);
         }
         if self.masked {
             out.push(SvgDrawItem::PopMask);

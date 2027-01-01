@@ -54,23 +54,18 @@ const NO_VALUE: &[(&str, &str)] = &[
     ("-webkit-rtl-ordering", "Chromium only"),
     ("-webkit-text-decorations-in-effect", "Chromium only"),
     ("-webkit-user-modify", "Chromium only"),
-    (
-        "flood-",
-        "SVG: swb reads the properties from the elements when it draws them",
-    ),
-    ("lighting-color", "SVG, as `flood-`"),
-    ("color-interpolation", "SVG, as `flood-`"),
-    ("color-rendering", "SVG, as `flood-`"),
-    ("buffered-rendering", "SVG, as `flood-`"),
-    ("alignment-baseline", "SVG, as `flood-`"),
-    ("baseline-shift", "SVG, as `flood-`"),
+    ("color-interpolation", "SVG: no effect in swb"),
+    ("color-rendering", "SVG: no effect in swb"),
+    ("buffered-rendering", "SVG: no effect in swb"),
+    ("alignment-baseline", "SVG: no effect in swb"),
+    ("baseline-shift", "SVG: no effect in swb"),
 ];
 
 /// True if `name` is in [`NO_VALUE`]: a prefix, or a whole name for the
 /// short ones.
 fn has_no_value(name: &str) -> bool {
     NO_VALUE.iter().any(|(prefix, _)| {
-        if prefix.len() <= 2 {
+        if prefix.len() <= 2 || *prefix == "color-interpolation" {
             name == *prefix
         } else {
             name.starts_with(prefix)

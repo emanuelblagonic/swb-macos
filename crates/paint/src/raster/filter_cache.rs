@@ -183,10 +183,16 @@ impl FilterCache {
         }
         let hash = hash_pixels(data, self.seed);
         // The steps go into the fingerprint as their text (a few bytes):
-        // the same pixels with other steps are another result.
+        // the same pixels with other steps are another result. Those of a `filter`
+        // element can have many numbers, which `same` compares.
         let mut h = std::collections::hash_map::DefaultHasher::new();
         h.write_u64(hash[0]);
-        h.write(format!("{ops:?}").as_bytes());
+        for op in ops {
+            match op {
+                Op::Graph(graph) => graph.hash_roughly(&mut h),
+                op => h.write(format!("{op:?}").as_bytes()),
+            }
+        }
         Some(FilterKey {
             ops: ops.to_vec(),
             size: (width, height),

@@ -440,7 +440,7 @@ mod item7_smil {
     //! `getScreenCTM()`, the animation of `class`, `href` and `viewBox`, the `x` lists of text,
     //! paint servers); inside the list of the item: the computed value of a `currentColor` mix is
     //! `color(srgb ...)` in Chromium and `rgb(...)` in swb, a color at an exact
-    //! half of an 8-bit step (Chromium's floats), `inherit` as a color, `flood-color`, geometry
+    //! half of an 8-bit step (Chromium's floats), `inherit` as a color, geometry
     //! as CSS properties (`rect { width: 50px !important }`) and the `to` value under an author
     //! style rule.
     //!

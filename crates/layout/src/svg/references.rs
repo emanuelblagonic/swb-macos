@@ -1,5 +1,5 @@
-//! What `fill`, `stroke` and `mask` of inline SVG refer to with `url(#id)`
-//! (ADR 0194): the paint servers `linearGradient`, `radialGradient` and
+//! What `fill`, `stroke`, `mask`, the markers and `filter` of inline SVG refer to with
+//! `url(#id)` (ADR 0194; the filters are read in `filter.rs`): the paint servers `linearGradient`, `radialGradient` and
 //! `pattern` (SVG 2 §14, <https://svgwg.org/svg2-draft/pservers.html>) and the
 //! `mask` elements (CSS Masking 1 §8,
 //! <https://drafts.fxtf.org/css-masking/#svg-masks>).
@@ -50,6 +50,7 @@ use swb_style::{
 
 use super::clip::SameClips;
 use super::draw::{Viewport, with_alpha};
+use super::filter::{Filters, filter_ids};
 use super::home::Home;
 use super::marker::MarkerDef;
 use super::viewport::{
@@ -81,9 +82,10 @@ pub(super) struct References {
     /// By the `id`.
     pub(super) masks: BTreeMap<TreeReference, Option<Arc<MaskDef>>>,
     pub(super) markers: BTreeMap<TreeReference, Option<Arc<MarkerDef>>>,
+    pub(super) filters: Filters,
     /// The groups and shapes that the masks (each use), the markers (each
     /// vertex) and the patterns (once) add when the content is drawn, with those
-    /// of their own references.
+    /// of their own references, and the steps of the filters (each use).
     cost: usize,
 }
 
@@ -98,6 +100,12 @@ impl References {
         paint(&style.fill)
             && paint(&style.stroke)
             && mask_ids(style).all(|id| self.masks.contains_key(id))
+            && filter_ids(style).all(|id| self.filters.contains_key(id))
+    }
+
+    /// The styles of the filter primitives.
+    pub(super) fn filter_styles(&self) -> impl Iterator<Item = &Arc<ComputedStyle>> {
+        self.filters.values().flatten().flat_map(|f| f.styles())
     }
 
     /// The paint servers.
@@ -240,9 +248,9 @@ pub(super) struct Pattern {
     content: Arc<SvgContent>,
 }
 
-/// The `x`, `y`, `width` and `height` of a pattern or a mask.
+/// The `x`, `y`, `width` and `height` of a pattern, a mask or a filter.
 #[derive(Debug, PartialEq)]
-struct Area {
+pub(super) struct Area {
     /// True if they are fractions of the bounding box.
     units_bbox: bool,
     x: LengthPercentage,
@@ -425,9 +433,15 @@ const UNIT: Viewport = Viewport {
 };
 
 impl Area {
+    /// True if the width and the height are above 0.
+    pub(super) fn is_positive(&self, viewport: Viewport) -> bool {
+        let v = if self.units_bbox { UNIT } else { viewport };
+        self.width.resolve(v.width) > 0.0 && self.height.resolve(v.height) > 0.0
+    }
+
     /// The rectangle in the user space of `target`; `None` for fractions of
     /// a bounding box without an area.
-    fn resolve(&self, target: &Target) -> Option<Rect> {
+    pub(super) fn resolve(&self, target: &Target) -> Option<Rect> {
         let resolve = |v: Viewport| {
             let length = |l: &LengthPercentage, basis: f32| clamp_length(l.resolve(basis));
             Rect::new(
@@ -666,6 +680,17 @@ impl<'a> Templates<'a> {
         }
     }
 
+    /// The region of a filter. A negative size stays: the filter has no region.
+    pub(super) fn filter_area(&self) -> Area {
+        Area {
+            units_bbox: self.attr("", "filterUnits") != Some("userSpaceOnUse"),
+            x: self.length("", "x", -0.1),
+            y: self.length("", "y", -0.1),
+            width: self.length("", "width", 1.2),
+            height: self.length("", "height", 1.2),
+        }
+    }
+
     /// The matrix of the transform attribute `name`: the identity for a
     /// missing or an invalid one.
     fn transform(&self, name: &str) -> Matrix {
@@ -738,10 +763,11 @@ impl Builder<'_> {
         }
     }
 
-    /// Reads the `mask` elements that `style` of an SVG element refers to, and
-    /// takes them from the budget. Past the limits, the `<svg>` is drawn without
-    /// the mask.
-    pub(super) fn mask_references(&mut self, style: &ComputedStyle) {
+    /// Reads the `mask` and `filter` elements that `style` of an SVG element refers to,
+    /// and takes them from the budget. Past the limits, the `<svg>` is drawn without
+    /// them.
+    pub(super) fn effect_references(&mut self, style: &ComputedStyle) {
+        self.filter_references(style);
         self.read_masks(style);
         for id in mask_ids(style) {
             if let Some(Some(def)) = self.references.masks.get(id).cloned()
@@ -756,6 +782,13 @@ impl Builder<'_> {
     /// is not enough left.
     fn take_content(&mut self, content: &SvgContent) -> bool {
         self.take_contents(content, 1)
+    }
+
+    /// Takes `steps` more steps of filters from the budget; false if there are not
+    /// enough left.
+    pub(super) fn take_steps(&mut self, steps: usize) -> bool {
+        self.references.cost = self.references.cost.saturating_add(steps);
+        self.budget.take_copies(steps)
     }
 
     /// Takes `count` more drawings of `content` from the budget; false if
@@ -1043,12 +1076,17 @@ impl SameClips {
             servers,
             masks,
             markers,
+            filters,
             cost,
         } = new;
         *cost == old.cost
             && servers.len() == old.servers.len()
             && masks.len() == old.masks.len()
             && markers.len() == old.markers.len()
+            && filters.len() == old.filters.len()
+            && (filters.iter().zip(&old.filters)).all(|(new, old)| {
+                new.0 == old.0 && self.same_filter(new.1.as_ref(), old.1.as_ref())
+            })
             && (markers.iter().zip(&old.markers)).all(|(new, old)| {
                 new.0 == old.0 && self.same_marker(new.1.as_ref(), old.1.as_ref())
             })

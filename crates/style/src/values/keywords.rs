@@ -1553,6 +1553,18 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// `color-interpolation-filters` (Filter Effects 1 §10,
+    /// <https://drafts.fxtf.org/filter-effects-1/#propdef-color-interpolation-filters>):
+    /// the color space of a filter primitive.
+    ColorInterpolationFilters {
+        LinearRgb = "linearrgb",
+        Srgb = "srgb",
+        Auto = "auto",
+    }
+    default LinearRgb
+}
+
+keyword_enum! {
     /// `transform-box` (CSS Transforms 1 §8,
     /// <https://drafts.csswg.org/css-transforms-1/#transform-box>): the reference box of the
     /// transform of an element inside inline SVG. The other boxes of an element without a CSS

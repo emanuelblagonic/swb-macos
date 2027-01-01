@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: the filter element
+
+- `filter: url(#a)` works, on SVG elements and on boxes of HTML, with all primitives but `feImage` (ADR 0215). The functions of `filter` act on SVG elements too, which they never did.
+- The measurements came first this time: 248 drawings in Chrome 159 before the code was finished. Some of them changed the design: the box that a filter on HTML refers to is not the border box but
+  everything that the box paints, and a filter in a hidden `<svg>` loses its floods and lights.
+- Each primitive makes a picture of its own, with 8 bits per channel. That is slower than one pass but gives the same rounding as Chrome.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 8979 passed and one failed. It counts the CSS properties,
+  and there are four new ones (`flood-color`, `flood-opacity`, `lighting-color`, `color-interpolation-filters`); the
+  count is corrected and the test passes. On Linux the tests did not run.
+
 ## 2027-01-01: the original's M29 merged
 
 - The 8 commits of senko/swb up to 5fa4f574 are in: multi-column layout and faster checks (ADR 0078, ADR 0079). The columns began in this port (ADR 0177) and were measured

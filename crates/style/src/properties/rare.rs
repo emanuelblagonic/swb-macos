@@ -38,11 +38,11 @@ use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
-    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
-    ForcedColorAdjust, Image, LengthContext, MaskType, MixBlendMode, PaintOrder, PrintColorAdjust,
-    Quotes, Rgba, ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
-    SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformBox, TransformStyle,
-    TreeReference,
+    BreakBetween, BreakInside, Color, ColorInterpolationFilters, ColumnFill, ColumnSpan,
+    FontKerning, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MaskType,
+    MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, Rgba, ScrollBehavior, ScrollbarGutter,
+    SliceEdge, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
+    TextRendering, TransformBox, TransformStyle, TreeReference,
 };
 
 /// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
@@ -125,6 +125,12 @@ pub struct RareStyle {
     pub stop_opacity: f32,
     /// `mask-type` of an SVG `<mask>` element (CSS Masking 1 §8.4).
     pub mask_type: MaskType,
+    /// `flood-color` of a filter primitive (Filter Effects 1 §9.9).
+    pub flood_color: Color,
+    /// `flood-opacity`, 0 to 1.
+    pub flood_opacity: f32,
+    /// `lighting-color` of a filter primitive (Filter Effects 1 §11.3).
+    pub lighting_color: Color,
     /// `transform-box`: only elements inside inline SVG use it.
     pub transform_box: TransformBox,
 }
@@ -163,6 +169,9 @@ impl Default for RareStyle {
             stop_color: Color::Rgba(Rgba::BLACK),
             stop_opacity: 1.0,
             mask_type: MaskType::default(),
+            flood_color: Color::Rgba(Rgba::BLACK),
+            flood_opacity: 1.0,
+            lighting_color: Color::Rgba(Rgba::WHITE),
             transform_box: TransformBox::default(),
         }
     }
@@ -181,6 +190,8 @@ pub struct RareInherited {
     pub quotes: Quotes,
     /// `paint-order`.
     pub paint_order: PaintOrder,
+    /// `color-interpolation-filters` of a filter primitive.
+    pub color_interpolation_filters: ColorInterpolationFilters,
     /// `marker-start`: the marker at the first vertex of a shape of inline SVG; `None` is
     /// `none` (SVG 2 §13.7.2, ADR 0213).
     pub marker_start: Option<TreeReference>,
@@ -219,6 +230,7 @@ impl Default for RareInherited {
             text_align_last: TextAlignLast::default(),
             quotes: Quotes::default(),
             paint_order: PaintOrder::default(),
+            color_interpolation_filters: ColorInterpolationFilters::default(),
             marker_start: None,
             marker_mid: None,
             marker_end: None,
@@ -316,6 +328,9 @@ pub(crate) fn parse_longhand(
         L::ViewTimelineInset => V::ViewTimelineInset(timelines::parse_insets(p)?),
         L::TimelineScope => V::TimelineScope(timelines::parse_scope(p)?),
         L::StopColor => V::StopColor(parse_color(p)?),
+        L::FloodColor => V::FloodColor(parse_color(p)?),
+        L::FloodOpacity => V::FloodOpacity(super::svg::parse_alpha(p)?),
+        L::LightingColor => V::LightingColor(parse_color(p)?),
         L::StopOpacity => V::StopOpacity(super::svg::parse_alpha(p)?),
         L::MaskType => V::MaskType(keyword(p, MaskType::from_ident)?),
         L::TransformBox => V::TransformBox(keyword(p, TransformBox::from_ident)?),
@@ -334,6 +349,9 @@ pub(crate) fn parse_longhand(
         L::TextAlignLast => V::TextAlignLast(keyword(p, TextAlignLast::from_ident)?),
         L::Quotes => V::Quotes(parse_quotes(p)?),
         L::PaintOrder => V::PaintOrder(parse_paint_order(p)?),
+        L::ColorInterpolationFilters => {
+            V::ColorInterpolationFilters(keyword(p, ColorInterpolationFilters::from_ident)?)
+        }
         L::MarkerStart => V::MarkerStart(super::svg::parse_marker(p)?),
         L::MarkerMid => V::MarkerMid(super::svg::parse_marker(p)?),
         L::MarkerEnd => V::MarkerEnd(super::svg::parse_marker(p)?),
@@ -407,6 +425,9 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         }),
         V::TimelineScope(v) => update(&mut s.rare, |r| r.timeline_scope = Arc::clone(v)),
         V::StopColor(v) => update(&mut s.rare, |r| r.stop_color = *v),
+        V::FloodColor(v) => update(&mut s.rare, |r| r.flood_color = *v),
+        V::FloodOpacity(v) => update(&mut s.rare, |r| r.flood_opacity = v.clamp(0.0, 1.0)),
+        V::LightingColor(v) => update(&mut s.rare, |r| r.lighting_color = *v),
         V::StopOpacity(v) => update(&mut s.rare, |r| r.stop_opacity = v.clamp(0.0, 1.0)),
         V::MaskType(v) => update(&mut s.rare, |r| r.mask_type = *v),
         V::TransformBox(v) => update(&mut s.rare, |r| r.transform_box = *v),
@@ -427,6 +448,11 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
         V::Quotes(v) => update(&mut s.rare_inherited, |r| r.quotes = v.clone()),
         V::PaintOrder(v) => update(&mut s.rare_inherited, |r| r.paint_order = *v),
+        V::ColorInterpolationFilters(v) => {
+            update(&mut s.rare_inherited, |r| {
+                r.color_interpolation_filters = *v;
+            });
+        }
         V::MarkerStart(v) => update(&mut s.rare_inherited, |r| r.marker_start.clone_from(v)),
         V::MarkerMid(v) => update(&mut s.rare_inherited, |r| r.marker_mid.clone_from(v)),
         V::MarkerEnd(v) => update(&mut s.rare_inherited, |r| r.marker_end.clone_from(v)),
@@ -508,6 +534,9 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::ViewTimelineInset => timelines::insets_text(&r.view_timeline_inset),
         L::TimelineScope => timelines::scope_text(&r.timeline_scope),
         L::StopColor => color(r.stop_color),
+        L::FloodColor => color(r.flood_color),
+        L::FloodOpacity => format_number(f64::from(r.flood_opacity)),
+        L::LightingColor => color(r.lighting_color),
         L::StopOpacity => format_number(f64::from(r.stop_opacity)),
         L::MaskType => r.mask_type.as_str().to_owned(),
         L::TransformBox => r.transform_box.as_str().to_owned(),
@@ -527,6 +556,7 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::TextAlignLast => i.text_align_last.as_str().to_owned(),
         L::Quotes => quotes_text(&i.quotes),
         L::PaintOrder => i.paint_order.as_str().to_owned(),
+        L::ColorInterpolationFilters => i.color_interpolation_filters.as_str().to_owned(),
         L::MarkerStart => marker(&i.marker_start),
         L::MarkerMid => marker(&i.marker_mid),
         L::MarkerEnd => marker(&i.marker_end),

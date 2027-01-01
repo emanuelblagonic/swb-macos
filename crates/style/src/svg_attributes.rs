@@ -14,8 +14,9 @@
 //! `shape-rendering`, the text properties (`font-family`, `font-size`,
 //! `font-style`, `font-weight`, `font-stretch`, `letter-spacing`,
 //! `word-spacing`, `text-anchor`, `dominant-baseline`), `vector-effect`,
-//! `color`, `overflow`, `mask`, `mask-type`, `stop-color`, `stop-opacity`,
-//! `marker-*`, `paint-order`, `transform-origin` and some more text and image properties
+//! `color`, `overflow`, `mask`, `mask-type`, `filter`, `flood-color`,
+//! `flood-opacity`, `lighting-color`, `color-interpolation-filters`, `stop-color`,
+//! `stop-opacity`, `marker-*`, `paint-order`, `transform-origin` and some more text and image properties
 //! ([`PROPERTY_ATTRIBUTES`]), `transform` (in the SVG syntax of
 //! the attribute, parsed by `svgtypes`), `width` and `height` of
 //! `svg` elements, and the geometry attributes (`x`, `r`, `width`, ...) of the elements that
@@ -47,6 +48,7 @@ const PROPERTY_ATTRIBUTES: &[&str] = &[
     "clip-path",
     "clip-rule",
     "color",
+    "color-interpolation-filters",
     "cursor",
     "direction",
     "display",
@@ -54,12 +56,16 @@ const PROPERTY_ATTRIBUTES: &[&str] = &[
     "fill",
     "fill-opacity",
     "fill-rule",
+    "filter",
+    "flood-color",
+    "flood-opacity",
     "font-family",
     "font-stretch",
     "font-style",
     "font-variant",
     "font-weight",
     "image-rendering",
+    "lighting-color",
     "marker-end",
     "marker-mid",
     "marker-start",
