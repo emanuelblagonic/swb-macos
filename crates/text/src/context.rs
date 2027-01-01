@@ -672,9 +672,14 @@ impl FontContext {
         let desc = &self.faces[face].desc;
         let face_style = desc.style;
         let static_weight = desc.weight.map_or(400.0, |w| w.0);
+        let system_bold = desc.system_bold;
         let (weight, wght) = self.instance_weight(face, query.clamped_weight(), static_weight);
         let synthesis = Synthesis {
-            bold: matching::synthesize_bold_fallback(query.clamped_weight(), weight),
+            bold: matching::synthesize_bold_fallback(
+                query.clamped_weight(),
+                weight,
+                system_bold.map(|bold| bold || wght.is_some()),
+            ),
             oblique: matching::synthesize_oblique(query.style, face_style),
         };
         let custom = self.intern_variation_set(query.variations);
@@ -951,7 +956,12 @@ impl FontContext {
             let static_weight = self.faces[face].desc.weight.map_or(loaded.weight, |w| w.0);
             let (weight, wght) = self.instance_weight(face, desired.weight, static_weight);
             let synthesis = Synthesis {
-                bold: matching::synthesize_bold(desired.weight, weight),
+                bold: matching::synthesize_bold(
+                    desired.weight,
+                    weight,
+                    // A font with a weight axis is not emboldened, however far the axis goes.
+                    (self.faces[face].desc.system_bold).map(|bold| bold || wght.is_some()),
+                ),
                 oblique: matching::synthesize_oblique(desired.style, self.faces[face].desc.style),
             };
             let opsz = self.optical_size(face, query);

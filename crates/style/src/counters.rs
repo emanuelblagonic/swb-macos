@@ -104,12 +104,10 @@ use log::warn;
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_integer};
 
 use crate::ComputedStyle;
-use crate::counter_style::counter_text;
+use crate::counter_style::{CounterStyles, ListStyleType};
 use crate::element_kinds;
 use crate::style_map::{PseudoKind, StyleMap};
-use crate::values::{
-    Content, ContentItem, CounterList, Display, ListStyleType, QuoteKind, QuoteLang,
-};
+use crate::values::{Content, ContentItem, CounterList, Display, QuoteKind, QuoteLang};
 
 /// The maximum length in bytes of the text of all `counter()` and
 /// `counters()` items of a document (a `counters()` with a long separator
@@ -148,7 +146,7 @@ pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) -> bool {
     };
     let mut pass = Pass {
         doc,
-        counters: Counters::new(),
+        counters: Counters::new(Arc::clone(map.counter_styles())),
         lists: Lists::default(),
     };
     // The root element has depth 1; the document is depth 0.
@@ -469,6 +467,8 @@ struct Counters {
     quotes: u32,
     /// True once a quotation mark got another level or language.
     quotes_changed: bool,
+    /// The `@counter-style` rules of the document.
+    styles: Arc<CounterStyles>,
     /// The `lang` attributes of the open elements: the depth of the element and the marks
     /// of its language (the innermost last).
     langs: Vec<(usize, QuoteLang)>,
@@ -484,7 +484,7 @@ struct CachedDirectives {
 }
 
 impl Counters {
-    fn new() -> Self {
+    fn new(styles: Arc<CounterStyles>) -> Self {
         let mut counters = Counters {
             names: HashMap::new(),
             stacks: Vec::new(),
@@ -496,6 +496,7 @@ impl Counters {
             wrote_text: false,
             quotes: 0,
             quotes_changed: false,
+            styles,
             langs: Vec::new(),
         };
         let index = counters.intern(&Arc::from(LIST_ITEM));
@@ -717,7 +718,7 @@ impl Counters {
                     style,
                 } => {
                     let text = run.get_or_insert_default();
-                    self.push_text(text, name, separator.as_deref(), *style);
+                    self.push_text(text, name, separator.as_deref(), style);
                 }
                 other => {
                     resolved.extend(run.take().map(|t| ContentItem::String(Arc::from(t))));
@@ -737,7 +738,7 @@ impl Counters {
         out: &mut String,
         name: &str,
         separator: Option<&str>,
-        style: ListStyleType,
+        style: &ListStyleType,
     ) {
         const ZERO: &[Entry] = &[Entry {
             value: 0,
@@ -764,7 +765,7 @@ impl Counters {
             if i > 0 {
                 out.push_str(separator.unwrap_or_default());
             }
-            counter_text(style, entry.value, out);
+            self.styles.counter_text(style, entry.value, out);
             // Each value costs at least one byte, so that values without
             // text (`counters(c, "", none)`) are limited too.
             let cost = (out.len() - start).max(1);

@@ -94,6 +94,7 @@ CSSScopeRule:dwc
 CSSStartingStyleRule:dwc
 CSSFontFaceRule:dwc
 CSSKeyframesRule:dwc
+CSSCounterStyleRule:dwc
 CSSPropertyRule:dwc
 DOMParser:dwc
 XMLSerializer:dwc

@@ -8,7 +8,7 @@
 use swb_css::{ComponentValue, Parser, trim_whitespace};
 
 use super::props::Ser;
-use super::value::{Style, serialize, split_commas};
+use super::value::{Style, counter_style, serialize, split_commas};
 use crate::parse::color::parse_color;
 use crate::properties::inert::declared_text as declared;
 
@@ -57,6 +57,7 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
         }),
         Ser::AspectRatio => aspect_ratio(tokens),
         Ser::Counter(default) => counter(tokens, default),
+        Ser::CounterStyle => counter_style(tokens),
         Ser::FontFeatures => per_layer(tokens, font_feature),
         Ser::BorderImageSides => {
             let mut w = words(tokens, Style::PLAIN);

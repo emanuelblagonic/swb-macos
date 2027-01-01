@@ -17,6 +17,7 @@ use super::specified::{
     SpecifiedPosition, SpecifiedSize, SpecifiedTextAlign, SpecifiedVerticalAlign,
 };
 use super::{clip_path, effects, filter, svg, tab_size, transform};
+use crate::counter_style::{ListStyleType, Symbols};
 use crate::font_settings::{parse_feature_settings, parse_variation_settings};
 use crate::parse::color::parse_color;
 use crate::parse::grid;
@@ -33,11 +34,11 @@ use crate::values::{
     Display, DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection, FlexWrap, Float,
     FontFamily, FontSizeKeyword, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
     FontVariantNumeric, GenericFamily, Hyphens, ImageRendering, Interactivity, InterpolateSize,
-    Isolation, Length, LineBreak, ListStylePosition, ListStyleType, MixBlendMode, ObjectFit,
-    OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior,
-    PointerEvents, Position, QuoteKind, Resize, ScrollbarWidth, ShapeRendering, SizeKeyword,
-    SpaceCollapse, SpecifiedLengthPercentage as Lp, StrokeLinecap, StrokeLinejoin, TableLayout,
-    TextAlign, TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextSizeAdjust,
+    Isolation, Length, LineBreak, ListStylePosition, MixBlendMode, ObjectFit, OutlineStyle,
+    Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position,
+    QuoteKind, Resize, ScrollbarWidth, ShapeRendering, SizeKeyword, SpaceCollapse,
+    SpecifiedLengthPercentage as Lp, StrokeLinecap, StrokeLinejoin, TableLayout, TextAlign,
+    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextSizeAdjust,
     TextTransform, TextWrapStyle, UnicodeBidi, UserSelect, VectorEffect, VerticalAlignKeyword,
     Visibility, WordBreak, ZIndex,
 };
@@ -470,7 +471,7 @@ pub(crate) fn parse_font_family(p: &mut Parser<'_>) -> ParseResult<Arc<[FontFami
 
 /// True for the identifiers that cannot be a family or counter style
 /// name: the CSS-wide keywords and `default`.
-fn is_reserved_ident(ident: &str) -> bool {
+pub(crate) fn is_reserved_ident(ident: &str) -> bool {
     CssWideKeyword::from_ident(ident).is_some() || ident.eq_ignore_ascii_case("default")
 }
 
@@ -747,26 +748,37 @@ fn parse_pointer_events(p: &mut Parser<'_>) -> ParseResult<PointerEvents> {
 
 // ----- Lists and generated content -----
 
-/// `list-style-type`: a counter style name or a string. Unknown counter
-/// style names compute to `decimal` (CSS Counter Styles 3, section 3.1);
-/// strings and `symbols()` are not supported and compute to `none`.
+/// `list-style-type`: a counter style, a string or `none`.
+/// <https://www.w3.org/TR/css-lists-3/#text-markers>
 pub(crate) fn parse_list_style_type(p: &mut Parser<'_>) -> ParseResult<ListStyleType> {
-    if p.expect_string().is_ok() || p.expect_function_matching("symbols").is_ok() {
-        return Ok(ListStyleType::None);
+    if let Ok(text) = p.expect_string() {
+        return Ok(ListStyleType::String(Arc::from(text)));
     }
-    parse_counter_style_name(p)
+    parse_counter_style(p)
 }
 
-/// A `<counter-style-name>`: unknown names compute to `decimal`.
-fn parse_counter_style_name(p: &mut Parser<'_>) -> ParseResult<ListStyleType> {
-    let ident = p.expect_ident()?;
-    if let Some(t) = ListStyleType::from_ident(ident) {
-        return Ok(t);
+/// A `<counter-style>` (the name of a style, which need not exist, or `symbols()`), or
+/// `none`.
+/// <https://www.w3.org/TR/css-counter-styles-3/#typedef-counter-style>
+fn parse_counter_style(p: &mut Parser<'_>) -> ParseResult<ListStyleType> {
+    if let Ok(mut args) = p.expect_function_matching("symbols") {
+        let system = args.expect_ident().ok();
+        let mut symbols = Vec::new();
+        while !args.is_exhausted() {
+            symbols.push(args.expect_string()?);
+        }
+        return Symbols::new(system, &symbols)
+            .map(|symbols| ListStyleType::Symbols(Arc::new(symbols)))
+            .ok_or(ParseError::Invalid);
     }
+    let ident = p.expect_ident()?;
     if is_reserved_ident(ident) {
         return Err(ParseError::Invalid);
     }
-    Ok(ListStyleType::Decimal)
+    if ident.eq_ignore_ascii_case("none") {
+        return Ok(ListStyleType::None);
+    }
+    Ok(ListStyleType::from_name(ident))
 }
 
 /// The maximum number of counters in one `counter-reset`,
@@ -862,8 +874,7 @@ fn parse_content_function(p: &mut Parser<'_>) -> ParseResult<SpecifiedContentIte
         }
         // https://www.w3.org/TR/css-lists-3/#counter-functions. The name is
         // a `<custom-ident>` (Chromium also accepts `none` here). The style
-        // is a counter style name: strings and `symbols()` are invalid, as
-        // in Chromium 148.
+        // is a counter style: a string is invalid, as in Chromium 159.
         "counter" | "counters" => {
             let counter = args.expect_ident()?;
             if is_reserved_ident(counter) {
@@ -876,7 +887,7 @@ fn parse_content_function(p: &mut Parser<'_>) -> ParseResult<SpecifiedContentIte
                 None
             };
             let style = if args.expect_comma().is_ok() {
-                parse_counter_style_name(&mut args)?
+                parse_counter_style(&mut args)?
             } else {
                 ListStyleType::Decimal
             };

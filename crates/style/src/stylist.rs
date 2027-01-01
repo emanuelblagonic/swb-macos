@@ -69,6 +69,7 @@ use crate::at_scope::{
 };
 use crate::bloom::{AncestorFilter, MAX_ANCESTOR_HASHES, ancestor_hashes};
 use crate::container::Containers;
+use crate::counter_style::{CounterStyleRule, CounterStyles};
 use crate::cssom::sheet::{Hold, RuleKind, RuleRef, StyleSheet};
 use crate::element::DomElement;
 use crate::font_face::FontFace;
@@ -78,8 +79,8 @@ use crate::parse::ParserContext;
 use crate::properties::{DeclarationBlock, is_supported};
 use crate::registered::{LastRegistry, Registration, Registry};
 use crate::style_map::PseudoKind;
-use parts::Part;
 pub use parts::SheetPart;
+use parts::{CounterStyleEntry, Part};
 pub(crate) use update::ChangedRules;
 pub use update::{RuleChanges, SheetsUpdate};
 
@@ -1110,6 +1111,9 @@ impl Stylist {
                     self.enter_import(import, scope);
                 }
                 CssRule::Keyframes(k) => self.add_keyframes(k, cx, scope),
+                CssRule::CounterStyle(rule) => {
+                    self.add_counter_style(Arc::new(CounterStyleRule::new(rule)), scope);
+                }
                 CssRule::Container(c) => {
                     let inner = Scope {
                         container: Some(self.push_container(&c.condition, scope.container)),
@@ -1402,6 +1406,7 @@ impl Stylist {
                     }
                 }
                 RuleKind::Keyframes(k) => self.add_keyframes(k, cx, scope),
+                RuleKind::CounterStyle(rule) => self.add_counter_style(Arc::clone(rule), scope),
                 RuleKind::Container { condition, rules } => {
                     let inner = Scope {
                         container: Some(self.push_container(condition, scope.container)),
@@ -1441,6 +1446,36 @@ impl Stylist {
             layer: scope.layer,
             media: scope.media,
         });
+    }
+
+    /// Adds an `@counter-style` rule. Rules in a shadow tree's sheet are ignored. A rule inside
+    /// `@container` counts whatever the condition (Chrome 159), like `@keyframes`.
+    fn add_counter_style(&mut self, rule: Arc<CounterStyleRule>, scope: Scope) {
+        if self.scoped {
+            trace!("ignored @counter-style in a shadow tree");
+            return;
+        }
+        self.part.counter_styles.push(CounterStyleEntry {
+            rule,
+            layer: scope.layer,
+            media: scope.media,
+        });
+    }
+
+    /// The counter styles of the rules that apply for the evaluated `@media` conditions
+    /// `media` and the layer ranks `ranks` ([`Stylist::evaluate_media`],
+    /// [`Stylist::layer_ranks`]): of two rules with one name, that of the higher layer counts,
+    /// then the later one.
+    pub(crate) fn counter_styles(&self, media: &[bool], ranks: &[u32]) -> Arc<CounterStyles> {
+        let entries = self.parts.iter().flat_map(|part| &part.counter_styles);
+        let mut entries: Vec<&CounterStyleEntry> = entries
+            .filter(|e| {
+                e.media
+                    .is_none_or(|c| media.get(c as usize).copied().unwrap_or(false))
+            })
+            .collect();
+        entries.sort_by_key(|e| ranks.get(e.layer as usize).copied().unwrap_or(0));
+        Arc::new(CounterStyles::new(entries.into_iter().map(|e| &e.rule)))
     }
 
     /// The keyframe set of the animation name `name` for the evaluated

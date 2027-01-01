@@ -9,9 +9,9 @@ use swb_dom::NodeId;
 use crate::ComputedStyle;
 use crate::container::ContainerLog;
 use crate::content::content_text;
-use crate::counter_style::marker_text;
+use crate::counter_style::{CounterStyles, ListStyleType};
 use crate::custom::{CustomPool, CustomProperties};
-use crate::values::{Content, Image, ListStyleType, MaskImage};
+use crate::values::{Content, Image, MaskImage};
 
 /// A pseudo-element that generates a box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,6 +93,8 @@ pub struct StyleMap {
     pseudos: HashMap<NodeId, PseudoStyles>,
     /// The ordinal value of each list item (see `counters.rs`).
     ordinals: HashMap<NodeId, i32>,
+    /// The `@counter-style` rules of the document, which the markers of list items use.
+    counter_styles: Arc<CounterStyles>,
     /// The instance trees of SVG `use` elements (`use_instances.rs`).
     instances: Vec<UseInstance>,
     /// The instances of the `use` elements of the document tree and of the shadow
@@ -203,6 +205,7 @@ impl StyleMap {
             elements: vec![None; node_count],
             pseudos: HashMap::new(),
             ordinals: HashMap::new(),
+            counter_styles: Arc::default(),
             instances: Vec::new(),
             root_uses: HashMap::new(),
             container_log: ContainerLog::default(),
@@ -428,6 +431,9 @@ impl StyleMap {
         if self.ordinals != other.ordinals {
             return Some("the ordinals".to_owned());
         }
+        if !self.same_counter_styles(other) {
+            return Some("the counter styles".to_owned());
+        }
         if !self.same_instances(&other.instances, &other.root_uses) {
             return Some(self.instance_difference(other));
         }
@@ -535,8 +541,13 @@ impl StyleMap {
     /// if `id` is not a list item (also a replaced element or form control
     /// with `display: list-item`) or if the marker has no box:
     /// `content: none`, or `content: normal` with `list-style-type: none`
-    /// and no `list-style-image`.
-    pub fn list_marker_text(&self, id: NodeId, style: &ComputedStyle) -> Option<String> {
+    /// and no `list-style-image`. A style with a long string gives `limit` bytes of it.
+    pub fn list_marker_text(
+        &self,
+        id: NodeId,
+        style: &ComputedStyle,
+        limit: usize,
+    ) -> Option<String> {
         let ordinal = self.list_item_ordinal(id)?;
         let marker = self.pseudo(id, PseudoKind::Marker)?;
         match &marker.content {
@@ -547,9 +558,25 @@ impl StyleMap {
                 {
                     return None;
                 }
-                Some(marker_text(style.list_style_type, ordinal))
+                let styles = self.counter_styles();
+                Some(styles.marker_text(&style.list_style_type, ordinal, limit))
             }
         }
+    }
+
+    /// The `@counter-style` rules of the document.
+    pub(crate) fn counter_styles(&self) -> &Arc<CounterStyles> {
+        &self.counter_styles
+    }
+
+    /// Sets the `@counter-style` rules of the document (before the counter pass).
+    pub(crate) fn set_counter_styles(&mut self, styles: Arc<CounterStyles>) {
+        self.counter_styles = styles;
+    }
+
+    fn same_counter_styles(&self, other: &StyleMap) -> bool {
+        Arc::ptr_eq(&self.counter_styles, &other.counter_styles)
+            || self.counter_styles == other.counter_styles
     }
 
     /// Stores the ordinal value of a list item.
@@ -625,6 +652,7 @@ impl StyleMap {
                 })
             })
             && self.ordinals == other.ordinals
+            && self.same_counter_styles(other)
             && self.root_uses == other.root_uses
             && self.instances.len() == other.instances.len()
             && self.instances.iter().zip(&other.instances).all(|(a, b)| {

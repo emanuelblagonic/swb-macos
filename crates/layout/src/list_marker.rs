@@ -21,7 +21,8 @@ use crate::list_symbol;
 /// The width of the marker of `disclosure-open` and `disclosure-closed`
 /// (the symbol and the space after it) in em, measured in Chromium 148:
 /// the text of an inside marker starts 16.94 px (16 px font), 33.91 px
-/// (32 px), 10.59 px (10 px) and 25.42 px (24 px) from the left edge.
+/// (32 px), 10.59 px (10 px) and 25.42 px (24 px) from the left edge. On macOS
+/// they are shapes ([`list_symbol`]).
 const DISCLOSURE_WIDTH: f32 = 1.0592;
 
 /// A marker that waits for the first line box of its list item.
@@ -165,8 +166,7 @@ fn shape_symbol(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Option<ShapedMa
     let font = fonts::primary_font(ctx.fonts, style);
     let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size, ctx.scale);
     let (symbol, width) = list_symbol::symbol(
-        style.list_style_type,
-        &marker.text,
+        &style.list_style_type,
         &metrics,
         style.font_size,
         marker.outside,

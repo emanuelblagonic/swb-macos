@@ -1149,8 +1149,8 @@ findings to the area where they belong.
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
-- `details`: Chromium draws the disclosure marker as a triangle, swb as a
-  font glyph. An inside marker before a block child of `summary` is on its
+- `details`: on Linux swb draws the disclosure marker as a font glyph, Chromium
+  as a triangle (on macOS swb does too, ADR 0220). An inside marker before a block child of `summary` is on its
   own line in Chromium (on the block's first line in swb; the intrinsic
   width approximates it); right-to-left inside markers are on the left in
   swb. Inside `disc` markers: Chromium starts the text at 22 px (16 px
@@ -1368,7 +1368,7 @@ findings to the area where they belong.
   keeps animations in Chrome; the timing of the effect of a cancelled CSS animation, which a script still holds.
 - `@scope` (ADR 0201), the rest: `insertRule('@namespace …')` in a group gives `SyntaxError` in place of
   `HierarchyRequestError`; `@supports at-rule()` is false for the at-rules that swb does not have (`@page`, `@namespace`,
-  `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@view-transition`, `@position-try`,
+  `@font-feature-values`, `@font-palette-values`, `@view-transition`, `@position-try`,
   `@function`; Chrome 159 has them).
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
@@ -1437,8 +1437,7 @@ findings to the area where they belong.
   (Chromium's table borders are `rgb(128, 128, 128)` by default). Computed
   values lose what Chromium shows: CSS Color 4 functions become 8-bit sRGB,
   `ex` is 0.5em, `aspect-ratio` is one number, the oblique angle, `cursor`
-  images, `legacy` alignment, `list-style-type`
-  strings and counter-style names, `float: inline-start` becomes `left`, the
+  images, `legacy` alignment, `float: inline-start` becomes `left`, the
   alt text of `content`. (M8 feature 7a2)
 - `css`: `calc()` in a media query is kept as written and cannot use `em`
   (Chromium simplifies it to `calc(1em + 100px)` and evaluates it); swb
@@ -1595,9 +1594,8 @@ findings to the area where they belong.
   descendants have no boxes; not measured in Chromium. (M4)
 - Counters: `contain: style` (counter scopes and list owners); markers of
   `::before`/`::after` with `display: list-item` (they take numbers but are
-  not drawn); `@counter-style` and the other predefined styles (`armenian`
-  and others fall back to decimal); inside symbol markers are narrower than
-  in Chromium; layout renders the children of `progress`, `meter` and of
+  not drawn); inside symbol markers are narrower than
+  in Chromium on Linux; layout renders the children of `progress`, `meter` and of
   `option` outside a `select` (Chromium does not; their counters already
   have no text); Chromium generates `::before`/`::after` for `canvas`,
   `object` and list-box `select`, and not for `svg` and `math`; Chromium
@@ -2052,8 +2050,8 @@ findings to the area where they belong.
 - Lines of `text-decoration` (ADR 0218): the edges of round dots and of waves differ by some levels; a
   line through text with a fallback font (ideographs in Arial) lies up to 1.5 px lower than in Chrome;
   `text-decoration-skip`, `text-decoration-skip-spaces` and `text-decoration-inset` are not there. One gap in Arial of 14 px begins a pixel later than in Chrome.
-- Markers of lists: `list-style-type` with a string (`"- "`) shows nothing; the triangle of `<details>` is a small letter and not the larger symbol of Chrome.
-  (Found with the drawings of ADR 0218)
+- Counter styles (ADR 0220): rules in the sheets of shadow trees act for no list; a style that extends `disclosure-open` or `disclosure-closed` writes a character (Chrome: the triangle);
+  `speak-as` and the names for screen readers do nothing; a marker inside its item is no place for `text-align: justify` to grow.
 - Ideographs in Arial, Helvetica or `system-ui` come from a lighter font than in Chrome on a Mac; with a serif font the two agree.
   (Found with the drawings of ADR 0218)
 - A `<legend>` lies inside the border of its `<fieldset>`; in Chrome it interrupts the top border. `<ruby>`
@@ -2062,7 +2060,7 @@ findings to the area where they belong.
   over text that an ellipsis hides has no rect (Chrome: the rect without the cut), and the rects of text in a fallback font have the height of that font (Chrome: always of the first font).
   `white-space: break-spaces` does not break between spaces or tabs. A word that is cut at a soft hyphen (`&shy;`) shows no hyphen. `<textarea wrap=off>` wraps.
 - The ink of a box that a filter of the page refers to (`text_ink` in `crates/paint/src/ink.rs`) has no lines of `text-decoration`; not measured in Chrome. (ADR 0218)
-- Synthetic bold on macOS is heavier than in Chrome where the page does not ask for `-webkit-font-smoothing: antialiased`. (Found with the drawings of ADR 0218)
+- Skia, a font of macOS, is drawn too wide and too heavy below a weight of 750: its weight axis goes from 0.48 to 3.2, and swb takes the CSS weight for a value of the axis. (ADR 0006, update of 2027-01-01)
 
 #### References of a tree (ADR 0204)
 

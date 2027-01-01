@@ -459,13 +459,13 @@ fn details_pseudo_elements() {
     assert_eq!(default.list_style_type, ListStyleType::DisclosureClosed);
     assert_eq!(default.list_style_position, ListStylePosition::Inside);
     assert_eq!(
-        map.list_marker_text(node(&doc, "nosum"), default),
+        map.list_marker_text(node(&doc, "nosum"), default, usize::MAX),
         Some("\u{25B8} ".to_owned())
     );
     let (doc, map) = render("<details id=d open><p>x</p></details>", "");
     assert_eq!(
         map.pseudo(node(&doc, "d"), PseudoKind::DetailsSummary)
-            .map(|s| s.list_style_type),
+            .map(|s| s.list_style_type.clone()),
         Some(ListStyleType::DisclosureOpen)
     );
     assert!(!map.has_hidden_contents());
@@ -701,7 +701,7 @@ fn presentational_hints() {
     assert_eq!(get(&doc, &map, "br").clear, Clear::Both);
     assert_eq!(
         get(&doc, &map, "ol").list_style_type,
-        ListStyleType::LowerAlpha
+        ListStyleType::from_name("lower-alpha")
     );
     assert_eq!(get(&doc, &map, "ul").list_style_type, ListStyleType::Square);
     assert_eq!(get(&doc, &map, "div").text_align, TextAlign::WebkitRight);

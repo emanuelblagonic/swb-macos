@@ -219,6 +219,7 @@ impl SheetsUpdate<'_> {
         if let Some(part) = self.stylist.parts.last() {
             self.changes.font_faces |= !part.font_faces.is_empty();
             self.changes.note_keyframes(&part.keyframes);
+            self.changes.everything |= !part.counter_styles.is_empty();
         }
         id
     }
@@ -250,6 +251,8 @@ impl SheetsUpdate<'_> {
         if old.font_faces != part.font_faces {
             self.changes.font_faces = true;
         }
+        // The texts of counters are in the styles of pseudo-elements.
+        self.changes.everything |= old.counter_styles != part.counter_styles;
         if old.keyframes != part.keyframes {
             self.changes.note_keyframes(&old.keyframes);
             self.changes.note_keyframes(&part.keyframes);
@@ -301,6 +304,7 @@ impl SheetsUpdate<'_> {
         self.stylist.forget_counts(&part);
         self.changes.font_faces |= !part.font_faces.is_empty();
         self.changes.note_keyframes(&part.keyframes);
+        self.changes.everything |= !part.counter_styles.is_empty();
         for index in part.rules {
             self.remove_rule(index);
         }

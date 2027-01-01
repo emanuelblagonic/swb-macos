@@ -58,10 +58,10 @@ pub use selector::{
 pub use serialize::{serialize_component_values, serialize_identifier, serialize_string};
 pub use sizes::{allows_auto, source_size};
 pub use stylesheet::{
-    ContainerRule, CssRule, Declaration, FontFaceRule, ImportLayer, ImportRule, Keyframe,
-    KeyframeSelector, KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
-    NestedDeclarationsRule, PropertyRule, ScopeRule, StartingStyleRule, StyleRule, Stylesheet,
-    SupportsRule, TimelineRange,
+    ContainerRule, CounterStyleRule, CssRule, Declaration, FontFaceRule, ImportLayer, ImportRule,
+    Keyframe, KeyframeSelector, KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule,
+    MediaRule, NestedDeclarationsRule, PropertyRule, ScopeRule, StartingStyleRule, StyleRule,
+    Stylesheet, SupportsRule, TimelineRange,
 };
 pub use supports::SupportsCondition;
 pub use tokenizer::{Number, Token, tokenize};

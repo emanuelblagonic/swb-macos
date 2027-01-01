@@ -441,26 +441,6 @@ keyword_enum! {
 }
 
 keyword_enum! {
-    /// The `list-style-type` property (keyword values only).
-    ListStyleType {
-        Disc = "disc",
-        Circle = "circle",
-        Square = "square",
-        Decimal = "decimal",
-        DecimalLeadingZero = "decimal-leading-zero",
-        LowerRoman = "lower-roman",
-        UpperRoman = "upper-roman",
-        LowerAlpha = "lower-alpha" | "lower-latin",
-        UpperAlpha = "upper-alpha" | "upper-latin",
-        LowerGreek = "lower-greek",
-        DisclosureOpen = "disclosure-open",
-        DisclosureClosed = "disclosure-closed",
-        None = "none",
-    }
-    default Disc
-}
-
-keyword_enum! {
     /// The `list-style-position` property.
     ListStylePosition {
         Outside = "outside",

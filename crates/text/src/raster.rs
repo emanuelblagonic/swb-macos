@@ -214,7 +214,9 @@ fn mask_of_path(path: Path, size: f32, look: &Look) -> Option<GlyphMask> {
     } else {
         None
     };
-    let grown = smoothing.curve().filter(|_| !stroked).map(|_| growth(size));
+    // The system does not thicken a stroke, nor a glyph with a synthetic bold.
+    let lighter = stroked || bold.is_some();
+    let grown = smoothing.curve().filter(|_| !lighter).map(|_| growth(size));
     let skew = if synthesis.oblique { -0.25 } else { 0.0 };
     let [a, b, c, d] = look.turn.unwrap_or([1.0, 0.0, 0.0, 1.0]);
     let quarters = |steps: u8| f32::from(steps) / 4.0;
@@ -243,7 +245,7 @@ fn mask_of_path(path: Path, size: f32, look: &Look) -> Option<GlyphMask> {
         return None;
     }
     // A stroke reaches the next pixel on both sides ([`smoothing::spread`]).
-    let margin = if stroked && smoothing.curve().is_some() {
+    let margin = if lighter && smoothing.curve().is_some() {
         1.0
     } else {
         0.0
@@ -263,7 +265,7 @@ fn mask_of_path(path: Path, size: f32, look: &Look) -> Option<GlyphMask> {
     };
     let detail = detail(&area, look);
     let data = match smoothing.curve() {
-        Some(curve) if stroked => stroke_coverage(&shapes, &area, detail, curve)?,
+        Some(curve) if lighter => stroke_coverage(&shapes, &area, detail, curve)?,
         curve => {
             let mut data = fill_coverage(&shapes, &growths, &area, detail)?;
             if let Some(curve) = curve {
@@ -609,6 +611,43 @@ mod tests {
         // Chrome, with an edge 0.01 px further: 0, 42, 202, 255.
         assert_eq!(row, [0, 41, 205, 255, 255, 205, 41, 0, 0]);
         assert_eq!((at(10, 1), at(10, 2)), (255, 33));
+    }
+
+    /// Measured in Chrome 159 on macOS: a glyph with a synthetic bold has the soft edges of a
+    /// stroke, and the system does not thicken it a second time.
+    #[test]
+    fn a_synthetic_bold_has_the_edges_of_a_stroke() {
+        let rect = |left: f32, top: f32, right: f32, bottom: f32| {
+            let mut pb = PathBuilder::new();
+            pb.move_to(left, top);
+            pb.line_to(right, top);
+            pb.line_to(right, bottom);
+            pb.line_to(left, bottom);
+            pb.close();
+            pb.finish().unwrap()
+        };
+        let size = 36.0;
+        let bold = Look {
+            synthesis: Synthesis {
+                bold: true,
+                ..Synthesis::default()
+            },
+            smoothing: Smoothing::with_curve(0),
+            ..Look::default()
+        };
+        let stroke = Look {
+            stroke: (8.0 + size * fake_bold_scale(size), StrokeJoin::Miter),
+            smoothing: Smoothing::with_curve(0),
+            ..Look::default()
+        };
+        let bold = mask_of_path(rect(4.0, -10.0, 20.0, 0.0), size, &bold).unwrap();
+        // A stroke that covers the same area.
+        let stroke = mask_of_path(rect(8.0, -6.0, 16.0, -4.0), size, &stroke).unwrap();
+        assert_eq!(
+            (bold.left, bold.top, bold.width, bold.height),
+            (stroke.left, stroke.top, stroke.width, stroke.height)
+        );
+        assert_eq!(bold.data, stroke.data);
     }
 
     /// A turned glyph grows in the space of the device: up, and not in its own direction.

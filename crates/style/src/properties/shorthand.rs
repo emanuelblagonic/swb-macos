@@ -26,6 +26,7 @@ use super::specified::{
     SpecifiedLineHeight, SpecifiedPosition, SpecifiedSize,
 };
 use crate::animation::timeline::values as timelines;
+use crate::counter_style::ListStyleType;
 use crate::parse::color::parse_color;
 use crate::parse::grid;
 use crate::parse::image::{SpecifiedImage, looks_like_image, parse_image};
@@ -34,7 +35,7 @@ use crate::parse::{ParseResult, ParserContext, parse_non_negative_number};
 use crate::values::{
     BackgroundAttachment, BackgroundBox, BackgroundRepeatKeyword, BorderStyle, Color,
     ContainerType, FlexDirection, FlexWrap, FontFamily, FontKerning, FontStyle, FontVariantCaps,
-    GenericFamily, Length, ListStylePosition, ListStyleType, OutlineStyle, Overflow, Rgba,
+    GenericFamily, Length, ListStylePosition, OutlineStyle, Overflow, Rgba,
     SpecifiedLengthPercentage as Lp, TextDecorationLine, TextDecorationStyle, TextWrapStyle,
     WhiteSpace,
 };

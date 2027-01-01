@@ -31,8 +31,8 @@ use crate::media::MediaQueryList;
 use crate::selector::SelectorList;
 use crate::serialize::{DisplayValues, serialize_component_values};
 use crate::stylesheet::{
-    ContainerRule, CssRule, Declaration, FontFaceRule, ImportRule, Keyframe, KeyframeSelector,
-    KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
+    ContainerRule, CounterStyleRule, CssRule, Declaration, FontFaceRule, ImportRule, Keyframe,
+    KeyframeSelector, KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
     NestedDeclarationsRule, PropertyRule, ScopeRule, StartingStyleRule, StyleRule, Stylesheet,
     SupportsRule, TimelineRange,
 };
@@ -413,6 +413,34 @@ impl<'a> RuleParser<'a> {
         }
     }
 
+    /// Consumes the block of an `@property` or `@counter-style` rule:
+    /// <https://www.w3.org/TR/css-properties-values-api-1/#at-property-rule>,
+    /// <https://www.w3.org/TR/css-counter-styles-3/#the-counter-style-rule>.
+    /// `None` if the name in the prelude is invalid.
+    fn consume_named_descriptors(
+        &mut self,
+        rule: &str,
+        prelude: &[ComponentValue],
+    ) -> Option<CssRule> {
+        let property = rule == "property";
+        let name = if property {
+            property_name(prelude)
+        } else {
+            counter_style_name(prelude)
+        };
+        let Some(name) = name else {
+            debug!("dropped @{rule} with invalid name");
+            self.skip_block(BlockKind::Curly);
+            return None;
+        };
+        let declarations = self.consume_declaration_block(Context::Descriptors);
+        Some(if property {
+            CssRule::Property(PropertyRule { name, declarations })
+        } else {
+            CssRule::CounterStyle(CounterStyleRule { name, declarations })
+        })
+    }
+
     /// Builds the rule for an at-rule whose prelude is consumed. If
     /// `has_block` is true, the `{` is consumed and this function consumes
     /// the block up to and including the `}`.
@@ -488,15 +516,8 @@ impl<'a> RuleParser<'a> {
                 let declarations = self.consume_declaration_block(Context::Descriptors);
                 out.push(CssRule::FontFace(FontFaceRule { declarations }));
             }
-            // https://www.w3.org/TR/css-properties-values-api-1/#at-property-rule
-            ("property", true) if holds_rules => {
-                if let Some(name) = property_name(prelude) {
-                    let declarations = self.consume_declaration_block(Context::Descriptors);
-                    out.push(CssRule::Property(PropertyRule { name, declarations }));
-                } else {
-                    debug!("dropped @property with invalid name");
-                    self.skip_block(BlockKind::Curly);
-                }
+            ("property" | "counter-style", true) if holds_rules => {
+                out.extend(self.consume_named_descriptors(name, prelude));
             }
             // `@-webkit-keyframes` is an alias (Chromium 148).
             ("keyframes" | "-webkit-keyframes", true) if holds_rules => {
@@ -875,6 +896,33 @@ fn keyframes_name(prelude: &[ComponentValue]) -> Option<String> {
     }
 }
 
+/// The name of an `@counter-style` rule: one identifier, but not one that always has its
+/// predefined meaning.
+/// <https://www.w3.org/TR/css-counter-styles-3/#typedef-counter-style-name>
+fn counter_style_name(prelude: &[ComponentValue]) -> Option<String> {
+    const RESERVED: [&str; 13] = [
+        "initial",
+        "inherit",
+        "unset",
+        "revert",
+        "revert-layer",
+        "default",
+        "none",
+        "decimal",
+        "disc",
+        "square",
+        "circle",
+        "disclosure-open",
+        "disclosure-closed",
+    ];
+    match trim_whitespace(prelude) {
+        [ComponentValue::Ident(name)] => {
+            (!RESERVED.iter().any(|r| name.eq_ignore_ascii_case(r))).then(|| name.to_string())
+        }
+        _ => None,
+    }
+}
+
 /// The name of an `@property` rule: one custom property name (`--` and
 /// at least one more character).
 /// <https://www.w3.org/TR/css-properties-values-api-1/#at-property-rule>
@@ -969,6 +1017,7 @@ fn layer_statement_names(prelude: &[ComponentValue]) -> Option<Vec<LayerName>> {
 /// keeps as rules.
 pub(crate) const RULE_AT_RULES: &[&str] = &[
     "container",
+    "counter-style",
     "media",
     "supports",
     "import",
@@ -1088,15 +1137,9 @@ fn is_dropped_rule(name: &str, prelude: &[ComponentValue], has_block: bool) -> b
         ("namespace", Some(ComponentValue::Ident(_)), Some(second)) => !has_block && is_url(second),
         ("view-transition", first, _) => has_block && first.is_none(),
         ("page", ..) => has_block,
-        (
-            "counter-style"
-            | "font-feature-values"
-            | "font-palette-values"
-            | "position-try"
-            | "function",
-            first,
-            _,
-        ) => has_block && first.is_some(),
+        ("font-feature-values" | "font-palette-values" | "position-try" | "function", first, _) => {
+            has_block && first.is_some()
+        }
         _ => false,
     }
 }
@@ -1517,6 +1560,7 @@ mod tests {
                 CssRule::LayerStatement(_) => "layer-statement",
                 CssRule::Container(_) => "container",
                 CssRule::Property(_) => "property",
+                CssRule::CounterStyle(_) => "counter-style",
                 CssRule::Scope(_) => "scope",
                 CssRule::StartingStyle(_) => "starting-style",
                 CssRule::NestedDeclarations(_) => "declarations",

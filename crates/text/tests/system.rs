@@ -97,6 +97,24 @@ fn line_metrics_are_those_of_chrome() {
     }
 }
 
+/// Chrome 159 makes an installed font bold above a weight of 500 if the font has no bold face,
+/// and never a font that the system calls bold.
+#[cfg(target_os = "macos")]
+#[test]
+fn installed_fonts_get_a_synthetic_bold_above_500() {
+    let mut ctx = FontContext::system();
+    let mut font = |family, weight| {
+        let families = [Named(family)];
+        let mut query = FontQuery::new(&families);
+        query.weight = weight;
+        ctx.select(&query)
+    };
+    assert_eq!(font("Monaco", 400.0), font("Monaco", 500.0));
+    assert_ne!(font("Monaco", 500.0), font("Monaco", 501.0));
+    assert_eq!(font("Monaco", 501.0), font("Monaco", 900.0));
+    assert_eq!(font("Impact", 400.0), font("Impact", 900.0));
+}
+
 /// The width of 100 times `n` in Chrome on macOS 26, by font size. Another
 /// version of the system font can differ a little.
 #[cfg(target_os = "macos")]

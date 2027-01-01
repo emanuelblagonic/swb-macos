@@ -50,6 +50,7 @@ pub use super::memory::{
 };
 use super::memory::{declarations_bytes, rule_bytes, rules_bytes, selectors_bytes};
 use super::{StyleDeclarations, format_number};
+use crate::counter_style::CounterStyleRule;
 use crate::parse::ParserContext;
 use crate::properties::DeclarationBlock;
 use crate::registered::Registration;
@@ -185,6 +186,8 @@ pub enum RuleKind {
     Property(PropertyRule),
     /// `@keyframes` (`CSSKeyframesRule`). swb runs no animations.
     Keyframes(Arc<KeyframesRule>),
+    /// `@counter-style`.
+    CounterStyle(Arc<CounterStyleRule>),
     /// `@layer name { ... }` and `@layer { ... }` (`CSSLayerBlockRule`).
     LayerBlock {
         /// The name; `None` for an anonymous layer.
@@ -304,6 +307,8 @@ pub mod rule_type {
     pub const NONE: u16 = 0;
     /// `SUPPORTS_RULE`.
     pub const SUPPORTS: u16 = 12;
+    /// `COUNTER_STYLE_RULE`.
+    pub const COUNTER_STYLE: u16 = 11;
 }
 
 impl StyleSheet {
@@ -606,6 +611,7 @@ impl Rule {
             RuleKind::Import { .. } => rule_type::IMPORT,
             RuleKind::FontFace(_) => rule_type::FONT_FACE,
             RuleKind::Keyframes(_) => rule_type::KEYFRAMES,
+            RuleKind::CounterStyle(_) => rule_type::COUNTER_STYLE,
             RuleKind::Property(_)
             | RuleKind::LayerBlock { .. }
             | RuleKind::LayerStatement { .. }
@@ -766,6 +772,7 @@ impl Rule {
                 }
             }
             RuleKind::Keyframes(keyframes) => keyframes_text(keyframes, quirks),
+            RuleKind::CounterStyle(rule) => rule.css_text(),
             RuleKind::Property(rule) => Registration::from_rule(rule)
                 .map(|r| r.css_text())
                 .unwrap_or_default(),
@@ -828,9 +835,12 @@ fn parse_for_style_rule(text: &str) -> Result<CssRule, RuleError> {
         Ok(rule) => Ok(rule),
         Err(_) => Err(match parse_rule(text) {
             Ok(CssRule::Import(_)) => RuleError::ImportInGroup,
-            Ok(CssRule::FontFace(_) | CssRule::Keyframes(_) | CssRule::Property(_)) => {
-                RuleError::NotNested
-            }
+            Ok(
+                CssRule::FontFace(_)
+                | CssRule::Keyframes(_)
+                | CssRule::Property(_)
+                | CssRule::CounterStyle(_),
+            ) => RuleError::NotNested,
             _ => RuleError::Syntax,
         }),
     }
@@ -850,6 +860,7 @@ fn parse_for_scope_rule(text: &str, nested: bool) -> Result<CssRule, RuleError> 
         Ok(
             CssRule::FontFace(_)
             | CssRule::Keyframes(_)
+            | CssRule::CounterStyle(_)
             | CssRule::Property(_)
             | CssRule::LayerStatement(_),
         ) => RuleError::NotNested,
@@ -1203,6 +1214,10 @@ fn convert_one(
         CssRule::FontFace(face) => (RuleKind::FontFace(face), None),
         CssRule::Property(rule) => (RuleKind::Property(rule), None),
         CssRule::Keyframes(keyframes) => (RuleKind::Keyframes(keyframes), None),
+        CssRule::CounterStyle(rule) => {
+            let rule = Arc::new(CounterStyleRule::new(&rule));
+            (RuleKind::CounterStyle(rule), None)
+        }
         CssRule::LayerBlock(layer) => (
             RuleKind::LayerBlock {
                 name: layer.name,

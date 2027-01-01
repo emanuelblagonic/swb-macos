@@ -12,9 +12,10 @@
 //! the order (CSS Cascade 5, <https://www.w3.org/TR/css-cascade-5/#layering>).
 //! `@container` ([`ContainerRule`], ADR 0038) keeps its condition and rules, and
 //! `@scope` ([`ScopeRule`], ADR 0201) its selectors and rules,
-//! `@starting-style` ([`StartingStyleRule`], ADR 0211) its rules.
-//! `@charset` is ignored. All other at-rules (`@page`, `@namespace`,
-//! `@counter-style` and unknown ones) are dropped.
+//! `@starting-style` ([`StartingStyleRule`], ADR 0211) its rules, and
+//! `@counter-style` ([`CounterStyleRule`], ADR 0220) its name and descriptors.
+//! `@charset` is ignored. All other at-rules (`@page`, `@namespace` and unknown
+//! ones) are dropped.
 
 use std::fmt;
 use std::sync::Arc;
@@ -58,6 +59,8 @@ pub enum CssRule {
     Container(ContainerRule),
     /// `@property`.
     Property(PropertyRule),
+    /// `@counter-style`.
+    CounterStyle(CounterStyleRule),
     /// `@scope`.
     Scope(ScopeRule),
     /// `@starting-style`.
@@ -299,6 +302,17 @@ pub struct PropertyRule {
     pub name: String,
     /// The descriptors in source order (names in lower case; `syntax`,
     /// `inherits` and `initial-value` are the known ones).
+    pub declarations: Vec<Declaration>,
+}
+
+/// An `@counter-style` rule. The parser checks the name; `swb_style`
+/// (`counter_style.rs`) parses the descriptors.
+/// <https://www.w3.org/TR/css-counter-styles-3/#the-counter-style-rule>
+#[derive(Clone, Debug, PartialEq)]
+pub struct CounterStyleRule {
+    /// The name, with its case.
+    pub name: String,
+    /// The descriptors in source order (names in lower case).
     pub declarations: Vec<Declaration>,
 }
 

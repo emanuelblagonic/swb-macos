@@ -22,6 +22,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_css::{ImportLayer, MediaQueryList, SelectorList};
 use swb_dom::NodeId;
@@ -29,6 +30,7 @@ use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError}
 use swb_style::cssom::sheet::{
     self as model, RuleError, RuleKind, RuleRef, SheetRef, StyleMemory, StyleSheet,
 };
+use swb_style::{CounterStyleDescriptor, CounterStyleRule};
 
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
@@ -267,6 +269,7 @@ pub(crate) fn wrap_rule(cx: &mut Cx<'_>, rule: RuleRef) -> b::Result<Gc<Object>>
         RuleKind::Import { .. } => g::CSS_IMPORT_RULE,
         RuleKind::FontFace(_) => g::CSS_FONT_FACE_RULE,
         RuleKind::Keyframes(_) => g::CSS_KEYFRAMES_RULE,
+        RuleKind::CounterStyle(_) => g::CSS_COUNTER_STYLE_RULE,
         RuleKind::Container { .. } => g::CSS_CONTAINER_RULE,
         RuleKind::Property(_) => g::CSS_PROPERTY_RULE,
         RuleKind::NestedDeclarations(_) => g::CSS_NESTED_DECLARATIONS,
@@ -1133,10 +1136,86 @@ impl g::css_keyframes_rule::CSSKeyframesRuleImpl for WebState {
     fn set_name(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
         let rule = rule_of(cx.rt, this)?;
         if let RuleKind::Keyframes(keyframes) = &mut rule.borrow_mut().kind {
-            std::sync::Arc::make_mut(keyframes).name = value;
+            Arc::make_mut(keyframes).name = value;
         }
         model::mark_modified(&rule);
         Ok(())
+    }
+}
+
+/// A descriptor of a `CSSCounterStyleRule`.
+fn counter_style_text(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    descriptor: CounterStyleDescriptor,
+) -> b::Result<String> {
+    let rule = rule_of(cx.rt, this)?;
+    let rule = rule.borrow();
+    Ok(match &rule.kind {
+        RuleKind::CounterStyle(style) => style.descriptor(descriptor),
+        _ => String::new(),
+    })
+}
+
+/// Changes a `CSSCounterStyleRule` with `change`, which returns false if it changed nothing.
+fn change_counter_style(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    change: impl FnOnce(&mut CounterStyleRule) -> bool,
+) -> b::Result<()> {
+    let rule = rule_of(cx.rt, this)?;
+    let changed = match &mut rule.borrow_mut().kind {
+        RuleKind::CounterStyle(style) => change(Arc::make_mut(style)),
+        _ => false,
+    };
+    if changed {
+        rule_changed(cx.rt, &rule)?;
+    }
+    Ok(())
+}
+
+/// The attributes of `CSSCounterStyleRule` that are descriptors.
+macro_rules! counter_style_attributes {
+    ($($get:ident $set:ident $descriptor:ident;)*) => {
+        $(
+            fn $get(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+                counter_style_text(cx, this, CounterStyleDescriptor::$descriptor)
+            }
+
+            fn $set(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+                change_counter_style(cx, this, |style| {
+                    style.set_descriptor(CounterStyleDescriptor::$descriptor, &value)
+                })
+            }
+        )*
+    };
+}
+
+impl g::css_counter_style_rule::CSSCounterStyleRuleImpl for WebState {
+    fn name(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        let rule = rule_of(cx.rt, this)?;
+        let rule = rule.borrow();
+        Ok(match &rule.kind {
+            RuleKind::CounterStyle(style) => style.name().to_owned(),
+            _ => String::new(),
+        })
+    }
+
+    fn set_name(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        change_counter_style(cx, this, |style| style.set_name(&value))
+    }
+
+    counter_style_attributes! {
+        system set_system System;
+        symbols set_symbols Symbols;
+        additive_symbols set_additive_symbols AdditiveSymbols;
+        negative set_negative Negative;
+        prefix set_prefix Prefix;
+        suffix set_suffix Suffix;
+        range set_range Range;
+        pad set_pad Pad;
+        speak_as set_speak_as SpeakAs;
+        fallback set_fallback Fallback;
     }
 }
 

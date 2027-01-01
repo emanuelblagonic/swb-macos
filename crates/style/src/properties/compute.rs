@@ -210,7 +210,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::Hyphens(v) => s.hyphens = *v,
         V::TabSize(v) => s.tab_size = v.compute(cx),
         V::Visibility(v) => s.visibility = *v,
-        V::ListStyleType(v) => s.list_style_type = *v,
+        V::ListStyleType(v) => s.list_style_type = v.clone(),
         V::ListStylePosition(v) => s.list_style_position = *v,
         V::ListStyleImage(v) => {
             s.list_style_image = v.as_ref().map(|i| i.compute(&cx.lengths));

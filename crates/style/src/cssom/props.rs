@@ -37,6 +37,8 @@ pub(crate) enum Ser {
     /// `counter-reset`, `counter-set` (default 0) and `counter-increment`
     /// (default 1).
     Counter(i32),
+    /// `list-style-type`: the name of an author's style keeps its case.
+    CounterStyle,
     /// `font-feature-settings`.
     FontFeatures,
     /// `border-image-slice`, `-width`, `-outset`: the shortest form of the
@@ -965,6 +967,7 @@ fn ser_of(name: &'static str) -> Ser {
         "aspect-ratio" => Ser::AspectRatio,
         "counter-reset" | "counter-set" => Ser::Counter(0),
         "counter-increment" => Ser::Counter(1),
+        "list-style-type" => Ser::CounterStyle,
         "font-feature-settings" => Ser::FontFeatures,
         "border-top-left-radius"
         | "border-top-right-radius"

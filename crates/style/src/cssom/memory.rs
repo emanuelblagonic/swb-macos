@@ -171,6 +171,7 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
             CssRule::NestedDeclarations(rule) => declarations_bytes(&rule.declarations),
             CssRule::FontFace(face) => declarations_bytes(&face.declarations),
             CssRule::Property(rule) => rule.name.len() + declarations_bytes(&rule.declarations),
+            CssRule::CounterStyle(rule) => rule.name.len() + declarations_bytes(&rule.declarations),
             CssRule::Keyframes(keyframes) => {
                 keyframes.name.len()
                     + keyframes

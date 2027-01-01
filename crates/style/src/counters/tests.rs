@@ -45,7 +45,7 @@ fn generated(css: &str, html: &str) -> String {
                 let _ = writeln!(out, "{owner}::{name} '{text}'");
             }
         }
-        if let Some(text) = map.list_marker_text(node, style) {
+        if let Some(text) = map.list_marker_text(node, style, usize::MAX) {
             let _ = writeln!(out, "{owner}::marker '{text}'");
         }
     }

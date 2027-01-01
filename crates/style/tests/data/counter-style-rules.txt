@@ -1,0 +1,213 @@
+# Chrome 159: the marker texts of `@counter-style` rules. Three lines for each rule: its
+# descriptors, its `cssText`, and the texts of the values of the next line, each with a `|` at its end.
+values -12 -3 -1 0 1 2 3 4 5 6 7 10 11 27 100 1234
+system:cyclic;symbols:"a" "b" "c"
+@counter-style c0 { system: cyclic; symbols: "a" "b" "c"; }
+c. |c. |b. |c. |a. |b. |c. |a. |b. |c. |a. |a. |b. |c. |a. |a. |
+system:cyclic;symbols:✓;suffix:" "
+@counter-style c1 { system: cyclic; symbols: ✓; suffix: " "; }
+✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |✓ |
+system:cyclic;symbols:x y;negative:"(" ")"
+@counter-style c2 { system: cyclic; symbols: x y; negative: "(" ")"; }
+y. |x. |x. |y. |x. |y. |x. |y. |x. |y. |x. |y. |x. |x. |y. |y. |
+system:numeric;symbols:"0" "1" "2"
+@counter-style c3 { system: numeric; symbols: "0" "1" "2"; }
+-110. |-10. |-1. |0. |1. |2. |10. |11. |12. |20. |21. |101. |102. |1000. |10201. |1200201. |
+system:numeric;symbols:"0" "1";negative:"(" ")"
+@counter-style c4 { system: numeric; symbols: "0" "1"; negative: "(" ")"; }
+(1100). |(11). |(1). |0. |1. |10. |11. |100. |101. |110. |111. |1010. |1011. |11011. |1100100. |10011010010. |
+system:numeric;symbols:"0"
+@counter-style c5 { system: numeric; symbols: "0"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:alphabetic;symbols:"a" "b"
+@counter-style c6 { system: alphabetic; symbols: "a" "b"; }
+-12. |-3. |-1. |0. |a. |b. |aa. |ab. |ba. |bb. |aaa. |abb. |baa. |bbaa. |baabab. |aabbabaabb. |
+system:alphabetic;symbols:"a"
+@counter-style c7 { system: alphabetic; symbols: "a"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:symbolic;symbols:"*" "+"
+@counter-style c8 { system: symbolic; symbols: "*" "+"; }
+-12. |-3. |-1. |0. |*. |+. |**. |++. |***. |+++. |****. |+++++. |******. |**************. |++++++++++++++++++++++++++++++++++++++++++++++++++. |1234. |
+symbols:"*" "+"
+@counter-style c9 { symbols: "*" "+"; }
+-12. |-3. |-1. |0. |*. |+. |**. |++. |***. |+++. |****. |+++++. |******. |**************. |++++++++++++++++++++++++++++++++++++++++++++++++++. |1234. |
+system:fixed;symbols:A B C
+@counter-style c10 { system: fixed 1; symbols: A B C; }
+-12. |-3. |-1. |0. |A. |B. |C. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed 3;symbols:A B C
+@counter-style c11 { system: fixed 3; symbols: A B C; }
+-12. |-3. |-1. |0. |1. |2. |A. |B. |C. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed -3;symbols:A B C
+@counter-style c12 { system: fixed -3; symbols: A B C; }
+-12. |A. |C. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:additive;additive-symbols:5 V,1 I
+@counter-style c13 { system: additive; additive-symbols: 5 V, 1 I; }
+-12. |-3. |-1. |0. |I. |II. |III. |IIII. |V. |VI. |VII. |VV. |VVI. |VVVVVII. |VVVVVVVVVVVVVVVVVVVV. |1234. |
+system:additive;additive-symbols:5 V,1 I,0 Z
+@counter-style c14 { system: additive; additive-symbols: 5 V, 1 I, 0 Z; }
+-12. |-3. |-1. |Z. |I. |II. |III. |IIII. |V. |VI. |VII. |VV. |VVI. |VVVVVII. |VVVVVVVVVVVVVVVVVVVV. |1234. |
+system:additive;additive-symbols:5 V,3 T
+@counter-style c15 { system: additive; additive-symbols: 5 V, 3 T; }
+-12. |-3. |-1. |0. |1. |2. |T. |4. |V. |6. |7. |VV. |11. |27. |VVVVVVVVVVVVVVVVVVVV. |1234. |
+system:additive;additive-symbols:1 I,5 V
+@counter-style c16 { system: additive; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:additive;additive-symbols:0 Z
+@counter-style c17 { system: additive; additive-symbols: 0 Z; }
+-12. |-3. |-1. |Z. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends decimal;suffix:") "
+@counter-style c18 { system: extends decimal; suffix: ") "; }
+-12) |-3) |-1) |0) |1) |2) |3) |4) |5) |6) |7) |10) |11) |27) |100) |1234) |
+system:extends upper-roman;prefix:"<";suffix:"> "
+@counter-style c19 { system: extends upper-roman; prefix: "<"; suffix: "> "; }
+<-12> |<-3> |<-1> |<0> |<I> |<II> |<III> |<IV> |<V> |<VI> |<VII> |<X> |<XI> |<XXVII> |<C> |<MCCXXXIV> |
+system:extends decimal;symbols:a b
+@counter-style c20 { system: extends decimal; symbols: a b; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends foo;suffix:"? "
+@counter-style c21 { system: extends foo; suffix: "? "; }
+-12? |-3? |-1? |0? |1? |2? |3? |4? |5? |6? |7? |10? |11? |27? |100? |1234? |
+system:extends x-self;suffix:"? "
+@counter-style c22 { system: extends x-self; suffix: "? "; }
+-12? |-3? |-1? |0? |1? |2? |3? |4? |5? |6? |7? |10? |11? |27? |100? |1234? |
+system:extends disc
+@counter-style c23 { system: extends disc; }
+• |• |• |• |• |• |• |• |• |• |• |• |• |• |• |• |
+system:extends disc;suffix:"-"
+@counter-style c24 { system: extends disc; suffix: "-"; }
+•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|•-|
+system:extends disclosure-open
+@counter-style c25 { system: extends disclosure-open; }
+▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |▾ |
+system:extends simp-chinese-formal;suffix:"."
+@counter-style c26 { system: extends simp-chinese-formal; suffix: "."; }
+负壹拾贰.|负叁.|负壹.|零.|壹.|贰.|叁.|肆.|伍.|陆.|柒.|壹拾.|壹拾壹.|贰拾柒.|壹佰.|壹仟贰佰叁拾肆.|
+system:extends decimal;range:2 5
+@counter-style c27 { system: extends decimal; range: 2 5; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends hebrew;prefix:"#"
+@counter-style c28 { system: extends hebrew; prefix: "#"; }
+#-12. |#-3. |#-1. |#אפס. |#א. |#ב. |#ג. |#ד. |#ה. |#ו. |#ז. |#י. |#יא. |#כז. |#ק. |#א׳רלד. |
+system:extends none
+@counter-style c29 { }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends ethiopic-numeric;pad:5 "0"
+@counter-style c30 { system: extends ethiopic-numeric; pad: 5 "0"; }
+-12/ |-3/ |-1/ |0/ |0000፩/ |0000፪/ |0000፫/ |0000፬/ |0000፭/ |0000፮/ |0000፯/ |0000፲/ |000፲፩/ |000፳፯/ |0000፻/ |፲፪፻፴፬/ |
+system:extends decimal;pad:4 "0"
+@counter-style c31 { system: extends decimal; pad: 4 "0"; }
+-012. |-003. |-001. |0000. |0001. |0002. |0003. |0004. |0005. |0006. |0007. |0010. |0011. |0027. |0100. |1234. |
+system:extends decimal;pad:4 "0";negative:"(" ")"
+@counter-style c32 { system: extends decimal; negative: "(" ")"; pad: 4 "0"; }
+(12). |(03). |(01). |0000. |0001. |0002. |0003. |0004. |0005. |0006. |0007. |0010. |0011. |0027. |0100. |1234. |
+system:extends lower-roman;pad:4 "ab"
+@counter-style c33 { system: extends lower-roman; pad: 4 "ab"; }
+-12. |-3. |-1. |0. |abababi. |ababii. |abiii. |ababiv. |abababv. |ababvi. |abvii. |abababx. |ababxi. |xxvii. |abababc. |mccxxxiv. |
+system:extends decimal;pad:0 "x"
+@counter-style c34 { system: extends decimal; pad: 0 "x"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends decimal;pad:-1 "x"
+@counter-style c35 { system: extends decimal; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends decimal;pad:"0" 3
+@counter-style c36 { system: extends decimal; pad: 3 "0"; }
+-12. |-03. |-01. |000. |001. |002. |003. |004. |005. |006. |007. |010. |011. |027. |100. |1234. |
+system:extends decimal;pad:200 "x"
+@counter-style c37 { system: extends decimal; pad: 200 "x"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends decimal;pad:5 ""
+@counter-style c38 { system: extends decimal; pad: 5 ""; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:a;range:2 4,7 infinite
+@counter-style c39 { system: cyclic; symbols: a; range: 2 4, 7 infinite; }
+-12. |-3. |-1. |0. |1. |a. |a. |a. |5. |6. |a. |a. |a. |a. |a. |a. |
+system:alphabetic;symbols:a b;range:infinite infinite
+@counter-style c40 { system: alphabetic; symbols: a b; range: infinite infinite; }
+-bab. |-aa. |-a. |0. |a. |b. |aa. |ab. |ba. |bb. |aaa. |abb. |baa. |bbaa. |baabab. |aabbabaabb. |
+system:cyclic;symbols:a;range:4 2
+@counter-style c41 { system: cyclic; symbols: a; }
+a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |
+system:numeric;symbols:"0" "1";range:auto
+@counter-style c42 { system: numeric; symbols: "0" "1"; range: auto; }
+-1100. |-11. |-1. |0. |1. |10. |11. |100. |101. |110. |111. |1010. |1011. |11011. |1100100. |10011010010. |
+system:symbolic;symbols:a b;range:-5 2
+@counter-style c43 { system: symbolic; symbols: a b; range: -5 2; }
+-12. |-aa. |-a. |0. |a. |b. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:a;range:infinite 2
+@counter-style c44 { system: cyclic; symbols: a; range: infinite 2; }
+a. |a. |a. |a. |a. |a. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed;symbols:A B;fallback:upper-roman
+@counter-style c45 { system: fixed 1; symbols: A B; fallback: upper-roman; }
+-12. |-3. |-1. |0. |A. |B. |III. |IV. |V. |VI. |VII. |X. |XI. |XXVII. |C. |MCCXXXIV. |
+system:fixed;symbols:A B;fallback:x-self2
+@counter-style c46 { system: fixed 1; symbols: A B; fallback: x-self2; }
+-12. |-3. |-1. |0. |A. |B. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed;symbols:A B;fallback:zzz
+@counter-style c47 { system: fixed 1; symbols: A B; fallback: zzz; }
+-12. |-3. |-1. |0. |A. |B. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed;symbols:A B;fallback:x-fb
+@counter-style c48 { system: fixed 1; symbols: A B; fallback: x-fb; }
+-12. |-3. |-1. |0. |A. |B. |L. |M. |O. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed;symbols:A B;fallback:none
+@counter-style c49 { system: fixed 1; symbols: A B; }
+-12. |-3. |-1. |0. |A. |B. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:fixed;symbols:A B;fallback:"x"
+@counter-style c50 { system: fixed 1; symbols: A B; }
+-12. |-3. |-1. |0. |A. |B. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:numeric;symbols:"0" "1";prefix:"[";suffix:"]"
+@counter-style c51 { system: numeric; symbols: "0" "1"; prefix: "["; suffix: "]"; }
+[-1100]|[-11]|[-1]|[0]|[1]|[10]|[11]|[100]|[101]|[110]|[111]|[1010]|[1011]|[11011]|[1100100]|[10011010010]|
+system:numeric;symbols:"0" "1";prefix:foo;suffix:bar
+@counter-style c52 { system: numeric; symbols: "0" "1"; prefix: foo; suffix: bar; }
+foo-1100bar|foo-11bar|foo-1bar|foo0bar|foo1bar|foo10bar|foo11bar|foo100bar|foo101bar|foo110bar|foo111bar|foo1010bar|foo1011bar|foo11011bar|foo1100100bar|foo10011010010bar|
+system:extends decimal;negative:"minus "
+@counter-style c53 { system: extends decimal; negative: "minus "; }
+minus 12. |minus 3. |minus 1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:extends decimal;negative:m n
+@counter-style c54 { system: extends decimal; negative: m n; }
+m12n. |m3n. |m1n. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:url(x.png) "a"
+@counter-style c55 { system: cyclic; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic
+@counter-style c56 { system: cyclic; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+suffix:"x"
+@counter-style c57 { suffix: "x"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:a;system:bogus;symbols:;suffix:"-"
+@counter-style c58 { system: cyclic; symbols: a; suffix: "-"; }
+a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|a-|
+system:cyclic;symbols:a !important;suffix:"-"
+@counter-style c59 { system: cyclic; suffix: "-"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:a;foo:bar
+@counter-style c60 { system: cyclic; symbols: a; }
+a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |
+system:cyclic;symbols:var(--x);suffix:"-"
+@counter-style c61 { system: cyclic; suffix: "-"; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:initial b
+@counter-style c62 { system: cyclic; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:symbolic;symbols:"*";range:1 infinite
+@counter-style c63 { system: symbolic; symbols: "*"; range: 1 infinite; }
+-12. |-3. |-1. |0. |*. |**. |***. |****. |*****. |******. |*******. |**********. |***********. |***************************. |****************************************************************************************************. |1234. |
+system:cyclic;symbols:a;speak-as:numbers
+@counter-style c64 { system: cyclic; symbols: a; speak-as: numbers; }
+a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |a. |
+system:additive;additive-symbols:-1 I
+@counter-style c65 { system: additive; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:additive;additive-symbols:V 5,I 1
+@counter-style c66 { system: additive; additive-symbols: 5 V, 1 I; }
+-12. |-3. |-1. |0. |I. |II. |III. |IIII. |V. |VI. |VII. |VV. |VVI. |VVVVVII. |VVVVVVVVVVVVVVVVVVVV. |1234. |
+system:additive;additive-symbols:5 V,5 I
+@counter-style c67 { system: additive; }
+-12. |-3. |-1. |0. |1. |2. |3. |4. |5. |6. |7. |10. |11. |27. |100. |1234. |
+system:cyclic;symbols:"" "b"
+@counter-style c68 { system: cyclic; symbols: "" "b"; }
+b. |. |. |b. |. |b. |. |b. |. |b. |. |b. |. |. |b. |b. |
+system:fixed 2.5;symbols:a
+@counter-style c69 { symbols: a; }
+-12. |-3. |-1. |0. |a. |aa. |aaa. |aaaa. |aaaaa. |aaaaaa. |aaaaaaa. |aaaaaaaaaa. |aaaaaaaaaaa. |aaaaaaaaaaaaaaaaaaaaaaaaaaa. |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. |1234. |

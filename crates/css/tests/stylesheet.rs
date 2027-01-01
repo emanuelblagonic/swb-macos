@@ -140,6 +140,7 @@ fn rule_counts() {
             CssRule::Container(_) => "container",
             CssRule::NestedDeclarations(_) => "declarations",
             CssRule::Property(_) => "property",
+            CssRule::CounterStyle(_) => "counter-style",
             CssRule::Scope(_) => "scope",
             CssRule::StartingStyle(_) => "starting-style",
         })

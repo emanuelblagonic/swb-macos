@@ -11,6 +11,7 @@ use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 
 use crate::animation::properties::AnimationStyle;
 use crate::animation::transition_properties::TransitionStyle;
+use crate::counter_style::ListStyleType;
 use crate::properties::inert::InertStyle;
 use crate::properties::rare::{self, RareInherited, RareStyle};
 use crate::properties::set::LonghandSet;
@@ -25,8 +26,8 @@ use crate::values::{
     FlexWrap, Float, FontFamily, FontSizeOrigin, FontStyle, FontVariantCaps, Gap, GenericFamily,
     GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, Image, ImageRendering, Interactivity,
     LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight, ListStylePosition,
-    ListStyleType, MaskClip, MaskImage, MaskMode, MaxSize, MixBlendMode, ObjectFit, OutlineStyle,
-    Overflow, OverflowWrap, Overlay, PointerEvents, Position, PositionComponent, Resize, Rgba,
+    MaskClip, MaskImage, MaskMode, MaxSize, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
+    OverflowWrap, Overlay, PointerEvents, Position, PositionComponent, Resize, Rgba,
     ScrollbarWidth, ShapeRendering, Size, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout,
     TextAlign, TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextTransform,
     TextWrapStyle, TrackBreadth, TrackList, TrackSize, UnicodeBidi, UserSelect, VectorEffect,

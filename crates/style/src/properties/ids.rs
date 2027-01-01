@@ -30,6 +30,7 @@ use crate::animation::timeline::TimelineAxis;
 use crate::animation::timeline::values::{SpecifiedBound, SpecifiedInset, SpecifiedTimeline};
 use crate::animation::transition_properties::TransitionName;
 use crate::animation::{Easing, FillMode, PlaybackDirection, Time};
+use crate::counter_style::ListStyleType;
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
@@ -42,11 +43,11 @@ use crate::values::{
     FlexDirection, FlexWrap, Float, FontFamily, FontKerning, FontOpticalSizing, FontSmoothing,
     FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust,
     GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, ImageRendering, Interactivity,
-    InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode,
-    MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap,
-    Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes,
-    Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering,
-    SnapAlign, SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
+    InterpolateSize, Isolation, LineBreak, ListStylePosition, MaskClip, MaskMode, MaskType,
+    MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay,
+    OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize,
+    Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign,
+    SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
     SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
     TextAnchor, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextJustify,
     TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle, TransformBox,

@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: synthetic bold on macOS
+
+- Fonts without a bold face looked too heavy on macOS, and some were not bold where Chrome makes them so. Both rules were measured with 21 fonts (ADR 0006, update): 139 of 151 drawings are as in Chrome 159, before 100.
+- The system decides what is bold, and its fonts do not always say so: Impact has a weight of 400 in its file. An installed font without a bold face gets its synthetic bold above 500, a web font from 600 on.
+- The review found that a bold face which a page asks for by its own name was made bold a second time: the weight came from the file there, and for about 40 faces of macOS the system says something else.
+- Tests: together with the entry below.
+
+## 2027-01-01: counter styles and the triangle of `details`
+
+- Lists count in every style that Chrome has, in strings, in `symbols()` and in the styles of `@counter-style` rules (ADR 0220). Before, a string showed nothing and most languages had decimal numbers. All 10,268 measured
+  texts are as in Chrome 159.
+- The comparison of underlines had shown it: two drawings had other markers.
+- The predefined styles are tables. Only the numbers of Chinese, Japanese, Korean and Ethiopic needed code. Five of 10,168 texts were wrong at first: after 1,000 in front of 万 the next group begins with a zero. Another
+  112 values gave the rule.
+- The triangle of `<details>` is a shape on macOS, as Chrome draws it. Its width inside of the line is the sum of two numbers that are each rounded down, and not the rounded sum.
+- The circle of lists had been the edge of a round box, which snaps to whole pixels. Stroked as a path it is as in Chrome.
+- The review found three rules that the tests did not ask for: a style that extends another one may not have symbols of its own, a rule inside of `@container` counts always, and `system = 'symbolic'` acts on a rule that does
+  not name its system.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9,060 passed and 5 failed while other programs used the machine; each of them passed alone. One more expected no names of counter styles and was corrected. The
+  tests of Linux did not run.
+
 ## 2027-01-01: justified text and tab stops
 
 - `text-align: justify` fills the lines, and preserved tabs end at tab stops (ADR 0219). Before, justified columns had ragged edges, and each tab in a `<pre>` was an empty box of 12 px. 152 of 163 lines of text

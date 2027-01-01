@@ -400,7 +400,7 @@ pub enum ContentItem {
         /// The separator of `counters()`; `None` for `counter()`.
         separator: Option<Arc<str>>,
         /// The counter style.
-        style: ListStyleType,
+        style: crate::counter_style::ListStyleType,
     },
     /// A quotation mark, or only its effect on the nesting.
     Quote {

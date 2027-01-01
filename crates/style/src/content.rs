@@ -51,7 +51,7 @@ mod tests {
             ContentItem::Counter {
                 name: "x".into(),
                 separator: None,
-                style: crate::values::ListStyleType::Decimal,
+                style: crate::counter_style::ListStyleType::Decimal,
             },
             ContentItem::String("b".into()),
             ContentItem::Quote {

@@ -144,4 +144,5 @@ number that the original repository gives to one of its own.
 | 0217 | [Text of SVG, in the page and in images](0217-text-of-svg.md) | 2027-01-01 | accepted (amends ADR 0006, ADR 0011, ADR 0050, ADR 0071 and ADR 0194) |
 | 0218 | [The lines of `text-decoration`](0218-decoration-lines.md) | 2027-01-01 | accepted (amends ADR 0006, ADR 0046 and ADR 0217) |
 | 0219 | [Justified text and tab stops](0219-justified-text-and-tabs.md) | 2027-01-01 | accepted (amends ADR 0077) |
+| 0220 | [Counter styles and the triangle of `details`](0220-counter-styles.md) | 2027-01-01 | accepted (amends ADR 0007) |
 | 0221 | [The breaks of `text-wrap: balance` and `pretty`](0221-balanced-and-pretty-breaks.md) | 2027-01-01 | accepted (amends ADR 0045) |

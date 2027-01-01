@@ -567,3 +567,14 @@ of a direct measure, and those within 0.0003 em of Chrome's.
 of the list counts, and Times if there is none. So it is one in swb on macOS.
 `BlinkMacSystemFont` and `system-ui` are the system font. With the test fonts and
 on other systems `-apple-system` stays `system-ui`.
+
+## Update (2027-01-01): synthetic bold on macOS
+
+Measured in Chrome 159 with 21 fonts at seven weights, and three fonts at eleven more.
+
+- **When.** An installed font gets a synthetic bold from every requested weight above 500 if its best face is not bold. Core Text decides what is bold (`FaceDesc::system_bold`), and not the weight in the file:
+  Impact, Silom and Krungthep say 400 there and get none. The choice of the face still takes the weight in the file. A web font keeps its own rule: from a requested weight of 600 on, if its
+  `@font-face` rule and its file are lighter than 600 (measured again, also in Chrome 159 on macOS). Everything on Linux keeps the rules above.
+- **How.** The system does not thicken such a glyph, and its edges are those of a stroke (`smoothing::spread`, `apply_to_stroke`). swb had thickened it twice.
+
+139 of 151 drawings are as in Chrome; before, 100 were. The others are Skia, whose weight axis has a scale of its own (backlog), and ideographs, for which Chrome takes another font.

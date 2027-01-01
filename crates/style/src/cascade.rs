@@ -118,6 +118,7 @@ use crate::animation::{AnimationOwner, DocumentAnimations};
 use crate::at_scope::ScopeRoots;
 use crate::bloom::AncestorFilter;
 use crate::container::{ContainerSizes, Containers};
+use crate::counter_style::ListStyleType;
 use crate::custom::{
     CustomPool, CustomProperties, Registered, compute_custom_properties, substitute,
 };
@@ -138,8 +139,7 @@ use crate::style_map::{PseudoKind, StyleMap};
 use crate::stylist::{CascadeOrigin, Rule, RuleSet, RuleTarget, RuleTree, ScopeIndex, Stylist};
 use crate::values::{
     ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, Interactivity, LegacyBox,
-    LengthContext, ListStylePosition, ListStyleType, Overflow, TextAlign, UserSelect,
-    take_container_units_read,
+    LengthContext, ListStylePosition, Overflow, TextAlign, UserSelect, take_container_units_read,
 };
 
 /// The longhands besides `font-family` and `font-size` that select the
@@ -734,6 +734,8 @@ impl<'a> Styler<'a> {
 
     fn run(&mut self) -> StyleMap {
         let mut map = StyleMap::with_capacity(self.doc.len());
+        let (stylist, ranks) = (self.cx.stylist, &self.cx.layer_ranks);
+        map.set_counter_styles(stylist.counter_styles(&self.media, ranks));
         let Some(root) = self.doc.document_element() else {
             return map;
         };

@@ -307,6 +307,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   `-thickness` and `-skip-ink`, `text-underline-offset` and `text-underline-position` act and are reported, lines have shadows, and a block in an underlined inline element is underlined.
 - `text-align: justify` and `text-align-last: justify` fill lines, and `text-justify` is a property (ADR 0219). Preserved tabs end at tab stops, `tab-size` acts and takes lengths; before, each tab was a box of 12 px.
   `text-wrap: balance` and `pretty` act below and beside floats too, and one word alone on the last line costs as much as in Chrome, so headings break in other places (ADR 0221). White space that fits at the end of a right-aligned or centered line with a forced end counts in its width.
+- `list-style-type` and `counter()` take the names of 50 more styles, `symbols()`, and strings act, and `@counter-style` rules define styles (ADR 0220). Before, strings showed nothing and unknown styles were decimal and
+  reported as `decimal`. `CSSCounterStyleRule` is a new global name.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

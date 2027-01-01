@@ -28,6 +28,8 @@ on macOS 26.4 with Rust 1.99.
 | Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194); `filter` elements, also on boxes of HTML (ADR 0215); `image` elements (ADR 0216); text on paths, its lines, lengths and baselines, and the methods that measure it (ADR 0217) |
 | Underlines and other lines of text | place, thickness, styles and gaps around letters as in Chrome 159 (ADR 0218) |
 | Justified text and tabs | `text-align: justify` with `text-align-last` and `text-justify`; tab stops with `tab-size` (ADR 0219) |
+| List markers | every predefined counter style, `@counter-style`, `symbols()` and strings, and the triangle of `details` as in Chrome 159 (ADR 0220) |
+| Synthetic bold | where and how Chrome 159 makes it; the system says which fonts are bold (ADR 0006, update of 2027-01-01) |
 | Text in SVG images | the badges of a README; images with text are drawn by swb itself, with the fonts of the system (ADR 0217) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
 | Web components in the HTML of the server | `<template shadowrootmode>` becomes the shadow root while the page is parsed (ADR 0205) |
@@ -314,8 +316,7 @@ Found on the way and not fixed:
   because the JavaScript engine is an interpreter (the aquarium with 5,000
   fish: 26 frames a second, Chrome 61).
 - **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
-  border widths still snap to whole CSS pixels. The outline of a `circle`
-  list symbol is up to half a device pixel off. With an explicit
+  border widths still snap to whole CSS pixels. With an explicit
   `line-height`, 21 of 240 measured lines with superscripts or subscripts
   differ by one device pixel.
 - **Controls.** The parts of sliders and progress bars cannot be styled

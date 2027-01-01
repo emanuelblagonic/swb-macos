@@ -37,6 +37,7 @@ use swb_css::{
 use super::{gradient_text, math_text};
 
 use super::color_text::{self, write_color_value};
+use crate::counter_style::ListStyleType;
 use crate::values::Rgba;
 
 /// What a bare `0` (and in quirks mode any unitless number) is in a
@@ -234,6 +235,10 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
             math_text::write_math(f, name, style, out);
             return;
         }
+        "counter" | "counters" => {
+            write_counter(&f.arguments, lower == "counters", out);
+            return;
+        }
         _ => {}
     }
     let name = CAMEL_CASE_FUNCTIONS
@@ -243,14 +248,12 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
         .unwrap_or(&lower);
     let inner = Style {
         zero: function_zero(&lower, style.zero),
-        keep_case: style.keep_case || matches!(lower.as_str(), "attr" | "counter" | "counters"),
+        keep_case: style.keep_case || lower == "attr",
         quirky_lengths: false,
     };
     out.push_str(name);
     out.push('(');
-    if matches!(lower.as_str(), "counter" | "counters") {
-        write_counter_arguments(&f.arguments, out);
-    } else if lower == "rect" {
+    if lower == "rect" {
         write_rect_arguments(&f.arguments, out);
     } else {
         let arguments = trim_whitespace(&f.arguments);
@@ -325,16 +328,38 @@ fn function_zero(name: &str, outer: Zero) -> Zero {
     }
 }
 
-/// `counter(name, style)` and `counters(name, "sep", style)`: the name
-/// keeps its case, the style is a keyword.
-fn write_counter_arguments(args: &[ComponentValue], out: &mut String) {
-    let parts = split_commas(args);
-    for (i, part) in parts.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        let style = if i == 0 { Style::NAMES } else { Style::PLAIN };
-        write_list(part, style, out);
+/// Writes `counter(name, style)` or `counters(name, "sep", style)`. The name keeps its case,
+/// the style `decimal` is left out, and `counters()` with an empty text is `counter()`
+/// (Chrome 159).
+fn write_counter(args: &[ComponentValue], with_text: bool, out: &mut String) {
+    let mut parts = split_commas(args).into_iter();
+    let name = parts.next().unwrap_or_default();
+    let text = if with_text { parts.next() } else { None };
+    let text = text.filter(|text| !matches!(text, [ComponentValue::String(s)] if s.is_empty()));
+    out.push_str(if text.is_some() {
+        "counters("
+    } else {
+        "counter("
+    });
+    write_list(name, Style::NAMES, out);
+    if let Some(text) = text {
+        out.push_str(", ");
+        write_list(text, Style::PLAIN, out);
+    }
+    let style = parts.next().map(counter_style);
+    if let Some(style) = style.filter(|style| style != "decimal") {
+        out.push_str(", ");
+        out.push_str(&style);
+    }
+    out.push(')');
+}
+
+/// The text of a counter style. Only the names of the predefined styles are in lower case.
+pub(crate) fn counter_style(values: &[ComponentValue]) -> String {
+    match values {
+        [ComponentValue::Ident(name)] if name.eq_ignore_ascii_case("none") => "none".to_owned(),
+        [ComponentValue::Ident(name)] => ListStyleType::from_name(name).to_css(),
+        _ => serialize(values, Style::PLAIN),
     }
 }
 

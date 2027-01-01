@@ -31,6 +31,10 @@ pub(crate) struct FaceDesc {
     pub(crate) weight: Option<(f32, f32)>,
     /// CSS stretch percentage.
     pub(crate) stretch: f32,
+    /// True if the system calls the face bold. `None` if it does not say so:
+    /// web fonts, and the fonts of Linux. It decides where a synthetic bold
+    /// is added ([`crate::matching::synthesize_bold`]).
+    pub(crate) system_bold: Option<bool>,
     /// The file contents, if the source already read them.
     pub(crate) data: Option<Arc<[u8]>>,
 }
@@ -513,6 +517,7 @@ pub(crate) fn describe_font(
         style,
         weight: Some(weight),
         stretch: attributes.stretch.percentage(),
+        system_bold: None,
         data: None,
     };
     Some((names, desc))

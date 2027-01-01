@@ -13,10 +13,9 @@ use swb_layout::svg::BoxEffectsPass;
 use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
     Ancestry, BoxContent, BoxFragment, CollapsedEdge, ControlPart, Fragment, FragmentTree,
-    GroupTransform, ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState,
-    TextFragment, clip_property_area, forms_stacking_context, has_rounded_corner,
-    is_absolute_containing_block, is_fixed_containing_block, makes_transform_context, preserves_3d,
-    rounded_path,
+    GroupTransform, Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment,
+    clip_property_area, forms_stacking_context, has_rounded_corner, is_absolute_containing_block,
+    is_fixed_containing_block, makes_transform_context, preserves_3d, rounded_path,
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
@@ -44,6 +43,7 @@ mod columns;
 mod decoration;
 mod groups;
 mod layers;
+mod list_symbol;
 mod planes;
 mod text_clip;
 
@@ -1341,7 +1341,7 @@ impl Builder<'_> {
         // symbol (measured in Chrome 159).
         if let Some(symbol) = &t.symbol {
             let color = style.text_fill_color.resolve(style.color);
-            self.list.push(symbol_item(symbol, baseline, color));
+            self.list.push(list_symbol::item(symbol, baseline, color));
             return;
         }
         let caret = self
@@ -1524,42 +1524,6 @@ pub(crate) fn smoothing_for(smoothing: FontSmoothing, color: Rgba) -> Smoothing 
             Smoothing::for_color(color.r, color.g, color.b)
         }
         FontSmoothing::None | FontSmoothing::Antialiased => Smoothing::NONE,
-    }
-}
-
-/// Draws a list symbol whose pen position is `origin`. The rasterizer moves
-/// the outline of a circle to whole device pixels, so it is half a device pixel
-/// to the right and down of Chrome's.
-fn symbol_item(symbol: &ListSymbol, origin: Point, color: Rgba) -> DisplayItem {
-    let rect = symbol.rect.translate(origin);
-    let circle = |rect: Rect| [(rect.width / 2.0, rect.height / 2.0); 4];
-    match symbol.shape {
-        ListSymbolShape::Square => DisplayItem::Rect {
-            rect,
-            radii: [(0.0, 0.0); 4],
-            color,
-        },
-        ListSymbolShape::Disc => DisplayItem::Rect {
-            rect,
-            radii: circle(rect),
-            color,
-        },
-        ListSymbolShape::Circle => {
-            let half = symbol.stroke / 2.0;
-            let outer = Rect::new(
-                rect.x - half,
-                rect.y - half,
-                rect.width + symbol.stroke,
-                rect.height + symbol.stroke,
-            );
-            DisplayItem::Border {
-                rect: outer,
-                widths: [symbol.stroke; 4],
-                colors: [color; 4],
-                styles: [BorderStyle::Solid; 4],
-                radii: circle(outer),
-            }
-        }
     }
 }
 

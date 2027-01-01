@@ -10,7 +10,7 @@
 //! 2. The coverage of a pixel then goes through one of four curves. The color
 //!    of the text selects the curve: light text gets the strongest one.
 //!
-//! The stroke of a glyph is not thickened. Chrome spreads its coverage over the
+//! The stroke of a glyph is not thickened, nor a glyph with a synthetic bold. Chrome spreads its coverage over the
 //! neighbours in the row ([`spread`]) and uses curves of its own
 //! ([`apply_to_stroke`]), which make it lighter than it is. Both are in the space of
 //! the device, for turned glyphs too.

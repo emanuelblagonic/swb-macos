@@ -40,7 +40,7 @@
 //! undocumented `hvgl` table. In the cascade list, older Chinese fonts of
 //! macOS take its place ([`SUBSTITUTES`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -49,7 +49,8 @@ use core_foundation::string::CFString;
 use core_text::font::{self, CTFont};
 use core_text::font_collection;
 use core_text::font_descriptor::{
-    CTFontDescriptor, SymbolicTraitAccessors, TraitAccessors, kCTFontBoldTrait, kCTFontItalicTrait,
+    CTFontDescriptor, CTFontSymbolicTraits, SymbolicTraitAccessors, TraitAccessors,
+    kCTFontBoldTrait, kCTFontItalicTrait,
 };
 use skrifa::raw::types::NameId;
 use skrifa::{FontRef, MetadataProvider};
@@ -216,6 +217,14 @@ impl FileFace {
     fn is_hidden(&self) -> bool {
         self.desc.family.starts_with('.') || self.postscript_name.starts_with('.')
     }
+
+    /// The description, with what Core Text says about the face: whether it is bold.
+    fn desc_with(&self, traits: CTFontSymbolicTraits) -> FaceDesc {
+        FaceDesc {
+            system_bold: Some(traits.is_bold()),
+            ..self.desc.clone()
+        }
+    }
 }
 
 /// The system fonts.
@@ -361,19 +370,20 @@ impl CoreTextSource {
     fn installed_family(&mut self, name: &str) -> Option<FamilyDesc> {
         let family_name = self.installed_name(name)?;
         let descriptors = font_collection::create_for_family(&family_name)?.get_descriptors()?;
-        // The PostScript names per file, with "Core Text calls it italic".
-        let mut members: Vec<(PathBuf, HashMap<String, bool>)> = Vec::new();
+        // The PostScript names per file, with what Core Text calls them
+        // (italic, bold).
+        let mut members: Vec<(PathBuf, HashMap<String, CTFontSymbolicTraits>)> = Vec::new();
         for descriptor in &descriptors {
             let Some(path) = descriptor.font_path() else {
                 continue;
             };
             let postscript_name = descriptor.font_name();
-            let italic = descriptor.traits().symbolic_traits().is_italic();
+            let traits = descriptor.traits().symbolic_traits();
             match members.iter_mut().find(|(p, _)| *p == path) {
                 Some((_, names)) => {
-                    names.insert(postscript_name, italic);
+                    names.insert(postscript_name, traits);
                 }
-                None => members.push((path, HashMap::from([(postscript_name, italic)]))),
+                None => members.push((path, HashMap::from([(postscript_name, traits)]))),
             }
         }
         // The order of the descriptors is not stable.
@@ -386,11 +396,11 @@ impl CoreTextSource {
             let file = self.file(&path);
             let before = faces.len();
             faces.extend(file.iter().filter_map(|f| {
-                let italic = *names.get(&f.postscript_name)?;
-                let mut desc = f.desc.clone();
+                let traits = *names.get(&f.postscript_name)?;
+                let mut desc = f.desc_with(traits);
                 // Some of Apple's files do not mark their italic faces
                 // (Avenir Next Condensed); Core Text knows them.
-                if italic && desc.style == FaceStyle::Normal {
+                if traits.is_italic() && desc.style == FaceStyle::Normal {
                     desc.style = FaceStyle::Italic;
                 }
                 Some((is_named(f), desc))
@@ -421,9 +431,14 @@ impl CoreTextSource {
     /// The single face with the PostScript name `name`, as a family.
     fn postscript_family(&mut self, name: &str) -> Option<FamilyDesc> {
         let (name, font) = self.installed_font(name)?;
-        let face = self.face_by_postscript_name(&font_path(&font)?, &name)?;
-        let desc = face.desc.clone();
+        let desc = self.face_of_font(&name, &font)?;
         family(name, vec![desc])
+    }
+
+    /// The usable face of an installed font with the PostScript name `name`.
+    fn face_of_font(&mut self, name: &str, font: &CTFont) -> Option<FaceDesc> {
+        let face = self.face_by_postscript_name(&font_path(font)?, name)?;
+        Some(face.desc_with(font.symbolic_traits()))
     }
 
     /// The installed font with the PostScript name `name` in any case, with
@@ -514,14 +529,14 @@ impl CoreTextSource {
         let name = descriptor.font_name();
         if let Some(path) = descriptor.font_path() {
             if let Some(face) = self.face_by_postscript_name(&path, &name) {
-                return Some(face.desc.clone());
+                return Some(face.desc_with(descriptor.traits().symbolic_traits()));
             }
             // An alias of a hidden font (`.AppleArabicFont-Regular` is
             // `.SFArabic-Regular`).
             if name.starts_with('.')
                 && let Some(face) = self.file(&path).first()
             {
-                return Some(face.desc.clone());
+                return Some(face.desc_with(descriptor.traits().symbolic_traits()));
             }
         }
         let (_, regular, bold) = SUBSTITUTES
@@ -529,8 +544,7 @@ impl CoreTextSource {
             .find(|(prefix, ..)| name.starts_with(prefix))?;
         let is_bold = name.ends_with("bold") || name.ends_with("Bold");
         let (name, font) = self.installed_font(if is_bold { bold } else { regular })?;
-        self.face_by_postscript_name(&font_path(&font)?, &name)
-            .map(|f| f.desc.clone())
+        self.face_of_font(&name, &font)
     }
 
     /// Every installed face with its `local()` names, except the hidden
@@ -539,21 +553,24 @@ impl CoreTextSource {
     /// the one of the file paths.
     fn installed(&mut self) -> &[(Vec<String>, FaceDesc)] {
         if self.installed.is_none() {
+            // The files in the order of their paths, with the faces that Core Text lists.
+            let mut listed: BTreeMap<PathBuf, HashMap<String, CTFontSymbolicTraits>> =
+                BTreeMap::new();
             let descriptors = font_collection::create_for_all_families().get_descriptors();
-            let mut paths: Vec<PathBuf> = descriptors
-                .iter()
-                .flat_map(|list| list.iter().filter_map(|d| d.font_path()))
-                .collect();
-            paths.sort();
-            paths.dedup();
+            for descriptor in descriptors.iter().flat_map(CFArray::iter) {
+                if let Some(path) = descriptor.font_path() {
+                    let traits = descriptor.traits().symbolic_traits();
+                    (listed.entry(path).or_default()).insert(descriptor.font_name(), traits);
+                }
+            }
             let mut faces = Vec::new();
-            for path in paths {
-                faces.extend(
-                    self.file(&path)
-                        .iter()
-                        .filter(|f| !f.is_hidden())
-                        .map(|f| (f.local_names.clone(), f.desc.clone())),
-                );
+            for (path, names) in listed {
+                let file = self.file(&path).iter().filter(|f| !f.is_hidden());
+                faces.extend(file.map(|f| {
+                    let desc = (names.get(&f.postscript_name))
+                        .map_or_else(|| f.desc.clone(), |traits| f.desc_with(*traits));
+                    (f.local_names.clone(), desc)
+                }));
             }
             let unlisted = self.unlisted().iter();
             faces.extend(unlisted.map(|f| (f.local_names.clone(), f.desc.clone())));
@@ -778,7 +795,10 @@ fn read_face(path: &Path, file: &mut File, index: u32) -> Option<FileFace> {
     }
     let data = description_font(&directory, file)?;
     let font = FontRef::new(&data).ok()?;
-    let (families, desc) = face::describe_font(path, &font, index)?;
+    let (families, mut desc) = face::describe_font(path, &font, index)?;
+    // For the faces that Core Text does not list. It does not agree for about 40 faces of macOS 26,
+    // such as Impact and Bangla MN Bold, whose files say 400 ([`FileFace::desc_with`]).
+    desc.system_bold = Some(desc.weight.is_some_and(|w| w.0 >= 600.0));
     let postscript_name = font
         .localized_strings(NameId::POSTSCRIPT_NAME)
         .english_or_first()?
@@ -885,6 +905,38 @@ mod tests {
             );
         }
         assert!(family.faces.iter().all(|f| f.family == "Helvetica"));
+    }
+
+    /// The file of Impact says that its weight is 400.
+    #[test]
+    fn faces_that_the_system_calls_bold() {
+        let mut source = source();
+        for (name, weight, bold) in [
+            ("Impact", 400.0, true),
+            ("Monaco", 400.0, false),
+            ("Helvetica", 400.0, false),
+            ("Helvetica", 700.0, true),
+        ] {
+            let Some(family) = source.named_family(name) else {
+                continue;
+            };
+            let face = family
+                .faces
+                .iter()
+                .find(|f| f.weight == Some((weight, weight)))
+                .unwrap();
+            assert_eq!(face.system_bold, Some(bold), "{name} {weight}");
+        }
+        // The same by the name of the face, and in the list of all faces.
+        let face = (source.named_family("BanglaMN-Bold")).and_then(|f| f.faces.first().cloned());
+        if let Some(face) = face {
+            assert_eq!(face.system_bold, Some(true));
+            let all = source.installed();
+            let same = all
+                .iter()
+                .find(|(_, f)| (&f.path, f.index) == (&face.path, face.index));
+            assert_eq!(same.unwrap().1.system_bold, Some(true));
+        }
     }
 
     #[test]

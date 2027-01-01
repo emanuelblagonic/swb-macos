@@ -58,12 +58,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "values-longhand-keywords",
-        20,
-        r#"["disc => disc","DECIMAL => decimal","none => none","'-' => none","\"*\" => none","lower-roman => lower-roman","foo => decimal"]"#,
-        "swb's `list-style-type` has no strings and no counter style names",
-    ),
-    (
-        "values-longhand-keywords",
         37,
         r#"["legacy center => center","center legacy => center","start => start"]"#,
         "swb computes `legacy center` to `center`",

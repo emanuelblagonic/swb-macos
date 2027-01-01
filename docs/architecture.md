@@ -154,7 +154,9 @@ Rules:
 - **Computed style** (`style`): one `Arc<ComputedStyle>` per element. Elements
   that share a style share the `Arc`. `StyleMap` also holds each list
   item's ordinal value; after the cascade, `counters.rs` replaces the
-  counters in pseudo-element `content` with text (ADR 0007).
+  counters in pseudo-element `content` with text (ADR 0007). The styles that
+  count are in `counter_style.rs`: predefined ones and those of
+  `@counter-style` rules, which the style map holds (ADR 0220).
 - **Box tree** (`layout`): built from the DOM and computed styles. It contains
   anonymous boxes (for example, anonymous block wrappers around inline
   content).

@@ -444,6 +444,11 @@ impl BuildState {
         swb_style::content_text(style).map(|text| self.generated(text))
     }
 
+    /// A length in bytes of which [`Self::generated`] keeps no more.
+    fn generated_limit(&self) -> usize {
+        (MAX_GENERATED_TEXT + 1).saturating_sub(self.generated_text)
+    }
+
     /// `text` of a pseudo-element or marker, cut at a character boundary
     /// to the part that fits into [`MAX_GENERATED_TEXT`].
     fn generated(&mut self, mut text: String) -> String {
@@ -813,7 +818,8 @@ fn build_marker(
         return None;
     }
     let marker_style = ctx.styles.pseudo(node, PseudoKind::Marker)?;
-    let text = state.generated(ctx.styles.list_marker_text(node, style)?);
+    let limit = state.generated_limit();
+    let text = state.generated(ctx.styles.list_marker_text(node, style, limit)?);
     if text.is_empty() {
         return None;
     }

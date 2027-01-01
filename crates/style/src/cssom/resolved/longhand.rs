@@ -7,16 +7,16 @@ use std::sync::Arc;
 
 use super::super::math_text;
 use super::{BoxKind, Resolver, UsedBox, layout_px, number, px, rgba, snap};
+use crate::counter_style::ListStyleType;
 use crate::properties::LonghandId;
 use crate::values::LegacyBox;
 use crate::values::{
     Alignment, BackgroundBox, BackgroundRepeatKeyword, BackgroundSize, BoxSizing, ClipPath, Color,
     CompositeOperator, Content, ContentItem, CounterList, Direction, FlexBasis, FontFamily,
     FontStyle, GenericFamily, GridLine, Image, Interpolation, LengthPercentage,
-    LengthPercentageOrAuto, LineHeight, ListStyleType, MaskClip, MaskImage, MaskMode, Matrix4,
-    MaxSize, Position, PositionComponent, Rgba, Size, SvgPaint, TextAlign, TextSizeAdjust,
-    TrackBreadth, TrackList, TrackListValue, TrackSize, TransformBox, TransformFunction,
-    VerticalAlign, ZIndex,
+    LengthPercentageOrAuto, LineHeight, MaskClip, MaskImage, MaskMode, Matrix4, MaxSize, Position,
+    PositionComponent, Rgba, Size, SvgPaint, TextAlign, TextSizeAdjust, TrackBreadth, TrackList,
+    TrackListValue, TrackSize, TransformBox, TransformFunction, VerticalAlign, ZIndex,
 };
 use crate::{ComputedStyle, InertStyle, PseudoKind};
 
@@ -642,7 +642,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "hyphens" => s.hyphens.as_str().to_owned(),
         "tab-size" => s.tab_size.text(),
         "visibility" => s.visibility.as_str().to_owned(),
-        "list-style-type" => s.list_style_type.as_str().to_owned(),
+        "list-style-type" => s.list_style_type.to_css(),
         "list-style-position" => s.list_style_position.as_str().to_owned(),
         "list-style-image" => s
             .list_style_image
@@ -1505,16 +1505,16 @@ fn content(c: &Content, pseudo: Option<PseudoKind>, current: Rgba) -> String {
                     } => {
                         let mut out = String::new();
                         match separator {
-                            Some(sep) => {
+                            Some(sep) if !sep.is_empty() => {
                                 let _ = write!(out, "counters({name}, ");
                                 swb_css::serialize_string(sep, &mut out);
                             }
-                            None => {
+                            _ => {
                                 let _ = write!(out, "counter({name}");
                             }
                         }
                         if *style != ListStyleType::Decimal {
-                            let _ = write!(out, ", {}", style.as_str());
+                            let _ = write!(out, ", {}", style.to_css());
                         }
                         out.push(')');
                         out

@@ -1,0 +1,47 @@
+<!DOCTYPE html><meta charset=utf-8>
+<style id=s>
+@counter-style all { speak-as: auto; fallback: lower-roman; pad: 3 "0"; range: 1 5, 8 infinite; suffix: ") "; prefix: "("; negative: "-" "!"; additive-symbols: 1 I; symbols: a b; system: numeric }
+@counter-style decimal { system: cyclic; symbols: X }
+@counter-style disc { system: cyclic; symbols: X }
+@counter-style none { system: cyclic; symbols: X }
+@counter-style initial { system: cyclic; symbols: X }
+@counter-style inherit { system: cyclic; symbols: X }
+@counter-style default { system: cyclic; symbols: X }
+@counter-style "str" { system: cyclic; symbols: X }
+@counter-style a b { system: cyclic; symbols: X }
+@counter-style LOWER-roman { system: cyclic; symbols: R }
+@counter-style Foo { system: cyclic; symbols: F }
+@counter-style foo { system: cyclic; symbols: f }
+@counter-style DISCLOSURE-open { system: cyclic; symbols: X }
+@counter-style lower-greek { }
+@counter-style dup { system: cyclic; symbols: one }
+@counter-style dup { system: cyclic; symbols: two }
+@counter-style dupbad { system: cyclic; symbols: one }
+@counter-style dupbad { system: cyclic }
+@layer a, b;
+@layer b { @counter-style lay { system: cyclic; symbols: b } }
+@layer a { @counter-style lay { system: cyclic; symbols: a } }
+@layer a { @counter-style lay2 { system: cyclic; symbols: a } }
+@counter-style lay2 { system: cyclic; symbols: none1 }
+@layer b { @counter-style lay2 { system: cyclic; symbols: b } }
+@media print { @counter-style med { system: cyclic; symbols: p } }
+@media screen { @counter-style med2 { system: cyclic; symbols: s } }
+@supports (display: block) { @counter-style sup { system: cyclic; symbols: s } }
+@counter-style ext { system: extends lower-alpha; symbols: q w; suffix: "mmmmmm" }
+@counter-style ext2 { system: extends decimal; additive-symbols: 1 i; suffix: "mmmmmm" }
+@counter-style ext3 { system: cyclic; symbols: mmmmm; suffix: "" }
+@counter-style ext3 { system: extends decimal; symbols: a }
+@container (max-width: 0px) { @counter-style cont { system: cyclic; symbols: mmmm; suffix: "" } }
+@layer b { @counter-style layered { system: cyclic; symbols: mmm; suffix: "" } }
+@layer a { @counter-style layered { system: cyclic; symbols: mm; suffix: "" } }
+@layer b { @counter-style layered2 { system: cyclic; symbols: mmm; suffix: "" } }
+@counter-style layered2 { system: cyclic; symbols: m; suffix: "" }
+.m::before { content: counter(c, live) }
+.m { counter-reset: c 7 }
+ol { margin: 0; padding: 0; list-style: inside live }
+</style>
+<style id=live>@counter-style live { system: cyclic; symbols: m; suffix: "" }</style>
+<div id=d></div>
+<span class=m id=m></span>
+<ol><li><span id=i>x</span></ol>
+<span id=t style="white-space: pre"></span>

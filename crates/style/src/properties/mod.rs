@@ -552,7 +552,7 @@ mod tests {
     use super::compute::{ComputeContext, apply};
     use super::*;
     use crate::values::*;
-    use crate::{ComputedStyle, InertStyle};
+    use crate::{ComputedStyle, InertStyle, ListStyleType};
 
     /// Parses `css` as a declaration list and computes it on top of the
     /// initial style (font properties first, as the cascade does).
@@ -1355,15 +1355,15 @@ mod tests {
         assert!(!valid("list-style", "disc none url(a.png)"));
         assert_eq!(
             style("list-style-type: '-'").list_style_type,
-            ListStyleType::None
+            ListStyleType::String("-".into())
         );
         assert_eq!(
-            style("list-style-type: armenian").list_style_type,
-            ListStyleType::Decimal
+            style("list-style-type: ARMENIAN").list_style_type,
+            ListStyleType::Name("armenian".into())
         );
         assert_eq!(
-            style("list-style-type: lower-latin").list_style_type,
-            ListStyleType::LowerAlpha
+            style("list-style-type: Lower").list_style_type,
+            ListStyleType::Name("Lower".into())
         );
         let s = style(
             r#"content: "a" attr(title) counter(item, upper-roman) open-quote url(x.png) / "alt""#,
@@ -1380,7 +1380,7 @@ mod tests {
             ContentItem::Counter {
                 name: "item".into(),
                 separator: None,
-                style: ListStyleType::UpperRoman
+                style: ListStyleType::from_name("upper-roman")
             }
         );
         assert!(matches!(items[3], ContentItem::Quote { .. }));
@@ -1391,7 +1391,7 @@ mod tests {
             Content::Items(Arc::from([ContentItem::Counter {
                 name: "a".into(),
                 separator: Some(".".into()),
-                style: ListStyleType::LowerAlpha
+                style: ListStyleType::from_name("lower-alpha")
             }]))
         );
         assert!(valid("content", "no-open-quote"));
@@ -1422,7 +1422,10 @@ mod tests {
             "counter(c,)",
             "counters(c)",
             "counters(c, '.',)",
-            "counter(c, symbols(cyclic '*'))",
+            "counter(c, symbols(cyclic))",
+            "counter(c, symbols(a '*'))",
+            "counter(c, symbols(numeric '*'))",
+            "counter(c, symbols(cyclic *))",
             "counter(c, 'x')",
             "counter(1)",
             "counter(c, decimal, x)",

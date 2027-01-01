@@ -532,6 +532,7 @@ impl FontContext {
             style: face_style(web.desc.style),
             weight: web.desc.weight,
             stretch: web.desc.stretch.map_or(100.0, |s| s.0),
+            system_bold: None,
             data: None,
         };
         let face = self.push_face(Face {

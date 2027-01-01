@@ -8,12 +8,13 @@
 use std::sync::Arc;
 
 use super::compute::ComputeContext;
+use crate::counter_style::ListStyleType;
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
     BackgroundSize, ContainIntrinsic, Content, ContentItem, FlexBasis, FontSizeKeyword,
-    FontSizeOrigin, LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight,
-    ListStyleType, MaxSize, PositionComponent, QuoteKind, QuoteLang, Size, SizeKeyword,
-    SpecifiedLengthPercentage as Lp, TextAlign, VerticalAlign, VerticalAlignKeyword,
+    FontSizeOrigin, LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight, MaxSize,
+    PositionComponent, QuoteKind, QuoteLang, Size, SizeKeyword, SpecifiedLengthPercentage as Lp,
+    TextAlign, VerticalAlign, VerticalAlignKeyword,
 };
 
 /// The ratio between adjacent font sizes for `larger` and `smaller`.
@@ -395,7 +396,7 @@ impl SpecifiedContent {
                             } => ContentItem::Counter {
                                 name: Arc::clone(name),
                                 separator: separator.clone(),
-                                style: *style,
+                                style: style.clone(),
                             },
                             SpecifiedContentItem::Quote(kind) => ContentItem::Quote {
                                 kind: *kind,

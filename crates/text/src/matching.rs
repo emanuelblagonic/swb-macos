@@ -129,23 +129,44 @@ fn style_rank(face: FaceStyle, desired: FontStyle) -> u8 {
     order.iter().position(|s| *s == face).unwrap_or(3) as u8
 }
 
-/// Synthetic bold for a face selected through the family list.
+/// Synthetic bold for a face selected through the family list. `system_bold`:
+/// [`crate::face::FaceDesc::system_bold`].
 ///
 /// Chromium (Blink `FontCache::CreateFontPlatformData` on Linux) emboldens
 /// when the requested weight exceeds the face weight by more than 200.
 /// For a regular face (400) this means weights above 600, so `bold` (700)
 /// is synthesized but `600` is not.
-pub(crate) fn synthesize_bold(desired_weight: f32, face_weight: f32) -> bool {
-    desired_weight > face_weight + 200.0
+///
+/// On macOS, Chrome 159 emboldens the installed fonts above a requested
+/// weight of 500, unless the system calls the face bold. (Measured with 21
+/// fonts and weights from 400 to 900.) Web fonts have a rule of their own on
+/// all systems (`web.rs`).
+pub(crate) fn synthesize_bold(
+    desired_weight: f32,
+    face_weight: f32,
+    system_bold: Option<bool>,
+) -> bool {
+    match system_bold {
+        Some(bold) => desired_weight > 500.0 && !bold,
+        None => desired_weight > face_weight + 200.0,
+    }
 }
 
 /// Synthetic bold for a face selected through system fallback.
 ///
 /// Chromium (Blink `FontCache::PlatformFallbackFontForCharacter`)
 /// emboldens fallback faces when the requested weight is at least 600 and
-/// the face is not bold (weight below 700).
-pub(crate) fn synthesize_bold_fallback(desired_weight: f32, face_weight: f32) -> bool {
-    desired_weight >= 600.0 && face_weight < 700.0
+/// the face is not bold (weight below 700). On macOS the rule is that of
+/// [`synthesize_bold`].
+pub(crate) fn synthesize_bold_fallback(
+    desired_weight: f32,
+    face_weight: f32,
+    system_bold: Option<bool>,
+) -> bool {
+    match system_bold {
+        Some(_) => synthesize_bold(desired_weight, face_weight, system_bold),
+        None => desired_weight >= 600.0 && face_weight < 700.0,
+    }
 }
 
 /// Synthetic oblique: the request is italic or oblique and the face is
@@ -297,11 +318,17 @@ mod tests {
 
     #[test]
     fn synthesis_rules() {
-        assert!(synthesize_bold(700.0, 400.0));
-        assert!(!synthesize_bold(600.0, 400.0));
-        assert!(!synthesize_bold(700.0, 700.0));
-        assert!(synthesize_bold_fallback(600.0, 400.0));
-        assert!(!synthesize_bold_fallback(700.0, 700.0));
+        assert!(synthesize_bold(700.0, 400.0, None));
+        assert!(!synthesize_bold(600.0, 400.0, None));
+        assert!(!synthesize_bold(700.0, 700.0, None));
+        assert!(synthesize_bold_fallback(600.0, 400.0, None));
+        assert!(!synthesize_bold_fallback(700.0, 700.0, None));
+        // The installed fonts of macOS.
+        for synthesized in [synthesize_bold, synthesize_bold_fallback] {
+            assert!(synthesized(501.0, 400.0, Some(false)));
+            assert!(!synthesized(500.0, 400.0, Some(false)));
+            assert!(!synthesized(900.0, 400.0, Some(true)));
+        }
         assert!(synthesize_oblique(FontStyle::Italic, FaceStyle::Normal));
         assert!(!synthesize_oblique(FontStyle::Italic, FaceStyle::Oblique));
         assert!(!synthesize_oblique(FontStyle::Normal, FaceStyle::Normal));

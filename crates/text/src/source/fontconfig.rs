@@ -457,6 +457,7 @@ fn face_from_pattern(pattern: &Pattern<'_>) -> Option<FaceDesc> {
             (weight, weight)
         }),
         stretch: pattern.width().map_or(100.0, |w| w as f32),
+        system_bold: None,
         data: None,
     })
 }
