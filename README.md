@@ -257,7 +257,8 @@ the workflow of the AI agents that write the code.
 ## Documentation
 
 - [Ground rules](docs/ground-rules.md), [target pages](docs/targets.md)
-- [The macOS port](docs/macos-port.md), [differences from the original](docs/port-differences.md)
+- [The macOS port](docs/macos-port.md), [differences from the original](docs/port-differences.md),
+  [what changed, by push](docs/changes.md)
 - [Architecture](docs/architecture.md)
 - [Testing and tools](docs/testing.md), [performance](docs/performance.md)
 - [Automation protocol](docs/automation.md)
