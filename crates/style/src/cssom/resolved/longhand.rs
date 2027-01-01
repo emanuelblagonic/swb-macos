@@ -15,7 +15,8 @@ use crate::values::{
     FontStyle, GenericFamily, GridLine, Image, Interpolation, LengthPercentage,
     LengthPercentageOrAuto, LineHeight, ListStyleType, MaskClip, MaskImage, MaskMode, Matrix4,
     MaxSize, Position, PositionComponent, Rgba, Size, SvgPaint, TextAlign, TextSizeAdjust,
-    TrackBreadth, TrackList, TrackListValue, TrackSize, TransformFunction, VerticalAlign, ZIndex,
+    TrackBreadth, TrackList, TrackListValue, TrackSize, TransformBox, TransformFunction,
+    VerticalAlign, ZIndex,
 };
 use crate::{ComputedStyle, InertStyle, PseudoKind};
 
@@ -190,7 +191,7 @@ fn used_value(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<Strin
         }
         "transform" => Some(transform(style, used)),
         "transform-origin" => {
-            let (w, h) = reference_box(used);
+            let (w, h) = reference_box(style, used);
             let origin = &style.transform_origin;
             Some(with_origin_z(
                 format!("{} {}", px(origin.x.resolve(w)), px(origin.y.resolve(h))),
@@ -198,7 +199,7 @@ fn used_value(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<Strin
             ))
         }
         "perspective-origin" => {
-            let (w, h) = reference_box(used);
+            let (w, h) = reference_box(style, used);
             let [x, y] = style
                 .inert
                 .as_deref()
@@ -412,19 +413,30 @@ fn inset(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<String> {
 }
 
 /// The reference box of transforms: the border box (zero for a part of an
-/// inline box, which transforms do not apply to).
-fn reference_box(used: &UsedBox) -> (f32, f32) {
+/// inline box, which transforms do not apply to), or the content box with
+/// `transform-box`.
+fn reference_box(style: &ComputedStyle, used: &UsedBox) -> (f32, f32) {
     if used.kind == BoxKind::Inline {
-        (0.0, 0.0)
-    } else {
-        (used.width, used.height)
+        return (0.0, 0.0);
+    }
+    match style.rare().transform_box {
+        TransformBox::ContentBox | TransformBox::FillBox => {
+            let around = |a: usize, b: usize| {
+                used.padding[a] + used.padding[b] + used.border[a] + used.border[b]
+            };
+            let (width, height) = (used.width - around(1, 3), used.height - around(0, 2));
+            (width.max(0.0), height.max(0.0))
+        }
+        TransformBox::BorderBox | TransformBox::StrokeBox | TransformBox::ViewBox => {
+            (used.width, used.height)
+        }
     }
 }
 
 /// `transform` as Chromium resolves it: `none`, or the product of the
 /// functions as `matrix()`.
 fn transform(style: &ComputedStyle, used: &UsedBox) -> String {
-    transform_of(style, reference_box(used))
+    transform_of(style, reference_box(style, used))
 }
 
 /// [`transform`] with the reference box `(w, h)`.
@@ -1120,7 +1132,7 @@ pub(super) fn mask_image(m: &MaskImage, current: Rgba) -> String {
 }
 
 /// `url("...")`.
-pub(super) fn url(u: &str) -> String {
+pub(crate) fn url(u: &str) -> String {
     let mut out = String::from("url(");
     swb_css::serialize_string(u, &mut out);
     out.push(')');
@@ -1301,6 +1313,8 @@ fn filter(s: &ComputedStyle, value: &crate::values::Filter) -> String {
 fn paint(p: &SvgPaint, s: &ComputedStyle) -> String {
     match p {
         SvgPaint::None => "none".to_owned(),
+        SvgPaint::ContextFill => "context-fill".to_owned(),
+        SvgPaint::ContextStroke => "context-stroke".to_owned(),
         SvgPaint::Color(c) => c.resolved_text(s.color),
         SvgPaint::Url { url: u, fallback } => match fallback {
             Some(c) => format!("{} {}", url(u.text()), c.resolved_text(s.color)),

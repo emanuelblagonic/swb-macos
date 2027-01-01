@@ -41,12 +41,20 @@ pub use values::{mixed_text, parse_mixed};
 
 /// The computed value of the property `d` for the path data `text`, as
 /// Chromium's `getComputedStyle()` shows it (`path("M 10 10 L 50 10")`:
-/// the segments with single spaces, relative commands kept; measured:
-/// case `d-computed` of `tools/probes/smil-3b.json`); `none` for data that
-/// has an error.
+/// the segments with single spaces and absolute commands, up to the first
+/// error; measured in Chrome 159); `none` for data without a segment.
 pub fn computed_path(text: &str) -> String {
-    match path::parse(text) {
-        Some(p) => format!("path(\"{}\")", path::serialize(&p)),
-        None => "none".to_owned(),
+    let path = path::parse_start(text);
+    if path.is_empty() {
+        return "none".to_owned();
     }
+    format!("path(\"{}\")", path::serialize(&path::absolute(&path)))
+}
+
+/// The path data between `a` and `b` at `t`, with absolute commands; `None` if they do not have
+/// the same commands.
+pub(crate) fn mixed_path(a: &str, b: &str, t: f64) -> Option<String> {
+    let (a, b) = (path::parse(a)?, path::parse(b)?);
+    let (a, b) = (path::absolute(&a), path::absolute(&b));
+    path::compatible(&a, &b).then(|| path::serialize(&path::lerp(&a, &b, t)))
 }

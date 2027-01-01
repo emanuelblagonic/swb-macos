@@ -90,7 +90,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("text-justify", "auto"),
     ("text-orientation", "mixed"),
     ("text-spacing-trim", "normal"),
-    ("transform-box", "view-box"),
     ("writing-mode", "horizontal-tb"),
     ("zoom", "1"),
 ];

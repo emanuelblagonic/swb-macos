@@ -57,7 +57,7 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{
     Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Matrix4, Position, PseudoKind,
-    TransformFunction,
+    TransformBox, TransformFunction,
 };
 
 use crate::LayoutContext;
@@ -1802,7 +1802,8 @@ impl GroupTransform {
 /// `transform-origin`, apply the transform functions from left to right,
 /// translate back (CSS Transforms 1 §6,
 /// <https://www.w3.org/TR/css-transforms-1/#transform-rendering>).
-/// Percentages refer to the border box; each piece of a box in several
+/// Percentages refer to the border box, or to the content box with
+/// `transform-box`; each piece of a box in several
 /// columns is transformed about its own (as Chrome 159 paints it; its
 /// `getClientRects` differ from what it paints). `None` if the box has no
 /// transform. A transform with infinite or NaN entries maps everything to
@@ -1811,11 +1812,32 @@ pub fn transform_matrix(fragment: &BoxFragment, border_rect: Rect) -> Option<Mat
     if !has_transform(fragment) {
         return None;
     }
+    let reference = transform_box(fragment, border_rect);
     if fragment.style.has_3d_functions() {
-        let m = style_matrix(&fragment.style, border_rect);
+        let m = style_matrix(&fragment.style, reference);
         return Some(project(&m, border_rect));
     }
-    Some(style_transform(&fragment.style, border_rect))
+    Some(style_transform(&fragment.style, reference))
+}
+
+/// The box that the percentages and the origin of a transform refer to: the
+/// border box, or the content box (CSS Transforms 1 §8,
+/// <https://drafts.csswg.org/css-transforms-1/#transform-box>).
+pub fn transform_box(b: &BoxFragment, border_rect: Rect) -> Rect {
+    match b.style.rare().transform_box {
+        TransformBox::BorderBox | TransformBox::StrokeBox | TransformBox::ViewBox => border_rect,
+        TransformBox::ContentBox | TransformBox::FillBox => {
+            let edge = |border: f32, padding: f32| border + padding;
+            let left = edge(b.border.left, b.padding.left);
+            let top = edge(b.border.top, b.padding.top);
+            Rect::new(
+                border_rect.x + left,
+                border_rect.y + top,
+                (border_rect.width - left - edge(b.border.right, b.padding.right)).max(0.0),
+                (border_rect.height - top - edge(b.border.bottom, b.padding.bottom)).max(0.0),
+            )
+        }
+    }
 }
 
 /// The `perspective` that the box `b` at `rect` gives its children: the
@@ -1832,7 +1854,7 @@ pub(crate) fn child_perspective(b: &BoxFragment, rect: Rect) -> Option<(f32, Poi
 /// parent (from [`child_perspective`]), to the coordinates of the parent.
 fn own_space(b: &BoxFragment, rect: Rect, perspective: Option<(f32, Point)>) -> Matrix4 {
     let own = if has_transform(b) {
-        style_matrix(&b.style, rect)
+        style_matrix(&b.style, transform_box(b, rect))
     } else {
         Matrix4::IDENTITY
     };

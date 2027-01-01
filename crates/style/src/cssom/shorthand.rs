@@ -39,6 +39,7 @@ pub(crate) fn expand(
     let values = match def.kind {
         Kind::Sides => cx.sides(tokens),
         Kind::Pair => cx.pair(tokens),
+        Kind::Same => cx.same(tokens),
         Kind::Radius => Parts::radius(tokens),
         Kind::BorderSide => cx.border(tokens),
         Kind::AnyOrder => cx.any_order(tokens),
@@ -239,6 +240,15 @@ impl Parts<'_> {
             return None;
         }
         Some(vec![self.text(0, first), self.text(1, second)])
+    }
+
+    /// One value for all longhands.
+    fn same(&self, tokens: &[ComponentValue]) -> Option<Vec<Value>> {
+        let [value] = parts(tokens)[..] else {
+            return None;
+        };
+        let longhands = 0..self.def.longhands.len();
+        Some(longhands.map(|i| self.text(i, value)).collect())
     }
 
     /// `border-radius`: horizontal radii, then after `/` vertical radii,
@@ -776,6 +786,13 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
                 get(0).to_owned()
             } else {
                 format!("{} {}", get(0), get(1))
+            }
+        }
+        Kind::Same => {
+            if t.iter().all(|v| *v == get(0)) {
+                get(0).to_owned()
+            } else {
+                String::new()
             }
         }
         Kind::Radius => {

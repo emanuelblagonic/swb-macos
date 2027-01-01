@@ -92,6 +92,11 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
             items.join(", ")
         }
         Ser::ClipPath => super::clip_path::serialize_clip_path(tokens),
+        Ser::PathData => super::clip_path::serialize_path_data(tokens),
+        Ser::Coordinate => match tokens {
+            [ComponentValue::Number(n)] if n.value == 0.0 => "0px".to_owned(),
+            _ => serialize(tokens, Style::PLAIN),
+        },
         Ser::Filter => super::filter::serialize_filter(tokens),
         Ser::Integer => match tokens {
             [ComponentValue::Number(n)] => n

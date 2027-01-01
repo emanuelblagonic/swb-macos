@@ -39,8 +39,7 @@ pub(crate) const MAX_ANIMATIONS: usize = 100_000;
 /// kept; past it the oldest go (their time reads 0 again).
 const MAX_DETACHED_TIMELINES: usize = 10_000;
 
-/// The geometry attributes of SVG shapes that layout reads (SVG 2 §9 and
-/// §10); `width` and `height` of an `svg` element map to properties
+/// The geometry attributes of SVG shapes (SVG 2 §9 and §10); `width` and `height` of an `svg` element map to properties
 /// instead.
 const GEOMETRY: &[&str] = &[
     "x",
@@ -105,7 +104,9 @@ enum Channel {
     /// The attribute itself, where the presentational hints read it
     /// (`transform`; `width` and `height` of an `svg` element).
     Hint,
-    /// A geometry attribute that layout reads.
+    /// A geometry attribute: a declaration as for [`Channel::Property`] if a
+    /// property has it (ADR 0213), and the value for layout, which reads the
+    /// others (`d`, `points`, `x1`, ...).
     Geometry,
 }
 
@@ -201,7 +202,7 @@ impl ElementValues {
     }
 
     /// The animated value of the attribute `name`, if it is animated and
-    /// not a CSS property.
+    /// not a presentation attribute.
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
@@ -745,7 +746,8 @@ impl SmilDocument {
         for (node, mut entries) in computed {
             entries.sort_by(|a, b| a.0.cmp(&b.0));
             let old = self.values.get(&node);
-            let values = element_values(&entries, old.map(Arc::as_ref));
+            let name = dom.element(node).map_or("", |e| &**e.local_name());
+            let values = element_values(name, &entries, old.map(Arc::as_ref));
             note_change(
                 node,
                 old.map(Arc::as_ref),
@@ -769,9 +771,10 @@ impl SmilDocument {
     }
 }
 
-/// The values of one element from its sorted entries; the declarations of
-/// unchanged properties are taken from `old`.
+/// The values of the element `element` from its sorted entries; the
+/// declarations are taken from `old` if nothing changed.
 fn element_values(
+    element: &str,
     entries: &[(Box<str>, Channel, String)],
     old: Option<&ElementValues>,
 ) -> ElementValues {
@@ -786,7 +789,9 @@ fn element_values(
         .map(|e| (e.0.clone(), e.2.clone()))
         .collect();
     let declarations = match old {
-        Some(old) if old.properties == properties => old.declarations.clone(),
+        Some(old) if old.properties == properties && old.attributes == attributes => {
+            old.declarations.clone()
+        }
         _ => {
             let context = ParserContext::author(None, false);
             let mut out = Vec::new();
@@ -796,6 +801,12 @@ fn element_values(
                 {
                     out.extend(decls);
                 }
+            }
+            // The size of an `svg` element is a hint (`Channel::Hint`).
+            if element != "svg" {
+                out.extend(attributes.iter().filter_map(|(name, value)| {
+                    crate::svg_attributes::animated_geometry(element, name, value)
+                }));
             }
             out
         }

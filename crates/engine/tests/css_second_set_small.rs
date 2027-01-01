@@ -135,11 +135,6 @@ const OTHER_DEPARTURES: &[(&str, usize, &str)] = &[
     ),
     ("paint-order-decoration-shadow", 1, "as row 0"),
     ("paint-order-decoration-shadow", 2, "as row 0"),
-    (
-        "paint-order-svg",
-        0,
-        "swb ignores `paint-order` on SVG shapes: it paints the fill and then the stroke (backlog)",
-    ),
 ];
 
 /// The largest difference of a box coordinate from Chromium's, in px.

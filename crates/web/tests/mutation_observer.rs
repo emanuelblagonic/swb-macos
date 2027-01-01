@@ -35,12 +35,6 @@ const SWB_VALUES: &[Departure] = &[
         r#"["childList ; div#a ;  ; span#s1 ; p#p1 ; null ;  ;  ; ", "childList ; div#a ; p#p1 ; p#p1 ; null ; null ;  ;  ; "]"#,
         "`node.replaceWith(node)` is one replace in swb (one record with the node added and removed); Chromium removes and inserts it in two records",
     ),
-    (
-        "mo-style",
-        0,
-        "[]",
-        "`x` is a CSS property in Chromium (the SVG geometry property), so `style.setProperty('x', '1')` changes the declaration block and the `style` attribute; swb has no `x` property and changes nothing, so it makes no record (the records of valid properties are equal)",
-    ),
 ];
 
 #[test]

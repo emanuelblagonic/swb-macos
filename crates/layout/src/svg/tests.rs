@@ -237,7 +237,7 @@ fn hidden_and_undisplayed_content_draws_nothing() {
             _ => None,
         })
         .collect();
-    assert_eq!(widths, vec![2.0, 8.0]);
+    assert_eq!(widths, vec![2.0, 6.0, 8.0]);
 }
 
 #[test]
@@ -925,6 +925,30 @@ fn groups_are_limited_per_document() {
     assert!(budget.groups.warned);
 }
 
+#[test]
+fn markers_take_their_copies_from_the_limit() {
+    let marker = "<marker id=a markerWidth=9 markerHeight=9><rect width=1 height=1 />\
+                  <rect width=1 height=1 /></marker>";
+    let line = "<path d='M0 0L9 9L20 0' fill=none style='marker:url(#a)' />";
+    let html = format!("<svg width=99 height=99>{marker}{}</svg>", line.repeat(3));
+    let drawn = |copies: usize| {
+        let mut budget = SvgBudget {
+            copies: Counter::new(copies),
+            ..SvgBudget::default()
+        };
+        let mut items = Vec::new();
+        build_with(&html, &mut budget).draw(Size::new(99.0, 99.0), &mut items);
+        (count(&items, "fill"), budget.copies.warned)
+    };
+    assert_eq!(drawn(1000), (18, false));
+    let (fills, warned) = drawn(20);
+    // A shape draws all its markers or none.
+    assert!(
+        warned && fills > 0 && fills < 18 && fills % 6 == 0,
+        "{fills}"
+    );
+}
+
 /// The fill commands and the clip commands in order, as text.
 fn fills_and_clips(items: &[SvgDrawItem]) -> Vec<String> {
     items
@@ -991,8 +1015,12 @@ fn a_symbol_instance_takes_its_size_from_the_use_the_symbol_or_the_viewport() {
     assert_eq!(clip("width=40", ""), "clip 0 0 40 100");
     assert_eq!(clip("width=40 height=30", "width=20"), "clip 0 0 20 30");
     assert_eq!(clip("", "width=50% height=10%"), "clip 0 0 50 10");
-    // A size of zero disables the instance, whatever its `overflow`.
-    assert_eq!(clip("overflow=visible", "width=0"), "clip 0 0 0 0");
+    // A size of zero hides the content only if it is clipped (Chrome 159).
+    assert_eq!(clip("", "width=0"), "clip 0 0 0 0");
+    assert_eq!(
+        clip("overflow=visible viewBox='0 0 9 9'", "width=0"),
+        format!("fill {:?}", Matrix::IDENTITY)
+    );
 }
 
 /// The commands of the symbol `s` (with `symbol` as its attributes) used by

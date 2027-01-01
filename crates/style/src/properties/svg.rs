@@ -24,12 +24,18 @@ use crate::values::{SpecifiedLengthPercentage as Lp, SvgPaint, TreeReference};
 /// pages use a few entries; Chromium has no limit).
 pub(crate) const MAX_DASH_ENTRIES: usize = 256;
 
-/// `<paint> = none | <color> | <url> [none | <color>]?`. `context-fill`
-/// and `context-stroke` are not supported (invalid).
+/// `<paint> = none | <color> | <url> [none | <color>]? | context-fill |
+/// context-stroke`.
 /// <https://svgwg.org/svg2-draft/painting.html#SpecifyingPaint>
 pub(crate) fn parse_paint(p: &mut Parser<'_>) -> ParseResult<SvgPaint> {
     if p.expect_ident_matching("none").is_ok() {
         return Ok(SvgPaint::None);
+    }
+    if p.expect_ident_matching("context-fill").is_ok() {
+        return Ok(SvgPaint::ContextFill);
+    }
+    if p.expect_ident_matching("context-stroke").is_ok() {
+        return Ok(SvgPaint::ContextStroke);
     }
     if let Ok(url) = p.expect_url() {
         let url = TreeReference::new(Arc::from(url.trim()));
@@ -47,6 +53,16 @@ pub(crate) fn parse_paint(p: &mut Parser<'_>) -> ParseResult<SvgPaint> {
         return Ok(SvgPaint::Url { url, fallback });
     }
     parse_color(p).map(SvgPaint::Color)
+}
+
+/// `marker-start`, `marker-mid`, `marker-end`: `none | <url>`.
+/// <https://svgwg.org/svg2-draft/painting.html#VertexMarkerProperties>
+pub(crate) fn parse_marker(p: &mut Parser<'_>) -> ParseResult<Option<TreeReference>> {
+    if p.expect_ident_matching("none").is_ok() {
+        return Ok(None);
+    }
+    let url = p.expect_url()?;
+    Ok(Some(TreeReference::new(Arc::from(url.trim()))))
 }
 
 /// `opacity`, `fill-opacity`, `stroke-opacity`: `<number> | <percentage>`,
@@ -154,8 +170,16 @@ mod tests {
             })
         );
         assert_eq!(parse("bogus", parse_paint), None);
-        assert_eq!(parse("context-fill", parse_paint), None);
         assert_eq!(parse("red blue", parse_paint), None);
+        assert_eq!(
+            parse("context-fill", parse_paint),
+            Some(SvgPaint::ContextFill)
+        );
+        assert_eq!(
+            parse("context-stroke", parse_paint),
+            Some(SvgPaint::ContextStroke)
+        );
+        assert_eq!(parse("context-fill red", parse_paint), None);
     }
 
     #[test]

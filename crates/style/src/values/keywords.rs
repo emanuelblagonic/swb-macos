@@ -1332,7 +1332,31 @@ keyword_enum! {
     default Normal
 }
 
+/// What of a shape paints: the values of `paint-order`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShapePart {
+    /// The fill.
+    Fill,
+    /// The stroke.
+    Stroke,
+    /// The markers.
+    Markers,
+}
+
 impl PaintOrder {
+    /// The parts of a shape from the first that paints to the last.
+    pub fn parts(self) -> [ShapePart; 3] {
+        use ShapePart::{Fill, Markers, Stroke};
+        match self {
+            PaintOrder::Normal | PaintOrder::Fill => [Fill, Stroke, Markers],
+            PaintOrder::FillMarkers => [Fill, Markers, Stroke],
+            PaintOrder::Stroke => [Stroke, Fill, Markers],
+            PaintOrder::StrokeMarkers => [Stroke, Markers, Fill],
+            PaintOrder::Markers => [Markers, Fill, Stroke],
+            PaintOrder::MarkersStroke => [Markers, Stroke, Fill],
+        }
+    }
+
     /// True if the stroke paints before the fill.
     pub fn stroke_first(self) -> bool {
         matches!(
@@ -1522,6 +1546,21 @@ keyword_enum! {
         Alpha = "alpha",
     }
     default Luminance
+}
+
+keyword_enum! {
+    /// `transform-box` (CSS Transforms 1 §8,
+    /// <https://drafts.csswg.org/css-transforms-1/#transform-box>): the reference box of the
+    /// transform of an element inside inline SVG. The other boxes of an element without a CSS
+    /// box are its two bounding boxes.
+    TransformBox {
+        ContentBox = "content-box",
+        BorderBox = "border-box",
+        FillBox = "fill-box",
+        StrokeBox = "stroke-box",
+        ViewBox = "view-box",
+    }
+    default ViewBox
 }
 
 keyword_enum! {

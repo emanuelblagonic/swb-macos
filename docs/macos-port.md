@@ -25,6 +25,7 @@ on macOS 26.4 with Rust 1.99.
 | Animations that follow the scroll offset | `animation-timeline: scroll()` and `view()`, named timelines and ranges (ADR 0210) |
 | Entry and exit animations | `@starting-style`; dialogs and popovers stay until their transitions end (ADR 0211) |
 | `inert` | the attribute and the property `interactivity` act (ADR 0211) |
+| Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
 | Web components in the HTML of the server | `<template shadowrootmode>` becomes the shadow root while the page is parsed (ADR 0205) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |

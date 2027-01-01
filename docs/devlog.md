@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: arrows, charts in charts, and geometry from CSS in inline SVG
+
+- Inline SVG draws markers, nested `<svg>` elements and `switch`; `r`, `cx`, `d` and the other geometry properties work in CSS; `transform-box`, `paint-order` and `context-fill` act (ADR 0213).
+- The comparison with Chrome 159 went the way that worked for gradients: 143 small drawings in one page, and a script that names the cells that differ. The first run had 99 equal,
+  and nearly all of the rest had one cause: `marker` was missing from a line of the style sheet of the browser, so nothing was clipped.
+- Chrome has rules for markers that no specification has, such as the direction at a segment of the length 0. Reading the parsed path was wrong for them, because the parser of a
+  drawing leaves such segments out. The parser keeps them now, and the drawing skips them.
+- The review found two of our own rules to be wrong. Conditions such as `systemLanguage` acted only in a `switch`, and Chrome applies them to every element that it draws. An animated `r` was
+  read by the layout behind the back of the cascade, so `!important` lost; it is a declaration now, and two departures of the SMIL tests are gone.
+- A second review found what that broke: the copy of an animated element that is not rendered itself stood still, because a restyle does not enter a hidden subtree. A change by a script had
+  the same gap before.
+- The attributes became hints for properties. The path of an icon did not: it would have made a style of its own for each of thousands of icons.
+- The full check: 8929 tests passed and 8 failed. Three expected what swb did not know before (`x` and `paint-order` on SVG) and are corrected. Five ran into time limits, because three other builds ran
+  on the same computer; each passed 3 of 3 alone.
+
 ## 2026-12-31: elements that enter and leave, and inert elements
 
 - Dialogs, menus and popovers move in and out as in Chrome: `@starting-style`, `transition-behavior: allow-discrete` and `overlay` (ADR 0211). An element that leaves the top layer is gone for

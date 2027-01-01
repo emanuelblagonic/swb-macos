@@ -135,7 +135,8 @@ pub(crate) fn collect_hints(
     out: &mut Vec<PropertyDeclaration>,
 ) {
     if e.name.ns == swb_dom::ns!(svg) {
-        crate::svg_attributes::collect_svg_hints(e, &cx.parser, out);
+        let outer = crate::svg_attributes::is_outer_svg(doc, node, e);
+        crate::svg_attributes::collect_svg_hints(e, outer, &cx.parser, out);
         return;
     }
     if !e.is_html() {

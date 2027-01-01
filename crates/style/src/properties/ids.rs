@@ -19,6 +19,7 @@ use super::specified::{
     SpecifiedFontSize, SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPosition, SpecifiedSize,
     SpecifiedTextAlign, SpecifiedVerticalAlign,
 };
+use super::svg_geometry::PathValue;
 use super::transform::{SpecifiedClip, SpecifiedTransform, SpecifiedTransformOrigin};
 use crate::ComputedStyle;
 use crate::animation::properties::{AnimationName, Composition, IterationCount, PlayState};
@@ -45,7 +46,8 @@ use crate::values::{
     SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
     StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor, TextDecorationLine,
     TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle,
-    TransformStyle, UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
+    TransformBox, TransformStyle, TreeReference, UnicodeBidi, UserSelect, VectorEffect, Visibility,
+    WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -615,11 +617,23 @@ longhands! {
     StopColor "stop-color" reset rare stop_color: Color;
     StopOpacity "stop-opacity" reset rare stop_opacity: f32;
     MaskType "mask-type" reset rare mask_type: MaskType;
+    TransformBox "transform-box" reset rare transform_box: TransformBox;
+    X "x" reset svg_geometry x: Lp;
+    Y "y" reset svg_geometry y: Lp;
+    Cx "cx" reset svg_geometry cx: Lp;
+    Cy "cy" reset svg_geometry cy: Lp;
+    R "r" reset svg_geometry r: Lp;
+    Rx "rx" reset svg_geometry rx: Option<Lp>;
+    Ry "ry" reset svg_geometry ry: Option<Lp>;
+    D "d" reset svg_geometry d: PathValue;
     CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
     ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;
     Quotes "quotes" inherited rare_inherited quotes: Quotes;
     PaintOrder "paint-order" inherited rare_inherited paint_order: PaintOrder;
+    MarkerStart "marker-start" inherited rare_inherited marker_start: Option<TreeReference>;
+    MarkerMid "marker-mid" inherited rare_inherited marker_mid: Option<TreeReference>;
+    MarkerEnd "marker-end" inherited rare_inherited marker_end: Option<TreeReference>;
     PrintColorAdjust "print-color-adjust" inherited rare_inherited print_color_adjust: PrintColorAdjust;
     FontKerning "font-kerning" inherited rare_inherited font_kerning: FontKerning;
     TextRendering "text-rendering" inherited rare_inherited text_rendering: TextRendering;

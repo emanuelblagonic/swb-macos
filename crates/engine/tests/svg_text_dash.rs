@@ -116,16 +116,6 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         "text decoration is not drawn in SVG text",
     ),
     (
-        "paint-fill-stroke-order",
-        0,
-        "`paint-order` is not supported",
-    ),
-    (
-        "paint-fill-stroke-order",
-        1,
-        "`paint-order` is not supported",
-    ),
-    (
         "text-rotate-attr",
         0,
         "the `rotate` attribute of text is not supported",

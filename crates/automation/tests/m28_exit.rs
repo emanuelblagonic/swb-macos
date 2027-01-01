@@ -447,11 +447,11 @@ mod item5_small_properties {
     //! rare properties set and unset on 100,000 elements: at most 2.7 s and 713 MiB (each quote's
     //! pseudo style is a copy; bounded; backlog).
     //!
-    //! Departures: the 22 rows: 8 of `DEPARTURES` (answers of `js` rows) and 14 of
+    //! Departures: the 21 rows: 8 of `DEPARTURES` (answers of `js` rows) and 13 of
     //! `OTHER_DEPARTURES` of `css_second_set_small.rs`: text is not justified (`text-align: justify`
     //! and `text-align-last: justify` align to the start),
     //! `caret-color: AccentColor`, the `page-break-*` names with `var()`, `scrollbar-gutter` takes
-    //! no space, `paint-order` on SVG, strokes of 20 px, the client rectangles of text that an
+    //! no space, strokes of 20 px, the client rectangles of text that an
     //! ellipsis cuts, nested quotes of different languages, the ellipsis of `-webkit-line-clamp`
     //! (ADR 0077 "Departures"). Backlog line: "Small properties of M28 step 5 (ADR 0077)".
     //!
@@ -1281,9 +1281,9 @@ mod guards {
             // Item 4: 18 + 25 = 43 rows (none in place of the 25 on macOS).
             (super::ASPECT, "DEPARTURES", 18),
             (super::ASPECT, "FIELDS", 25),
-            // Item 5: 8 + 14 = 22 rows.
+            // Item 5: 8 + 13 = 21 rows (`paint-order` on SVG since ADR 0213).
             (super::SMALL, "DEPARTURES", 8),
-            (super::SMALL, "OTHER_DEPARTURES", 14),
+            (super::SMALL, "OTHER_DEPARTURES", 13),
             // Item 6: 32 + 4 = 36 rows.
             (super::BORDER_IMAGE, "DEPARTURES", 30),
             (super::BORDER_IMAGE, "OTHER_DEPARTURES", 4),

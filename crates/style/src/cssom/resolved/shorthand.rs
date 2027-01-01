@@ -96,6 +96,14 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
             &get("view-timeline-inset"),
         ]),
         "border-radius" => radius(r),
+        "marker" => {
+            let start = get("marker-start");
+            if start == get("marker-mid") && start == get("marker-end") {
+                start
+            } else {
+                String::new()
+            }
+        }
         "border-image" => match get("border-image-source").as_str() {
             "none" => "none".to_owned(),
             source => format!(

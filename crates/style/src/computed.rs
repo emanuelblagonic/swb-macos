@@ -14,6 +14,7 @@ use crate::animation::transition_properties::TransitionStyle;
 use crate::properties::inert::InertStyle;
 use crate::properties::rare::{self, RareInherited, RareStyle};
 use crate::properties::set::LonghandSet;
+use crate::properties::svg_geometry::SvgGeometry;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BackgroundSize, BorderCollapse, BorderStyle, BoxSizing, CaptionSide,
@@ -405,6 +406,9 @@ pub struct ComputedStyle {
     /// The inherited properties that few elements set (`None`: all initial).
     /// Read it with [`ComputedStyle::rare_inherited`].
     pub(crate) rare_inherited: Option<Arc<RareInherited>>,
+    /// The geometry properties of SVG elements (`None`: all initial). Read it with
+    /// [`ComputedStyle::svg_geometry`].
+    pub(crate) svg_geometry: Option<Arc<SvgGeometry>>,
     /// The `animation-*` properties (`animation/properties.rs`). `None`
     /// while all are initial, so an element without animations pays one
     /// pointer.
@@ -454,6 +458,15 @@ impl ComputedStyle {
         if let ClipPath::Url(url) = &mut self.clip_path {
             url.enter(tree);
         }
+        let inherited = self.rare_inherited();
+        if (inherited.markers().into_iter().flatten()).any(|m| !m.has_tree()) {
+            rare::update(&mut self.rare_inherited, |r| {
+                let markers = [&mut r.marker_start, &mut r.marker_mid, &mut r.marker_end];
+                for marker in markers.into_iter().flatten() {
+                    marker.enter(tree);
+                }
+            });
+        }
         let new = |layer: &MaskImage| matches!(layer, MaskImage::Reference(m) if !m.has_tree());
         if self.mask_image.iter().any(new) {
             for layer in Arc::make_mut(&mut self.mask_image) {
@@ -471,6 +484,7 @@ impl ComputedStyle {
             || paint(&self.stroke)
             || matches!(self.clip_path, ClipPath::Url(_))
             || (self.mask_image.iter()).any(|layer| matches!(layer, MaskImage::Reference(_)))
+            || self.rare_inherited().markers().iter().any(Option::is_some)
     }
 
     /// True if `z-index` applies to the element: it is positioned, or it is
@@ -705,6 +719,7 @@ impl ComputedStyle {
             inert: None,
             rare: None,
             rare_inherited: None,
+            svg_geometry: None,
             animations: None,
             transitions: None,
             contents_hidden: false,
@@ -759,6 +774,11 @@ impl ComputedStyle {
     /// The computed values of the inherited properties that few elements set.
     pub fn rare_inherited(&self) -> &RareInherited {
         rare::get(self.rare_inherited.as_ref())
+    }
+
+    /// The computed values of the geometry properties of SVG elements.
+    pub fn svg_geometry(&self) -> &SvgGeometry {
+        rare::get(self.svg_geometry.as_ref())
     }
 
     /// The used `caret-color`: the color of the caret of a text field or of

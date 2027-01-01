@@ -30,6 +30,7 @@ MODULES = (
     "fonts",
     "inline_svg",
     "svg_text",
+    "svg_content",
     "svg_paint",
     "smil",
     "dom",

@@ -13,28 +13,38 @@
 //! dump asks for the bounding boxes of the elements
 //! ([`SvgContent::element_boxes`]).
 //!
-//! Elements: `g` and `a` (groups), `path`, `rect`, `circle`, `ellipse`,
+//! Elements: `g` and `a` (groups), `switch` (a group of its first child that
+//! fits the language, `conditions.rs`), `path`, `rect`, `circle`, `ellipse`,
 //! `line`, `polyline` and `polygon`, and `use` with a reference to one of
 //! these (a copy of the referenced element inside two groups: the `use`
 //! element and its `x`/`y` translation; the copy's styles come from
 //! `StyleMap::use_instance`). A `use` of a `symbol` draws the symbol's
-//! content in a new viewport ([`SymbolView`], SVG 2 §5.6: its size is the
+//! content in a new viewport ([`InnerView`], SVG 2 §5.6: its size is the
 //! `width` and `height` of the `use`, else of the `symbol`, else 100 %; the
 //! `x`, `y` and `transform` of the symbol place it; the
 //! `viewBox` and `preserveAspectRatio` of the symbol; a clip to the viewport
-//! unless `overflow` is `visible` or `auto`; a size of zero, a negative or
-//! invalid `use` size, and a `viewBox` of zero width or height draw nothing;
-//! percentages inside refer to the `viewBox`, else to the viewport). The
+//! unless `overflow` is `visible` or `auto`; a negative size and an
+//! invalid `use` size are zero, which hides only what is clipped; a `viewBox`
+//! of zero width or height draws nothing;
+//! percentages inside refer to the `viewBox`, else to the viewport). An
+//! `<svg>` in the content is the same viewport, with a `use` or without. The
 //! shapes of a copy report the outermost `use` element for hit testing.
 //! `defs`, `clipPath` and the elements that only they refer to draw nothing
 //! themselves. A `text` is a shape that draws its characters as outlines
 //! (`text.rs`, ADR 0050). Every other element draws nothing, with its
-//! subtree: `title`, `desc`, `style`, `metadata`, an unused `symbol`, nested
-//! `svg`, `foreignObject` and unknown elements.
+//! subtree: `title`, `desc`, `style`, `metadata`, an unused `symbol`,
+//! `image`, `foreignObject` and unknown elements.
 //!
-//! SMIL animations (ADR 0049): the geometry attributes of shapes (`x`,
-//! `r`, `width`, ...) take their animated values from the document's
-//! `SmilDocument` (`LayoutInput::smil`) instead of the attributes. A
+//! The geometry comes from the style ([`swb_style::SvgGeometry`], ADR 0213):
+//! the attributes `x`, `r`, `width` and so on are hints for the properties. The
+//! points of lines, polygons and texts have no property, and `d` counts where
+//! no rule sets the property. A nested `<svg>` and a `symbol` have the size of
+//! their attributes, whatever the styles say (measured in Chrome 159).
+//!
+//! SMIL animations (ADR 0049): an animated geometry attribute with a property is
+//! a declaration in the cascade. The document's `SmilDocument` (`LayoutInput::smil`)
+//! has the values of the others: the points of lines and polygons, `d`, and the
+//! attributes of an `<svg>` and a `symbol`. A
 //! paint-only restyle ([`SvgContent::replace_styles`]) replaces the styles
 //! of groups, shapes and the pieces of texts; the shaped glyphs stay.
 //!
@@ -42,14 +52,15 @@
 //! the document, also in another `<svg>`. The references are resolved when
 //! the content is built; the clip geometry is resolved with the matrices
 //! when the commands are made. The paint servers of `fill` and `stroke` and
-//! the `mask` elements (`references.rs`, ADR 0194) work the same way.
+//! the `mask` elements (`references.rs`, ADR 0194) and the markers of the
+//! shapes (`marker.rs`, ADR 0213) work the same way.
 //!
 //! Limits, for hostile documents: per box tree (document) at most
 //! [`MAX_SHAPES`] shapes, [`MAX_GROUPS`] groups and [`MAX_SEGMENTS`] path
 //! segments; groups nest at most [`MAX_DEPTH`] deep below the `<svg>`
 //! element (a `use` is two groups); `clip-path` references nest at most
 //! [`MAX_CLIP_DEPTH`] deep and a reference cycle is dropped; so do the
-//! references of `fill`, `stroke` and `mask`, which draw at most
+//! references of `fill`, `stroke`, `mask` and the markers, which draw at most
 //! [`MAX_COPIES`] groups and shapes. Content beyond
 //! a limit is not drawn and a warning is logged once per box tree. The
 //! style crate bounds the copies of `use` (`MAX_INSTANCE_ELEMENTS`,
@@ -66,9 +77,11 @@
 //! [`MAX_CLIP_LAYERS`].
 
 mod clip;
+mod conditions;
 mod draw;
 mod effects;
 mod home;
+mod marker;
 mod path;
 mod references;
 mod text;
@@ -81,8 +94,8 @@ use std::sync::Arc;
 use swb_dom::{Document, ElementData, NodeId, ns};
 use swb_style::smil::SmilDocument;
 use swb_style::{
-    ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, StyleMap, SvgPaint,
-    TreeReference, VectorEffect,
+    ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, PathValue, Size, StyleMap,
+    SvgPaint, TreeReference, VectorEffect,
 };
 
 pub(crate) use clip::{ClipDef, SameClips};
@@ -97,7 +110,8 @@ pub(crate) use viewport::natural_size;
 pub(crate) use viewport::{PreserveAspectRatio, view_box_transform};
 
 use crate::geom::Point;
-use references::{MaskDef, References, Server};
+use marker::{MarkerDef, MarkerUse};
+use references::{Definitions, MaskDef, References, Server};
 
 /// The most shapes that the inline SVG of one document draws.
 pub(crate) const MAX_SHAPES: usize = 50_000;
@@ -127,8 +141,9 @@ pub(crate) const MAX_CLIP_LAYERS: usize = 256;
 /// mask past the limit is ignored.
 pub(crate) const MAX_MASK_LAYERS: usize = 1024;
 
-/// The most groups and shapes that the uses of the `mask` and `pattern`
-/// elements of one document draw besides the content itself: a few elements
+/// The most groups and shapes that the uses of the `mask`, `marker` and
+/// `pattern` elements of one document draw besides the content itself (a marker
+/// for each vertex): a few elements
 /// that refer to each other can describe a very large drawing. The clip paths
 /// and masks of the boxes outside of inline SVG have the same limit for each
 /// display list ([`BoxEffectsPass`]).
@@ -197,12 +212,14 @@ fn same_node(nodes: (&Node, &Node), clips: &mut SameClips) -> bool {
                 node,
                 clip,
                 hit,
+                markers,
             } = &**new;
             clips.style(style, &old.style)
                 && *layered == old.layered
                 && *path_length == old.path_length
                 && *node == old.node
                 && *hit == old.hit
+                && *markers == old.markers
                 && clips.same_geometry(geometry, &old.geometry)
                 && clips.same(clip.as_ref(), old.clip.as_ref())
         }
@@ -463,14 +480,22 @@ fn replace_text_styles(
 
 /// What [`build`] derives from a style besides its drawing values: whether
 /// the opacity needs a layer, whether a shape may have two paints, a blend
-/// mode, a rotating transform.
-fn structure(style: &ComputedStyle) -> (bool, bool, bool, bool) {
-    (
+/// mode, a rotating transform, a paint of the context.
+fn structure(style: &ComputedStyle) -> [bool; 5] {
+    [
         style.opacity < 1.0,
         has_two_paints(style),
         style.has_blend_mode(),
         rotates(style),
-    )
+        uses_context(style),
+    ]
+}
+
+/// True if `style` has the paint `context-fill` or `context-stroke`.
+fn uses_context(style: &ComputedStyle) -> bool {
+    [&style.fill, &style.stroke]
+        .iter()
+        .any(|paint| matches!(paint, SvgPaint::ContextFill | SvgPaint::ContextStroke))
 }
 
 /// One entry of [`SvgContent::nodes`].
@@ -498,6 +523,20 @@ impl Node {
         let is_text =
             matches!(self, Node::Shape(shape) if matches!(shape.geometry, Geometry::Text(_)));
         is_text || self.clip().is_some_and(|clip| clip.has_text)
+    }
+
+    /// True if the node paints with a paint of its context.
+    fn uses_context(&self) -> bool {
+        match self {
+            // The copy in a `use` has the context of the `use`, whose own paints can be of the
+            // context.
+            Node::BeginGroup(group) => group.style.as_deref().is_some_and(uses_context),
+            Node::Shape(shape) => match &shape.geometry {
+                Geometry::Text(block) => block.styles().any(|(_, style)| uses_context(style)),
+                _ => uses_context(&shape.style),
+            },
+            Node::EndGroup => false,
+        }
     }
 
     /// What one more drawing of the node costs, in groups and shapes: also the
@@ -550,34 +589,49 @@ struct Group {
 enum GroupKind {
     /// A plain group (`g`, `a`, the copy of an element that a `use` draws).
     Plain,
-    /// The translation by the `x` and `y` of a `use` element.
-    UseOffset((LengthPercentage, LengthPercentage)),
-    /// The instance of a `symbol`: the viewport it establishes.
-    Symbol(SymbolView),
+    /// The translation inside a `use` element.
+    UseOffset(UseOffset),
+    /// The instance of a `symbol`, or an `<svg>` in the content: the viewport it
+    /// establishes.
+    View(InnerView),
+    /// The content of a `marker`: the `transform` of the element does nothing.
+    Marker,
+}
+
+/// The group inside of a `use` element.
+#[derive(Clone, Debug, PartialEq)]
+struct UseOffset {
+    /// The `x` and `y` of the element.
+    x: LengthPercentage,
+    y: LengthPercentage,
+    /// True if something in the copy has the paint `context-fill` or
+    /// `context-stroke`, which is that of the `use` element.
+    context: bool,
 }
 
 /// The viewport of the instance of a `symbol` (SVG 2 §5.6, "The `symbol`
-/// element"; <https://svgwg.org/svg2-draft/struct.html#SymbolElement>): a
+/// element"; <https://svgwg.org/svg2-draft/struct.html#SymbolElement>) or of
+/// an `<svg>` in the content: a
 /// new viewport at the origin of its group (the translation by the `x` and
 /// `y` of the `use` element is the group around it), with the `viewBox` and
-/// `preserveAspectRatio` of the symbol.
+/// `preserveAspectRatio` of the element.
 #[derive(Clone, Debug, PartialEq)]
-struct SymbolView {
+struct InnerView {
     /// The size of the viewport: the `width` and `height` of the `use`
-    /// element, else those of the `symbol`, else `100%` (of the viewport
+    /// element, else those of the element, else `100%` (of the viewport
     /// around).
     width: LengthPercentage,
     height: LengthPercentage,
-    /// The `x` and `y` of the symbol: the viewport's offset (0 if missing
+    /// The `x` and `y` of the element: the viewport's offset (0 if missing
     /// or invalid).
     x: LengthPercentage,
     y: LengthPercentage,
-    /// The `viewBox` of the symbol, if valid.
+    /// The `viewBox` of the element, if valid.
     view_box: Option<crate::geom::Rect>,
     preserve_aspect_ratio: PreserveAspectRatio,
     /// True if the content is clipped to the viewport: `overflow` other
-    /// than `visible` and `auto` (the user-agent style sheet gives `symbol`
-    /// `overflow: hidden`).
+    /// than `visible` and `auto` (the user-agent style sheet gives both
+    /// elements `overflow: hidden`).
     clip: bool,
 }
 
@@ -602,6 +656,8 @@ struct Shape {
     /// hit testing reports for the shape (in Chromium, the `use` is the
     /// target of events in its instance). `None` outside a copy.
     hit: Option<NodeId>,
+    /// What it draws of the markers of its style.
+    markers: MarkerUse,
 }
 
 /// The geometry of a shape, with lengths that can be percentages of the
@@ -708,10 +764,11 @@ pub(crate) struct SvgBudget {
     clips: HashMap<NodeId, Option<Arc<ClipDef>>>,
     /// The `clipPath` elements being built (to cut cycles).
     clip_stack: Vec<NodeId>,
-    /// The paint servers and masks built so far, by element.
-    servers: HashMap<NodeId, Option<Arc<Server>>>,
-    masks: HashMap<NodeId, Option<Arc<MaskDef>>>,
-    /// The paint server and mask elements being built (to cut cycles).
+    /// The paint servers, masks and markers built so far, by element.
+    servers: Definitions<Server>,
+    masks: Definitions<MaskDef>,
+    markers: Definitions<MarkerDef>,
+    /// The paint server, mask and marker elements being built (to cut cycles).
     reference_stack: Vec<NodeId>,
     paths: ParsedPaths,
 }
@@ -767,6 +824,7 @@ impl Default for SvgBudget {
             clip_stack: Vec::new(),
             servers: HashMap::new(),
             masks: HashMap::new(),
+            markers: HashMap::new(),
             reference_stack: Vec::new(),
             paths: ParsedPaths::default(),
         }
@@ -830,8 +888,14 @@ impl SvgBudget {
     /// Takes one clip layer; false (with a warning, once) if there is
     /// none left.
     fn take_clip_layer(&mut self) -> bool {
+        self.take_clip_layers(1)
+    }
+
+    /// Takes `n` clip layers or none; false (with a warning, once) if fewer
+    /// are left.
+    fn take_clip_layers(&mut self, n: usize) -> bool {
         self.clip_layers.take(
-            1,
+            n,
             format_args!(
                 "inline SVG: more than {MAX_CLIP_LAYERS} clip paths that need a layer in the \
                  document; the rest are ignored"
@@ -851,14 +915,14 @@ impl SvgBudget {
         )
     }
 
-    /// Takes `n` groups and shapes of the content of masks and patterns;
+    /// Takes `n` groups and shapes of the content of masks, markers and patterns;
     /// false (with a warning, once) if fewer are left.
     fn take_copies(&mut self, n: usize) -> bool {
         self.copies.take(
             n,
             format_args!(
-                "inline SVG: masks and patterns draw more than {MAX_COPIES} groups and shapes in \
-                 the document; the rest are ignored"
+                "inline SVG: masks, markers and patterns draw more than {MAX_COPIES} groups and \
+                 shapes in the document; the rest are ignored"
             ),
         )
     }
@@ -994,12 +1058,13 @@ impl Builder<'_> {
         let Some(style) = styles.style_in(self.scope, node) else {
             return;
         };
-        if style.display == Display::None {
+        if style.display == Display::None || !conditions::pass(e) {
             return;
         }
         match &**e.local_name() {
-            "g" | "a" => self.group(node, style, depth),
+            "g" | "a" | "switch" => self.group(node, e, style, depth),
             "use" => self.use_element(node, e, style, depth),
+            "svg" => self.view(node, None, depth),
             "path" | "rect" | "circle" | "ellipse" | "line" | "polyline" | "polygon" => {
                 self.shape(node, e, style);
             }
@@ -1025,7 +1090,8 @@ impl Builder<'_> {
         true
     }
 
-    fn group(&mut self, node: NodeId, style: &Arc<ComputedStyle>, depth: usize) {
+    /// A `g`, `a` or `switch` element.
+    fn group(&mut self, node: NodeId, e: &ElementData, style: &Arc<ComputedStyle>, depth: usize) {
         if self.too_deep(depth) || !self.budget.take_group() {
             return;
         }
@@ -1041,7 +1107,13 @@ impl Builder<'_> {
             clip,
             kind: GroupKind::Plain,
         })));
-        self.children(node, depth + 1);
+        if &**e.local_name() == "switch" {
+            if let Some(child) = conditions::chosen_child(self.doc, node) {
+                self.element(child, depth + 1);
+            }
+        } else {
+            self.children(node, depth + 1);
+        }
         self.rotated = rotated;
         let empty = self.nodes.len() == start + 1;
         self.end_group(start, style, self.dom_node(node).is_some(), empty);
@@ -1083,11 +1155,12 @@ impl Builder<'_> {
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
         self.mask_references(style);
-        let length = |name: &str| attribute_length(e, name, style.font_size);
-        let offset = (
-            length("x").unwrap_or(LengthPercentage::ZERO),
-            length("y").unwrap_or(LengthPercentage::ZERO),
-        );
+        let geometry = style.svg_geometry();
+        let offset = UseOffset {
+            x: geometry.x.clone(),
+            y: geometry.y.clone(),
+            context: false,
+        };
         let start = self.nodes.len();
         self.nodes.push(Node::BeginGroup(Box::new(Group {
             style: Some(Arc::clone(style)),
@@ -1110,9 +1183,18 @@ impl Builder<'_> {
             self.scope = Some(instance);
             self.copy = true;
             if let Some(target) = target {
-                self.instance(target, e, depth + 2);
+                self.instance(target, (node, e), depth + 2);
             }
             (self.scope, self.copy, self.hit) = saved;
+        }
+        let copy = self.nodes.get(start + 2..).unwrap_or_default();
+        if copy.iter().any(Node::uses_context) {
+            if let Some(Node::BeginGroup(group)) = self.nodes.get_mut(start + 1)
+                && let GroupKind::UseOffset(offset) = &mut group.kind
+            {
+                offset.context = true;
+            }
+            self.paint_references(style);
         }
         self.nodes.push(Node::EndGroup);
         self.rotated = rotated;
@@ -1120,84 +1202,91 @@ impl Builder<'_> {
         self.end_group(start, style, self.dom_node(node).is_some(), empty);
     }
 
-    /// The copy that a `use` draws: the element `target`; for a `symbol`,
-    /// the new viewport that the `use` element `e` makes of it.
-    fn instance(&mut self, target: NodeId, e: &ElementData, depth: usize) {
-        let is_symbol = self
-            .doc
-            .element(target)
-            .is_some_and(|t| t.name.ns == ns!(svg) && &**t.local_name() == "symbol");
-        if is_symbol {
-            self.symbol(target, e, depth);
+    /// The copy that a `use` draws: the element `target`; for a `symbol` or an
+    /// `<svg>`, the new viewport that the `use` element `e` makes of it.
+    fn instance(&mut self, target: NodeId, e: (NodeId, &ElementData), depth: usize) {
+        let has_view = self.doc.element(target).is_some_and(|t| {
+            t.name.ns == ns!(svg) && matches!(&**t.local_name(), "symbol" | "svg")
+        });
+        if has_view {
+            self.view(target, Some(e), depth);
         } else {
             self.element(target, depth);
         }
     }
 
-    /// The instance of the `symbol` element `target`, drawn by the `use`
-    /// element `use_element`: a group with a viewport, around the content
-    /// of the symbol. The `symbol` itself draws nothing; only an instance
-    /// does.
-    fn symbol(&mut self, target: NodeId, use_element: &ElementData, depth: usize) {
+    /// The element `target` with a viewport of its own: an `<svg>` in the content,
+    /// or a `symbol` that the `use` element `use_element` draws (the `symbol`
+    /// itself draws nothing). A group with the viewport, around its content.
+    fn view(&mut self, target: NodeId, use_element: Option<(NodeId, &ElementData)>, depth: usize) {
         let (doc, styles) = (self.doc, self.styles);
-        let Some(symbol) = doc.element(target) else {
+        let Some(element) = doc.element(target) else {
             return;
         };
         let Some(style) = styles.style_in(self.scope, target) else {
             return;
         };
-        if style.display == Display::None || self.too_deep(depth) || !self.budget.take_group() {
+        if style.display == Display::None || !conditions::pass(element) {
             return;
         }
-        // A `viewBox` with a zero width or height draws nothing (SVG 2 §8.2).
-        if viewport::view_box_disables_rendering(symbol) {
+        if self.too_deep(depth) || !self.budget.take_group() {
             return;
         }
         let zero = LengthPercentage::Px(0.0);
+        let smil = self.smil;
+        let own = |name: &str| animated_length(smil, (target, element), name, style.font_size);
         // Chromium (measured, `tools/probes/svg-symbol.json`): an attribute
         // of the `use` element that is not a non-negative length (`auto`,
-        // `-5`, `foo`, empty) draws nothing, whatever the symbol says; on
-        // the symbol, a negative one draws nothing and an invalid one
-        // (`auto` too) counts as missing.
+        // `-5`, `foo`, empty) is zero, whatever the symbol says; on
+        // the symbol, a negative one is zero and an invalid one
+        // (`auto` too) counts as missing. The same for an `<svg>` (Chrome 159).
         let size = |name: &str| {
-            if use_element.attr(name).is_some() {
-                return match attribute_length(use_element, name, style.font_size) {
+            if let Some(element) = use_element.filter(|(_, e)| e.attr(name).is_some()) {
+                return match animated_length(smil, element, name, style.font_size) {
                     Some(v) if !is_negative(&v) => v,
                     _ => zero.clone(),
                 };
             }
-            match attribute_length(symbol, name, style.font_size) {
+            match own(name) {
                 Some(v) if is_negative(&v) => zero.clone(),
                 Some(v) => v,
                 None => LengthPercentage::Percent(1.0),
             }
         };
-        let offset = |name: &str| {
-            attribute_length(symbol, name, style.font_size).unwrap_or_else(|| zero.clone())
-        };
+        let offset = |name: &str| own(name).unwrap_or_else(|| zero.clone());
+        let rotated = self.rotated;
+        self.rotated |= rotates(style);
         // A rotated viewport clips with a path, which takes a layer.
         let clip = !matches!(style.overflow_x, Overflow::Visible | Overflow::Auto)
             && (!self.rotated || self.budget.take_clip_layer());
-        let view = SymbolView {
+        let view = InnerView {
             width: size("width"),
             height: size("height"),
             x: offset("x"),
             y: offset("y"),
-            view_box: viewport::view_box(symbol),
-            preserve_aspect_ratio: viewport::preserve_aspect_ratio(symbol),
+            view_box: viewport::view_box(element),
+            preserve_aspect_ratio: viewport::preserve_aspect_ratio(element),
             clip,
         };
+        let clip = self.clip_for(style);
+        self.mask_references(style);
         let start = self.nodes.len();
+        // Only an `<svg>` that no `use` draws is an element of the content.
+        let node = self.dom_node(target).filter(|_| use_element.is_none());
         self.nodes.push(Node::BeginGroup(Box::new(Group {
             style: Some(Arc::clone(style)),
             layer: false,
-            node: None,
-            clip: None,
-            kind: GroupKind::Symbol(view),
+            node,
+            clip,
+            kind: GroupKind::View(view),
         })));
-        self.children(target, depth + 1);
+        // A `viewBox` with a zero width or height draws nothing (SVG 2 §8.2).
+        if !viewport::view_box_disables_rendering(element) {
+            self.children(target, depth + 1);
+        }
+        self.rotated = rotated;
         let empty = self.nodes.len() == start + 1;
-        self.end_group(start, style, false, empty);
+        self.end_group(start, style, node.is_some(), empty);
     }
 
     /// True if the nodes from `from` to the end of the group are one shape
@@ -1205,7 +1294,9 @@ impl Builder<'_> {
     /// that paint.
     fn single_paint(&self, from: usize) -> bool {
         match self.nodes.get(from..) {
-            Some([Node::Shape(shape), Node::EndGroup]) => !has_two_paints(&shape.style),
+            Some([Node::Shape(shape), Node::EndGroup]) => {
+                !has_two_paints(&shape.style) && !shape.markers.draws
+            }
             _ => false,
         }
     }
@@ -1218,7 +1309,7 @@ impl Builder<'_> {
             ));
             return;
         }
-        let Some(geometry) = self.geometry(node, e, style.font_size) else {
+        let Some(geometry) = self.geometry(node, e, style) else {
             return;
         };
         self.push_shape(node, e, style, geometry);
@@ -1250,13 +1341,14 @@ impl Builder<'_> {
         // A translucent text is a group (as in `draw_shape`): its pieces
         // can have their own paints.
         let is_text = matches!(geometry, Geometry::Text(_));
-        let needs_layer =
-            (style.opacity < 1.0 && (is_text || has_two_paints(style))) || style.has_blend_mode();
-        let layered = !needs_layer || self.budget.take_layer();
         let rotated = self.rotated;
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
+        let markers = self.marker_references(style, &geometry);
         self.rotated = rotated;
+        let many = is_text || markers.draws || has_two_paints(style);
+        let needs_layer = (style.opacity < 1.0 && many) || style.has_blend_mode();
+        let layered = !needs_layer || self.budget.take_layer();
         self.mask_references(style);
         match &geometry {
             Geometry::Text(block) => {
@@ -1282,28 +1374,35 @@ impl Builder<'_> {
             node: self.dom_node(node),
             clip,
             hit: self.hit,
+            markers,
         })));
     }
 
-    /// The geometry of shape element `e`. Invalid values make a shape that
-    /// draws nothing but still has a bounding box (SVG 2 §10: a negative
-    /// size or radius, a missing `d`, ...). `None` if the segment budget
+    /// The geometry of shape element `e` with `style`. Invalid values make a
+    /// shape that draws nothing but still has a bounding box (SVG 2 §10: a
+    /// negative size or radius, a missing `d`, ...). `None` if the segment budget
     /// is used up.
-    fn geometry(&mut self, node: NodeId, e: &ElementData, font_size: f32) -> Option<Geometry> {
-        // An animated geometry attribute of a SMIL animation replaces the
-        // attribute (in the copy of a `use` too: the copy is the element).
+    fn geometry(
+        &mut self,
+        node: NodeId,
+        e: &ElementData,
+        style: &ComputedStyle,
+    ) -> Option<Geometry> {
         let smil = self.smil;
-        let length = |name: &str| parse_length(animated_attr(smil, node, e, name)?, font_size);
-        let zero = || LengthPercentage::ZERO;
-        let size = |name: &str| {
-            length(name)
-                .filter(|v| !is_negative(v))
-                .unwrap_or_else(zero)
+        let g = style.svg_geometry();
+        let attribute = |name: &str| {
+            animated_length(smil, (node, e), name, style.font_size)
+                .unwrap_or(LengthPercentage::ZERO)
         };
         Some(match &**e.local_name() {
-            "path" => self
-                .budget
-                .path(animated_attr(smil, node, e, "d").unwrap_or("")),
+            "path" => {
+                // A SMIL animation stands for the attribute: a rule wins (Chrome 159).
+                self.budget.path(match &g.d {
+                    PathValue::Attribute => animated_attr(smil, node, e, "d").unwrap_or(""),
+                    PathValue::None => "",
+                    PathValue::Data(data) => data,
+                })
+            }
             name @ ("polyline" | "polygon") => {
                 let (path, point, exhausted) = path::points_path(
                     animated_attr(smil, node, e, "points").unwrap_or(""),
@@ -1321,38 +1420,38 @@ impl Builder<'_> {
             "rect" => {
                 self.charge(10)?;
                 Geometry::Rect {
-                    x: length("x").unwrap_or_else(zero),
-                    y: length("y").unwrap_or_else(zero),
-                    width: size("width"),
-                    height: size("height"),
-                    rx: length("rx").filter(|v| !is_negative(v)),
-                    ry: length("ry").filter(|v| !is_negative(v)),
+                    x: g.x.clone(),
+                    y: g.y.clone(),
+                    width: shape_size(&style.width),
+                    height: shape_size(&style.height),
+                    rx: shape_radius(g.rx.as_ref()),
+                    ry: shape_radius(g.ry.as_ref()),
                 }
             }
             "circle" => {
                 self.charge(6)?;
                 Geometry::Circle {
-                    cx: length("cx").unwrap_or_else(zero),
-                    cy: length("cy").unwrap_or_else(zero),
-                    r: size("r"),
+                    cx: g.cx.clone(),
+                    cy: g.cy.clone(),
+                    r: g.r.clone(),
                 }
             }
             "ellipse" => {
                 self.charge(6)?;
                 Geometry::Ellipse {
-                    cx: length("cx").unwrap_or_else(zero),
-                    cy: length("cy").unwrap_or_else(zero),
-                    rx: length("rx").filter(|v| !is_negative(v)),
-                    ry: length("ry").filter(|v| !is_negative(v)),
+                    cx: g.cx.clone(),
+                    cy: g.cy.clone(),
+                    rx: shape_radius(g.rx.as_ref()),
+                    ry: shape_radius(g.ry.as_ref()),
                 }
             }
             "line" => {
                 self.charge(2)?;
                 Geometry::Line {
-                    x1: length("x1").unwrap_or_else(zero),
-                    y1: length("y1").unwrap_or_else(zero),
-                    x2: length("x2").unwrap_or_else(zero),
-                    y2: length("y2").unwrap_or_else(zero),
+                    x1: attribute("x1"),
+                    y1: attribute("y1"),
+                    x2: attribute("x2"),
+                    y2: attribute("y2"),
                 }
             }
             _ => return None,
@@ -1372,10 +1471,35 @@ impl Builder<'_> {
     }
 }
 
-/// True if the `transform` of `style` rotates or skews (its matrix is not
+/// The attribute `name` of `e`, the element `node`, as a length: the value of a SMIL animation
+/// (ADR 0049), in the copy of a `use` too, or the attribute; `None` if it is missing or invalid.
+/// For the attributes that no property has.
+fn animated_length(
+    smil: Option<&SmilDocument>,
+    (node, e): (NodeId, &ElementData),
+    name: &str,
+    font_size: f32,
+) -> Option<LengthPercentage> {
+    parse_length(animated_attr(smil, node, e, name)?, font_size)
+}
+
+/// A width or height of a shape. A keyword is 0.
+fn shape_size(computed: &Size) -> LengthPercentage {
+    match computed {
+        Size::LengthPercentage(length) => length.clone(),
+        _ => LengthPercentage::ZERO,
+    }
+}
+
+/// `rx` or `ry`: `None` for `auto` and for a negative one.
+fn shape_radius(computed: Option<&LengthPercentage>) -> Option<LengthPercentage> {
+    computed.filter(|v| !is_negative(v)).cloned()
+}
+
+/// True if the transform of `style` rotates or skews (its matrix is not
 /// a scale and a translation).
 fn rotates(style: &ComputedStyle) -> bool {
-    if style.transform.is_empty() {
+    if !style.has_transform() {
         return false;
     }
     let m = crate::positioned::style_transform(style, crate::geom::Rect::new(0.0, 0.0, 1.0, 1.0));
@@ -1387,7 +1511,8 @@ fn rotates(style: &ComputedStyle) -> bool {
 fn has_two_paints(style: &ComputedStyle) -> bool {
     let stroke_width_zero = matches!(style.stroke_width, LengthPercentage::Px(w) if w <= 0.0);
     let paints = |paint: &SvgPaint| {
-        matches!(paint, SvgPaint::Url { .. }) || paint.used_color(style.color).is_some()
+        !matches!(paint, SvgPaint::None | SvgPaint::Color(_))
+            || paint.used_color(style.color).is_some()
     };
     paints(&style.fill) && paints(&style.stroke) && !stroke_width_zero
 }

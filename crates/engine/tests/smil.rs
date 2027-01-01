@@ -133,21 +133,13 @@ const SMIL_DEPARTURES: &[&str] = &[
     // serialized as `color(srgb ...)` (swb's `color-mix()`), Chromium's is
     // `rgb(...)`; the painted colors are equal.
     "type-color-fill-currentcolor",
-    // Geometry as CSS properties (the backlog of M17): an author rule or an
-    // `!important` declaration of `width` on an SVG shape (swb's layout
-    // reads the attribute only).
-    "css-important-rule-vs-animate",
-    "css-inline-important-vs-animate",
     // Not in M17: an animated `class` and an animated `href` (the target of
     // a `use`), and the position list `x` of a `text`.
     "css-attribute-name-xlink-href",
     "set-class",
     "type-x-list",
-    // Not SMIL: `transform-box: fill-box` for SVG elements, the box of an
-    // element under a `display: none` ancestor, and a shape in a `switch`.
+    // Not SMIL: the box of an element under a `display: none` ancestor.
     "observe-getComputedStyle-of-hidden-ancestor",
-    "structure-animate-switch-and-hidden",
-    "transform-css-transform-property-and-origin",
     // No rendering update runs between two evaluations of the test, which
     // drops the animations of a removed `svg` (Playwright's evaluations in
     // Chromium have frames between them).

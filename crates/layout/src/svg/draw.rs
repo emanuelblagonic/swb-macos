@@ -5,7 +5,8 @@
 //! same pass gives the bounding boxes of the elements (for the box dump).
 //!
 //! Painting follows SVG 2 §13 (<https://svgwg.org/svg2-draft/painting.html>):
-//! a shape fills, then strokes. `fill-opacity` and `stroke-opacity` apply
+//! a shape fills, then strokes, then draws its markers, or in the order of
+//! `paint-order`. `fill-opacity` and `stroke-opacity` apply
 //! to each paint on its own; `opacity` applies to the shape or group as a
 //! whole (a layer), except for a shape with only one paint, where it is
 //! the same as multiplying the paint's alpha. Shapes with `visibility`
@@ -16,7 +17,8 @@
 //! (`sqrt((w² + h²) / 2)`) of the `viewBox` if there is one, else of the
 //! content box. `transform` uses the view box as the reference box
 //! (`transform-box: view-box`, the initial value) with its origin at the
-//! origin of the user space.
+//! origin of the user space, or a bounding box of the element
+//! ([`own_transform`]).
 //!
 //! Bounding boxes (measured in Chromium 148, `tools/probes/inline-svg.json`,
 //! cases `box-*`): the box of an element is its fill bounding box (curves
@@ -35,18 +37,19 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{
     CompositeOperator, ComputedStyle, FillRule, LengthPercentage, MaskImage, MaskMode,
-    MixBlendMode, PointerEvents, Rgba, ShapeRendering, StrokeLinecap, StrokeLinejoin, SvgPaint,
-    VectorEffect, Visibility,
+    MixBlendMode, PointerEvents, Rgba, ShapePart, ShapeRendering, StrokeLinecap, StrokeLinejoin,
+    SvgPaint, TransformBox, VectorEffect, Visibility,
 };
 
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
 use super::home::{Home, Outer};
+use super::marker::{self, Place, Vertex};
 use super::path::{self, SvgPath};
 use super::references::{DrawPaint, MaskDef, ServerKind, Target, Used};
 use super::text::{PlacedText, place};
 use super::{
-    Geometry, Group, GroupKind, MAX_COPIES, Node, Shape, SvgContent, SymbolView, resolve_point,
-    view_box_transform,
+    Geometry, Group, GroupKind, InnerView, MAX_COPIES, Node, Shape, SvgContent, UseOffset,
+    resolve_point, view_box_transform,
 };
 use crate::geom::{Matrix, Point, Rect, Size, clamp_length};
 use crate::positioned::style_transform;
@@ -174,6 +177,11 @@ impl Viewport {
             diagonal: f32::midpoint(width.powi(2), height.powi(2)).sqrt(),
         }
     }
+
+    /// The viewport as the reference box of transforms.
+    fn rect(self) -> Rect {
+        Rect::new(0.0, 0.0, self.width, self.height)
+    }
 }
 
 /// What the commands of one `<svg>` share, also with those of the masks and
@@ -187,15 +195,47 @@ struct Pass {
     warned: bool,
     /// The groups and shapes of masks and patterns that may still be drawn.
     copies_left: usize,
+    /// What `context-fill` and `context-stroke` paint: none outside of markers and
+    /// of the copies of `use` elements.
+    context: Option<Arc<ContextPaints>>,
     /// The commands of the content of a pattern, by its address and the size of
     /// its viewport.
     patterns: HashMap<(*const SvgContent, [u32; 2]), Arc<[SvgDrawItem]>>,
+}
+
+/// The paints of the element that `context-fill` and `context-stroke` refer to (SVG
+/// 2 §13.2, <https://svgwg.org/svg2-draft/painting.html#context-paint>): the shape
+/// that draws a marker, or the `use` element of a copy. They have the opacity of the
+/// element that takes them, not of theirs (measured in Chrome 159).
+struct ContextPaints {
+    /// `None` paints nothing.
+    fill: Option<DrawPaint>,
+    stroke: Option<DrawPaint>,
+    /// From the space that the paints are for to the content box.
+    matrix: Matrix,
+}
+
+impl ContextPaints {
+    /// The paint `context` for a path with `transform`.
+    fn paint(&self, context: &SvgPaint, transform: &Matrix, opacity: f32) -> Option<DrawPaint> {
+        let paint = match context {
+            SvgPaint::ContextFill => self.fill.as_ref(),
+            _ => self.stroke.as_ref(),
+        };
+        let space = if *transform == self.matrix {
+            Matrix::IDENTITY
+        } else {
+            transform.invert()?.multiply(&self.matrix)
+        };
+        paint?.moved(&space, opacity)
+    }
 }
 
 impl Pass {
     fn new(outer: Outer) -> Self {
         Pass {
             outer,
+            context: None,
             clip_shapes_left: MAX_CLIP_SHAPES,
             warned: false,
             copies_left: MAX_COPIES,
@@ -222,18 +262,27 @@ impl Pass {
         viewport: Viewport,
     ) -> Vec<SvgDrawItem> {
         let mut out = Vec::new();
+        self.copy_with(content, &Space::of(matrix, viewport), None, &mut out);
+        out
+    }
+
+    /// Appends the commands of `content`, which a definition holds, in `space`
+    /// with the paints `context`; nothing if it is too much.
+    fn copy_with(
+        &mut self,
+        content: &SvgContent,
+        space: &Space,
+        context: Option<Arc<ContextPaints>>,
+        out: &mut Vec<SvgDrawItem>,
+    ) {
         let Some(left) = self.copies_left.checked_sub(content.weight) else {
-            log::debug!("inline SVG: the masks and patterns of an <svg> draw too much");
-            return out;
+            log::debug!("inline SVG: the definitions that an <svg> uses draw too much");
+            return;
         };
         self.copies_left = left;
-        let space = Space {
-            base: matrix,
-            viewport,
-            reference: Rect::new(0.0, 0.0, viewport.width, viewport.height),
-        };
-        content.shaped().draw_in(&space, self, &mut out);
-        out
+        let around = std::mem::replace(&mut self.context, context);
+        content.shaped().draw_in(space, self, out);
+        self.context = around;
     }
 
     /// The commands of the content of a pattern, in its own space.
@@ -311,7 +360,7 @@ struct Resolved {
     /// its `transform`: those of the nearest viewport around it.
     viewport: Viewport,
     reference: Rect,
-    /// For the instance of a `symbol`: the matrix of the space around the
+    /// For an element with a viewport: the matrix of the space of the
     /// viewport and the viewport rectangle in it.
     view_rect: Option<(Matrix, Rect)>,
 }
@@ -364,13 +413,21 @@ struct Open {
     acc: Option<Rect>,
     /// The same for the stroke boxes.
     stroke_acc: Option<Rect>,
-    /// The matrix of the group around it.
-    outer: Matrix,
-    /// The translation of the `use` element inside, once it is known.
-    offset: Option<Matrix>,
-    /// For the instance of a `symbol`: the viewport and reference box
+    /// The translation of the `use` element inside, once it is known, and the
+    /// boxes of the copy without it.
+    offset: Option<(Matrix, OwnBoxes)>,
+    /// For an element with a viewport: the viewport and reference box
     /// around it, which apply again after it.
     outer_space: Option<(Viewport, Rect)>,
+    /// The `viewBox` transform of that element.
+    content: Matrix,
+}
+
+/// The fill and the stroke bounding box of an element in its user space.
+#[derive(Clone, Copy, Default)]
+pub(super) struct OwnBoxes {
+    pub(super) fill: Rect,
+    pub(super) stroke: Rect,
 }
 
 /// The viewport, the matrix of the user space of the `<svg>` and the
@@ -380,6 +437,19 @@ struct Space {
     base: Matrix,
     viewport: Viewport,
     reference: Rect,
+    /// The opacity of the groups around that have no layer.
+    folded: f32,
+}
+
+impl Space {
+    fn of(base: Matrix, viewport: Viewport) -> Self {
+        Space {
+            base,
+            viewport,
+            reference: viewport.rect(),
+            folded: 1.0,
+        }
+    }
 }
 
 impl SvgContent {
@@ -412,11 +482,7 @@ impl SvgContent {
             }
             None => (Matrix::IDENTITY, size),
         };
-        Space {
-            base,
-            viewport: Viewport::of(reference.width, reference.height),
-            reference: Rect::new(0.0, 0.0, reference.width, reference.height),
-        }
+        Space::of(base, Viewport::of(reference.width, reference.height))
     }
 
     /// The matrices, geometry and bounding box of every node, for a
@@ -424,48 +490,43 @@ impl SvgContent {
     fn resolve(&self, space: &Space) -> Vec<Resolved> {
         let mut out: Vec<Resolved> = Vec::with_capacity(self.nodes.len());
         let mut open: Vec<Open> = Vec::new();
-        let mut parent = space.base;
         // The viewport that applies at the node: the `<svg>` element's, or
-        // that of the innermost symbol instance.
+        // that of the innermost one inside.
         let mut cur = *space;
         for node in &self.nodes {
             match node {
                 Node::BeginGroup(group) => {
-                    let (own, view) = group_transform(group, &cur);
-                    let total = parent.multiply(&own);
+                    let view = match &group.kind {
+                        GroupKind::View(view) => Some(ViewSpace::of(view, &cur)),
+                        _ => None,
+                    };
                     let mut frame = Open {
                         index: out.len(),
                         acc: None,
                         stroke_acc: None,
-                        outer: parent,
                         offset: None,
                         outer_space: None,
+                        content: Matrix::IDENTITY,
                     };
                     out.push(Resolved {
-                        own,
-                        total,
                         viewport: cur.viewport,
                         reference: cur.reference,
-                        view_rect: view.as_ref().map(|v| (parent.multiply(&v.space), v.rect)),
+                        view_rect: view.as_ref().map(|v| (v.shift, v.rect)),
                         ..Resolved::none()
                     });
-                    if let Some(SymbolSpace {
-                        viewport: inner, ..
-                    }) = view
-                    {
+                    if let Some(view) = view {
+                        frame.content = view.content;
                         frame.outer_space = Some((cur.viewport, cur.reference));
-                        cur.viewport = inner;
-                        cur.reference = Rect::new(0.0, 0.0, inner.width, inner.height);
+                        cur.viewport = view.viewport;
+                        cur.reference = view.viewport.rect();
                     }
                     open.push(frame);
-                    parent = total;
                 }
                 Node::EndGroup => {
                     out.push(Resolved::none());
                     let Some(frame) = open.pop() else {
                         continue;
                     };
-                    parent = frame.outer;
                     if let Some((viewport, reference)) = frame.outer_space {
                         cur.viewport = viewport;
                         cur.reference = reference;
@@ -473,34 +534,91 @@ impl SvgContent {
                     close_group(&mut out, &mut open, &frame, self);
                 }
                 Node::Shape(shape) => {
-                    let own = own_transform(&Matrix::IDENTITY, &shape.style, cur.reference);
-                    let total = parent.multiply(&own);
-                    let geometry = match &shape.geometry {
-                        Geometry::Text(block) => text_geometry(block, &shape.style, cur.viewport),
-                        other => shape_geometry(other, cur.viewport),
-                    };
-                    let contribution = geometry.contributes.then(|| own.map_rect(&geometry.bbox));
-                    let stroke_bbox = self.stroke_box(&shape.style, cur.viewport, geometry.bbox);
-                    let stroke_contribution =
-                        geometry.contributes.then(|| own.map_rect(&stroke_bbox));
-                    if let Some(top) = open.last_mut() {
-                        top.acc = union(top.acc, contribution);
-                        top.stroke_acc = union(top.stroke_acc, stroke_contribution);
+                    let r = self.resolve_shape(shape, &cur);
+                    if let Some(top) = open.last_mut()
+                        && r.geometry.as_ref().is_some_and(|g| g.contributes)
+                    {
+                        top.acc = union(top.acc, r.bbox.map(|b| r.own.map_rect(&b)));
+                        let stroke = r.stroke_bbox.map(|b| r.own.map_rect(&b));
+                        top.stroke_acc = union(top.stroke_acc, stroke);
                     }
-                    out.push(Resolved {
-                        own,
-                        total,
-                        bbox: Some(geometry.bbox),
-                        stroke_bbox: Some(stroke_bbox),
-                        geometry: Some(Arc::new(geometry)),
-                        viewport: cur.viewport,
-                        reference: cur.reference,
-                        ..Resolved::none()
-                    });
+                    out.push(r);
                 }
             }
         }
+        self.place(space.base, &mut out);
         out
+    }
+
+    /// [`SvgContent::resolve`] for a shape, without the matrices around it.
+    fn resolve_shape(&self, shape: &Shape, space: &Space) -> Resolved {
+        let geometry = match &shape.geometry {
+            Geometry::Text(block) => text_geometry(block, &shape.style, space.viewport),
+            other => shape_geometry(other, space.viewport),
+        };
+        let boxes = OwnBoxes {
+            fill: geometry.bbox,
+            stroke: self.stroke_box(&shape.style, space.viewport, geometry.bbox),
+        };
+        Resolved {
+            own: own_transform(&shape.style, space.reference, &boxes),
+            bbox: Some(boxes.fill),
+            stroke_bbox: Some(boxes.stroke),
+            geometry: Some(Arc::new(geometry)),
+            viewport: space.viewport,
+            reference: space.reference,
+            ..Resolved::none()
+        }
+    }
+
+    /// Sets the matrices to the content box in `resolved`: the transform of a
+    /// group can depend on the boxes of its children, so they come last.
+    fn place(&self, base: Matrix, resolved: &mut [Resolved]) {
+        let mut around: Vec<Matrix> = Vec::new();
+        let mut parent = base;
+        for (node, r) in self.nodes.iter().zip(resolved) {
+            match node {
+                Node::BeginGroup(_) => {
+                    r.total = parent.multiply(&r.own);
+                    if let Some((matrix, _)) = &mut r.view_rect {
+                        *matrix = parent.multiply(matrix);
+                    }
+                    around.push(parent);
+                    parent = r.total;
+                }
+                Node::EndGroup => parent = around.pop().unwrap_or(base),
+                Node::Shape(_) => r.total = parent.multiply(&r.own),
+            }
+        }
+    }
+
+    /// True if all that the content draws with `base` is in `area`, a rectangle of
+    /// the space that `base` leads to. False too where that is not easy to
+    /// say: a text, a marker.
+    pub(super) fn draws_inside(&self, base: Matrix, viewport: Viewport, area: Rect) -> bool {
+        let resolved = self.resolve(&Space::of(base, viewport));
+        self.nodes.iter().zip(&resolved).all(|(node, r)| {
+            let (Node::Shape(shape), Some(geometry)) = (node, &r.geometry) else {
+                return true;
+            };
+            let style = &shape.style;
+            let easy = !matches!(shape.geometry, Geometry::Text(_))
+                && !shape.markers.draws
+                && style.vector_effect != VectorEffect::NonScalingStroke;
+            // How far a corner of the stroke is from the path, in half widths.
+            let reach = match style.stroke_linejoin {
+                StrokeLinejoin::Miter => style.stroke_miterlimit.max(1.5),
+                _ => 1.5,
+            };
+            let stroke = stroke_style(style, r.viewport).filter(|_| style.stroke != SvgPaint::None);
+            let out = stroke.map_or(0.0, |s| s.width / 2.0 * reach);
+            let b = r.total.map_rect(&grow(geometry.bbox, out));
+            let slack = 1e-3 * (area.width + area.height);
+            easy && b.x >= area.x - slack
+                && b.y >= area.y - slack
+                && b.right() <= area.right() + slack
+                && b.bottom() <= area.bottom() + slack
+        })
     }
 
     /// The drawing commands of the content for a content box of `size`,
@@ -521,7 +639,9 @@ impl SvgContent {
         let mut stack: Vec<OpenGroup> = Vec::new();
         // The opacity of the groups without a layer, which multiplies the
         // alpha of each paint.
-        let mut folded = 1.0_f32;
+        let mut folded = space.folded;
+        // The style of the group before.
+        let mut before: Option<&Arc<ComputedStyle>> = None;
         for (node, r) in self.nodes.iter().zip(&resolved) {
             match node {
                 Node::BeginGroup(group) => {
@@ -541,21 +661,29 @@ impl SvgContent {
                         clips,
                         masked: false,
                         folded,
+                        context: None,
                     };
                     if layer {
                         out.push(SvgDrawItem::PushOpacity(opacity, blend));
                     } else if opacity < 1.0 {
                         folded *= opacity.max(0.0);
                     }
-                    if let (Some(style), GroupKind::Plain) = (&group.style, &group.kind) {
+                    if let Some(style) = &group.style {
                         open.masked = self.push_mask(style, r, pass, out);
                     }
+                    if let GroupKind::UseOffset(UseOffset { context: true, .. }) = group.kind
+                        && let Some(style) = before
+                    {
+                        let context = self.context_paints(style, r, pass);
+                        open.context = Some(AroundPaints(pass.context.replace(context)));
+                    }
+                    before = group.style.as_ref();
                     stack.push(open);
                 }
                 Node::EndGroup => {
                     if let Some(open) = stack.pop() {
                         folded = open.folded;
-                        open.end(out);
+                        open.end(pass, out);
                     }
                 }
                 Node::Shape(shape) => {
@@ -568,8 +696,23 @@ impl SvgContent {
             }
         }
         while let Some(open) = stack.pop() {
-            open.end(out);
+            open.end(pass, out);
         }
+    }
+
+    /// The paints that the element with `style` gives to the content that it draws.
+    fn context_paints(
+        &self,
+        style: &ComputedStyle,
+        r: &Resolved,
+        pass: &mut Pass,
+    ) -> Arc<ContextPaints> {
+        let mut paint = |paint| self.draw_paint((paint, style), (r, &r.total), (1.0, 1.0), pass);
+        Arc::new(ContextPaints {
+            fill: paint(&style.fill),
+            stroke: paint(&style.stroke),
+            matrix: r.total,
+        })
     }
 
     /// Pushes the masks of an element with `style`; false if it has none.
@@ -624,6 +767,10 @@ impl SvgContent {
                 Used::Fallback => {}
             }
         }
+        if let SvgPaint::ContextFill | SvgPaint::ContextStroke = paint {
+            let context = pass.context.as_ref()?;
+            return context.paint(paint, transform, own * folded);
+        }
         let color = with_alpha(paint.used_color(style.color)?, own);
         (!color.is_transparent()).then(|| DrawPaint::Color(with_alpha(color, folded)))
     }
@@ -635,6 +782,9 @@ impl SvgContent {
         {
             return opacity > 0.0;
         }
+        if let SvgPaint::ContextFill | SvgPaint::ContextStroke = paint {
+            return opacity > 0.0;
+        }
         paint
             .used_color(style.color)
             .is_some_and(|c| !with_alpha(c, opacity).is_transparent())
@@ -644,18 +794,10 @@ impl SvgContent {
     /// strokes. (The exact stroke box of a slanted line is tighter at its
     /// ends; a rectangle's is exact.)
     fn stroke_box(&self, style: &ComputedStyle, viewport: Viewport, bbox: Rect) -> Rect {
-        let strokes = self.paints(&style.stroke, style, 1.0);
-        match stroke_style(style, viewport).filter(|_| strokes) {
-            Some(s) => {
-                let half = s.width / 2.0;
-                Rect::new(
-                    bbox.x - half,
-                    bbox.y - half,
-                    bbox.width + s.width,
-                    bbox.height + s.width,
-                )
-            }
-            None => bbox,
+        if self.paints(&style.stroke, style, 1.0) {
+            grown_box(style, viewport, bbox)
+        } else {
+            bbox
         }
     }
 
@@ -679,11 +821,11 @@ impl SvgContent {
             Some(text) => text.hit.as_ref(),
             None => geometry.path.as_ref(),
         };
-        let Some(hit_path) = hit_path else {
+        if hit_path.is_none() && !shape.markers.draws {
             return;
-        };
-        if let Some(node) = shape.node.or(shape.hit) {
-            hit_shape(node, style, hit_path, r.total, viewport, out);
+        }
+        if let (Some(node), Some(path)) = (shape.node.or(shape.hit), hit_path) {
+            hit_shape(node, style, path, r.total, viewport, out);
         }
         let parts = parts_of(shape, geometry, r.total);
         let anti_alias = !matches!(
@@ -698,6 +840,7 @@ impl SvgContent {
         let blend = style.mix_blend_mode;
         let two = opacity < 1.0
             && (geometry.text.is_some()
+                || shape.markers.draws
                 || self.paints(&style.fill, style, style.fill_opacity)
                     && self.paints(&style.stroke, style, style.stroke_opacity)
                     && stroke_style(style, viewport).is_some());
@@ -712,6 +855,10 @@ impl SvgContent {
                 (paint_opacity, anti_alias),
                 pass,
             );
+        }
+        // A path that only moves has nothing else to draw.
+        if parts.is_empty() && shape.markers.draws {
+            self.draw_markers(shape, r, paint_opacity, pass, &mut inner);
         }
         if inner.is_empty() {
             return;
@@ -729,8 +876,8 @@ impl SvgContent {
         }
     }
 
-    /// The fill and the stroke of one part, with `paint_opacity` folded into
-    /// the paint.
+    /// The fill, the stroke and the markers of one part, with `paint_opacity`
+    /// folded into the paint.
     fn paint_part(
         &self,
         out: &mut Vec<SvgDrawItem>,
@@ -743,17 +890,42 @@ impl SvgContent {
         if style.visibility != Visibility::Visible {
             return;
         }
-        let fill = (style.fill_opacity, paint_opacity);
-        let fill_paint = (&style.fill, style);
-        if let Some(paint) = self.draw_paint(fill_paint, (r, &part.transform), fill, pass) {
-            out.push(SvgDrawItem::Fill {
-                path: Arc::clone(&part.path),
-                transform: part.transform,
-                paint,
-                rule: style.fill_rule,
-                anti_alias,
-            });
+        for paints in style.rare_inherited().paint_order.parts() {
+            match paints {
+                ShapePart::Fill => {
+                    let fill = (style.fill_opacity, paint_opacity);
+                    let paint = (&style.fill, style);
+                    if let Some(paint) = self.draw_paint(paint, (r, &part.transform), fill, pass) {
+                        out.push(SvgDrawItem::Fill {
+                            path: Arc::clone(&part.path),
+                            transform: part.transform,
+                            paint,
+                            rule: style.fill_rule,
+                            anti_alias,
+                        });
+                    }
+                }
+                ShapePart::Stroke => {
+                    self.stroke_part(out, (part, shape), r, (paint_opacity, anti_alias), pass);
+                }
+                ShapePart::Markers if shape.markers.draws => {
+                    self.draw_markers(shape, r, paint_opacity, pass, out);
+                }
+                ShapePart::Markers => {}
+            }
         }
+    }
+
+    /// The stroke of one part.
+    fn stroke_part(
+        &self,
+        out: &mut Vec<SvgDrawItem>,
+        (part, shape): (&Part, &Shape),
+        r: &Resolved,
+        (paint_opacity, anti_alias): (f32, bool),
+        pass: &mut Pass,
+    ) {
+        let style = &*part.style;
         let Some(mut stroke) = stroke_style(style, r.viewport) else {
             return;
         };
@@ -782,6 +954,70 @@ impl SvgContent {
             stroke: Arc::new(stroke),
             anti_alias,
         });
+    }
+
+    /// The markers of `shape`, with `opacity`.
+    fn draw_markers(
+        &self,
+        shape: &Shape,
+        r: &Resolved,
+        opacity: f32,
+        pass: &mut Pass,
+        out: &mut Vec<SvgDrawItem>,
+    ) {
+        let style = &shape.style;
+        let (Some(geometry), Visibility::Visible) = (&r.geometry, style.visibility) else {
+            return;
+        };
+        let vertices = match (&geometry.path, &shape.geometry) {
+            (Some(path), _) => marker::vertices(path),
+            (None, Geometry::Point(Some(point))) => vec![Vertex {
+                point: *point,
+                angle: 0.0,
+                place: Place::End,
+            }],
+            _ => return,
+        };
+        let defs = style.rare_inherited().markers().map(|url| {
+            let def = url.and_then(|url| self.references.markers.get(url));
+            def.and_then(Option::as_ref)
+        });
+        let context = defs.iter().flatten().any(|def| def.content.uses_context());
+        let context = context.then(|| self.context_paints(style, r, pass));
+        let width = style.stroke_width.resolve(r.viewport.diagonal);
+        for vertex in &vertices {
+            let [start, mid, end] = defs;
+            let def = match vertex.place {
+                Place::Start => start,
+                Place::Mid => mid,
+                Place::End => end,
+            };
+            let Some(def) = def else {
+                continue;
+            };
+            let viewport = def.home.viewport(&pass.outer);
+            let Some(placed) = def.place(vertex, width, viewport) else {
+                continue;
+            };
+            let clip = placed.clip.filter(|_| shape.markers.clips);
+            if let Some((space, rect)) = clip {
+                let region = rect_region(&r.total.multiply(&space), rect);
+                out.push(SvgDrawItem::PushClip(region));
+            }
+            let space = Space {
+                folded: opacity,
+                ..Space::of(r.total.multiply(&placed.matrix), viewport)
+            };
+            pass.copy_with(&def.content, &space, context.clone(), out);
+            if clip.is_some() {
+                out.push(SvgDrawItem::PopClip);
+            }
+        }
+    }
+
+    /// True if something in the content has a paint of the context.
+    fn uses_context(&self) -> bool {
+        self.nodes.iter().any(Node::uses_context)
     }
 
     /// The bounding box of every element of the `<svg>` that has a box in
@@ -867,10 +1103,18 @@ struct OpenGroup {
     masked: bool,
     /// The opacity that applied to the paints before it.
     folded: f32,
+    /// The context paints around it, if it has its own.
+    context: Option<AroundPaints>,
 }
 
+/// The context paints that apply again after a group with its own; there can be none.
+struct AroundPaints(Option<Arc<ContextPaints>>);
+
 impl OpenGroup {
-    fn end(self, out: &mut Vec<SvgDrawItem>) {
+    fn end(self, pass: &mut Pass, out: &mut Vec<SvgDrawItem>) {
+        if let Some(AroundPaints(context)) = self.context {
+            pass.context = context;
+        }
         if self.masked {
             out.push(SvgDrawItem::PopMask);
         }
@@ -951,7 +1195,8 @@ pub(super) fn box_mask_layer(
     mask_layer(mask, style, index, &r, &mut pass)
 }
 
-/// Ends the group `frame`: stores its box and adds it to the group around.
+/// Ends the group `frame`: stores its transform and its box, and adds the box to
+/// the group around.
 fn close_group(out: &mut [Resolved], open: &mut [Open], frame: &Open, content: &SvgContent) {
     let Some(Node::BeginGroup(group)) = content.nodes.get(frame.index) else {
         return;
@@ -961,13 +1206,34 @@ fn close_group(out: &mut [Resolved], open: &mut [Open], frame: &Open, content: &
     };
     r.bbox = frame.acc;
     r.stroke_bbox = frame.stroke_acc;
-    r.empty_offset = frame.offset;
+    r.empty_offset = frame.offset.map(|(offset, _)| offset);
+    let own = OwnBoxes {
+        fill: frame.acc.unwrap_or_default(),
+        stroke: frame.stroke_acc.unwrap_or_default(),
+    };
+    // The box of a `use` for its transform is that of its copy before the
+    // translation (measured in Chrome 159).
+    let boxes = frame.offset.map_or(own, |(_, boxes)| boxes);
+    let transform = match (&group.style, &group.kind) {
+        (Some(style), GroupKind::Plain | GroupKind::View(_)) => {
+            own_transform(style, r.reference, &boxes)
+        }
+        _ => Matrix::IDENTITY,
+    };
+    r.own = if let GroupKind::UseOffset(UseOffset { x, y, .. }) = &group.kind {
+        Matrix::translate(x.resolve(r.viewport.width), y.resolve(r.viewport.height))
+    } else if let Some((shift, _)) = &mut r.view_rect {
+        *shift = transform.multiply(shift);
+        shift.multiply(&frame.content)
+    } else {
+        transform
+    };
     let Some(top) = open.last_mut() else {
         return;
     };
     // The translation group of a `use` tells the `use` where it is.
     if matches!(group.kind, GroupKind::UseOffset(_)) {
-        top.offset = Some(r.own);
+        top.offset = Some((r.own, own));
     }
     if let Some(b) = r.bbox {
         top.acc = union(top.acc, Some(r.own.map_rect(&b)));
@@ -984,94 +1250,55 @@ fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
     }
 }
 
-/// The viewport of a symbol instance, from [`symbol_transform`].
-struct SymbolSpace {
-    /// The matrix of the space of the viewport, in the space around the
-    /// group: the `transform` of the symbol, then the translation by its
-    /// `x` and `y`.
-    space: Matrix,
+/// The viewport of a symbol instance or of an `<svg>` in the content. Chromium
+/// applies the `transform` of the element and shifts the viewport by its `x` and
+/// `y` (measured, `tools/probes/svg-symbol.json`, cases `sym-xy-*`,
+/// `sym-transform-*`).
+struct ViewSpace {
+    /// The translation by the `x` and `y`: the space of the viewport.
+    shift: Matrix,
     /// The viewport rectangle at the origin of that space.
     rect: Rect,
-    /// The viewport that the content sees.
+    /// The `viewBox` transform into that space.
+    content: Matrix,
+    /// The viewport that the content sees: the `viewBox` size, else the viewport
+    /// size (SVG 2 §8.2, §8.9).
     viewport: Viewport,
 }
 
-/// The matrix of a group's own `transform`, or the translation of a
-/// `use` element, or the `transform`, position and `viewBox` transform of
-/// a symbol instance; for the last, also its [`SymbolSpace`].
-fn group_transform(group: &Group, space: &Space) -> (Matrix, Option<SymbolSpace>) {
-    match &group.kind {
-        GroupKind::UseOffset((x, y)) => {
-            let m = Matrix::translate(
-                x.resolve(space.viewport.width),
-                y.resolve(space.viewport.height),
-            );
-            return (m, None);
+impl ViewSpace {
+    /// The viewport `view` in `space`.
+    fn of(view: &InnerView, space: &Space) -> Self {
+        let width = clamp_length(view.width.resolve(space.viewport.width));
+        let height = clamp_length(view.height.resolve(space.viewport.height));
+        let (content, inner) = match view.view_box {
+            Some(vb) if width > 0.0 && height > 0.0 => (
+                view_box_transform(vb, view.preserve_aspect_ratio, Size::new(width, height)),
+                (vb.width, vb.height),
+            ),
+            _ => (Matrix::IDENTITY, (width, height)),
+        };
+        ViewSpace {
+            shift: Matrix::translate(
+                view.x.resolve(space.viewport.width),
+                view.y.resolve(space.viewport.height),
+            ),
+            rect: Rect::new(0.0, 0.0, width, height),
+            content,
+            viewport: Viewport::of(inner.0, inner.1),
         }
-        GroupKind::Symbol(view) => {
-            let transform = group
-                .style
-                .as_ref()
-                .map(|style| own_transform(&Matrix::IDENTITY, style, space.reference));
-            return symbol_transform(view, transform.unwrap_or(Matrix::IDENTITY), space);
-        }
-        GroupKind::Plain => {}
     }
-    let m = match &group.style {
-        Some(style) => own_transform(&Matrix::IDENTITY, style, space.reference),
-        None => Matrix::IDENTITY,
-    };
-    (m, None)
 }
 
-/// The viewport of a symbol instance: its rectangle at the origin of the
-/// space that the `transform` of the symbol and its `x` and `y` make, the
-/// `viewBox` transform into it, and the viewport that the content sees:
-/// the `viewBox` size, else the viewport size (SVG 2 §8.2, §8.9). Chromium
-/// applies the `transform` of the symbol and shifts the viewport by `x` and
-/// `y` (measured, `tools/probes/svg-symbol.json`, cases `sym-xy-*`,
-/// `sym-transform-*`).
-fn symbol_transform(
-    view: &SymbolView,
-    transform: Matrix,
-    space: &Space,
-) -> (Matrix, Option<SymbolSpace>) {
-    let width = clamp_length(view.width.resolve(space.viewport.width));
-    let height = clamp_length(view.height.resolve(space.viewport.height));
-    let rect = Rect::new(0.0, 0.0, width, height);
-    let shift = Matrix::translate(
-        view.x.resolve(space.viewport.width),
-        view.y.resolve(space.viewport.height),
-    );
-    let placed = transform.multiply(&shift);
-    let (m, inner) = match view.view_box {
-        Some(vb) if width > 0.0 && height > 0.0 => (
-            view_box_transform(vb, view.preserve_aspect_ratio, Size::new(width, height)),
-            (vb.width, vb.height),
-        ),
-        _ => (Matrix::IDENTITY, (width, height)),
-    };
-    let viewport = Viewport::of(inner.0, inner.1);
-    (
-        placed.multiply(&m),
-        Some(SymbolSpace {
-            space: placed,
-            rect,
-            viewport,
-        }),
-    )
-}
-
-/// The clip to the viewport of a symbol instance: the viewport rectangle if
-/// the content is clipped; an empty one hides the content whatever the
-/// `overflow` (a size of zero disables rendering, SVG 2 §5.6).
+/// The clip to the viewport of an element with one: the viewport rectangle if
+/// the content is clipped. A size of zero disables rendering in SVG 2 §5.6, but
+/// Chrome 159 draws the content (without the `viewBox`) if it is not clipped.
 fn view_clip(group: &Group, r: &Resolved) -> Option<ClipRegion> {
-    let GroupKind::Symbol(view) = &group.kind else {
+    let GroupKind::View(view) = &group.kind else {
         return None;
     };
     let (matrix, rect) = r.view_rect.as_ref()?;
-    let empty = !(rect.width > 0.0 && rect.height > 0.0);
-    (view.clip || empty).then(|| rect_region(matrix, *rect))
+    view.clip.then(|| rect_region(matrix, *rect))
 }
 
 /// Resolves the clip path of the node with `r` and pushes the command;
@@ -1090,13 +1317,36 @@ fn push_clip(
     true
 }
 
-/// `outer` followed by the element's own `transform`.
-fn own_transform(outer: &Matrix, style: &ComputedStyle, reference: Rect) -> Matrix {
-    if style.transform.is_empty() {
-        *outer
-    } else {
-        outer.multiply(&style_transform(style, reference))
+/// The matrix of the transform properties of an element with `style`. Its
+/// `transform-box` (CSS Transforms 1 §8,
+/// <https://drafts.csswg.org/css-transforms-1/#transform-box>) refers to
+/// `viewport` or to one of the `boxes` of the element.
+pub(super) fn own_transform(style: &ComputedStyle, viewport: Rect, boxes: &OwnBoxes) -> Matrix {
+    if !style.has_transform() {
+        return Matrix::IDENTITY;
     }
+    let reference = match style.rare().transform_box {
+        TransformBox::ViewBox => viewport,
+        TransformBox::FillBox | TransformBox::ContentBox => boxes.fill,
+        TransformBox::StrokeBox | TransformBox::BorderBox => boxes.stroke,
+    };
+    style_transform(style, reference)
+}
+
+/// The fill box `bbox` of a shape with `style` with its stroke, if it has one.
+pub(super) fn grown_box(style: &ComputedStyle, viewport: Viewport, bbox: Rect) -> Rect {
+    let stroke = stroke_style(style, viewport).filter(|_| style.stroke != SvgPaint::None);
+    grow(bbox, stroke.map_or(0.0, |s| s.width / 2.0))
+}
+
+/// `rect` with `by` more on each side.
+fn grow(rect: Rect, by: f32) -> Rect {
+    Rect::new(
+        rect.x - by,
+        rect.y - by,
+        rect.width + 2.0 * by,
+        rect.height + 2.0 * by,
+    )
 }
 
 /// A path to paint with its transform and style: the path of a shape, or a
@@ -1331,7 +1581,10 @@ fn radii(
 fn ellipse(c: Point, rx: f32, ry: f32, budget: &mut usize) -> ShapeGeometry {
     let bbox = Rect::new(c.x - rx, c.y - ry, 2.0 * rx, 2.0 * ry);
     if !(rx > 0.0 && ry > 0.0) {
-        return ShapeGeometry::nothing(Rect::new(c.x, c.y, 0.0, 0.0));
+        // One radius of 0 leaves the other size (measured in Chrome 159).
+        let known = rx >= 0.0 && ry >= 0.0;
+        let nothing = Rect::new(c.x, c.y, 0.0, 0.0);
+        return ShapeGeometry::nothing(if known { bbox } else { nothing });
     }
     ShapeGeometry::shape(
         path::ellipse_path(c.x, c.y, rx, ry, budget).map(Arc::new),

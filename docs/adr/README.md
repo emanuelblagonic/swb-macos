@@ -136,3 +136,4 @@ number that the original repository gives to one of its own.
 | 0210 | [Animations that follow a scroll offset](0210-scroll-driven-animations.md) | 2026-12-31 | accepted (continues ADR 0044) |
 | 0211 | [Transitions of elements that enter and leave, and inert elements](0211-elements-that-enter-and-leave.md) | 2026-12-31 | accepted (continues ADR 0037 and ADR 0044) |
 | 0212 | [A video or a canvas is a layer of its own](0212-layers-for-videos.md) | 2026-12-31 | accepted (amends ADR 0187) |
+| 0213 | [Markers, nested viewports and geometry from CSS in inline SVG](0213-content-of-inline-svg.md) | 2027-01-01 | accepted (amends ADR 0023 and ADR 0194) |

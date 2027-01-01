@@ -916,7 +916,7 @@ impl<'a> Styler<'a> {
         let pseudo_changes = compare_pseudos(map, old_pseudos, &mut image_urls);
         changed |= pseudo_changes.changed;
         structural |= pseudo_changes.structural;
-        if plan.uses || self.uses_outdated(changes, map) {
+        if plan.uses || self.uses_outdated(changes, plan, map) {
             let (instances, root_uses) = map.take_instances();
             self.expand_uses(map);
             let instances_changed = !map.same_instances(&instances, &root_uses);
@@ -983,8 +983,9 @@ impl<'a> Styler<'a> {
     /// style (also one that had no style, and so no instance, before), an
     /// element that an instance copies was restyled, or a descendant reach
     /// went into a `display: none` subtree, whose elements the walk does not
-    /// restyle but an instance may copy.
-    fn uses_outdated(&self, changes: &Changes, map: &StyleMap) -> bool {
+    /// restyle but an instance may copy, or one of these elements is marked itself
+    /// (its attributes or its animation changed).
+    fn uses_outdated(&self, changes: &Changes, plan: &Plan, map: &StyleMap) -> bool {
         if changes
             .touched
             .iter()
@@ -999,7 +1000,9 @@ impl<'a> Styler<'a> {
             return true;
         }
         let nodes = map.instance_nodes();
-        changes.touched.iter().any(|n| nodes.contains(n))
+        let unvisited = plan.marked.iter().filter(|n| !changes.styled.contains(**n));
+        let mut changed = changes.touched.iter().chain(unvisited);
+        changed.any(|n| nodes.contains(n))
     }
 }
 

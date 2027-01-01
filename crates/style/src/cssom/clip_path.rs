@@ -233,6 +233,18 @@ fn polygon(args: &[ComponentValue]) -> String {
     format!("{rule}{}", points.join(", "))
 }
 
+/// The specified value of the property `d`: `path("")` is `none`.
+pub(super) fn serialize_path_data(tokens: &[ComponentValue]) -> String {
+    let arguments = tokens.iter().find_map(|t| match t {
+        ComponentValue::Function(f) => Some(&f.arguments),
+        _ => None,
+    });
+    match arguments.map(|a| path(a)) {
+        Some(text) if text != "\"\"" => format!("path({text})"),
+        _ => "none".to_owned(),
+    }
+}
+
 fn path(args: &[ComponentValue]) -> String {
     let (rule, rest) = rule_and_rest(args);
     let data = rest.iter().find_map(|t| match t {

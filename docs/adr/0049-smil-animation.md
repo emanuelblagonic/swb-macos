@@ -263,9 +263,14 @@ two levels:
   element) replaces the attribute's presentational hint
   (`svg_attributes::apply_animated_hints`), which stays below all author
   rules.
-- An animated geometry attribute (`x`, `y`, `width`, `height`, `r`, `rx`, `ry`,
-  `cx`, `cy`, `x1`, `y1`, `x2`, `y2`) is read by the layout of inline SVG
-  instead of the attribute (`LayoutInput::smil`); a change drops the layout.
+- An animated geometry attribute that a property has (`x`, `y`, `width`, `height`,
+  `r`, `rx`, `ry`, `cx`, `cy` of the elements that have them, except `svg`; ADR
+  0213) is a declaration at the same level as a presentation attribute, so that
+  `!important` beats it. Until ADR 0213 layout read it.
+- The others (`x1`, `y1`, `x2`, `y2`, `d`, `points`, and `x` and `y` of a nested
+  `svg`) are read by the layout
+  of inline SVG instead of the attribute (`LayoutInput::smil`); a change drops
+  the layout.
 
 Among the animations of one attribute the one whose current interval began
 last wins, then the later one in tree order (SMIL 3.0 §3.3.6, measured:
@@ -274,10 +279,8 @@ last wins, then the later one in tree order (SMIL 3.0 §3.3.6, measured:
 a `path`, `polygon` or `polyline`).
 
 What scripts see (measured): `getAttribute()` and `style` keep the base value;
-`getComputedStyle()` shows the animated value. swb has no geometry properties
-in CSS: `getComputedStyle()` of `x`, `width`, `r`, ... of an SVG shape reads
-the (animated) attribute as Chromium's computed value (px with six
-significant digits, a negative size 0), and `transform` of an element inside
+`getComputedStyle()` shows the animated value: `x`, `width`, `r`, ... are
+properties (ADR 0213), and `transform` of an element inside
 inline SVG is its `matrix()` (Chromium's resolved value; swb gave `none`
 without a CSS box). `getBBox()`, `getBoundingClientRect()` and hit testing
 follow the layout and the paint of the animated values.
@@ -398,7 +401,7 @@ limits; each is a constant with a test:
 - The clock moves: all 44 cases of `smil-clock.json` equal Chromium's (five
   pixels on the edges of label glyphs depart, ADR 0050's unhinted outlines);
   282 of the 311 cases of `smil.json` and 91 of the 96 cases of
-  `smil-3b.json` are equal (step 3b; 236 at step 3a). The others have a reason
+  `smil-3b.json` are equal (step 3b; 236 at step 3a; 284 since ADR 0213). The others have a reason
   each in `crates/engine/tests/smil.rs`.
 - Pages with SMIL get rendering updates only while an animation runs in a
   rendered `svg`; pages without animation elements pay nothing (the drain

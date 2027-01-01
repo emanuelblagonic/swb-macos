@@ -107,6 +107,7 @@ pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properti
 pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use properties::rare::{RareInherited, RareStyle, SnapType};
+pub use properties::svg_geometry::{PathValue, SvgGeometry};
 pub use query::{Matcher, parse_selectors};
 pub use registered::LastRegistry;
 pub use set_keywords::SetKeywords;

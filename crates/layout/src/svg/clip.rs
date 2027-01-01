@@ -51,13 +51,12 @@ use swb_style::{
     InstanceId, ShapeClip, Visibility,
 };
 
-use super::draw::{Viewport, shape_geometry, text_geometry};
+use super::draw::{OwnBoxes, Viewport, grown_box, own_transform, shape_geometry, text_geometry};
 use super::home::{Home, Outer};
 use super::path::{PathSegment, SvgPath};
 use super::text::TextBlock;
-use super::{Builder, Geometry, MAX_CLIP_DEPTH, attribute_length, rotates};
+use super::{Builder, Geometry, MAX_CLIP_DEPTH, conditions, rotates};
 use crate::geom::{Matrix, Point, Rect};
-use crate::positioned::style_transform;
 use crate::shape::{ShapeGeometry, shape_geometry as basic_shape_geometry};
 
 /// The most clip shapes that the commands of one `<svg>` hold.
@@ -398,7 +397,7 @@ impl Builder<'_> {
         let (doc, styles) = (self.doc, self.styles);
         let e = doc.element(child).filter(|e| e.name.ns == ns!(svg))?;
         let style = styles.get(child)?;
-        if !paints_clip(style) {
+        if !paints_clip(style) || !conditions::pass(e) {
             return None;
         }
         if clips(e) {
@@ -421,19 +420,19 @@ impl Builder<'_> {
         let target = styles.instance_target(instance)?;
         let target_element = doc
             .element(target)
-            .filter(|t| t.name.ns == ns!(svg) && clips(t))?;
+            .filter(|t| t.name.ns == ns!(svg) && clips(t) && conditions::pass(t))?;
         let target_style = styles.style_in(Some(instance), target)?;
         if !paints_clip(target_style) {
             return None;
         }
         let geometry = self.clip_geometry(target, target_element, target_style, Some(instance))?;
-        let length = |name: &str| attribute_length(e, name, style.font_size);
+        let offset = style.svg_geometry();
         Some(ClipShapeDef {
             style: Arc::clone(target_style),
             use_element: Some(UseDef {
                 style: Arc::clone(style),
-                x: length("x").unwrap_or(swb_style::LengthPercentage::ZERO),
-                y: length("y").unwrap_or(swb_style::LengthPercentage::ZERO),
+                x: offset.x.clone(),
+                y: offset.y.clone(),
             }),
             geometry,
             clip: self.clip_reference(style),
@@ -464,7 +463,7 @@ impl Builder<'_> {
             (self.scope, self.copy) = saved;
             Geometry::Text(Arc::new(block))
         } else {
-            self.geometry(node, e, style.font_size)?
+            self.geometry(node, e, style)?
         };
         self.budget.shapes.left -= 1;
         Some(geometry)
@@ -719,8 +718,9 @@ fn resolve_reference(
     depth: usize,
 ) -> Option<Vec<ClipShape>> {
     let mut space = *matrix;
-    if let Some(style) = def.style.as_ref().filter(|s| !s.transform.is_empty()) {
-        space = space.multiply(&style_transform(style, env.reference));
+    if let Some(style) = &def.style {
+        // The clip path itself has no box.
+        space = space.multiply(&own_transform(style, env.reference, &OwnBoxes::default()));
     }
     if def.units_bbox {
         let Some(b) = bbox.filter(|b| b.width > 0.0 && b.height > 0.0) else {
@@ -756,22 +756,28 @@ fn resolve_shape(
 ) -> Option<ClipShape> {
     let mut m = *space;
     let mut clip_space = *space;
+    let (path, bbox) = shape.place(env.viewport);
+    let path = path?;
+    let boxes = OwnBoxes {
+        fill: bbox,
+        stroke: grown_box(&shape.style, env.viewport, bbox),
+    };
+    let own = own_transform(&shape.style, env.reference, &boxes);
     if let Some(u) = &shape.use_element {
-        if !u.style.transform.is_empty() {
-            m = m.multiply(&style_transform(&u.style, env.reference));
-        }
-        clip_space = m;
         let (w, h) = (env.viewport.width, env.viewport.height);
-        m = m.multiply(&Matrix::translate(u.x.resolve(w), u.y.resolve(h)));
+        let offset = Matrix::translate(u.x.resolve(w), u.y.resolve(h));
+        let boxes = OwnBoxes {
+            fill: own.map_rect(&boxes.fill),
+            stroke: own.map_rect(&boxes.stroke),
+        };
+        m = m.multiply(&own_transform(&u.style, env.reference, &boxes));
+        clip_space = m;
+        m = m.multiply(&offset);
     }
-    if !shape.style.transform.is_empty() {
-        m = m.multiply(&style_transform(&shape.style, env.reference));
-    }
+    m = m.multiply(&own);
     if shape.use_element.is_none() {
         clip_space = m;
     }
-    let (path, bbox) = shape.place(env.viewport);
-    let path = path?;
     let rule = match &shape.geometry {
         // Glyphs that overlap do not make holes.
         Geometry::Text(_) => FillRule::NonZero,

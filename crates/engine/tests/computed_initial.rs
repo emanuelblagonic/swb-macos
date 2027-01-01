@@ -59,20 +59,11 @@ const NO_VALUE: &[(&str, &str)] = &[
         "SVG: swb reads the properties from the elements when it draws them",
     ),
     ("lighting-color", "SVG, as `flood-`"),
-    ("marker-", "SVG, as `flood-`"),
     ("color-interpolation", "SVG, as `flood-`"),
     ("color-rendering", "SVG, as `flood-`"),
     ("buffered-rendering", "SVG, as `flood-`"),
     ("alignment-baseline", "SVG, as `flood-`"),
     ("baseline-shift", "SVG, as `flood-`"),
-    ("cx", "SVG geometry, as `flood-`"),
-    ("cy", "SVG geometry, as `flood-`"),
-    ("r", "SVG geometry, as `flood-`"),
-    ("rx", "SVG geometry, as `flood-`"),
-    ("ry", "SVG geometry, as `flood-`"),
-    ("x", "SVG geometry, as `flood-`"),
-    ("y", "SVG geometry, as `flood-`"),
-    ("d", "SVG geometry, as `flood-`"),
 ];
 
 /// True if `name` is in [`NO_VALUE`]: a prefix, or a whole name for the

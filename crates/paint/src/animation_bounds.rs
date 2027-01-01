@@ -16,7 +16,7 @@
 use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
-use swb_layout::{FragmentRef, FragmentTree, Matrix, Point, Rect, ScrollOffsets};
+use swb_layout::{FragmentRef, FragmentTree, Matrix, Point, Rect, ScrollOffsets, transform_box};
 use swb_style::ComputedStyle;
 
 use crate::filter::css_output;
@@ -52,7 +52,8 @@ pub type Keys = Vec<(NodeId, bool)>;
 /// data for the bound of a rotation about its `transform-origin`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pivot {
-    /// The border box of the box in the coordinates of its parent's
+    /// The box that `transform-origin` refers to (the border box, or the
+    /// content box with `transform-box`) in the coordinates of its parent's
     /// content (before the box's own transform; CSS px).
     pub rect: Rect,
     /// The matrix that maps those coordinates to the document's at the
@@ -94,7 +95,7 @@ pub fn animation_bounds<S: std::hash::BuildHasher>(
             && pivots.contains(&node)
         {
             let pivot = Pivot {
-                rect,
+                rect: transform_box(b, rect),
                 matrix: *matrix,
             };
             found_pivots
@@ -140,7 +141,7 @@ pub fn animation_bounds<S: std::hash::BuildHasher>(
 /// bounding box of the disc around the origin in document coordinates
 /// that holds `subtree`, the painted bounds of the box's subtree now.
 /// `origin_x` and `origin_y` are the resolved `transform-origin`, from the
-/// top left of the border box of `pivot`.
+/// top left of the box of `pivot`.
 ///
 /// A rotation about a point keeps the distance of every point of the
 /// subtree to that point, so the farthest corner of `subtree` (the

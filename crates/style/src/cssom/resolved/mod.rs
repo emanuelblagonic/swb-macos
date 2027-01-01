@@ -28,7 +28,7 @@
 mod effects;
 pub(crate) mod initial;
 mod longhand;
-pub(crate) use longhand::{image as image_text, lp as length_percentage_text};
+pub(crate) use longhand::{image as image_text, lp as length_percentage_text, url as url_text};
 mod shape;
 mod shorthand;
 #[cfg(test)]

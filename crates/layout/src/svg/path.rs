@@ -40,6 +40,10 @@ pub enum PathSegment {
 pub struct SvgPath {
     segments: Vec<PathSegment>,
     bounds: Rect,
+    /// The indices of the segments whose end is no vertex of the path data, in
+    /// order: the curves of an arc but the last, and the move after a close
+    /// command without one.
+    implied: Vec<u32>,
     /// [`SvgPath::fill_bounds`], computed on first use: it walks all
     /// segments, and every element that refers to a clip path asks for it.
     fill_bounds: OnceLock<Option<Rect>>,
@@ -88,6 +92,16 @@ impl SvgPath {
     /// The segments.
     pub fn segments(&self) -> &[PathSegment] {
         &self.segments
+    }
+
+    /// True if the end of the segment `index` is no vertex of the path data.
+    pub(super) fn is_implied(&self, index: usize) -> bool {
+        u32::try_from(index).is_ok_and(|index| self.implied.binary_search(&index).is_ok())
+    }
+
+    /// How many vertices the path data has.
+    pub(super) fn vertex_count(&self) -> usize {
+        self.segments.len().saturating_sub(self.implied.len())
     }
 
     /// The box of all points of the path, control points included.
@@ -364,6 +378,8 @@ impl Bounds {
 /// Collects segments while counting them against a budget.
 pub(crate) struct PathBuilder<'a> {
     segments: Vec<PathSegment>,
+    /// [`SvgPath::implied`].
+    implied: Vec<u32>,
     /// The segments that the document may still create.
     budget: &'a mut usize,
     /// True once the budget ran out.
@@ -374,6 +390,7 @@ impl<'a> PathBuilder<'a> {
     pub(crate) fn new(budget: &'a mut usize) -> Self {
         PathBuilder {
             segments: Vec::new(),
+            implied: Vec::new(),
             budget,
             exhausted: false,
         }
@@ -399,6 +416,17 @@ impl<'a> PathBuilder<'a> {
         *self.budget -= 1;
         self.segments.push(segment);
         true
+    }
+
+    /// [`PathBuilder::push`] for a segment whose end is no vertex of the
+    /// path data.
+    fn push_implied(&mut self, segment: PathSegment) -> bool {
+        let index = self.segments.len();
+        let pushed = self.push(segment);
+        if pushed && let Ok(index) = u32::try_from(index) {
+            self.implied.push(index);
+        }
+        pushed
     }
 
     pub(crate) fn move_to(&mut self, p: Point) -> bool {
@@ -463,6 +491,7 @@ impl<'a> PathBuilder<'a> {
         Some(SvgPath {
             fill_bounds: OnceLock::new(),
             segments: self.segments,
+            implied: self.implied,
             bounds: Rect::new(x0, y0, x1 - x0, y1 - y0),
         })
     }
@@ -530,7 +559,8 @@ impl PathState {
         let abs = |abs: bool, x: f64, y: f64| if abs { (x, y) } else { (cx + x, cy + y) };
         if self.closed && !matches!(token, Token::MoveTo { .. } | Token::ClosePath { .. }) {
             self.closed = false;
-            if !b.move_to(point(self.start.0, self.start.1)) {
+            let start = point(self.start.0, self.start.1);
+            if !b.push_implied(PathSegment::MoveTo(start)) {
                 return false;
             }
         }
@@ -677,8 +707,9 @@ impl EllipticalArc {
         let (x1, y1) = self.from;
         let (x2, y2) = self.to;
         if x1 == x2 && y1 == y2 {
-            // B.2.5 step 1: the arc is omitted.
-            return true;
+            // B.2.5 step 1 omits the arc. Chrome 159 has a line of the length
+            // 0 instead: it has round caps and a marker (measured).
+            return b.line_to(point(x2, y2));
         }
         let (mut rx, mut ry) = (self.radii.0.abs(), self.radii.1.abs());
         if rx == 0.0 || ry == 0.0 || !rx.is_finite() || !ry.is_finite() {
@@ -760,7 +791,14 @@ impl EllipticalArc {
             let d3 = derivative(t2);
             let c1 = (p0.0 + k * d0.0, p0.1 + k * d0.1);
             let c2 = (p3.0 - k * d3.0, p3.1 - k * d3.1);
-            if !b.cubic_to(point(c1.0, c1.1), point(c2.0, c2.1), point(p3.0, p3.1)) {
+            let curve =
+                PathSegment::CubicTo(point(c1.0, c1.1), point(c2.0, c2.1), point(p3.0, p3.1));
+            let last = i + 1 == pieces as usize;
+            if !(if last {
+                b.push(curve)
+            } else {
+                b.push_implied(curve)
+            }) {
                 return false;
             }
             t = t2;

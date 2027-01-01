@@ -44,7 +44,7 @@ use swb_text::{FontContext, FontId, GlyphId, OutlineSegment, ShapeOptions};
 
 use super::draw::Viewport;
 use super::path::{PathSegment, SvgPath};
-use super::{Builder, parse_length};
+use super::{Builder, conditions, parse_length};
 use crate::fonts;
 use crate::geom::{Point, Rect};
 use crate::inline::style_features;
@@ -560,6 +560,9 @@ impl Builder<'_> {
                 continue;
             };
             if !matches!(&**child_e.local_name(), "tspan" | "a") || depth >= MAX_TSPAN_DEPTH {
+                continue;
+            }
+            if !conditions::pass(child_e) {
                 continue;
             }
             let Some(child_style) = self.styles.style_in(self.scope, child) else {

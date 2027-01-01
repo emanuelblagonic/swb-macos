@@ -111,17 +111,33 @@ impl Scanner<'_> {
 /// Parses path data; `None` if it has an error (SMIL: the animation has no
 /// effect), too many segments, or does not start with a `moveto`.
 pub(crate) fn parse(text: &str) -> Option<Path> {
+    let mut path = Path::new();
+    parse_into(text, &mut path)?;
+    (!path.is_empty()).then_some(path)
+}
+
+/// The segments of path data up to its first error (SVG 2 §9.5.4: they render).
+pub(crate) fn parse_start(text: &str) -> Path {
+    let mut path = Path::new();
+    let _ = parse_into(text, &mut path);
+    path
+}
+
+/// Appends the segments of the path data `text` to `path`; `None` at the first error.
+fn parse_into(text: &str, path: &mut Path) -> Option<()> {
     let mut s = Scanner {
         b: text.as_bytes(),
         i: 0,
     };
-    let mut path = Path::new();
     let mut cmd: Option<u8> = None;
     loop {
         s.skip_separators();
         let Some(c) = s.peek() else { break };
         if c.is_ascii_alphabetic() {
             arity(c)?;
+            if path.is_empty() && !c.eq_ignore_ascii_case(&b'M') {
+                return None;
+            }
             s.i += 1;
             cmd = Some(c);
             if c.eq_ignore_ascii_case(&b'Z') {
@@ -151,8 +167,7 @@ pub(crate) fn parse(text: &str) -> Option<Path> {
             return None;
         }
     }
-    let first = path.first()?;
-    first.cmd.eq_ignore_ascii_case(&b'M').then_some(path)
+    Some(())
 }
 
 /// The text of a path as Chromium's computed `d` shows it: the letter and

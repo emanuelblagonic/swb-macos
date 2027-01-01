@@ -448,6 +448,7 @@ fn interpolate_typed(
             });
             true
         }
+        L::X | L::Y | L::Cx | L::Cy | L::R | L::Rx | L::Ry | L::D => svg_geometry(id, a, b, p, s),
         L::TextIndent => length!(text_indent, false),
         L::PaddingTop => length!(padding_top, true),
         L::PaddingRight => length!(padding_right, true),
@@ -984,6 +985,52 @@ fn background_size(a: &BackgroundSize, b: &BackgroundSize, p: Blend) -> Option<B
         }
         _ => (a == b).then(|| a.clone()),
     }
+}
+
+/// The geometry properties of SVG elements.
+fn svg_geometry(
+    id: LonghandId,
+    a: &ComputedStyle,
+    b: &ComputedStyle,
+    p: Blend,
+    s: &mut ComputedStyle,
+) -> bool {
+    use LonghandId as L;
+    let (a, b) = (a.svg_geometry(), b.svg_geometry());
+    let mut mixed = s.svg_geometry().clone();
+    let radius = |a: &Option<LengthPercentage>, b: &Option<LengthPercentage>| match (a, b) {
+        (Some(a), Some(b)) => Some(lp(a, b, p, true)),
+        _ => None,
+    };
+    match id {
+        L::X => mixed.x = lp(&a.x, &b.x, p, false),
+        L::Y => mixed.y = lp(&a.y, &b.y, p, false),
+        L::Cx => mixed.cx = lp(&a.cx, &b.cx, p, false),
+        L::Cy => mixed.cy = lp(&a.cy, &b.cy, p, false),
+        L::R => mixed.r = lp(&a.r, &b.r, p, true),
+        L::Rx | L::Ry => {
+            let (value, slot) = if id == L::Rx {
+                (radius(&a.rx, &b.rx), &mut mixed.rx)
+            } else {
+                (radius(&a.ry, &b.ry), &mut mixed.ry)
+            };
+            let Some(value) = value else {
+                return false;
+            };
+            *slot = Some(value);
+        }
+        _ => {
+            let Blend::Between(t) = p else {
+                return false;
+            };
+            let Some(value) = a.d.mixed(&b.d, t) else {
+                return false;
+            };
+            mixed.d = value;
+        }
+    }
+    rare::update(&mut s.svg_geometry, |g| *g = mixed);
+    true
 }
 
 // ----- Colors and paints -----

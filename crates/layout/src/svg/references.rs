@@ -39,7 +39,7 @@
 //! tile), `color-interpolation`, and the mask layers of an SVG element that are
 //! images.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -51,11 +51,14 @@ use swb_style::{
 use super::clip::SameClips;
 use super::draw::{Viewport, with_alpha};
 use super::home::Home;
+use super::marker::MarkerDef;
 use super::viewport::{
     PreserveAspectRatio, preserve_aspect_ratio, view_box, view_box_disables_rendering,
     view_box_transform,
 };
-use super::{Builder, SvgContent, SvgDrawItem, animated_attr, is_negative, parse_length};
+use super::{
+    Builder, SvgBudget, SvgContent, SvgDrawItem, animated_attr, is_negative, parse_length,
+};
 use crate::geom::{Matrix, Point, Rect, Size, clamp_length};
 
 /// The deepest nesting of references: a pattern in the content of a mask, and
@@ -77,14 +80,16 @@ pub(super) struct References {
     pub(super) servers: BTreeMap<TreeReference, Option<Arc<Server>>>,
     /// By the `id`.
     pub(super) masks: BTreeMap<TreeReference, Option<Arc<MaskDef>>>,
-    /// The groups and shapes that the masks (each use) and the patterns (once)
-    /// add when the content is drawn, with those of their own references.
+    pub(super) markers: BTreeMap<TreeReference, Option<Arc<MarkerDef>>>,
+    /// The groups and shapes that the masks (each use), the markers (each
+    /// vertex) and the patterns (once) add when the content is drawn, with those
+    /// of their own references.
     cost: usize,
 }
 
 impl References {
     /// True if everything that `style` refers to was read when the content
-    /// was built.
+    /// was built. The markers are no question: another one changes the layout.
     pub(super) fn cover(&self, style: &ComputedStyle) -> bool {
         let paint = |paint: &SvgPaint| match paint {
             SvgPaint::Url { url, .. } => self.servers.contains_key(url),
@@ -100,22 +105,52 @@ impl References {
         self.servers.values().flatten()
     }
 
-    /// The contents of the patterns and masks.
+    /// The contents of the patterns, masks and markers.
     pub(super) fn contents(&self) -> impl Iterator<Item = &Arc<SvgContent>> {
         let patterns = self.servers().filter_map(|s| match &s.kind {
             ServerKind::Pattern(pattern) => Some(&pattern.content),
             _ => None,
         });
-        patterns.chain(self.masks.values().flatten().map(|m| &m.content))
+        let masks = self.masks.values().flatten().map(|m| &m.content);
+        let markers = self.markers.values().flatten().map(|m| &m.content);
+        patterns.chain(masks).chain(markers)
     }
 
     /// The deepest nesting of references in them.
-    fn depth(&self) -> usize {
+    pub(super) fn depth(&self) -> usize {
         let servers = self.servers().map(|s| s.depth);
         let masks = self.masks.values().flatten().map(|m| m.depth);
-        servers.chain(masks).max().unwrap_or(0)
+        let markers = self.markers.values().flatten().map(|m| m.depth);
+        servers.chain(masks).chain(markers).max().unwrap_or(0)
     }
 }
+
+/// An element that others refer to.
+pub(super) trait Definition {
+    /// The most references behind each other in it, with itself.
+    fn depth(&self) -> usize;
+}
+
+impl Definition for Server {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+}
+
+impl Definition for MaskDef {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+}
+
+impl Definition for MarkerDef {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+}
+
+/// The definitions of one kind that were read, by element.
+pub(super) type Definitions<T> = HashMap<NodeId, Option<Arc<T>>>;
 
 /// The `id`s of the `mask` elements that `style` refers to.
 pub(super) fn mask_ids(style: &ComputedStyle) -> impl Iterator<Item = &TreeReference> {
@@ -251,6 +286,31 @@ pub enum DrawPaint {
     Gradient(Arc<GradientPaint>),
     /// A pattern.
     Pattern(Arc<PatternPaint>),
+}
+
+impl DrawPaint {
+    /// The paint for a path in another space: `matrix` is from the space of its path to
+    /// that one. `opacity` multiplies its own. `None` if nothing is left of it.
+    pub(super) fn moved(&self, matrix: &Matrix, opacity: f32) -> Option<DrawPaint> {
+        let opacity = opacity.clamp(0.0, 1.0);
+        let paint = match self {
+            DrawPaint::Color(color) => {
+                let color = with_alpha(*color, opacity);
+                return (!color.is_transparent()).then_some(DrawPaint::Color(color));
+            }
+            DrawPaint::Gradient(paint) => DrawPaint::Gradient(Arc::new(GradientPaint {
+                transform: matrix.multiply(&paint.transform),
+                opacity: paint.opacity * opacity,
+                ..GradientPaint::clone(paint)
+            })),
+            DrawPaint::Pattern(paint) => DrawPaint::Pattern(Arc::new(PatternPaint {
+                transform: matrix.multiply(&paint.transform),
+                opacity: paint.opacity * opacity,
+                ..PatternPaint::clone(paint)
+            })),
+        };
+        (opacity > 0.0 && matrix.is_finite()).then_some(paint)
+    }
 }
 
 impl From<Rgba> for DrawPaint {
@@ -538,16 +598,30 @@ impl MaskDef {
 
 /// The attributes of an element and of the elements that it takes missing
 /// attributes from.
-struct Templates<'a> {
+pub(super) struct Templates<'a> {
     chain: Vec<(NodeId, &'a ElementData)>,
     smil: Option<&'a swb_style::smil::SmilDocument>,
     font_size: f32,
 }
 
 impl<'a> Templates<'a> {
+    /// The attributes of the element `e` of `node` alone.
+    pub(super) fn of(
+        node: NodeId,
+        e: &'a ElementData,
+        smil: Option<&'a swb_style::smil::SmilDocument>,
+        font_size: f32,
+    ) -> Self {
+        Templates {
+            chain: vec![(node, e)],
+            smil,
+            font_size,
+        }
+    }
+
     /// The value of `name` of the first element that has it, among those
     /// called `kind` (all of them for an empty one).
-    fn attr(&self, kind: &str, name: &str) -> Option<&'a str> {
+    pub(super) fn attr(&self, kind: &str, name: &str) -> Option<&'a str> {
         self.chain
             .iter()
             .filter(|(_, e)| kind.is_empty() || &**e.local_name() == kind)
@@ -559,6 +633,14 @@ impl<'a> Templates<'a> {
         self.attr(kind, name)
             .and_then(|text| parse_length(text, self.font_size))
             .unwrap_or(LengthPercentage::Percent(default))
+    }
+
+    /// The length `name`; `default` in px if it is missing or invalid.
+    pub(super) fn length_or(&self, name: &str, default: f32) -> LengthPercentage {
+        let length = self.attr("", name);
+        length
+            .and_then(|text| parse_length(text, self.font_size))
+            .unwrap_or(LengthPercentage::Px(default))
     }
 
     /// [`Templates::length`] for a size or a radius: a negative one is
@@ -611,7 +693,11 @@ fn parse_offset(text: &str) -> f32 {
 }
 
 /// The element of `doc` with the SVG name `name`.
-fn svg_element<'a>(doc: &'a Document, node: NodeId, names: &[&str]) -> Option<&'a ElementData> {
+pub(super) fn svg_element<'a>(
+    doc: &'a Document,
+    node: NodeId,
+    names: &[&str],
+) -> Option<&'a ElementData> {
     doc.element(node)
         .filter(|e| e.name.ns == ns!(svg) && names.contains(&&**e.local_name()))
 }
@@ -669,48 +755,54 @@ impl Builder<'_> {
     /// Takes one more drawing of `content` from the budget; false if there
     /// is not enough left.
     fn take_content(&mut self, content: &SvgContent) -> bool {
+        self.take_contents(content, 1)
+    }
+
+    /// Takes `count` more drawings of `content` from the budget; false if
+    /// there is not enough left.
+    pub(super) fn take_contents(&mut self, content: &SvgContent, count: usize) -> bool {
         let cost = content
             .references
             .cost
             .saturating_add(content.weight)
-            .saturating_add(1);
+            .saturating_add(1)
+            .saturating_mul(count);
         self.references.cost = self.references.cost.saturating_add(cost);
         self.budget.take_copies(cost)
     }
 
     /// The paint server `node`, read once per document.
     fn server(&mut self, node: NodeId) -> Option<Arc<Server>> {
-        let inside = !self.budget.reference_stack.is_empty();
-        if let Some(def) = self.budget.servers.get(&node) {
-            // As for clip paths: a chain that is read from its end grows with
-            // each element, and ends here.
-            return def
-                .clone()
-                .filter(|def| !inside || def.depth < MAX_REFERENCE_DEPTH);
-        }
-        if !self.enter_reference(node) {
-            return None;
-        }
-        let def = self.read_server(node).map(Arc::new);
-        self.budget.reference_stack.pop();
-        self.budget.servers.insert(node, def.clone());
-        def
+        self.definition(node, |budget| &mut budget.servers, Self::read_server)
     }
 
     /// The mask `node`, read once per document.
     fn mask(&mut self, node: NodeId) -> Option<Arc<MaskDef>> {
+        self.definition(node, |budget| &mut budget.masks, Self::read_mask)
+    }
+
+    /// The definition `node`: that of `known`, or what `read` gives, once per
+    /// document.
+    pub(super) fn definition<T: Definition>(
+        &mut self,
+        node: NodeId,
+        known: fn(&mut SvgBudget) -> &mut Definitions<T>,
+        read: impl FnOnce(&mut Self, NodeId) -> Option<T>,
+    ) -> Option<Arc<T>> {
         let inside = !self.budget.reference_stack.is_empty();
-        if let Some(def) = self.budget.masks.get(&node) {
+        if let Some(def) = known(self.budget).get(&node) {
+            // As for clip paths: a chain that is read from its end grows with
+            // each element, and ends here.
             return def
                 .clone()
-                .filter(|def| !inside || def.depth < MAX_REFERENCE_DEPTH);
+                .filter(|def| !inside || def.depth() < MAX_REFERENCE_DEPTH);
         }
         if !self.enter_reference(node) {
             return None;
         }
-        let def = self.read_mask(node).map(Arc::new);
+        let def = read(self, node).map(Arc::new);
         self.budget.reference_stack.pop();
-        self.budget.masks.insert(node, def.clone());
+        known(self.budget).insert(node, def.clone());
         def
     }
 
@@ -901,11 +993,7 @@ impl Builder<'_> {
         let (doc, styles) = (self.doc, self.styles);
         let e = svg_element(doc, node, &["mask"])?;
         let style = styles.get(node).filter(|s| s.display != Display::None)?;
-        let from = Templates {
-            chain: vec![(node, e)],
-            smil: self.smil,
-            font_size: style.font_size,
-        };
+        let from = Templates::of(node, e, self.smil, style.font_size);
         let content = self.nested(node);
         Some(MaskDef {
             area: from.area("maskUnits", (-0.1, 1.2)),
@@ -921,6 +1009,11 @@ impl Builder<'_> {
     /// elements of the `<svg>` that the reference is in: events do not find
     /// them.
     fn nested(&mut self, parent: NodeId) -> Arc<SvgContent> {
+        self.nested_with(|inner| inner.children(parent, 0))
+    }
+
+    /// The content that `read` adds, as [`Builder::nested`].
+    pub(super) fn nested_with(&mut self, read: impl FnOnce(&mut Builder<'_>)) -> Arc<SvgContent> {
         let mut content = SvgContent::empty();
         let mut inner = Builder {
             doc: self.doc,
@@ -935,7 +1028,7 @@ impl Builder<'_> {
             rotated: true,
             hit: None,
         };
-        inner.children(parent, 0);
+        read(&mut inner);
         content.weigh();
         content.find_text();
         Arc::new(content)
@@ -949,11 +1042,16 @@ impl SameClips {
         let References {
             servers,
             masks,
+            markers,
             cost,
         } = new;
         *cost == old.cost
             && servers.len() == old.servers.len()
             && masks.len() == old.masks.len()
+            && markers.len() == old.markers.len()
+            && (markers.iter().zip(&old.markers)).all(|(new, old)| {
+                new.0 == old.0 && self.same_marker(new.1.as_ref(), old.1.as_ref())
+            })
             && servers.iter().zip(&old.servers).all(|(new, old)| {
                 new.0 == old.0 && self.same_server(new.1.as_ref(), old.1.as_ref())
             })
@@ -961,6 +1059,12 @@ impl SameClips {
                 .iter()
                 .zip(&old.masks)
                 .all(|(new, old)| new.0 == old.0 && self.same_mask(new.1.as_ref(), old.1.as_ref()))
+    }
+
+    fn same_marker(&mut self, new: Option<&Arc<MarkerDef>>, old: Option<&Arc<MarkerDef>>) -> bool {
+        self.compared(new, old, |this, new, old| {
+            new.same_attributes(old) && new.content.same(&old.content, this)
+        })
     }
 
     fn same_server(&mut self, new: Option<&Arc<Server>>, old: Option<&Arc<Server>>) -> bool {

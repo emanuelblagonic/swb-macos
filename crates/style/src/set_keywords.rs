@@ -102,13 +102,6 @@ macro_rules! kw {
 }
 
 const AUTO_NONE: &[(&str, &str)] = kw!["auto", "none"];
-const BOXES: &[(&str, &str)] = kw![
-    "border-box",
-    "content-box",
-    "fill-box",
-    "stroke-box",
-    "view-box"
-];
 
 /// Sorted by name (the unit test checks it). The index of a row is its slot.
 #[rustfmt::skip]
@@ -149,7 +142,6 @@ static ROWS: &[Row] = &[
     row("text-justify", true, false, "auto", &[("auto", ""), ("inter-character", ""), ("inter-word", ""), ("none", ""), ("distribute", "inter-character")]),
     row("text-orientation", true, false, "mixed", &[("mixed", ""), ("sideways", ""), ("upright", ""), ("sideways-right", "sideways")]),
     row("text-spacing-trim", true, false, "normal", kw!["normal", "space-all", "space-first", "trim-start"]),
-    row("transform-box", false, false, "view-box", BOXES),
     row("writing-mode", true, false, "horizontal-tb", &[("horizontal-tb", ""), ("sideways-lr", ""), ("sideways-rl", ""), ("vertical-lr", ""), ("vertical-rl", ""), ("lr", "horizontal-tb"), ("lr-tb", "horizontal-tb"), ("rl", "horizontal-tb"), ("rl-tb", "horizontal-tb"), ("tb", "vertical-rl"), ("tb-rl", "vertical-rl")]),
 ];
 

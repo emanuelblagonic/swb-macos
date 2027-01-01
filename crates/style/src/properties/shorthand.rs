@@ -147,6 +147,7 @@ shorthands! {
         FontKerning, FontOpticalSizing
     ];
     FontVariant "font-variant" [FontVariantLigatures, FontVariantCaps, FontVariantNumeric];
+    Marker "marker" [MarkerStart, MarkerMid, MarkerEnd];
     ListStyle "list-style" [ListStyleType, ListStylePosition, ListStyleImage];
     TextDecoration "text-decoration" [TextDecorationLine, TextDecorationStyle, TextDecorationColor];
     TextWrap "text-wrap" [TextWrapMode, TextWrapStyle];
@@ -293,6 +294,7 @@ impl ShorthandId {
                 S::Transition => crate::animation::transition_properties::parse_transition(p, out),
                 S::Animation => crate::animation::properties::parse_animation(p, out),
                 S::AnimationRange => crate::animation::properties::parse_animation_range(p, out),
+                S::Marker => parse_marker_shorthand(p, out),
                 S::ScrollTimeline => {
                     let items = p.parse_comma_separated(timelines::parse_scroll_timeline)?;
                     let (names, axes): (Vec<_>, Vec<_>) = items.into_iter().unzip();
@@ -316,6 +318,15 @@ impl ShorthandId {
             }
         })
     }
+}
+
+/// `marker`: one value for the three longhands.
+fn parse_marker_shorthand(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
+    let marker = super::svg::parse_marker(p)?;
+    out.push(LonghandValue::MarkerStart(marker.clone()));
+    out.push(LonghandValue::MarkerMid(marker.clone()));
+    out.push(LonghandValue::MarkerEnd(marker));
+    Ok(())
 }
 
 /// Parses the margin, padding and inset shorthands.

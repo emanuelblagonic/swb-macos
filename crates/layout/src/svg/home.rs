@@ -15,9 +15,9 @@
 use swb_dom::{NodeId, ns};
 use swb_style::{BoxSizing, ComputedStyle, LengthPercentage, Size};
 
-use super::Builder;
 use super::draw::Viewport;
 use super::viewport::view_box;
+use super::{Builder, MAX_DEPTH, attribute_length, is_inside_svg};
 
 /// The `<svg>` that a definition is in.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -37,6 +37,11 @@ pub(super) struct Outer {
 }
 
 impl Home {
+    /// The viewport, if it does not need the layout of the `<svg>`.
+    pub(super) fn known(&self) -> Option<Viewport> {
+        self.viewport
+    }
+
     /// The viewport for the commands of `outer`.
     pub(super) fn viewport(&self, outer: &Outer) -> Viewport {
         if self.svg == outer.svg {
@@ -49,18 +54,49 @@ impl Home {
 impl Builder<'_> {
     /// The `<svg>` that `node` is in.
     pub(super) fn home(&self, node: NodeId) -> Home {
-        let svg = self.doc.ancestors(node).find(|&n| {
+        let svg = self.svg_around(node);
+        Home {
+            svg,
+            viewport: svg.and_then(|svg| self.viewport_of(svg, 0)),
+        }
+    }
+
+    /// The nearest `<svg>` around `node`.
+    fn svg_around(&self, node: NodeId) -> Option<NodeId> {
+        self.doc.ancestors(node).find(|&n| {
             let element = self.doc.element(n);
             element.is_some_and(|e| e.name.ns == ns!(svg) && &**e.local_name() == "svg")
-        });
-        let view_box = svg.and_then(|n| self.doc.element(n)).and_then(view_box);
-        let viewport = match view_box {
-            Some(b) => Some(Viewport::of(b.width, b.height)),
-            None => svg
-                .and_then(|n| self.styles.get(n))
-                .and_then(|s| content_size(s)),
+        })
+    }
+
+    /// The viewport that the `<svg>` element `svg` gives its content, if it needs
+    /// no layout.
+    fn viewport_of(&self, svg: NodeId, depth: usize) -> Option<Viewport> {
+        let e = self.doc.element(svg)?;
+        if let Some(b) = view_box(e) {
+            return Some(Viewport::of(b.width, b.height));
+        }
+        let style = self.styles.get(svg)?;
+        if !is_inside_svg(self.doc, svg) {
+            return content_size(style);
+        }
+        // Only its attributes give the size of a nested `<svg>`.
+        let size = |name: &str| {
+            let length = attribute_length(e, name, style.font_size);
+            length.unwrap_or(LengthPercentage::Percent(1.0))
         };
-        Home { svg, viewport }
+        let around = self.svg_around(svg).filter(|_| depth < MAX_DEPTH);
+        let around = || around.and_then(|svg| self.viewport_of(svg, depth + 1));
+        let (width, height) = (size("width"), size("height"));
+        let around = match (&width, &height) {
+            (LengthPercentage::Px(_), LengthPercentage::Px(_)) => Viewport::default(),
+            _ => around()?,
+        };
+        let used = |length: LengthPercentage, basis: f32| length.resolve(basis).max(0.0);
+        Some(Viewport::of(
+            used(width, around.width),
+            used(height, around.height),
+        ))
     }
 }
 

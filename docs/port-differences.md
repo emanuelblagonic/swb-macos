@@ -292,6 +292,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - Entry and exit transitions (ADR 0211): `@starting-style` acts, and a dialog or popover with a transition of `overlay` stays in the top layer until it ends. An element that
   leaves the document and comes back in one task starts its animations anew. An element that only a transition of `display` shows takes no clicks and no focus.
 - The `inert` attribute and `interactivity` act (ADR 0211); before, the attribute was only reflected.
+- Inline SVG (ADR 0213): markers, nested `<svg>`, `switch`, `systemLanguage`, `paint-order`, `context-fill`, and `transform-box` (on boxes of HTML too) act; before, such content was missing or in
+  another place. `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry` and `d` are properties, and the attributes are hints for them, so a rule wins over an attribute.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

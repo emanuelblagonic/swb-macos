@@ -66,6 +66,11 @@ pub enum SvgPaint {
         /// The fallback color; `None` for no fallback or `none`.
         fallback: Option<Color>,
     },
+    /// `context-fill`: the `fill` of the shape that draws the marker, or of the `use` element
+    /// that draws the copy, that the element is in (ADR 0213).
+    ContextFill,
+    /// `context-stroke`: the same for `stroke`.
+    ContextStroke,
 }
 
 /// A computed `clip-path`: `none`, a reference to a `clipPath` element, or
@@ -100,7 +105,8 @@ impl SvgPaint {
     /// `color`, or `None` if it paints nothing.
     pub fn used_color(&self, current_color: Rgba) -> Option<Rgba> {
         match self {
-            SvgPaint::None => None,
+            // What the context paints is not known here.
+            SvgPaint::None | SvgPaint::ContextFill | SvgPaint::ContextStroke => None,
             SvgPaint::Color(c) => Some(c.resolve(current_color)),
             SvgPaint::Url { fallback, .. } => fallback.map(|c| c.resolve(current_color)),
         }

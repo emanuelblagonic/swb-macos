@@ -426,7 +426,7 @@ mod item7_smil {
     //! `calcMode` `linear` and `discrete`; numbers, lengths, colors and transforms.
     //!
     //! The map: `smil.rs` `smil_probe_cases_match_chromium_but_the_departures` (the 311 cases of
-    //! `tools/probes/smil.json` against `data/smil.json`: 282 equal, 29 in `SMIL_DEPARTURES`
+    //! `tools/probes/smil.json` against `data/smil.json`: 284 equal, 27 in `SMIL_DEPARTURES`
     //! with a reason each) and `smil_3b_probe_cases_match_chromium_but_the_departures` (the 96
     //! cases of `smil-3b.json`: 91 equal, 5 in `SMIL_3B_DEPARTURES`); a listed case that is
     //! equal fails (the list is out of date). The rows are by value (numbers within 0.01, boxes

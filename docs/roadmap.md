@@ -1060,7 +1060,7 @@ findings to the area where they belong.
   inline boxes use the next containing block; text selection in transformed,
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
-  sharp); `transform-box`; `will-change` and
+  sharp); `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1236,7 +1236,7 @@ findings to the area where they belong.
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
   rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `fill: context-fill`, `subgrid` (3D transforms: done in M28
+  <length>`, `subgrid` (3D transforms: done in M28
   step 7). swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
@@ -1435,7 +1435,7 @@ findings to the area where they belong.
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
 - Small properties of M28 step 5 (ADR 0077): `text-align: justify` and
   `text-align-last: justify` align to the start (swb does not justify text);
-  `paint-order` is ignored on the shapes and the text of inline SVG; the
+  the
   gutter of `scrollbar-gutter` takes no space (Chromium 148 reserves 15 px,
   also in its headless shell, which draws no scroll bar); a line that
   `-webkit-line-clamp` cuts aligns with its ellipsis (Chromium aligns the text
@@ -1641,14 +1641,13 @@ findings to the area where they belong.
   the other operand when one side is a `Mix` (rare; undocumented); no unit
   test that an `href` change on an animation element restyles the old and
   the new target. (M17 step 3b review)
+- The copy of a `use` has the styles of its original's place: a rule `.a circle` also acts on the copy when only an
+  ancestor of the original has the class. Chrome matches the selectors in the tree of the copy. (ADR 0213)
 - SMIL departures (ADR 0049; `SMIL_DEPARTURES` and `SMIL_3B_DEPARTURES` in
   `crates/engine/tests/smil.rs`, each with a reason), in the order of the
-  likely need: CSS geometry properties on SVG shapes (`width`, `height`,
-  `r`, `x`, ... with author rules and `!important`; layout reads the
-  attributes); the cascaded value under a `to` or `by` animation (swb reads
+  likely need: the cascaded value under a `to` or `by` animation (swb reads
   the `style` attribute, the attribute, ancestors and the initial value,
-  not author rules); `transform-box: fill-box` and `transform-origin` of
-  SVG elements; animation of `class`, `href` and `viewBox`; the position
+  not author rules); animation of `class`, `href` and `viewBox`; the position
   lists of `text`; `calcMode` `paced` and `spline`, syncbase and event
   times, `min`, `max`, `animateMotion`, the members of
   `SVGAnimationElement` and `animVal`; the computed value of a
@@ -1928,7 +1927,6 @@ findings to the area where they belong.
 
 #### References of a tree (ADR 0204)
 
-- `marker`, `marker-start`, `marker-mid` and `marker-end` in inline SVG are missing (2 of the 87 cases in shadow trees, and in documents).
 - `url(https://host/page#id)` with the address of the page itself finds nothing; Chrome finds the element (charts of libraries that write the full address, pages
   with `<base>`).
 
@@ -2195,8 +2193,7 @@ findings to the area where they belong.
   for `getBBox()` and hit testing; `dominant-baseline`,
   `alignment-baseline` per element and `baseline-shift` (the baseline of
   the whole text is that of the first piece); `rotate` on glyphs and
-  `textLength`; `direction: rtl`; text decoration and `paint-order` (also
-  for shapes); `<textPath>`; synthetic bold of
+  `textLength`; `direction: rtl`; text decoration; `<textPath>`; synthetic bold of
   outlines; Chromium's box includes the ink overhang of a glyph and is
   measured at the font size that the transform scale gives (up to 1 px in
   `getBBox()`); text in SVG image files (resvg has no fonts there).
@@ -2219,24 +2216,13 @@ findings to the area where they belong.
   `getTotalLength()` of a circle is 0.1 % above Chromium's. (M17 step 2)
 - Inline SVG has no filters (`feGaussianBlur`, the shadows of the OSM pins on the
   map). (M12 feature 3)
-- Inline SVG details: a nested `<svg>`, and the `refX`, `refY` and
-  `clip-path` of a `symbol`, are ignored (not measured); percentages in the
-  `transform-origin` of a symbol are not measured. A `use` of a symbol with
+- Inline SVG details: the `refX` and `refY` of a `symbol` are ignored (not measured);
+  percentages in the `transform-origin` of a symbol are not measured. A `use` of a symbol with
   `width=0`: Chromium's box dump gives the content box untransformed at
   (0,0), swb a zero box. (M12 feature 3)
-- Inline SVG beyond parts 1 and 2 (ADR 0023): the geometry properties in CSS
-  (`r`, `cx`, `cy`, `x`, `y`, `width`, `height`, `rx`, `ry`, `d`; Chromium
-  lets `r: 40px` override the attribute), nested `svg` and `symbol` (also as
-  a `use` target: Chromium gives a `use` of a `symbol` with `width` and
-  `height` the viewport of the symbol, and its content clips to it),
-  `image`,
-  `foreignObject`, `switch`, markers, `paint-order`,
-  `context-fill`, the `miter-clip` and `arcs` joins. The boxes of `text`,
-  nested `svg`, `symbol`, `foreignObject`, `image` and `switch` are missing
-  in the box dump (probe cases `box-other`, `box-switch-text-nested` and
-  `box-use`: Chromium reports `text` with its glyph box, `foreignObject` and
-  `image` with their x, y, width and height, `switch` as a group, and nested
-  `svg` and the use of a `symbol` with the box of their content). (M4)
+- Inline SVG content (ADR 0213): the departures of the ADR; `image` and `foreignObject`; the
+  `miter-clip` and `arcs` joins; `getCTM()`, `getScreenCTM()`, `getPointAtLength()`, `isPointInFill()` and
+  the value interfaces (`SVGAnimatedLength` and so on).
 - `clip-path` beyond ADR 0023: the snapping of a clip rectangle of an
   SVG clip path to device pixels, not anti-aliased (case `clip-frac`). (The
   basic shapes on SVG elements and HTML boxes: done in M8 feature 12b.) (M4)
@@ -6795,9 +6781,9 @@ findings to the area where they belong.
   make the oracle sharper. (M20 step 7b)
 - Not tested: rotating elements in SVG and in frame documents (a frame
   document has no visibility test), and the options of `element.animate`
-  (`composite`, `iterationComposite`). `animation-composition` and
-  `transform-box` are parsed but not used by layout or paint; when they
-  are, the rotation reach must check them (an `add` over a base that is not
+  (`composite`, `iterationComposite`). `animation-composition` is
+  parsed but not used; when it
+  is, the rotation reach must check it (an `add` over a base that is not
   a rotation). (M20 step 7c)
 - The JS-off pixel test of the YouTube page (`fixture_scores.rs`) has a
   margin of 75 pixels of 1,024,000 (5,045 differ, 5,120 allowed, the 0.995
@@ -7493,6 +7479,9 @@ findings to the area where they belong.
     `module_graph_probe_cases_match_chromium` again (1 of 3 alone).
   - The same in the check of ADR 0210 and ADR 0211 (2027-01-01): `probe_net` `module_graph_probe_cases_match_chromium` again
     (`import-call-base-inserted`; 2 of 3 alone, another case the third time).
+  - The same in the check of ADR 0213 (2027-01-01): `query_results_and_syncs_come_in_a_later_task`, `locale_compare_of_long_strings` and
+    `long_strings_to_parse` again, `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
+    `an_element_with_many_attributes_reads_as_nodes` (each 3 of 3 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

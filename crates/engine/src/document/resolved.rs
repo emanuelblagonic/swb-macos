@@ -188,10 +188,9 @@ impl DocumentState {
 
     /// The resolved value of `property` of an element inside inline SVG
     /// (no CSS box) where it differs from the computed style's: `transform`
-    /// as a `matrix()`, and the geometry properties (`x`, `width`, `r`, ...)
-    /// from their attributes with the values of SMIL animations (ADR 0049
-    /// section 5; Chromium 148 has them as CSS properties, swb's layout reads
-    /// the attributes). `None` for other elements and properties.
+    /// as a `matrix()`, the path data of the attribute `d` or of a SMIL
+    /// animation of it, which are no declarations (ADR 0213), and the used
+    /// `width` and `height`. `None` for other elements and properties.
     fn svg_element_value(
         &self,
         node: NodeId,
@@ -203,64 +202,70 @@ impl DocumentState {
             return None;
         }
         let name = property.to_ascii_lowercase();
-        if name == "transform" {
-            return Some(resolved::svg_transform(style));
+        let element = &**e.local_name();
+        let applies = match name.as_str() {
+            "transform" => return Some(resolved::svg_transform(style)),
+            "d" => element == "path",
+            "width" | "height" => matches!(element, "rect" | "image" | "foreignObject"),
+            _ => false,
+        };
+        if !applies {
+            return None;
         }
         if name == "d" {
-            // The property `d`: the path data of a `path` as `path("...")`
-            // (swb's layout reads the attribute, with SMIL's value).
-            if &**e.local_name() != "path" {
+            if !matches!(style.svg_geometry().d, swb_style::PathValue::Attribute) {
                 return None;
             }
             let animated = self.animated_attribute(node, "d");
-            return Some(match animated.or_else(|| e.attr("d").map(str::to_owned)) {
-                Some(text) => swb_style::smil::computed_path(&text),
-                None => "none".to_owned(),
-            });
+            let data = animated.or_else(|| e.attr("d").map(str::to_owned))?;
+            return Some(swb_style::smil::computed_path(&data));
         }
-        let applies = match name.as_str() {
-            "cx" | "cy" => matches!(&**e.local_name(), "circle" | "ellipse"),
-            "r" => &**e.local_name() == "circle",
-            "rx" | "ry" => matches!(&**e.local_name(), "rect" | "ellipse"),
-            "x" | "y" | "width" | "height" => matches!(
-                &**e.local_name(),
-                "rect" | "image" | "foreignObject" | "use"
-            ),
-            _ => return None,
-        };
-        let animated = self.animated_attribute(node, &name);
-        let size = matches!(name.as_str(), "width" | "height" | "rx" | "ry");
-        let css_size = match name.as_str() {
-            "width" if !style.width.is_auto() => true,
-            "height" if !style.height.is_auto() => true,
-            _ => false,
-        };
-        if css_size && animated.is_none() {
-            // An author rule sets the property (swb's layout ignores it).
-            return None;
-        }
-        let text = animated.or_else(|| e.attr(&name).map(str::to_owned).filter(|_| applies));
         // `width` and `height` compute to px: a percentage is of the
         // viewport (measured: `percent-static`, `percent-viewbox`).
-        let text = match (name.as_str(), self.svg_viewport(node)) {
-            ("width", Some((w, _))) => text.map(|t| resolve_percentages(&t, w)),
-            ("height", Some((_, h))) => text.map(|t| resolve_percentages(&t, h)),
-            _ => text,
+        let basis = || match (name.as_str(), self.svg_viewport(node)) {
+            ("width", Some((width, _))) => Some(width),
+            ("height", Some((_, height))) => Some(height),
+            _ => None,
         };
-        let value = text.and_then(|t| resolved::svg_geometry_value(&t, style.font_size, size));
-        Some(value.unwrap_or_else(|| if size { "auto" } else { "0px" }.to_owned()))
+        let size = match name.as_str() {
+            "width" => &style.width,
+            "height" => &style.height,
+            _ => return None,
+        };
+        match size {
+            // The size of the picture, which has no layout yet.
+            swb_style::Size::Auto if element == "image" => None,
+            swb_style::Size::LengthPercentage(length) => {
+                let basis = match length {
+                    swb_style::LengthPercentage::Px(_) => 0.0,
+                    _ => basis()?,
+                };
+                #[expect(clippy::cast_possible_truncation, reason = "a length in px")]
+                let basis = basis as f32;
+                let used = f64::from(length.resolve(basis).max(0.0));
+                resolved::svg_geometry_value(&format!("{used}px"), style.font_size, true)
+            }
+            _ => Some("0px".to_owned()),
+        }
     }
 
     /// The size of the viewport that the percentages of the SVG element
     /// `node` refer to: the view box of the nearest `svg` ancestor, else its
-    /// `width` and `height` attributes when they are plain lengths. `None`
-    /// if neither gives a size.
+    /// `width` and `height` attributes when they are plain lengths (or
+    /// percentages, or missing, in another `svg`). `None` if neither gives a
+    /// size.
     fn svg_viewport(&self, node: NodeId) -> Option<(f64, f64)> {
-        let svg = self.dom.ancestors(node).find(|&n| {
+        self.svg_viewport_at(node, 0)
+    }
+
+    fn svg_viewport_at(&self, node: NodeId, depth: usize) -> Option<(f64, f64)> {
+        const MAX_NESTED: usize = 32;
+        let is_svg = |n: NodeId, name: Option<&str>| {
             self.dom.element(n).is_some_and(|e| {
-                e.name.ns == swb_dom::ns!(svg) && *e.local_name() == swb_dom::local_name!("svg")
+                e.name.ns == swb_dom::ns!(svg) && name.is_none_or(|name| &**e.local_name() == name)
             })
-        })?;
+        };
+        let svg = self.dom.ancestors(node).find(|&n| is_svg(n, Some("svg")))?;
         let e = self.dom.element(svg)?;
         let positive = |v: f64| v.is_finite() && v > 0.0;
         if let Some(view_box) = e.attr("viewBox") {
@@ -276,15 +281,26 @@ impl DocumentState {
                 return Some((*w, *h));
             }
         }
-        let size = |name: &str| {
-            let text = e.attr(name)?.trim();
-            text.strip_suffix("px")
-                .unwrap_or(text)
-                .parse::<f64>()
-                .ok()
-                .filter(|v| positive(*v))
+        let nested = self
+            .dom
+            .parent(svg)
+            .is_some_and(|n| is_svg(n, None) && !is_svg(n, Some("foreignObject")));
+        let around = (nested && depth < MAX_NESTED).then(|| self.svg_viewport_at(svg, depth + 1));
+        let around = around.flatten();
+        let size = |name: &str, around: Option<f64>| {
+            let number = |text: &str| text.parse::<f64>().ok().filter(|v| positive(*v));
+            let Some(text) = e.attr(name).map(str::trim).filter(|v| *v != "auto") else {
+                return around;
+            };
+            match text.strip_suffix('%') {
+                Some(percent) => Some(around? * number(percent)? / 100.0),
+                None => number(text.strip_suffix("px").unwrap_or(text)),
+            }
         };
-        Some((size("width")?, size("height")?))
+        Some((
+            size("width", around.map(|a| a.0))?,
+            size("height", around.map(|a| a.1))?,
+        ))
     }
 
     /// The used box of `node` (or of its pseudo-element) after a layout
@@ -303,20 +319,6 @@ impl DocumentState {
             self.used_boxes = Some((serial, index_boxes(tree, self.view.viewport)));
         }
         self.used_boxes.as_ref()?.1.get(&(node, pseudo)).cloned()
-    }
-}
-
-/// `text` with a percentage of `basis` as px: `N%` and the `calc(Apx +
-/// B%)` that a SMIL animation makes between a length and a percentage.
-/// Other text is unchanged.
-fn resolve_percentages(text: &str, basis: f64) -> String {
-    let t = text.trim();
-    if let Some(pct) = t.strip_suffix('%').and_then(|n| n.parse::<f64>().ok()) {
-        return format!("{}px", pct / 100.0 * basis);
-    }
-    match swb_style::smil::parse_mixed(t) {
-        Some((px, pct)) => format!("{}px", px + pct / 100.0 * basis),
-        None => text.to_owned(),
     }
 }
 

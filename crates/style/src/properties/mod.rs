@@ -25,6 +25,7 @@ pub(crate) mod set;
 pub(crate) mod shorthand;
 pub(crate) mod specified;
 pub(crate) mod svg;
+pub(crate) mod svg_geometry;
 pub(crate) mod transform;
 
 use std::borrow::Cow;

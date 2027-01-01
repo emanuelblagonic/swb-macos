@@ -15,10 +15,12 @@
 //! `font-style`, `font-weight`, `font-stretch`, `letter-spacing`,
 //! `word-spacing`, `text-anchor`, `dominant-baseline`), `vector-effect`,
 //! `color`, `overflow`, `mask`, `mask-type`, `stop-color`, `stop-opacity`,
-//! `transform` (in the SVG syntax of
-//! the attribute, parsed by `svgtypes`), and `width` and `height` of
-//! `svg` elements. The geometry attributes of shapes (`x`, `r`, `d`, ...)
-//! are read by layout, not mapped to properties.
+//! `marker-*`, `paint-order`, `transform-origin` and some more text and image properties
+//! ([`PROPERTY_ATTRIBUTES`]), `transform` (in the SVG syntax of
+//! the attribute, parsed by `svgtypes`), `width` and `height` of
+//! `svg` elements, and the geometry attributes (`x`, `r`, `width`, ...) of the elements that
+//! have them ([`geometry_property`], ADR 0213). Layout reads the other geometry: `d`, the points
+//! of lines and polygons, the positions of text.
 //!
 //! SMIL animations (ADR 0049) reuse the parse of one attribute
 //! ([`presentation_declarations`]) and replace the hints of the
@@ -29,11 +31,11 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use swb_css::{ComponentValue, Parser, parse_component_values};
-use swb_dom::{ElementData, is_html_whitespace, local_name};
+use swb_dom::{Document, ElementData, NodeId, is_html_whitespace, local_name};
 
 use crate::parse::ParserContext;
 use crate::parse::length::{LengthOptions, parse_length_percentage};
-use crate::properties::ids::LonghandValue;
+use crate::properties::ids::{LonghandId, LonghandValue};
 use crate::properties::specified::SpecifiedSize;
 use crate::properties::transform::SpecifiedTransformFunction;
 use crate::properties::{PropertyDeclaration, parse_declaration};
@@ -41,10 +43,12 @@ use crate::values::{Length, SpecifiedLengthPercentage as Lp};
 
 /// The presentation attributes that map to the property of the same name.
 const PROPERTY_ATTRIBUTES: &[&str] = &[
+    "clip",
     "clip-path",
     "clip-rule",
     "color",
     "cursor",
+    "direction",
     "display",
     "dominant-baseline",
     "fill",
@@ -53,11 +57,17 @@ const PROPERTY_ATTRIBUTES: &[&str] = &[
     "font-family",
     "font-stretch",
     "font-style",
+    "font-variant",
     "font-weight",
+    "image-rendering",
+    "marker-end",
+    "marker-mid",
+    "marker-start",
     "mask",
     "mask-type",
     "opacity",
     "overflow",
+    "paint-order",
     "pointer-events",
     "shape-rendering",
     "stop-color",
@@ -71,18 +81,42 @@ const PROPERTY_ATTRIBUTES: &[&str] = &[
     "stroke-opacity",
     "stroke-width",
     "text-anchor",
+    "text-decoration",
+    "text-overflow",
+    "text-rendering",
+    "unicode-bidi",
     "vector-effect",
     "visibility",
 ];
 
 /// The presentation attributes whose value is a length, where a number
 /// without a unit means px (SVG 2 §6.6; CSS rejects such a value).
-const LENGTH_ATTRIBUTES: &[&str] = &["font-size", "letter-spacing", "word-spacing"];
+const LENGTH_ATTRIBUTES: &[&str] = &[
+    "font-size",
+    "letter-spacing",
+    "transform-origin",
+    "word-spacing",
+];
+
+/// True if the element `e` at `node` is an `svg` with a CSS box: its `width` and `height`
+/// attributes are hints. On an `svg` inside SVG content they are not (Chrome 159: its
+/// computed `width` is `auto`).
+pub(crate) fn is_outer_svg(doc: &Document, node: NodeId, e: &ElementData) -> bool {
+    *e.local_name() == local_name!("svg")
+        && !doc
+            .parent(node)
+            .and_then(|parent| doc.element(parent))
+            .is_some_and(|parent| {
+                parent.name.ns == swb_dom::ns!(svg) && &**parent.local_name() != "foreignObject"
+            })
+}
 
 /// Appends the declarations of the presentation attributes of SVG element
-/// `e` to `out`. `cx` is the author parser context of the document.
+/// `e` to `out`; `outer` as [`is_outer_svg`] says. `cx` is the author parser context of the
+/// document.
 pub(crate) fn collect_svg_hints(
     e: &ElementData,
+    outer: bool,
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) {
@@ -90,7 +124,6 @@ pub(crate) fn collect_svg_hints(
         quirks: false,
         ..cx.clone()
     };
-    let is_svg = *e.local_name() == local_name!("svg");
     for attr in e.attributes() {
         if attr.name.ns != swb_dom::ns!() {
             continue;
@@ -105,7 +138,7 @@ pub(crate) fn collect_svg_hints(
                     Arc::from([SpecifiedTransformFunction::Matrix(matrix)]),
                 )));
             }
-        } else if is_svg
+        } else if outer
             && (name == "width" || name == "height")
             && let Some(size) = svg_size(value)
         {
@@ -114,8 +147,110 @@ pub(crate) fn collect_svg_hints(
             } else {
                 LonghandValue::Height(size)
             }));
+        } else if let Some(property) = geometry_property(e.local_name(), name) {
+            declare_geometry(property, value, &cx, out);
         }
     }
+}
+
+/// The geometry property that the attribute `name` of the SVG element `element` sets (SVG 2
+/// §7.2, measured in Chrome 159). The attribute `d` is not one of them here:
+/// [`crate::PathValue::Attribute`].
+fn geometry_property(element: &str, name: &str) -> Option<LonghandId> {
+    use LonghandId as L;
+    let boxed = matches!(element, "rect" | "image" | "foreignObject" | "mask");
+    Some(match (name, element) {
+        ("x", "use" | "svg") => L::X,
+        ("y", "use" | "svg") => L::Y,
+        ("x", _) if boxed => L::X,
+        ("y", _) if boxed => L::Y,
+        ("width", _) if boxed => L::Width,
+        ("height", _) if boxed => L::Height,
+        ("cx", "circle" | "ellipse") => L::Cx,
+        ("cy", "circle" | "ellipse") => L::Cy,
+        ("r", "circle") => L::R,
+        ("rx", "rect" | "ellipse") => L::Rx,
+        ("ry", "rect" | "ellipse") => L::Ry,
+        _ => return None,
+    })
+}
+
+/// Appends the declaration of a geometry property by its attribute with the value `value`. A
+/// number is px. A negative radius stays, a negative size is not set (`auto`), and a value with
+/// an error is 0 (also `auto`; measured in Chrome 159).
+fn declare_geometry(
+    property: LonghandId,
+    value: &str,
+    cx: &ParserContext,
+    out: &mut Vec<PropertyDeclaration>,
+) {
+    let tokens: Vec<ComponentValue> = parse_component_values(value);
+    if crate::properties::has_references(&tokens) {
+        parse_declaration(property.name(), &tokens, cx, out);
+        return;
+    }
+    let length = geometry_length(&tokens);
+    let (zero, negative) = match &length {
+        Lp::Length(l) => (l.value == 0.0, l.value < 0.0),
+        Lp::Percentage(p) => (*p == 0.0, *p < 0.0),
+        Lp::Calc(_) => (false, false),
+    };
+    let skipped = match property {
+        LonghandId::Width | LonghandId::Height => negative,
+        LonghandId::Rx | LonghandId::Ry => false,
+        // The initial value.
+        _ => zero,
+    };
+    if !skipped {
+        out.extend(geometry_value(property, length).map(PropertyDeclaration::Value));
+    }
+}
+
+/// The declaration of the geometry attribute `name` of the SVG element `element` with the value
+/// `value` of a SMIL animation (ADR 0049 section 5); `None` if no property has the attribute.
+/// A negative size is 0.
+pub(crate) fn animated_geometry(
+    element: &str,
+    name: &str,
+    value: &str,
+) -> Option<PropertyDeclaration> {
+    let property = geometry_property(element, name)?;
+    let mut length = geometry_length(&parse_component_values(value));
+    let negative = match &length {
+        Lp::Length(l) => l.value < 0.0,
+        Lp::Percentage(p) => *p < 0.0,
+        Lp::Calc(_) => false,
+    };
+    if negative && matches!(property, LonghandId::Width | LonghandId::Height) {
+        length = Lp::Length(Length::px(0.0));
+    }
+    geometry_value(property, length).map(PropertyDeclaration::Value)
+}
+
+/// The value of a geometry attribute: 0 for one with an error.
+fn geometry_length(tokens: &[ComponentValue]) -> Lp {
+    Parser::new(tokens)
+        .parse_entirely(|p| {
+            parse_length_percentage(p, LengthOptions::LENGTH_PERCENTAGE.with_quirks(true))
+        })
+        .unwrap_or(Lp::Length(Length::px(0.0)))
+}
+
+/// The geometry property `property` with the value `length`.
+fn geometry_value(property: LonghandId, length: Lp) -> Option<LonghandValue> {
+    use LonghandValue as V;
+    Some(match property {
+        LonghandId::Width => V::Width(SpecifiedSize::LengthPercentage(length)),
+        LonghandId::Height => V::Height(SpecifiedSize::LengthPercentage(length)),
+        LonghandId::Rx => V::Rx(Some(length)),
+        LonghandId::Ry => V::Ry(Some(length)),
+        LonghandId::X => V::X(length),
+        LonghandId::Y => V::Y(length),
+        LonghandId::Cx => V::Cx(length),
+        LonghandId::Cy => V::Cy(length),
+        LonghandId::R => V::R(length),
+        _ => return None,
+    })
 }
 
 /// True if the attribute `name` of an SVG element is a presentation
@@ -147,14 +282,17 @@ fn declare_presentation(
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) -> bool {
-    let text;
-    let value = if PROPERTY_ATTRIBUTES.contains(&name) {
-        value
-    } else {
-        text = unitless_as_px(value);
-        &text
-    };
-    let tokens: Vec<ComponentValue> = parse_component_values(value);
+    let mut tokens: Vec<ComponentValue> = parse_component_values(value);
+    if LENGTH_ATTRIBUTES.contains(&name) {
+        for token in &mut tokens {
+            if let ComponentValue::Number(number) = token {
+                *token = ComponentValue::Dimension {
+                    number: *number,
+                    unit: "px".into(),
+                };
+            }
+        }
+    }
     parse_declaration(name, &tokens, cx, out)
 }
 
@@ -162,13 +300,12 @@ fn declare_presentation(
 /// the attribute (`transform`; `width` and `height` of an `svg` element)
 /// with the animated values in `animated` (ADR 0049 section 5): the
 /// declarations of the attribute's longhand go, and the animated value's
-/// come, if it is valid.
+/// come, if it is valid. `outer` as [`is_outer_svg`] says.
 pub(crate) fn apply_animated_hints(
-    e: &ElementData,
+    outer: bool,
     animated: &crate::smil::ElementValues,
     out: &mut Vec<PropertyDeclaration>,
 ) {
-    let is_svg = *e.local_name() == local_name!("svg");
     if let Some(value) = animated.attribute("transform") {
         out.retain(|d| !matches!(d, PropertyDeclaration::Value(LonghandValue::Transform(_))));
         if let Some(matrix) = parse_transform_attribute(value) {
@@ -177,7 +314,7 @@ pub(crate) fn apply_animated_hints(
             )));
         }
     }
-    if !is_svg {
+    if !outer {
         return;
     }
     for name in ["width", "height"] {
@@ -199,23 +336,6 @@ pub(crate) fn apply_animated_hints(
                 LonghandValue::Height(size)
             }));
         }
-    }
-}
-
-/// `value` with `px` added if it is a plain number (`13` is `13px`); other
-/// values are unchanged.
-fn unitless_as_px(value: &str) -> String {
-    let trimmed = value.trim_matches(is_html_whitespace);
-    match trimmed.parse::<f32>() {
-        Ok(n)
-            if n.is_finite()
-                && trimmed
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b)) =>
-        {
-            format!("{n}px")
-        }
-        _ => value.to_owned(),
     }
 }
 
@@ -300,13 +420,26 @@ mod tests {
 
     #[test]
     fn a_number_without_a_unit_is_px() {
-        assert_eq!(unitless_as_px("13"), "13px");
-        assert_eq!(unitless_as_px(" 1.5 "), "1.5px");
-        assert_eq!(unitless_as_px("-5"), "-5px");
-        assert_eq!(unitless_as_px("13px"), "13px");
-        assert_eq!(unitless_as_px("large"), "large");
-        assert_eq!(unitless_as_px("inf"), "inf");
-        assert_eq!(unitless_as_px("1e2"), "100px");
+        let cx = ParserContext::author(None, false);
+        let value = |name: &str, text: &str| {
+            let out = presentation_declarations(name, text, &cx)?;
+            match out.into_iter().next()? {
+                PropertyDeclaration::Value(value) => Some(value),
+                _ => None,
+            }
+        };
+        let px = |v| Some(LonghandValue::LetterSpacing(Lp::Length(Length::px(v))));
+        assert_eq!(value("letter-spacing", "13"), px(13.0));
+        assert_eq!(value("letter-spacing", " 1.5 "), px(1.5));
+        assert_eq!(value("letter-spacing", "-5"), px(-5.0));
+        assert_eq!(value("letter-spacing", "13px"), px(13.0));
+        assert_eq!(value("letter-spacing", "1e2"), px(100.0));
+        assert_eq!(value("letter-spacing", "inf"), None);
+        assert_eq!(
+            value("transform-origin", "5 6"),
+            value("transform-origin", "5px 6px")
+        );
+        assert!(value("transform-origin", "5 6").is_some());
     }
 
     #[test]

@@ -26,7 +26,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     ("position", "-webkit-sticky", "swb's parser accepts it"),
     ("text-align", "match-parent", "swb's parser accepts it"),
     ("tab-size", "10px", "swb's parser takes numbers only"),
-    ("fill", "context-fill", "swb's parser does not take it"),
     ("grid-template-columns", "subgrid", "no subgrid in swb"),
     ("--x", "  a  b  ", "whitespace runs collapse"),
     (

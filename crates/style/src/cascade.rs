@@ -1045,7 +1045,8 @@ impl<'a> Styler<'a> {
         });
         let mut hints = self.hints_of(el);
         if let Some(values) = &smil {
-            crate::svg_attributes::apply_animated_hints(el.data(), values, &mut hints);
+            let outer = crate::svg_attributes::is_outer_svg(self.doc, el.node_id(), el.data());
+            crate::svg_attributes::apply_animated_hints(outer, values, &mut hints);
         }
         (hints, smil)
     }
@@ -2407,6 +2408,9 @@ fn apply_css_wide(
         style.inherits_reset = true;
     }
     id.copy_value(if inherit { parent } else { initial }, style);
+    if id == LonghandId::D {
+        crate::properties::rare::declare_path(style);
+    }
 }
 
 /// Chromium's monospace font size quirk: when the font family changes

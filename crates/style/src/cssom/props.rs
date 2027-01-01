@@ -50,6 +50,10 @@ pub(crate) enum Ser {
     Dasharray,
     /// `clip-path`.
     ClipPath,
+    /// `d`.
+    PathData,
+    /// A geometry property of SVG: a number stays one, only 0 is `0px`.
+    Coordinate,
     /// `filter`.
     Filter,
     /// `z-index`.
@@ -112,6 +116,8 @@ pub(crate) enum Kind {
     Sides,
     /// One or two values (the second defaults to the first).
     Pair,
+    /// One value for all longhands.
+    Same,
     /// `border-radius`.
     Radius,
     /// Width, style and color in any order, for one or more sides
@@ -712,6 +718,11 @@ const SHORTHANDS: &[Shorthand] = &[
         Kind::AnyOrder,
     ),
     sh(
+        "marker",
+        &["marker-start", "marker-mid", "marker-end"],
+        Kind::Same,
+    ),
+    sh(
         "text-wrap",
         &["text-wrap-mode", "text-wrap-style"],
         Kind::AnyOrder,
@@ -911,6 +922,10 @@ fn ser_of(name: &'static str) -> Ser {
         | "view-timeline-axis"
         | "timeline-scope"
         | "mask-type"
+        | "transform-box"
+        | "marker-start"
+        | "marker-mid"
+        | "marker-end"
         | "text-align-last"
         | "quotes"
         | "paint-order"
@@ -954,6 +969,7 @@ fn ser_of(name: &'static str) -> Ser {
         "grid-template-areas" => Ser::GridAreas,
         "stroke-dasharray" => Ser::Dasharray,
         "clip-path" => Ser::ClipPath,
+        "d" => Ser::PathData,
         "filter" | "backdrop-filter" => Ser::Filter,
         "z-index" | "-webkit-line-clamp" | "orphans" | "widows" => Ser::Integer,
         "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" => Ser::Opacity,
@@ -971,6 +987,9 @@ fn ser_of(name: &'static str) -> Ser {
         "border-image-slice" | "border-image-width" | "border-image-outset" => {
             Ser::BorderImageSides
         }
+        // The other lengths of SVG, `x: 5`, are written without a unit; so is that of a
+        // coordinate that is not 0.
+        "x" | "y" | "cx" | "cy" | "r" | "rx" | "ry" => Ser::Coordinate,
         "font-size"
         | "text-indent"
         | "letter-spacing"

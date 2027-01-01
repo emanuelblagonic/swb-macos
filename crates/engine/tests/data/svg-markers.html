@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang=en><meta charset=utf-8><style>body{margin:0}#w{width:992px}.c{float:left;width:120px;height:90px;margin:0 4px 4px 0;overflow:hidden;position:relative}svg{display:block}</style>
+<svg width=0 height=0 style="position:absolute"><defs>
+<marker id=dot markerWidth=6 markerHeight=6 refX=3 refY=3><circle cx=3 cy=3 r=3 fill=red /></marker>
+<marker id=arrow viewBox="0 0 10 10" refX=5 refY=5 markerWidth=6 markerHeight=6 orient=auto><path d="M0 0L10 5L0 10z" fill=blue /></marker>
+<marker id=rev viewBox="0 0 10 10" refX=5 refY=5 markerWidth=6 markerHeight=6 orient=auto-start-reverse><path d="M0 0L10 5L0 10z" fill=green /></marker>
+<marker id=ang viewBox="0 0 10 10" refX=5 refY=5 markerWidth=6 markerHeight=6 orient=45><path d="M0 0L10 5L0 10z" fill=teal /></marker>
+<marker id=user markerUnits=userSpaceOnUse markerWidth=12 markerHeight=12 refX=6 refY=6><rect width=12 height=12 fill=orange /></marker>
+<marker id=over style="overflow:visible" markerWidth=2 markerHeight=2><circle r=4 fill=purple /></marker>
+<marker id=clipd markerWidth=2 markerHeight=2><circle r=4 fill=purple /></marker>
+<marker id=def><circle cx=1 cy=1 r=4 fill=brown /></marker>
+<marker id=ctx viewBox="0 0 10 10" refX=5 refY=5 markerWidth=6 markerHeight=6 orient=auto><path d="M0 0L10 5L0 10z" fill="context-stroke" stroke="context-fill"/></marker>
+<marker id=inh viewBox="0 0 10 10" refX=5 refY=5 markerWidth=6 markerHeight=6 stroke=red fill=yellow><circle cx=5 cy=5 r=3 /></marker>
+<marker id=zero markerWidth=0 markerHeight=6><circle cx=3 cy=3 r=3 fill=red /></marker>
+<marker id=neg markerWidth=-4 markerHeight=6><circle cx=3 cy=3 r=3 fill=red /></marker>
+<marker id=kw viewBox="0 0 10 10" refX=right refY=center markerWidth=6 markerHeight=6><rect width=10 height=10 fill=olive /></marker>
+<marker id=pct viewBox="0 0 10 10" refX="50%" refY="50%" markerWidth=6 markerHeight=6><rect width=10 height=10 fill=olive /></marker>
+<marker id=vb viewBox="5 5 10 5" markerWidth=6 markerHeight=6><rect x=5 y=5 width=10 height=5 fill=navy /></marker>
+<marker id=nopar viewBox="0 0 10 5" preserveAspectRatio=none markerWidth=6 markerHeight=6><rect width=10 height=5 fill=navy /></marker>
+<marker id=none style="display:none" markerWidth=6 markerHeight=6><rect width=10 height=5 fill=navy /></marker>
+<marker id=op opacity=.4 markerWidth=6 markerHeight=6><rect width=6 height=6 fill=navy /></marker>
+<marker id=tr transform="translate(3 3)" markerWidth=6 markerHeight=6><rect width=6 height=6 fill=navy /></marker>
+<marker id=nest markerWidth=6 markerHeight=6><path d="M0 0L3 3L6 0" stroke=red marker-mid="url(#dot)"/></marker>
+<marker id=self markerWidth=6 markerHeight=6><path d="M0 0L3 3L6 0" stroke=red marker-mid="url(#self)"/></marker>
+<path id=mpath d="M10 40L50 20L90 40" fill=none stroke=black marker-end="url(#arrow)"/>
+</defs></svg>
+
+<div id=w>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 marker-start="url(#dot)" marker-mid="url(#arrow)" marker-end="url(#rev)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#rev)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#ang)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#user)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#over)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#clipd)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#def)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=pink stroke=red stroke-width=3 style="marker:url(#ctx)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#inh)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#zero)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#neg)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#kw)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#pct)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#vb)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#nopar)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#op)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#tr)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#nest)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#self)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#nothere)"/></svg></div>
+<div class=c><svg width=120 height=90><line x1=20 y1=20 x2=100 y2=60 stroke=black stroke-width=2 marker-start="url(#rev)" marker-mid="url(#dot)" marker-end="url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><polyline points="10,60 30,20 60,60 90,20 110,60" fill=none stroke=black stroke-width=2 marker-start="url(#dot)" marker-mid="url(#arrow)" marker-end="url(#ang)"/></svg></div>
+<div class=c><svg width=120 height=90><polygon points="20,70 60,15 100,70" fill=none stroke=black stroke-width=2 marker-start="url(#dot)" marker-mid="url(#arrow)" marker-end="url(#ang)"/></svg></div>
+<div class=c><svg width=120 height=90><rect x=20 y=20 width=80 height=40 fill=none stroke=black stroke-width=2 style="marker:url(#dot)"/></svg></div>
+<div class=c><svg width=120 height=90><circle cx=60 cy=45 r=30 fill=none stroke=black stroke-width=2 style="marker:url(#dot)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 70L60 15L100 70z" fill=none stroke=black stroke-width=2 marker-start="url(#dot)" marker-mid="url(#arrow)" marker-end="url(#ang)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 70L60 15L100 70z" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M10 20H50V40M60 50H100V80" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M10 20H50V40zM60 50H100V80z" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 20H50V40zL60 70" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L20 60L60 20L60 20L100 60" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M60 45" fill=none stroke=black stroke-width=2 style="marker:url(#dot)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M60 45L60 45" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><polygon points="60,45" fill=none stroke=black stroke-width=2 style="marker:url(#dot)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=pink stroke=none stroke-width=2 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=pink stroke=black stroke-width=0 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=pink stroke=black stroke-width=0 style="marker:url(#user)"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><g transform="scale(2 1)"><path d="M10 60L30 20L50 60" fill=none stroke=black stroke-width=2 style="marker:url(#arrow)"/></g></svg></div>
+<div class=c><svg width=120 height=90><path opacity=.5 d="M20 60L60 20L100 60" fill=pink stroke=black stroke-width=4 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path opacity=.5 d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><path visibility=hidden d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><clipPath id=mc><rect x=40 y=10 width=50 height=80 /></clipPath><path clip-path="url(#mc)" d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=4 style="marker:url(#arrow)"/></svg></div>
+<div class=c><svg width=120 height=90><g marker-end="url(#arrow)"><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 /><line x1=20 y1=75 x2=90 y2=75 stroke=black /></g></svg></div>
+<div class=c><svg width=120 height=90><path marker="url(#arrow)" d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=2 /></svg></div>
+<div class=c><svg width=120 height=90><use href="#mpath" x=10 y=10 /></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60" fill=none stroke=black stroke-width=6 style="marker:url(#dot);paint-order:markers"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60z" fill=yellow stroke=black stroke-width=10 style="paint-order:stroke"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60z" fill=yellow stroke=black stroke-width=10 style="marker:url(#dot);paint-order:stroke markers"/></svg></div>
+<div class=c><svg width=120 height=90><path d="M20 60L60 20L100 60z" fill=yellow stroke=black stroke-width=10 paint-order=stroke /></svg></div>
+<div class=c><svg width=120 height=90><circle cx=60 cy=45 r=25 fill=yellow stroke=blue stroke-width=16 opacity=.6 paint-order=stroke /></svg></div>
+<div class=c><svg width=120 height=90><mask id=mm><path d="M20 60L60 20L100 60" fill=none stroke=white stroke-width=6 style="marker:url(#inh)"/></mask><rect width=120 height=90 fill=green mask="url(#mm)"/></svg></div>
+</div>

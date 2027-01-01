@@ -15,7 +15,8 @@
 //! wildcard, so that a missing arm does not compile) and its text in [`text`], and its variant in
 //! the list of rare values in `apply` of `compute.rs` (that `match` is exhaustive). The macro in
 //! `ids.rs` generates the copy, the comparison, the transition slot, `RareValue` and
-//! `LonghandId::is_rare` for each property.
+//! `LonghandId::is_rare` for each property. The geometry properties of SVG are in a third record
+//! (`svg_geometry.rs`).
 //!
 //! The values come from Chromium 148 (`tools/probes/css-second-set-small.json`).
 
@@ -27,10 +28,11 @@ use super::border_image;
 use super::compute::{ComputeContext, snap_border_width};
 use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list, parse_border_style, parse_line_width};
+use super::svg_geometry as geometry;
 use crate::ComputedStyle;
 use crate::animation::timeline::values as timelines;
 use crate::animation::timeline::{TimelineAxis, TimelineInset};
-use crate::cssom::resolved::image_text;
+use crate::cssom::resolved::{image_text, length_percentage_text, url_text};
 use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
@@ -39,7 +41,8 @@ use crate::values::{
     BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
     ForcedColorAdjust, Image, LengthContext, MaskType, MixBlendMode, PaintOrder, PrintColorAdjust,
     Quotes, Rgba, ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
-    SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
+    SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformBox, TransformStyle,
+    TreeReference,
 };
 
 /// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
@@ -122,6 +125,8 @@ pub struct RareStyle {
     pub stop_opacity: f32,
     /// `mask-type` of an SVG `<mask>` element (CSS Masking 1 §8.4).
     pub mask_type: MaskType,
+    /// `transform-box`: only elements inside inline SVG use it.
+    pub transform_box: TransformBox,
 }
 
 impl Default for RareStyle {
@@ -158,6 +163,7 @@ impl Default for RareStyle {
             stop_color: Color::Rgba(Rgba::BLACK),
             stop_opacity: 1.0,
             mask_type: MaskType::default(),
+            transform_box: TransformBox::default(),
         }
     }
 }
@@ -175,6 +181,13 @@ pub struct RareInherited {
     pub quotes: Quotes,
     /// `paint-order`.
     pub paint_order: PaintOrder,
+    /// `marker-start`: the marker at the first vertex of a shape of inline SVG; `None` is
+    /// `none` (SVG 2 §13.7.2, ADR 0213).
+    pub marker_start: Option<TreeReference>,
+    /// `marker-mid`: the marker at the other vertices.
+    pub marker_mid: Option<TreeReference>,
+    /// `marker-end`: the marker at the last vertex.
+    pub marker_end: Option<TreeReference>,
     /// `print-color-adjust`: no effect, swb does not print.
     pub print_color_adjust: PrintColorAdjust,
     /// `font-kerning`.
@@ -191,6 +204,13 @@ pub struct RareInherited {
     pub forced_color_adjust: ForcedColorAdjust,
 }
 
+impl RareInherited {
+    /// The markers at the start, the middle and the end of a shape.
+    pub fn markers(&self) -> [Option<&TreeReference>; 3] {
+        [&self.marker_start, &self.marker_mid, &self.marker_end].map(Option::as_ref)
+    }
+}
+
 impl Default for RareInherited {
     fn default() -> Self {
         RareInherited {
@@ -199,6 +219,9 @@ impl Default for RareInherited {
             text_align_last: TextAlignLast::default(),
             quotes: Quotes::default(),
             paint_order: PaintOrder::default(),
+            marker_start: None,
+            marker_mid: None,
+            marker_end: None,
             print_color_adjust: PrintColorAdjust::default(),
             font_kerning: FontKerning::default(),
             text_rendering: TextRendering::default(),
@@ -295,6 +318,15 @@ pub(crate) fn parse_longhand(
         L::StopColor => V::StopColor(parse_color(p)?),
         L::StopOpacity => V::StopOpacity(super::svg::parse_alpha(p)?),
         L::MaskType => V::MaskType(keyword(p, MaskType::from_ident)?),
+        L::TransformBox => V::TransformBox(keyword(p, TransformBox::from_ident)?),
+        L::X => V::X(geometry::parse_coordinate(p)?),
+        L::Y => V::Y(geometry::parse_coordinate(p)?),
+        L::Cx => V::Cx(geometry::parse_coordinate(p)?),
+        L::Cy => V::Cy(geometry::parse_coordinate(p)?),
+        L::R => V::R(geometry::parse_radius(p)?),
+        L::Rx => V::Rx(geometry::parse_auto_radius(p)?),
+        L::Ry => V::Ry(geometry::parse_auto_radius(p)?),
+        L::D => V::D(geometry::parse_path_value(p)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -302,6 +334,9 @@ pub(crate) fn parse_longhand(
         L::TextAlignLast => V::TextAlignLast(keyword(p, TextAlignLast::from_ident)?),
         L::Quotes => V::Quotes(parse_quotes(p)?),
         L::PaintOrder => V::PaintOrder(parse_paint_order(p)?),
+        L::MarkerStart => V::MarkerStart(super::svg::parse_marker(p)?),
+        L::MarkerMid => V::MarkerMid(super::svg::parse_marker(p)?),
+        L::MarkerEnd => V::MarkerEnd(super::svg::parse_marker(p)?),
         L::PrintColorAdjust => V::PrintColorAdjust(keyword(p, PrintColorAdjust::from_ident)?),
         L::FontKerning => V::FontKerning(keyword(p, FontKerning::from_ident)?),
         L::TextRendering => V::TextRendering(keyword(p, TextRendering::from_ident)?),
@@ -374,11 +409,27 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::StopColor(v) => update(&mut s.rare, |r| r.stop_color = *v),
         V::StopOpacity(v) => update(&mut s.rare, |r| r.stop_opacity = v.clamp(0.0, 1.0)),
         V::MaskType(v) => update(&mut s.rare, |r| r.mask_type = *v),
+        V::TransformBox(v) => update(&mut s.rare, |r| r.transform_box = *v),
+        V::X(v) => update(&mut s.svg_geometry, |g| g.x = geometry::compute(v, cx)),
+        V::Y(v) => update(&mut s.svg_geometry, |g| g.y = geometry::compute(v, cx)),
+        V::Cx(v) => update(&mut s.svg_geometry, |g| g.cx = geometry::compute(v, cx)),
+        V::Cy(v) => update(&mut s.svg_geometry, |g| g.cy = geometry::compute(v, cx)),
+        V::R(v) => update(&mut s.svg_geometry, |g| g.r = geometry::compute(v, cx)),
+        V::Rx(v) => update(&mut s.svg_geometry, |g| {
+            g.rx = v.as_ref().map(|v| geometry::compute(v, cx));
+        }),
+        V::Ry(v) => update(&mut s.svg_geometry, |g| {
+            g.ry = v.as_ref().map(|v| geometry::compute(v, cx));
+        }),
+        V::D(v) => update(&mut s.svg_geometry, |g| g.d = v.clone()),
         V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
         V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
         V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
         V::Quotes(v) => update(&mut s.rare_inherited, |r| r.quotes = v.clone()),
         V::PaintOrder(v) => update(&mut s.rare_inherited, |r| r.paint_order = *v),
+        V::MarkerStart(v) => update(&mut s.rare_inherited, |r| r.marker_start.clone_from(v)),
+        V::MarkerMid(v) => update(&mut s.rare_inherited, |r| r.marker_mid.clone_from(v)),
+        V::MarkerEnd(v) => update(&mut s.rare_inherited, |r| r.marker_end.clone_from(v)),
         V::PrintColorAdjust(v) => update(&mut s.rare_inherited, |r| r.print_color_adjust = *v),
         V::FontKerning(v) => update(&mut s.rare_inherited, |r| r.font_kerning = *v),
         V::TextRendering(v) => update(&mut s.rare_inherited, |r| r.text_rendering = *v),
@@ -389,12 +440,23 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
     }
 }
 
+/// Marks `d` as declared: a keyword such as `initial` or `inherit` wins over the attribute too.
+pub(crate) fn declare_path(s: &mut ComputedStyle) {
+    if s.svg_geometry().d == geometry::PathValue::Attribute {
+        update(&mut s.svg_geometry, |g| g.d = geometry::PathValue::None);
+    }
+}
+
 /// The computed value of the longhand `id` as `getComputedStyle` writes it; `None` for the
 /// longhands of other modules.
 pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     use LonghandId as L;
     let (r, i) = (s.rare(), s.rare_inherited());
+    let g = s.svg_geometry();
     let color = |c: Color| c.resolved_text(s.color);
+    let marker = |m: &Option<TreeReference>| {
+        (m.as_ref()).map_or_else(|| "none".to_owned(), |m| url_text(m.text()))
+    };
     Some(match id {
         L::BorderImageSource => r
             .border_image_source
@@ -448,6 +510,15 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::StopColor => color(r.stop_color),
         L::StopOpacity => format_number(f64::from(r.stop_opacity)),
         L::MaskType => r.mask_type.as_str().to_owned(),
+        L::TransformBox => r.transform_box.as_str().to_owned(),
+        L::X => length_percentage_text(&g.x),
+        L::Y => length_percentage_text(&g.y),
+        L::Cx => length_percentage_text(&g.cx),
+        L::Cy => length_percentage_text(&g.cy),
+        L::R => length_percentage_text(&g.r),
+        L::Rx => geometry::auto_text(g.rx.as_ref()),
+        L::Ry => geometry::auto_text(g.ry.as_ref()),
+        L::D => g.d.text(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),
@@ -456,6 +527,9 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::TextAlignLast => i.text_align_last.as_str().to_owned(),
         L::Quotes => quotes_text(&i.quotes),
         L::PaintOrder => i.paint_order.as_str().to_owned(),
+        L::MarkerStart => marker(&i.marker_start),
+        L::MarkerMid => marker(&i.marker_mid),
+        L::MarkerEnd => marker(&i.marker_end),
         L::PrintColorAdjust => i.print_color_adjust.as_str().to_owned(),
         L::FontKerning => i.font_kerning.as_str().to_owned(),
         L::TextRendering => i.text_rendering.as_str().to_owned(),
