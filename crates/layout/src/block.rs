@@ -28,6 +28,7 @@ use swb_style::{
 use crate::aspect::GivenHeight;
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, Marker,
+    ReplacedKind,
 };
 use crate::floats::{
     EPSILON, FloatBox, Opportunity, PendingFloat, PlacedFloat, Side, move_fragment,
@@ -1949,8 +1950,12 @@ fn replaced_content(
         )),
         // A canvas paints its bitmap as the image of its node (ADR
         // 0051): nothing while it has no context.
-        (None, None) if r.frame => BoxContent::Frame(r.node),
-        (None, None) => BoxContent::Image(r.node),
+        (None, None) => match r.kind {
+            ReplacedKind::Picture => BoxContent::Image(r.node),
+            ReplacedKind::Frame => BoxContent::Frame(r.node),
+            ReplacedKind::MissingIcon => BoxContent::MissingIcon,
+            ReplacedKind::Outline => BoxContent::MissingOutline,
+        },
     }
 }
 

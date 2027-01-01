@@ -677,12 +677,7 @@ pub(crate) fn parse_text_decoration_line(p: &mut Parser<'_>) -> ParseResult<Text
 
 /// `vertical-align`: a keyword or a length-percentage.
 fn parse_vertical_align(p: &mut Parser<'_>, quirky: bool) -> ParseResult<SpecifiedVerticalAlign> {
-    if let Ok(k) = keyword(p, |i| {
-        VerticalAlignKeyword::from_ident(i).or_else(|| {
-            i.eq_ignore_ascii_case("-webkit-baseline-middle")
-                .then_some(VerticalAlignKeyword::Middle)
-        })
-    }) {
+    if let Ok(k) = keyword(p, VerticalAlignKeyword::from_ident) {
         return Ok(SpecifiedVerticalAlign::Keyword(k));
     }
     parse_length_percentage(p, LengthOptions::LENGTH_PERCENTAGE.with_quirks(quirky))

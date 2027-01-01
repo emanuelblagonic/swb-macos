@@ -82,13 +82,7 @@ const DEPARTURES: &[Departure] = &[
         "sizes-auto",
         0,
         r#"["sa-attr500-800.png","sa-block-400.png","sa-fallback-400.png","sa-nowidth-400.png","sa-w100-200.png","sa-w300-400.png","sa-w700-800.png"]"#,
-        "after the first source failed (404), the box of an image without width has no width, and Chromium selects the 100vw source (800w) then; swb keeps the first selection",
-    ),
-    (
-        "sizes-auto",
-        1,
-        r#"["sa-attr500-800.png","sa-block-400.png","sa-fallback-400.png","sa-far-400.png","sa-nowidth-400.png","sa-w100-200.png","sa-w300-400.png","sa-w700-800.png"]"#,
-        "as the first query of this case",
+        "after the first source failed (404), the box of an image without width has no width, and Chromium selects the 100vw source (800w) then; the headless runner paints nothing, so swb selects again at the next layout, which the second query brings",
     ),
     (
         "sizes-auto-resize",

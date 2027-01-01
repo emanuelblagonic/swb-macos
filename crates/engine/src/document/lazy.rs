@@ -39,7 +39,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use swb_dom::NodeId;
+use swb_dom::{NodeId, local_name};
 use swb_layout::{FragmentRef, Point, Rect, Size};
 use swb_text::FontContext;
 
@@ -108,7 +108,7 @@ impl DocumentState {
             && self
                 .dom
                 .element(node)
-                .filter(|e| e.is_html())
+                .filter(|e| e.is_html_named(&local_name!("img")))
                 .and_then(|e| e.attr("loading"))
                 .is_some_and(|v| v.eq_ignore_ascii_case("lazy"))
     }

@@ -111,7 +111,7 @@ makes 500 requests each time, and 20,000 `fetch()` calls whose bodies nobody rea
 
 - The script of a worker in the timeline of its owner (Chromium: `initiatorType` `other`). The
   worker thread loads it; a message to the owner would be new plumbing.
-- `<link rel=preload|prefetch>`, `input type=image` and `object` do not load in swb, so they
+- `<link rel=preload|prefetch>`, `input type=image` (until ADR 0224) and `object` do not load in swb, so they
   have no entries; `modulepreload` is fetched as a module script (`script`, not `other`).
 - The `contentType` of a web font is `font/woff` (Chromium: empty).
 - Resource entries in virtual time are made at the response, not at the end of the body.

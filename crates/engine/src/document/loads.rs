@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use encoding_rs::Encoding;
 use swb_dom::{NodeId, QuirksMode};
-use swb_layout::{FragmentRef, FragmentTree};
+use swb_layout::{FragmentRef, FragmentTree, ReplacedSizes as _};
 use swb_net::{
     Destination, Integrity, NetError, Prepared, Request, Reservation, Response, ResponseKind, Url,
 };
@@ -333,6 +333,7 @@ impl DocumentState {
             // Without a candidate, the image stays as it is (the
             // specification returns early), but it loads nothing more.
             let changed = changed.contains(node);
+            let missing = self.images.missing(node);
             if let Some(image) = selection.image {
                 let url = image.key.clone();
                 if self.images.reselect(node, image, changed) {
@@ -342,9 +343,12 @@ impl DocumentState {
                 }
             } else {
                 self.lazy_cancel(node);
-                if changed && self.images.drop_selected(node) {
-                    self.image_arrived();
+                if changed {
+                    self.images.drop_selected(node);
                 }
+            }
+            if changed && missing != self.images.missing(node) {
+                self.image_arrived();
             }
         }
         self.update_auto_images(only, auto_nodes);

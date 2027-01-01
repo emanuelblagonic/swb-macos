@@ -333,7 +333,7 @@ feature notes of 6c, 9b) has the details and the measurements.
   on Linux (the keyboard changes the selection; macOS has the list); date,
   time, color and range inputs (text fields); file inputs on Linux (a button
   without a file chooser; submitted as an empty file; macOS has the
-  chooser); image buttons show their `alt` text, not the image; a click on
+  chooser); image buttons show their `alt` text, not the image (until ADR 0224); a click on
   an empty line of a text area places the caret on the nearest line with
   text; the legend of a fieldset is laid out inside the border instead of on
   it; `wrap=hard` in text areas; validation other than `required`, and its

@@ -110,19 +110,13 @@ pub(crate) fn after_type_change(
     Ok(())
 }
 
-/// The `width` or `height` content attribute of an image button.
-fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str) -> b::Result<u32> {
-    let image = attribute(cx, this, "type")?.is_some_and(|t| t.eq_ignore_ascii_case("image"));
-    if !image {
+/// The `width` or `height` of an image button; 0 for the other types.
+fn image_button_size(cx: &mut Cx<'_>, this: NodeId, name: &str) -> b::Result<u32> {
+    if !(dom(cx.rt)?.element(this)).is_some_and(swb_dom::ElementData::is_image_button) {
         return Ok(0);
     }
-    b::reflect::get_unsigned_long::<WebState>(
-        cx,
-        this,
-        name,
-        b::reflect::UnsignedLimit::Range(0, u32::MAX),
-        None,
-    )
+    // Whole px below the size, where `img` rounds (measured).
+    super::element::image_size(cx, this, name, f64::floor)
 }
 
 /// `showPicker()` of an `input` or `select`.
@@ -278,11 +272,11 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
 
     /// `width` and `height` apply to `type=image`; the others give 0.
     fn width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
-        image_size(cx, this, "width")
+        image_button_size(cx, this, "width")
     }
 
     fn height(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
-        image_size(cx, this, "height")
+        image_button_size(cx, this, "height")
     }
 
     fn checked(cx: &mut Cx<'_>, this: NodeId) -> b::Result<bool> {

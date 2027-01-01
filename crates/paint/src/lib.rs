@@ -45,6 +45,7 @@ mod ink;
 mod inline_svg;
 mod mask;
 mod media;
+mod missing_image;
 mod path_cost;
 mod raster;
 mod reduce;

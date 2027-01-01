@@ -12,7 +12,23 @@ use swb_text::FontContext;
 
 use crate::box_tree::MAX_GENERATED_TEXT;
 use crate::test_support::{TestControls, body, stylist_for};
-use crate::{LayoutContext, LayoutInput, LayoutMemory, NoReplacedSizes, Size, layout_with};
+use crate::{
+    LayoutContext, LayoutInput, LayoutMemory, MissingImage, NaturalSize, ReplacedSizes, Size,
+    layout_with,
+};
+
+/// Every image failed to load.
+struct NoImages;
+
+impl ReplacedSizes for NoImages {
+    fn natural_size(&self, _node: NodeId) -> Option<NaturalSize> {
+        None
+    }
+
+    fn missing(&self, _node: NodeId) -> Option<MissingImage> {
+        Some(MissingImage::Failed)
+    }
+}
 
 /// A document that is laid out again and again with one memory.
 struct Again {
@@ -68,7 +84,7 @@ impl Again {
             styles: &self.styles,
             viewport: self.viewport,
             scale: self.scale,
-            replaced: &NoReplacedSizes,
+            replaced: &NoImages,
             controls: &TestControls(&self.doc),
             smil: None,
         };
@@ -109,7 +125,7 @@ impl Again {
 }
 
 /// Documents with each kind of box, alone and in the others.
-const BODIES: [&str; 24] = [
+const BODIES: [&str; 25] = [
     "<p>one <b>two</b> three<p>four<br>five <i>six <u>seven</u></i><div><p>eight</div>",
     "<div style='float:left;width:90px'>float</div><p>beside the float</p>\
      <div style='clear:left'>below</div><p>and <span style='float:right'>right</span> more",
@@ -160,6 +176,9 @@ const BODIES: [&str; 24] = [
      <div style='overflow:hidden'><p>beside</div><div style='display:flow-root'><p>too</div>",
     "<fieldset><legend>legend</legend><p>one<div style='display:flex'><p>two</div></fieldset>\
      <details open><summary>s</summary><p>three</details><p>four",
+    "<style>img::before{content:'b'}</style><p>one <img src=x alt='a picture'> <img src=x title=t width=90 \
+     height=40><p><img src=x style='float:left'><input type=image src=x alt=go> \
+     <img src=x style='display:block;width:50%;height:30px'>",
 ];
 
 /// What the documents are laid out in.
@@ -304,6 +323,22 @@ fn the_work_is_that_of_the_change() {
     assert!(float.again > 250 && float.again < full, "{float:?}");
     page.set_style(node, "");
     page.lay_out("no float");
+}
+
+/// The styles that layout makes for missing images stay the same objects (ADR 0224).
+#[test]
+fn missing_images_are_kept() {
+    let images = "<div><img src=x alt='a picture'><img src=x width=50 height=40></div>".repeat(100);
+    let mut again = Again::new(&format!("<p id=p>text</p>{images}<img id=i src=x alt=one>"));
+    // The kept boxes count one each.
+    let p = again.node("p");
+    again.set_style(p, "height:50px");
+    let work = again.lay_out("another height");
+    assert!(work.again < 120 && work.full > 800, "{work:?}");
+    let image = again.node("i");
+    again.doc.set_attr(image, "alt", "two").expect("an element");
+    let work = again.lay_out("another text");
+    assert!(work.again < 120 && work.full > 800, "{work:?}");
 }
 
 #[test]

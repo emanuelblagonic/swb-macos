@@ -148,3 +148,4 @@ number that the original repository gives to one of its own.
 | 0221 | [The breaks of `text-wrap: balance` and `pretty`](0221-balanced-and-pretty-breaks.md) | 2027-01-01 | accepted (amends ADR 0045) |
 | 0222 | [Hyphens at the ends of lines](0222-hyphens-at-line-ends.md) | 2027-01-01 | accepted (amends ADR 0006 and ADR 0221) |
 | 0223 | [Words divided by dictionaries on macOS](0223-words-divided-by-dictionaries.md) | 2027-01-01 | accepted (amends ADR 0222) |
+| 0224 | [Images without a picture, and the pictures of image buttons](0224-images-without-a-picture.md) | 2027-01-01 | accepted (amends ADR 0013, ADR 0190 and ADR 0216) |

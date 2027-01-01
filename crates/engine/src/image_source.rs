@@ -117,7 +117,7 @@ fn svg_source(e: &ElementData) -> Option<Chosen<'_>> {
     (!url.is_empty()).then_some(Chosen { url, density: 1.0 })
 }
 
-/// Selects the image source of each HTML `<img>` element and each SVG `image` element of
+/// Selects the image source of each HTML `<img>` element, image button and SVG `image` element of
 /// `nodes` (other nodes are skipped), in their order: all nodes of the document,
 /// or the images that a change of the DOM inserted or changed. Relative
 /// URLs resolve against `base`; `env` gives the viewport and the device
@@ -139,6 +139,20 @@ pub(crate) fn select_images(
             let chosen = svg_source(image);
             let selection = Selection {
                 image: chosen.and_then(|c| resolve(base, c, Access::of_element(image))),
+                ..Selection::default()
+            };
+            out.push((node, selection));
+            continue;
+        }
+        if let Some(button) = doc.element(node).filter(|e| e.is_image_button()) {
+            let source = button
+                .attr("src")
+                .map(|s| s.trim_matches(is_html_whitespace));
+            let chosen = source
+                .filter(|url| !url.is_empty())
+                .map(|url| Chosen { url, density: 1.0 });
+            let selection = Selection {
+                image: chosen.and_then(|c| resolve(base, c, Access::NO_CORS)),
                 ..Selection::default()
             };
             out.push((node, selection));

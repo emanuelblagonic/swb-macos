@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: images without a picture, and image buttons
+
+- An image that does not load shows an icon, its alternative text or a frame, as in Chrome 159 (ADR 0224). swb had left an empty place. The icon is a drawing of our own.
+- `<input type=image>` loads its picture at last. Old shops and search fields have such buttons, and swb had shown their `alt` text.
+- The rules depend on more than `alt`: on `title`, on which of the sizes are there, on `display`, and on quirks mode. 133 combinations of attributes gave them, twice.
+- Three errors came out only by changes. A script that changed the color of a missing image changed nothing, because its boxes have copies of the style. An image with `contain: size` did not tell that it had failed. And each
+  layout did all missing images again, because the copies were new objects each time: a page with 2,000 of them needed 9 ms for a change of one, now 1.8 ms.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9,077 passed and 7 failed. Five expected what swb did before (they are corrected), one showed a real defect (an image in an
+  inline flex container, corrected too), and one needs a quiet machine and passed alone. The tests of layout, the engine and the automation ran again after the last changes: 3,192 passed, one had the old number of rows of a
+  table and was corrected. The tests of Linux did not run.
+
 ## 2027-01-01: hyphens at the ends of lines, and words divided by dictionaries
 
 - `hyphens: auto` divides words on macOS, in 21 languages (ADR 0223). The system has the dictionaries, and Chrome uses the same ones: in 30 languages all measured words have the same places.

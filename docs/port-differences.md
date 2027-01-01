@@ -108,7 +108,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | e8942e7f | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `color-interpolation`, no `overflow` of patterns |
-| `hyphens: auto`: words divided by the dictionaries of the system, in 21 languages | macOS (`text/src/hyphenation.rs`). Linux has no dictionaries: `auto` acts as `manual` | the one that adds ADR 0223 | 0223 | `hyphenate-limit-chars` and the language of the HTTP header do not act |
+| `hyphens: auto`: words divided by the dictionaries of the system, in 21 languages | macOS (`text/src/hyphenation.rs`). Linux has no dictionaries: `auto` acts as `manual` | eccbc2b2 | 0223 | `hyphenate-limit-chars` and the language of the HTTP header do not act |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
 
 ### DOM and web APIs
@@ -308,6 +308,9 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   `-thickness` and `-skip-ink`, `text-underline-offset` and `text-underline-position` act and are reported, lines have shadows, and a block in an underlined inline element is underlined.
 - `text-align: justify` and `text-align-last: justify` fill lines, and `text-justify` is a property (ADR 0219). Preserved tabs end at tab stops, `tab-size` acts and takes lengths; before, each tab was a box of 12 px.
   `text-wrap: balance` and `pretty` act below and beside floats too, and one word alone on the last line costs as much as in Chrome, so headings break in other places (ADR 0221). A line that ends at a soft hyphen shows the hyphen, and `hyphenate-character` acts (ADR 0222). The smallest content width counts `text-indent`, and of two plans with the same cost the one with the later breaks wins (ADR 0223). White space that fits at the end of a right-aligned or centered line with a forced end counts in its width.
+- An image that does not load shows an icon and its `alt` or `title` text, or a frame, in the boxes that Chrome gives it (ADR 0224); before, it was an empty box. `<input type=image>` loads and shows its picture and has
+  `load` and `error` events; before, it was a button with a text. `align=middle`, `center`, `bottom` and `absbottom` of images have the lines of Chrome, and the keyword `-webkit-baseline-middle` is known.
+  `::before` and `::after` of an `img` have computed styles, and boxes if it failed.
 - `list-style-type` and `counter()` take the names of 50 more styles, `symbols()`, and strings act, and `@counter-style` rules define styles (ADR 0220). Before, strings showed nothing and unknown styles were decimal and
   reported as `decimal`. `CSSCounterStyleRule` is a new global name.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing

@@ -36,6 +36,7 @@ use crate::fragment::BoxFragment;
 use crate::geom::{Edges, Size};
 use crate::inline::ShapedText;
 use crate::intrinsic::ContentSizes;
+use crate::missing::MissingStyles;
 use crate::same::Matcher;
 use crate::svg::ParsedPaths;
 
@@ -376,6 +377,11 @@ impl LayoutMemory {
     /// The path data that the last box tree parsed.
     pub(crate) fn svg_paths(&mut self) -> ParsedPaths {
         std::mem::take(&mut self.tree.svg_paths)
+    }
+
+    /// The styles of the missing images of the box tree before.
+    pub(crate) fn missing_styles(&mut self) -> MissingStyles {
+        std::mem::take(&mut self.tree.missing)
     }
 
     /// Gives the boxes of `tree` that are the same as in the last layout

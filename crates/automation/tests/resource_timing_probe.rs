@@ -62,9 +62,8 @@ const HIDDEN_FRAME: &str = "swb keeps the layout of a frame whose `iframe` is `d
 const FONT_TYPE: &str = "swb gives the content type of a web font (`font/woff`); Chromium gives \
      an empty text for it";
 
-const NOT_LOADED: &str = "swb loads no `input` of type `image`, no `object` and no `link` with \
-     `rel` `prefetch`; it fetches a `modulepreload` as a module script (the \
-     `initiatorType` is `script`, Chromium: `other`)";
+const NOT_LOADED: &str = "swb loads no `object` and no `link` with `rel` `prefetch`; it fetches a \
+     `modulepreload` as a module script (the `initiatorType` is `script`, Chromium: `other`)";
 
 const DEPARTURES: &[Departure] = &[
     (
@@ -122,7 +121,8 @@ const DEPARTURES: &[Departure] = &[
         "elements-other",
         0,
         "",
-        "[\"mp.js|script|resource|200|T|19|19|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok\",\
+        "[\"in.svg|input|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok\",\
+          \"mp.js|script|resource|200|T|19|19|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok\",\
           \"pre.svg|link|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok\",\
           \"pre.txt|link|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok\"]",
         NOT_LOADED,

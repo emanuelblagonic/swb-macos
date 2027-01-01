@@ -39,7 +39,7 @@ logos embed a picture in a mask.
 
 ## Consequences
 
-- Departures: a broken image has no icon (swb has none for `img` either); percentages in an SVG image without a size refer to 100 x 100 and not to the size that it is drawn for (the library `usvg`
+- Departures: a broken image has no icon (it has one since ADR 0224); percentages in an SVG image without a size refer to 100 x 100 and not to the size that it is drawn for (the library `usvg`
   resolves them); a `load` handler in an attribute runs once, where Chrome runs it for each copy of a `use`; `set` and `animate` do not change `href`.
 - `pointer-events: bounding-box` is not known.
 - The interfaces for values (`image.x.baseVal`, `image.href`) are missing, as for the other elements of SVG.

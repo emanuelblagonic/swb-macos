@@ -229,6 +229,15 @@ impl ControlType {
         self.is_text() && !parts
     }
 
+    /// True for the controls that layout does not draw as one: hidden ones, and image
+    /// buttons, which are images (ADR 0224).
+    pub(crate) fn has_no_control_box(self) -> bool {
+        matches!(
+            self,
+            ControlType::Input(InputType::Hidden | InputType::Image)
+        )
+    }
+
     /// True for submit buttons: `input` of type submit or image, and
     /// `<button>` of type submit.
     pub(crate) fn is_submit_button(self) -> bool {

@@ -62,6 +62,7 @@ mod media;
 mod memory;
 #[cfg(test)]
 mod memory_tests;
+mod missing;
 mod paint_restyle;
 mod positioned;
 mod replaced;
@@ -112,6 +113,7 @@ pub use media::{
     timeline_fraction, volume_fraction, volume_slider,
 };
 pub use memory::LayoutMemory;
+pub use missing::{FRAME_COLOR as MISSING_FRAME_COLOR, MissingImage};
 pub use paint_restyle::Unsupported;
 pub use positioned::{
     Ancestry, GroupTransform, Placeholder, StickyCache, StickyConstraints, clip_property_area,
@@ -153,6 +155,12 @@ pub trait ReplacedSizes {
     /// The default has none.
     fn shows_video_frame(&self, _node: NodeId) -> bool {
         false
+    }
+
+    /// Why the image element `node` has no picture; `None` if it has one or still loads it.
+    /// The default knows no such images.
+    fn missing(&self, _node: NodeId) -> Option<MissingImage> {
+        None
     }
 }
 
@@ -370,7 +378,12 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         reached: std::cell::RefCell::default(),
         natural_uses: std::cell::RefCell::default(),
     };
-    let mut boxes = box_tree::build_boxes(&build, ctx.memory.last_id(), ctx.memory.svg_paths());
+    let mut boxes = box_tree::build_boxes(
+        &build,
+        ctx.memory.last_id(),
+        ctx.memory.svg_paths(),
+        ctx.memory.missing_styles(),
+    );
     ctx.memory.adopt(&mut boxes);
     let icb = ContainingBlock {
         width: input.viewport.width,

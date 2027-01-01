@@ -36,7 +36,7 @@ use crate::mask::{self, MaskBoxes, MaskLayer};
 use crate::resize_handle::resize_handle;
 use crate::rope::ItemRope;
 use crate::scroll_indicator::element_scroll_indicators;
-use crate::{background, box_shadow, control, control_parts, corner_shape, media};
+use crate::{background, box_shadow, control, control_parts, corner_shape, media, missing_image};
 
 mod background_layers;
 mod columns;
@@ -907,6 +907,8 @@ impl Builder<'_> {
             | BoxContent::Media(_)
             | BoxContent::Svg(_)
             | BoxContent::Frame(_)
+            | BoxContent::MissingIcon
+            | BoxContent::MissingOutline
             | BoxContent::Placeholder(_) => {}
         }
         columns::position_in_box(&mut areas, b, border_rect);
@@ -965,6 +967,13 @@ impl Builder<'_> {
                 }
             }
             BoxContent::Media(m) => self.media_content(b, origin, m, content),
+            BoxContent::MissingIcon => {
+                self.list
+                    .extend(missing_image::icon(content, &Matrix::IDENTITY));
+            }
+            BoxContent::MissingOutline => {
+                (self.list).extend(missing_image::outline(content, self.scale));
+            }
             BoxContent::Svg(svg) => {
                 crate::inline_svg::paint(&mut self.list, svg, style, content, self.scale);
             }
@@ -1560,7 +1569,8 @@ pub(crate) fn layer_value<T>(list: &[T], i: usize) -> Option<&T> {
 
 /// True if the decorations of the ancestors go on in the content of `b`.
 fn passes_decorations(b: &BoxFragment) -> bool {
-    b.is_inline || is_block_container_for_text(&b.style)
+    // The text of a missing image is in a box of its own, but inline (ADR 0224).
+    b.is_inline || b.style.display == Display::Inline || is_block_container_for_text(&b.style)
 }
 
 /// True for block containers whose text inherits their decorations

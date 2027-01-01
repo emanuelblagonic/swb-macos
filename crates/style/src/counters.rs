@@ -277,6 +277,17 @@ impl Pass<'_> {
         let Some(display) = map.pseudo(node, kind).map(|s| s.display) else {
             return;
         };
+        let element = self.doc.element(node);
+        if element.is_some_and(|e| e.is_html_named(&local_name!("img"))) {
+            // It has a box only while the picture is missing, which styles do not know. So it
+            // changes no counter and no level of quotes (ADR 0224).
+            if let Some(style) = map.pseudo_mut(node, kind) {
+                let quotes = self.counters.quotes;
+                self.counters.resolve_content(style);
+                self.counters.quotes = quotes;
+            }
+            return;
+        }
         if display == Display::ListItem {
             // A pseudo-element list item takes a number in its list, as in
             // Chromium (layout does not draw markers of pseudo-elements).

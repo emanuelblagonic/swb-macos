@@ -380,7 +380,8 @@ fn pseudo_elements() {
         .pseudo(node(&doc, "flex"), PseudoKind::Before)
         .expect("::before");
     assert_eq!(flex_before.display, Display::Block, "blockified flex item");
-    assert!(map.pseudo(node(&doc, "img"), PseudoKind::Before).is_none());
+    // Layout shows it if the image has no picture (ADR 0224).
+    assert!(map.pseudo(node(&doc, "img"), PseudoKind::Before).is_some());
 }
 
 #[test]
@@ -930,7 +931,7 @@ fn replaced_elements_and_edge_cases() {
     assert_eq!(get(&doc, &map, "canvas").width, Size::Auto);
     assert_eq!(
         get(&doc, &map, "mid").vertical_align,
-        VerticalAlign::Keyword(VerticalAlignKeyword::Middle)
+        VerticalAlign::Keyword(VerticalAlignKeyword::BaselineMiddle)
     );
     assert_eq!(get(&doc, &map, "t").border_top_color, Color::CurrentColor);
     let q = get(&doc, &map, "q");

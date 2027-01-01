@@ -23,7 +23,7 @@
 //! | 1. CSS nesting | met with departures: step 1 (ADR 0074); `css_nesting.rs`, `css-nesting.json` (216 cases); 5 departure entries (6 rows), none about nesting itself; four hostile cases |
 //! | 2. The scroll that moves pixels | met, exact: step 2 (ADR 0075); `scroll_oracle.rs`, `paint/src/damage/scroll/tests.rs`; every frame after a scroll equals a full raster byte for byte (the oracle has no tolerance: a guard of this file); two hostile cases |
 //! | 3. The Web Animations API | met with departures: steps 3a and 3b (ADR 0076); `script_animations.rs`, `web-animations.json` (7 cases, 95 rows); 5 departure entries, one of them (the composite order of a CSS animation that the next style change creates) a decision for the owner's review; ten hostile cases |
-//! | 4. `aspect-ratio` on controls | met with departures: step 4 (ADR 0077 section 1); `aspect_ratio_controls.rs`, `aspect-ratio-controls.json` (551 cases); 43 departure rows; three hostile cases |
+//! | 4. `aspect-ratio` on controls | met with departures: step 4 (ADR 0077 section 1); `aspect_ratio_controls.rs`, `aspect-ratio-controls.json` (551 cases); 39 departure rows; three hostile cases |
 //! | 5. The small properties and the rare records | met with departures: step 5 (ADR 0077 sections 2 to 8); `css_second_set_small.rs`, `css-second-set-small.json` (115 cases); 13 departure rows (8 of `js` answers, 5 of other rows; 30 before ADR 0208); five hostile cases |
 //! | 6. `border-image` | met with departures: step 6 (ADR 0077 section 10); `border_image.rs`, `border-image.json` (145 cases); 34 departure rows (30 of `js` answers, 4 of other rows); five hostile cases |
 //! | 7. 3D transforms | met with departures: step 7 (ADR 0077 section 11); `transforms_3d.rs`, `transforms-3d.json` (38 cases); 4 departure rows (1 of `js` answers, 3 of pixels); five hostile cases |
@@ -375,8 +375,8 @@ mod item4_aspect_ratio {
     //! The tool run: step 4. Hostile: `aspect_ratio.py`, 3 cases: extreme values, 10,000 buttons
     //! in a wrapping flex container, grids nested 50 deep: at most 1 s and 229 MiB.
     //!
-    //! Departures: the 43 rows of `DEPARTURES` and `FIELDS` of `aspect_ratio_controls.rs` (61 before this port,
-    //! where a slider has its own size and boxes with a ratio have a least width; on macOS 18, because the fields
+    //! Departures: the 39 rows of `DEPARTURES` and `FIELDS` of `aspect_ratio_controls.rs` (61 before this port,
+    //! where a slider has its own size and boxes with a ratio have a least width; on macOS 14, because the fields
     //! have the sizes of Chrome): the intrinsic sizes of `color` and `date` fields and of list boxes, `file`
     //! inputs as buttons, ratios of 1e-9, baselines of clipped inline controls,
     //! `1fr 2fr` columns with ratio items. Backlog line: "Layout, `aspect-ratio` (M28 step 4, ADR
@@ -1277,8 +1277,8 @@ mod guards {
             (super::NESTING, "DEPARTURES", 5),
             // Item 3: 4 entries; `getTiming()` reads the new style since ADR 0211.
             (super::ANIMATIONS, "DEPARTURES", 4),
-            // Item 4: 18 + 25 = 43 rows (none in place of the 25 on macOS).
-            (super::ASPECT, "DEPARTURES", 18),
+            // Item 4: 14 + 25 = 39 rows (none in place of the 25 on macOS).
+            (super::ASPECT, "DEPARTURES", 14),
             (super::ASPECT, "FIELDS", 25),
             // Item 5: 8 + 5 = 13 rows (`paint-order` on SVG since ADR 0213, on lines since ADR 0218,
             // justified text since ADR 0219).

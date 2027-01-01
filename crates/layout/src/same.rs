@@ -91,6 +91,7 @@ impl Matcher {
             last_id: _,
             text_cut: _,
             svg_paths: _,
+            missing: _,
             svg_effects: _,
         } = new;
         match (root, &old.root) {
@@ -533,11 +534,11 @@ fn same_replaced(
         natural,
         media,
         svg,
-        frame,
+        kind,
     } = new;
     let same = *node == old.node
         && *media == old.media
-        && *frame == old.frame
+        && *kind == old.kind
         && match (svg, &old.svg) {
             (None, None) => true,
             (Some(new), Some(old)) => Arc::ptr_eq(new, old) || new.same(old, clips),

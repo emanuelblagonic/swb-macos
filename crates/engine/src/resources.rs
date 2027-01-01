@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use encoding_rs::Encoding;
 use swb_css::MediaQueryList;
 use swb_dom::NodeId;
-use swb_layout::NaturalSize;
+use swb_layout::{MissingImage, NaturalSize};
 use swb_net::{ByteBudget, NetError, Origin, RequestId, Reservation, Response, ResponseKind, Url};
 use swb_paint::{
     CountBudget, DecodedImage, ImageError, ImageRef, ImageSizes, ImageSource, RasterCache,
@@ -1066,11 +1066,10 @@ impl Images {
         unknown
     }
 
-    /// The element `node` has no source any more: it shows nothing. True if that changes
-    /// something.
-    pub(crate) fn drop_selected(&mut self, node: NodeId) -> bool {
+    /// The element `node` has no source any more: it has no picture.
+    pub(crate) fn drop_selected(&mut self, node: NodeId) {
         self.pending.remove(&node);
-        self.by_node.remove(&node).is_some()
+        self.by_node.remove(&node);
     }
 
     /// Forgets the image URLs that are `Loading` but not in `in_flight`
@@ -1582,6 +1581,18 @@ impl swb_layout::ReplacedSizes for Images {
 
     fn shows_video_frame(&self, node: NodeId) -> bool {
         self.shows_frame(node)
+    }
+
+    fn missing(&self, node: NodeId) -> Option<MissingImage> {
+        // A new source loads, or the source waits for the width of the element.
+        if self.pending.contains_key(&node) {
+            return None;
+        }
+        match self.by_node.get(&node) {
+            Some(image) => matches!(self.by_url.get(&image.key), Some(ImageState::Failed))
+                .then_some(MissingImage::Failed),
+            None => (!self.auto_set.contains(&node)).then_some(MissingImage::NoSource),
+        }
     }
 }
 

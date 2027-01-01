@@ -77,11 +77,13 @@ hr[color], hr[noshade] { border-style: solid; }
 embed[align=left i], iframe[align=left i], img[align=left i],
 input[type=image i][align=left i], object[align=left i] {
   float: left;
+  vertical-align: top;
 }
 
 embed[align=right i], iframe[align=right i], img[align=right i],
 input[type=image i][align=right i], object[align=right i] {
   float: right;
+  vertical-align: top;
 }
 
 embed[align=top i], iframe[align=top i], img[align=top i],
@@ -106,20 +108,20 @@ input[type=image i][align=abscenter i], object[align=abscenter i] {
   vertical-align: middle;
 }
 
-/* Chromium: `middle` aligns the middle with the baseline, `center` is
-   `vertical-align: middle` (the specification asks for the former for
-   both; swb draws both as `middle`). */
+/* The middle of the image on the baseline. */
 embed[align=middle i], iframe[align=middle i], img[align=middle i],
-input[type=image i][align=middle i], object[align=middle i] {
-  vertical-align: -webkit-baseline-middle;
-}
-
+input[type=image i][align=middle i], object[align=middle i],
 embed[align=center i], iframe[align=center i], img[align=center i],
 input[type=image i][align=center i], object[align=center i] {
-  vertical-align: middle;
+  vertical-align: -webkit-baseline-middle;
 }
 
 embed[align=bottom i], iframe[align=bottom i], img[align=bottom i],
 input[type=image i][align=bottom i], object[align=bottom i] {
+  vertical-align: baseline;
+}
+
+embed[align=absbottom i], iframe[align=absbottom i], img[align=absbottom i],
+input[type=image i][align=absbottom i], object[align=absbottom i] {
   vertical-align: bottom;
 }

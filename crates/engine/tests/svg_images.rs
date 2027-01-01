@@ -129,9 +129,10 @@ fn broken_svg_images_are_broken() {
         .filter(|b| b.tag == "img")
         .map(|b| b.rect.map(|r| (r.width, r.height)))
         .collect();
+    // 16x16: the icon of an image without a picture (ADR 0224).
     assert_eq!(
         sizes,
-        [Some((0.0, 0.0)), Some((0.0, 0.0)), Some((30.0, 10.0))]
+        [Some((16.0, 16.0)), Some((16.0, 16.0)), Some((30.0, 10.0))]
     );
 }
 

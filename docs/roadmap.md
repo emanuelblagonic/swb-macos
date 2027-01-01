@@ -1033,8 +1033,7 @@ findings to the area where they belong.
   follows the ratio in both axes, Chromium keeps its intrinsic width of 303
   px; list boxes (`multiple`, `size`)
   have another intrinsic width (12.91 px); a `select`'s height ignores
-  `line-height` in Chromium (19 px, swb 22 px); `input type=image` without an
-  image has another alt width and baseline; the baseline of an inline control
+  `line-height` in Chromium (19 px, swb 22 px); the baseline of an inline control
   that is smaller than its line (`max-height: 10px`) is 5 px higher in
   Chromium.
 - Quirks mode `nowrap`: `<td nowrap width=40>` wraps in swb (the fixed width
@@ -2100,13 +2099,11 @@ findings to the area where they belong.
 
 #### Images and decoders
 
-- A failed `img` with `alt`: Chromium lays it out as an inline box with
-  the alt text (91.5 x 18 for a short text), and a failed image with
-  `width` and `height` attributes but no CSS size has no size from them;
-  swb gives a box of 0 x 0 or of the attribute size. It shows wherever an
-  image does not load: on the BBC fixture at widths other than 1280 CSS
-  px, 137 of 138 image boxes differ and the page is 2256 px higher in swb
-  (`tools/probes/zoom-images.json`, the `missing-*` cases). (M24 step 1c)
+- A failed `img` with `alt` has the boxes of Chromium since ADR 0224, with these departures: the second
+  `load` event of an image button, a percentage as the only length in quirks mode, a failed `object` (Chromium:
+  300 x 150), an image button with `display: inline`, baselines with `contain: size`, and `text-indent` before an
+  icon alone. Background images of `img::before` load also while the `img` has its picture, and its counters never
+  count. The `missing-*` cases of `tools/probes/zoom-images.json` were not run again (no `uv` on the Mac). (M24 step 1c)
 - AVIF: a page in a window decodes its images on other threads (ADR 0188).
   The cap of 16 Mi pixels (ADR 0055 section 4; up to 3.7 s at the cap) could
   go up to `MAX_PIXELS` there; a run without a window decodes on the page
@@ -2357,7 +2354,7 @@ findings to the area where they belong.
   `background-image: var(--picture)` with a `data:` URL of some megabytes on many elements).
 - SVG images with text (ADR 0217): their animations do not run (Chromium plays them: the "typing"
   headers of READMEs); `opacity` on the root element acts on its background too.
-- `image` elements (ADR 0216): a broken one has no icon; a `load` handler in an attribute runs once
+- `image` elements (ADR 0216): a `load` handler in an attribute runs once
   and not for each copy of a `use`; `set` and `animate` do not change `href`.
 - `pointer-events: bounding-box` is not known.
 - Inline SVG content (ADR 0213): the departures of the ADR; `foreignObject`; the
@@ -3502,8 +3499,7 @@ findings to the area where they belong.
   controls of their own, ADR 0195)
 - Forms: list boxes (`<select multiple>` or `size` > 1 look like drop-downs)
   and the popup list of a select (the keyboard changes the selection); date,
-  time, color, range and file inputs (text fields or a button); image
-  buttons show their `alt` text; the legend of a fieldset sits inside the
+  time, color, range and file inputs (text fields or a button); the legend of a fieldset sits inside the
   border; `wrap=hard`; IME composition events in text controls (M27 step 6: the control gets the
   result only); middle-click paste into a field;
   mouse-wheel scrolling of a text area; ArrowUp/Down in a text area move by
@@ -4160,7 +4156,7 @@ findings to the area where they belong.
   resampling), `text-overflow: ellipsis` in the commit message column, glyph
   edges. (M10 feature 8) Resource Timing (M25 step 3b, ADR 0066): the script of a
   worker has no entry in the timeline of its owner, `link` with `rel`
-  `prefetch`, `input type=image` and `object` do not load (so
+  `prefetch` and `object` do not load (so
   they have no entries), `modulepreload` has `initiatorType` `script`
   (Chromium: `other`), the entries of virtual time are made at the response,
   and the connection phases are at `fetchStart`. `plog.py moments` request

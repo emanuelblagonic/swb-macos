@@ -32,7 +32,7 @@ impl FormControls for LayoutControls<'_> {
     fn is_control(&self, node: NodeId) -> bool {
         self.forms
             .control_type(node)
-            .is_some_and(|t| t != ControlType::Input(InputType::Hidden))
+            .is_some_and(|t| !t.has_no_control_box())
             || bars::is_bar(self.doc, node)
     }
 
@@ -51,6 +51,9 @@ impl Forms {
         focus: Option<NodeId>,
     ) -> Option<Control> {
         let state = self.get(node)?;
+        if state.ty.has_no_control_box() {
+            return None;
+        }
         let e = doc.element(node)?;
         let mut control = Control {
             kind: ControlKind::Button,
@@ -69,7 +72,6 @@ impl Forms {
             button: String::new(),
         };
         match state.ty {
-            ControlType::Input(InputType::Hidden) => return None,
             ControlType::Input(InputType::Checkbox) => control.kind = ControlKind::Checkbox,
             ControlType::Input(InputType::Radio) => control.kind = ControlKind::Radio,
             ControlType::Input(InputType::Range) if bars::ON => {
@@ -170,10 +172,6 @@ fn button_label(e: &ElementData, state: &ControlState, ty: InputType) -> String 
     let label = match ty {
         InputType::Submit => e.attr("value").unwrap_or("Submit"),
         InputType::Reset => e.attr("value").unwrap_or("Reset"),
-        InputType::Image => e
-            .attr("alt")
-            .or_else(|| e.attr("value"))
-            .unwrap_or("Submit"),
         InputType::File => match &*state.files {
             [] if e.has_attr("multiple") => "Choose Files",
             [] => "Choose File",

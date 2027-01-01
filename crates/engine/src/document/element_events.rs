@@ -34,7 +34,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use swb_dom::NodeId;
+use swb_dom::{ElementData, NodeId};
 use swb_web::ImageInfo;
 
 use super::DocumentState;
@@ -143,7 +143,8 @@ impl DocumentState {
             element.svg_href().is_some()
         } else {
             element.attr("src").is_some()
-                || element.attr("srcset").is_some_and(|v| !v.trim().is_empty())
+                || !element.is_image_button()
+                    && (element.attr("srcset")).is_some_and(|v| !v.trim().is_empty())
         };
         if !has_source {
             self.element_events.watches.remove(&node);
@@ -228,6 +229,17 @@ impl DocumentState {
                 }
             }
         }
+    }
+
+    /// The type of the `input` element `node` changed: if it is not an image button, its
+    /// request ends without an event.
+    pub(super) fn forget_image_button(&mut self, node: NodeId) {
+        let image = |e: &ElementData| e.is_image_button();
+        if self.dom.element(node).is_some_and(image) {
+            return;
+        }
+        self.element_events.watches.remove(&node);
+        self.images.drop_selected(node);
     }
 
     /// Makes room for one more watch: drops the watches that ended for

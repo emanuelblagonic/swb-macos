@@ -403,6 +403,10 @@ pub enum BoxContent {
     /// content box (ADR 0031 section 4). The engine finds the frame by the
     /// element.
     Frame(NodeId),
+    /// The icon of an image that failed to load, painted into the content box.
+    MissingIcon,
+    /// The outline of an image that has a size and no source, inside the edge of the content box.
+    MissingOutline,
 }
 
 /// What a table paints besides its children.

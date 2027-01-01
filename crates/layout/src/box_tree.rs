@@ -44,6 +44,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::control::FormControls;
 use crate::media::Media;
+use crate::missing::{MissingImage, MissingStyles};
 use crate::replaced::{Natural, NaturalUse};
 use crate::source_map::{CharSource, SourceMap};
 use crate::svg::{ParsedPaths, SvgBudget, SvgContent};
@@ -172,8 +173,20 @@ pub(crate) struct Replaced {
     pub(crate) media: Option<Media>,
     /// The content of an inline `<svg>` element.
     pub(crate) svg: Option<Arc<SvgContent>>,
-    /// True for an `<iframe>`: its content box shows the frame's document.
-    pub(crate) frame: bool,
+    pub(crate) kind: ReplacedKind,
+}
+
+/// What the content box of a replaced box shows that is no media element and no inline SVG.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReplacedKind {
+    /// The picture of its element, if it is loaded.
+    Picture,
+    /// The document of the frame of an `<iframe>`.
+    Frame,
+    /// The icon of an image that failed to load (`missing.rs`).
+    MissingIcon,
+    /// The outline of an image that has a size and no source (`missing.rs`).
+    Outline,
 }
 
 /// A list item marker.
@@ -360,6 +373,12 @@ pub(crate) struct BuildContext<'a> {
 }
 
 impl BuildContext<'_> {
+    /// Notes that the boxes of the image element `node` depend on whether it has a picture.
+    pub(crate) fn note_image_state(&self, node: NodeId) {
+        let used = NaturalUse::of_state(node, self.replaced);
+        self.natural_uses.borrow_mut().push(used);
+    }
+
     /// The natural sizes for the `image` elements of inline SVG.
     fn svg_images(&self) -> crate::svg::ImageSizes<'_> {
         crate::svg::ImageSizes {
@@ -429,6 +448,8 @@ pub(crate) struct BuildState {
     svg: SvgBudget,
     /// The styles of the boxes that refer to a clip path or a mask.
     effects: Vec<Arc<ComputedStyle>>,
+    /// The styles of the boxes of missing images.
+    pub(crate) missing: MissingStyles,
 }
 
 impl BuildState {
@@ -507,20 +528,24 @@ pub(crate) struct BoxTree {
     pub(crate) text_cut: bool,
     /// The path data of inline SVG, for the next box tree.
     pub(crate) svg_paths: ParsedPaths,
+    /// The styles of the missing images, for the next box tree.
+    pub(crate) missing: MissingStyles,
     /// The clip paths and masks that the boxes refer to.
     pub(crate) svg_effects: crate::svg::BoxEffects,
 }
 
 /// Builds the box of the root element and the boxes of the top layer (one
 /// numbering of boxes for both). The numbers start after `last_id`;
-/// `svg_paths` are those of the box tree before.
+/// `svg_paths` and `missing` are those of the box tree before.
 pub(crate) fn build_boxes(
     ctx: &BuildContext<'_>,
     last_id: usize,
     svg_paths: ParsedPaths,
+    missing: MissingStyles,
 ) -> BoxTree {
     let mut state = BuildState {
         last_id,
+        missing: missing.next(),
         svg: SvgBudget::new(svg_paths),
         ..BuildState::default()
     };
@@ -547,6 +572,7 @@ pub(crate) fn build_boxes(
         last_id: state.last_id,
         text_cut: state.generated_cut,
         svg_paths: state.svg.into_paths(),
+        missing: state.missing,
     }
 }
 
@@ -635,6 +661,9 @@ pub(crate) fn build_independent(
     base: BoxBase,
     state: &mut BuildState,
 ) -> IndependentBox {
+    if let Some(look) = crate::missing::look(ctx, &base) {
+        return crate::missing::build(ctx, &base, look, state);
+    }
     let element = base.element();
     if let Some(replaced) = element.and_then(|node| replaced(ctx, node, &base.style, state)) {
         return IndependentBox {
@@ -706,7 +735,7 @@ fn replaced(
             natural: Natural::fixed(natural_size),
             media: None,
             svg: Some(Arc::new(content)),
-            frame: false,
+            kind: ReplacedKind::Picture,
         });
     }
     if element.is_html_named(&local_name!("iframe")) {
@@ -724,7 +753,7 @@ fn replaced(
             ),
             media: None,
             svg: None,
-            frame: true,
+            kind: ReplacedKind::Frame,
         });
     }
     if element.is_html_named(&local_name!("canvas")) {
@@ -744,10 +773,10 @@ fn replaced(
             natural: Natural::fixed(natural_size),
             media: None,
             svg: None,
-            frame: false,
+            kind: ReplacedKind::Picture,
         });
     }
-    let media = if element.is_html_named(&local_name!("img")) {
+    let media = if crate::missing::is_image(element) {
         None
     } else {
         let media = Media::of(ctx.doc, node)?;
@@ -757,6 +786,9 @@ fn replaced(
         })
     };
     let natural = if style.contain.size || style.container_type == ContainerType::Size {
+        if media.is_none() {
+            ctx.note_image_state(node);
+        }
         Natural::fixed(contained_natural_size(style))
     } else {
         // A video without a loaded poster, and audio, have no natural size.
@@ -770,7 +802,10 @@ fn replaced(
         natural,
         media,
         svg: None,
-        frame: false,
+        kind: match ctx.replaced.missing(node) {
+            Some(MissingImage::NoSource) if media.is_none() => ReplacedKind::Outline,
+            _ => ReplacedKind::Picture,
+        },
     })
 }
 
@@ -1092,7 +1127,13 @@ impl ContainerBuilder {
         self.inline.push_generated(element, style, text);
     }
 
-    fn push_pseudo(
+    /// Adds a float.
+    pub(crate) fn push_float(&mut self, float: IndependentBox) {
+        self.inline.push(RawItem::Float(float));
+    }
+
+    /// Adds the box of the pseudo-element `kind` of `node`, if it has one.
+    pub(crate) fn push_pseudo(
         &mut self,
         ctx: &BuildContext<'_>,
         node: NodeId,
@@ -1307,7 +1348,7 @@ impl ContainerBuilder {
     }
 
     /// Adds a block-level box, splitting open inline boxes around it.
-    fn push_block(&mut self, block: BlockLevelBox, state: &mut BuildState) {
+    pub(crate) fn push_block(&mut self, block: BlockLevelBox, state: &mut BuildState) {
         let open = self.open_inline_boxes.clone();
         for _ in &open {
             self.inline.push(RawItem::EndBox { split: true });

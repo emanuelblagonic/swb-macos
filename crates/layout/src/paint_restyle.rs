@@ -171,6 +171,14 @@ impl<'a> Refresh<'a> {
             .find(|pair| pair.pseudo == pseudo && (special || Arc::ptr_eq(&pair.old, style)))
     }
 
+    /// True if `node` is an image element whose own style changed.
+    fn is_restyled_image(&self, node: Option<NodeId>) -> bool {
+        node.is_some_and(|node| {
+            self.pairs_of(node).any(|pair| pair.pseudo.is_none())
+                && (self.doc.element(node)).is_some_and(crate::missing::is_image)
+        })
+    }
+
     /// The pair of an element (`node` is one) or pseudo-element of the
     /// owner of a text fragment (or of a shape of inline SVG) that holds
     /// `style`. The owner of a text node is its flat parent element.
@@ -197,7 +205,12 @@ impl<'a> Refresh<'a> {
         let mut inherited = false;
         // Whether a row got or lost a background: the cells hold them.
         let mut row_background = None;
-        let new = match self.pair_of_box(b.node, b.pseudo, old) {
+        let pair = self.pair_of_box(b.node, b.pseudo, old);
+        if pair.is_none() && b.pseudo.is_none() && self.is_restyled_image(b.node) {
+            // The boxes of a missing image have modified copies of its style.
+            return Err(Unsupported("the style of a missing image changed"));
+        }
+        let new = match pair {
             Some(pair) => {
                 own_geometry = pair.delta.geometry;
                 inherited = pair.delta.inherited;

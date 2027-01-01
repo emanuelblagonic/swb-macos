@@ -51,15 +51,7 @@ fn changes_of_the_source() {
         include_str!("data/image-source-changes.html"),
         include_str!("data/image-source-changes.js"),
         include_str!("data/image-source-changes.txt"),
-        // A broken image has neither an icon nor its alternative text.
-        &[
-            ("first broken", "16x16", "0x0"),
-            ("then broken", "16x16", "0x0"),
-            ("after relayout", "16x16", "0x0"),
-            ("first broken png", "16x16", "0x0"),
-            ("alt", "true", "false"),
-            ("srcset broken", "16x16", "0x0"),
-        ],
+        &[],
     );
 }
 

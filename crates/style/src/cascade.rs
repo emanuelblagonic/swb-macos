@@ -1505,66 +1505,67 @@ impl<'a> Styler<'a> {
             || scoped
                 .iter()
                 .any(|m| self.cx.scoped_rule(m).is_some_and(|r| r.sets_content));
-        let pseudo = if content_possible
-            && (!matched.is_empty() || !scoped.is_empty() || boxed || always)
-        {
-            let rules = MatchedRules {
-                document: &matched,
-                scoped: &scoped,
-                own,
-            };
-            // These pseudo-elements have animations
-            // (ADR 0044 section 6); the style of a query (`always`)
-            // only reads them.
-            let owner = matches!(
-                kind,
-                PseudoKind::Before | PseudoKind::After | PseudoKind::Marker | PseudoKind::Backdrop
-            )
-            .then_some(AnimationOwner {
-                node: el.node_id(),
-                pseudo: Some(kind),
-            });
-            let saved = self.animations;
-            if always && let Some((cell, _)) = saved {
-                self.animations = Some((cell, false));
-            }
-            let fixup = if boxed {
-                animated::Fixup::None
-            } else {
-                animated::Fixup::Box {
-                    parent: pseudo_layout_parent,
-                    top_layer: (kind == PseudoKind::Backdrop).then_some(false),
+        let pseudo =
+            if content_possible && (!matched.is_empty() || !scoped.is_empty() || boxed || always) {
+                let rules = MatchedRules {
+                    document: &matched,
+                    scoped: &scoped,
+                    own,
+                };
+                // These pseudo-elements have animations
+                // (ADR 0044 section 6); the style of a query (`always`)
+                // only reads them. Those of an image have none, also if it is missing
+                // (measured in Chrome 159).
+                let image = el.data().is_html_named(&swb_dom::local_name!("img"));
+                let animates = match kind {
+                    PseudoKind::Before | PseudoKind::After => !image,
+                    _ => matches!(kind, PseudoKind::Marker | PseudoKind::Backdrop),
+                };
+                let owner = animates.then_some(AnimationOwner {
+                    node: el.node_id(),
+                    pseudo: Some(kind),
+                });
+                let saved = self.animations;
+                if always && let Some((cell, _)) = saved {
+                    self.animations = Some((cell, false));
                 }
+                let fixup = if boxed {
+                    animated::Fixup::None
+                } else {
+                    animated::Fixup::Box {
+                        parent: pseudo_layout_parent,
+                        top_layer: (kind == PseudoKind::Backdrop).then_some(false),
+                    }
+                };
+                let mut pseudo = self.cascade_with_units(
+                    &rules,
+                    ExtraDeclarations::default(),
+                    style,
+                    Some(el.data()),
+                    false,
+                    owner.map(|o| (o, fixup)),
+                );
+                self.animations = saved;
+                if boxed {
+                    // The only fixup that they need: a border without a style has no width.
+                    fix_border_widths(&mut pseudo);
+                }
+                // Also the backdrop of an element outside the top layer, for
+                // `getComputedStyle` (measured: `position: absolute` and
+                // `display: block`, case `backdrop-popover`).
+                if kind == PseudoKind::Backdrop {
+                    top_layer_fixup(&mut pseudo, false);
+                }
+                if field_part {
+                    // Layout places these boxes itself (ADR 0195).
+                    fix_border_widths(&mut pseudo);
+                } else if !boxed {
+                    apply_fixups(&mut pseudo, false, pseudo_layout_parent);
+                }
+                Some(pseudo)
+            } else {
+                None
             };
-            let mut pseudo = self.cascade_with_units(
-                &rules,
-                ExtraDeclarations::default(),
-                style,
-                Some(el.data()),
-                false,
-                owner.map(|o| (o, fixup)),
-            );
-            self.animations = saved;
-            if boxed {
-                // The only fixup that they need: a border without a style has no width.
-                fix_border_widths(&mut pseudo);
-            }
-            // Also the backdrop of an element outside the top layer, for
-            // `getComputedStyle` (measured: `position: absolute` and
-            // `display: block`, case `backdrop-popover`).
-            if kind == PseudoKind::Backdrop {
-                top_layer_fixup(&mut pseudo, false);
-            }
-            if field_part {
-                // Layout places these boxes itself (ADR 0195).
-                fix_border_widths(&mut pseudo);
-            } else if !boxed {
-                apply_fixups(&mut pseudo, false, pseudo_layout_parent);
-            }
-            Some(pseudo)
-        } else {
-            None
-        };
         self.matched = matched;
         self.scoped_matched = scoped;
         pseudo

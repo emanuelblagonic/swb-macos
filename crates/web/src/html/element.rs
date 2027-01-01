@@ -354,13 +354,21 @@ const MAX_RENDERED_IMAGE_SIZE: f64 = 33_554_428.0;
 /// content box of a rendered image in whole px (a layout flush), at most
 /// Chromium's limit. Without a box: the content attribute if it is a number, else
 /// the natural size (measured; scripts size a canvas for a `new Image()` with it).
-fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b::Result<u32> {
+///
+/// `whole` makes a whole number of the rendered size.
+pub(super) fn image_size(
+    cx: &mut Cx<'_>,
+    this: NodeId,
+    name: &str,
+    whole: fn(f64) -> f64,
+) -> b::Result<u32> {
+    let horizontal = name == "width";
     let size = crate::state::engine_laid_out(cx.rt)?.content_size(this);
     cx.rt.check_time()?;
     if let Some((width, height)) = size {
         let value = if horizontal { width } else { height };
         // `as` saturates.
-        return Ok((value + 0.5).floor().min(MAX_RENDERED_IMAGE_SIZE) as u32);
+        return Ok(whole(value).min(MAX_RENDERED_IMAGE_SIZE) as u32);
     }
     let given = attribute(cx, this, name)?.and_then(|text| swb_dom::parse_non_negative_u32(&text));
     if let Some(value) = given {
@@ -376,11 +384,11 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b:
 
 impl g::html_image_element::HTMLImageElementImpl for WebState {
     fn width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
-        image_size(cx, this, "width", true)
+        image_size(cx, this, "width", |width| (width + 0.5).floor())
     }
 
     fn height(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
-        image_size(cx, this, "height", false)
+        image_size(cx, this, "height", |height| (height + 0.5).floor())
     }
 
     fn x(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {

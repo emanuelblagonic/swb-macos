@@ -1661,6 +1661,7 @@ fn baseline_shift(
             VerticalAlignKeyword::TextTop => above - parent.metrics.ascent,
             VerticalAlignKeyword::TextBottom => parent.metrics.descent - (height - above),
             VerticalAlignKeyword::Middle => above - height / 2.0 - parent.metrics.x_height / 2.0,
+            VerticalAlignKeyword::BaselineMiddle => above - height / 2.0,
         },
         VerticalAlign::LengthPercentage(lp) => -lp.resolve(line_height),
     };

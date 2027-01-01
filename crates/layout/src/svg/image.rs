@@ -17,6 +17,7 @@ use super::draw::{SvgDrawItem, Viewport};
 use super::references::DrawPaint;
 use super::viewport::{PreserveAspectRatio, view_box_transform};
 use super::{Builder, animated_attr, is_negative, resolve_point, shape_size};
+use crate::MissingImage;
 use crate::geom::{Matrix, Rect, Size, clamp_length};
 use crate::replaced::{DEFAULT_OBJECT_SIZE, NaturalReads, NaturalSize, NaturalUse};
 
@@ -34,6 +35,8 @@ pub(crate) struct ImageGeometry {
     natural: NaturalSize,
     /// Whether it is an SVG image.
     vector: bool,
+    /// Whether the image failed.
+    missing: bool,
     fit: PreserveAspectRatio,
 }
 
@@ -53,6 +56,8 @@ pub struct SvgImage {
     pub transform: Matrix,
     /// True for an `image-rendering` that takes the nearest pixel.
     pub pixelated: bool,
+    /// True if the icon of a missing image is in the place of the picture (ADR 0224).
+    pub missing: bool,
 }
 
 impl Builder<'_> {
@@ -89,6 +94,7 @@ impl Builder<'_> {
             height,
             natural,
             vector,
+            missing: self.images.sizes.missing(node) == Some(MissingImage::Failed),
             fit,
         }
     }
@@ -150,11 +156,18 @@ impl ImageGeometry {
             let (width, height) = natural.map_or(size, |natural| natural.concrete(size));
             Size::new(width, height)
         });
-        let ratio = self.natural.ratio.filter(|_| !self.vector);
+        let mut fit = self.fit;
+        let ratio = if self.missing {
+            // The whole icon, which is a square.
+            fit.slice = false;
+            Some(1.0)
+        } else {
+            self.natural.ratio.filter(|_| !self.vector)
+        };
         let picture = ratio.map_or(area, |ratio| {
             let whole = Rect::new(0.0, 0.0, ratio, 1.0);
             let size = Size::new(area.width, area.height);
-            view_box_transform(whole, self.fit, size)
+            view_box_transform(whole, fit, size)
                 .map_rect(&whole)
                 .translate(area.origin())
         });
@@ -165,6 +178,7 @@ impl ImageGeometry {
             area,
             transform,
             pixelated: style.image_rendering.nearest(),
+            missing: self.missing,
         })
     }
 }

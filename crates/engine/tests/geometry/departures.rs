@@ -133,8 +133,8 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         r"item4-img-size",
         0,
-        r#"[33554428,0,"1410065408",0]"#,
-        r"the test's fetcher serves no `data:` image, so the height has no natural size here (the probe with swb gives 33554428); swb's `naturalWidth` is 0",
+        r#"[16,16,"1410065408",0]"#,
+        r"the test's fetcher serves no `data:` image, so the image shows its icon, as Chrome does for a failed one (ADR 0224)",
     ),
     (
         r"huge",

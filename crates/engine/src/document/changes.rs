@@ -37,6 +37,7 @@ use std::collections::{HashMap, HashSet};
 use swb_dom::{
     Change, Document, ElementData, Journal, NodeId, QualName, is_html_whitespace, local_name, ns,
 };
+use swb_layout::ReplacedSizes as _;
 use swb_net::Url;
 
 use super::DocumentState;
@@ -58,7 +59,7 @@ enum Kind {
     Video,
     /// An HTML `audio`: a media element.
     Audio,
-    /// An HTML `img` or an SVG `image`.
+    /// An HTML `img`, an image button or an SVG `image`.
     Img,
     /// An HTML `picture`: a change of its children selects its images
     /// again.
@@ -97,6 +98,7 @@ impl Kind {
             local_name!("video") => Kind::Video,
             local_name!("audio") => Kind::Audio,
             local_name!("img") => Kind::Img,
+            local_name!("input") if e.is_image_button() => Kind::Img,
             local_name!("picture") => Kind::Picture,
             local_name!("source") => Kind::Source,
             local_name!("base") => Kind::Base,
@@ -175,6 +177,10 @@ struct Batch {
     /// make a new request for their `load` and `error` events (an `img`
     /// that was only inserted does so only if it has none yet).
     attr_images: HashSet<NodeId>,
+    /// An attribute changed that decides what an image without a picture shows (ADR 0224).
+    missing_images: bool,
+    /// The `input` elements that have a new type and are no image buttons.
+    retyped_inputs: Vec<NodeId>,
     /// The `img` elements whose `loading` changed: a deferred lazy load of
     /// one that is not lazy any more starts.
     loading_images: HashSet<NodeId>,
@@ -531,13 +537,14 @@ impl DocumentState {
                                 _ => {}
                             }
                         }
-                        if kind == Kind::Img && self.names_image(element, name) {
-                            batch.attr_images.insert(element);
-                        }
-                        if kind == Kind::Img && &*name.local == "loading" {
-                            batch.loading_images.insert(element);
+                        if kind == Kind::Img {
+                            self.note_image_attribute(element, name, &mut batch);
                         }
                         batch.note(element, kind, false);
+                    } else if &*name.local == "type"
+                        && self.dom.is_html_element(element, &local_name!("input"))
+                    {
+                        batch.retyped_inputs.push(element);
                     }
                 }
                 Change::Text { node, .. } => {
@@ -674,7 +681,16 @@ impl DocumentState {
     /// True if the attribute `name` of the image element `node`, which changed, makes a new
     /// request ([`Batch::attr_images`]).
     fn names_image(&self, node: NodeId, name: &QualName) -> bool {
-        let is_html = self.dom.element(node).is_some_and(ElementData::is_html);
+        let element = self.dom.element(node);
+        let is_html = element.is_some_and(ElementData::is_html);
+        if element.is_some_and(ElementData::is_image_button) {
+            return match &*name.local {
+                "src" => true,
+                // A button without a place in the document does not load for its type alone.
+                "type" => self.dom.is_connected(node),
+                _ => false,
+            };
+        }
         match &*name.local {
             "src" | "srcset" | "sizes" => is_html,
             "href" => !is_html && (name.ns == ns!() || name.ns == ns!(xlink)),
@@ -691,6 +707,33 @@ impl DocumentState {
             .copied()
             .filter(|&n| matches!(kind(n), Some(Kind::Img)))
             .collect()
+    }
+
+    /// The attribute `name` of the image element `node` changed.
+    fn note_image_attribute(&self, node: NodeId, name: &QualName, batch: &mut Batch) {
+        if self.names_image(node, name) {
+            batch.attr_images.insert(node);
+        }
+        match &*name.local {
+            "alt" | "title" | "value" | "src" | "srcset" => {
+                batch.missing_images |=
+                    in_document(&self.dom, node) && self.images.missing(node).is_some();
+            }
+            "loading" => {
+                batch.loading_images.insert(node);
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes what changed of images without a picture and of image buttons out of `batch`.
+    fn note_missing_images(&mut self, batch: &mut Batch) {
+        if batch.missing_images {
+            self.invalidate_layout();
+        }
+        for input in std::mem::take(&mut batch.retyped_inputs) {
+            self.forget_image_button(input);
+        }
     }
 
     /// Takes the changes of the `<iframe>` elements out of `batch`, for the page.
@@ -723,6 +766,7 @@ impl DocumentState {
     /// starts their loads and invalidates.
     fn finish_batch(&mut self, mut batch: Batch) {
         self.note_smil_changes(&batch.smil, batch.smil_removed);
+        self.note_missing_images(&mut batch);
         self.note_frame_changes(&mut batch);
         let mut sheet_changes = SheetChanges {
             base_url: self.refresh_base_and_title(&batch),

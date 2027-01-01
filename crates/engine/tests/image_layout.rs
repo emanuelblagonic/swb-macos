@@ -167,7 +167,9 @@ fn an_image_that_changes_nothing_keeps_the_layout() {
             for image in IMAGES {
                 for restyle in [false, true] {
                     let layouts = layouts_of_an_arrival(body, image, restyle);
-                    assert_eq!(layouts, 0, "{body} {image:?} {restyle}");
+                    // An `img` that fails gets other boxes (ADR 0224).
+                    let fails = image.is_none() && body.contains("<img") && !body.contains("none");
+                    assert_eq!(layouts, u32::from(fails), "{body} {image:?} {restyle}");
                 }
             }
         }

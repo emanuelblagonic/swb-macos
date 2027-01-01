@@ -183,11 +183,7 @@ pub(crate) fn collect_hints(
             }
         }
         "img" | "object" | "embed" | "iframe" | "video" | "input" => {
-            if name == "input"
-                && !e
-                    .attr("type")
-                    .is_some_and(|t| t.eq_ignore_ascii_case("image"))
-            {
+            if name == "input" && !e.is_image_button() {
                 return;
             }
             let dimensions = match dimension_source {
@@ -390,10 +386,9 @@ fn replaced_hints(
     let width = size_hint(dimensions, "width", false, LonghandValue::Width, push);
     let height = size_hint(dimensions, "height", false, LonghandValue::Height, push);
     // "Map to the aspect-ratio property (using dimension rules)": `auto
-    // w / h` if both are lengths. For `video` and `img` (also with size
-    // containment, which removes the natural ratio); HTML also maps it on
-    // image buttons, which do not need it yet.
-    if matches!(name, "video" | "img")
+    // w / h` if both are lengths. For `video`, `img` and image buttons (also with size
+    // containment, which removes the natural ratio).
+    if matches!(name, "video" | "img" | "input")
         && let (Some(Dimension::Length(w)), Some(Dimension::Length(h))) = (width, height)
     {
         push(LonghandValue::AspectRatio(AspectRatio {

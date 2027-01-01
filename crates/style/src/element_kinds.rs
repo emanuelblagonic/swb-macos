@@ -14,7 +14,7 @@ use swb_dom::{ElementData, local_name, ns, parse_integer};
 use crate::style_map::PseudoKind;
 
 /// True for the replaced elements that swb lays out as replaced boxes:
-/// `img`, `video`, `audio`, `iframe` (its content is the frame's document,
+/// `img`, image buttons, `video`, `audio`, `iframe` (its content is the frame's document,
 /// ADR 0031 section 4), `canvas` (only if `scripting` is true: with
 /// scripting disabled, a canvas shows its fallback content) and `svg` in
 /// the SVG namespace (an `svg` element that layout reaches is always the
@@ -29,7 +29,7 @@ pub fn is_replaced_element(element: &ElementData, scripting: bool) -> bool {
             | &local_name!("audio")
             | &local_name!("iframe") => true,
             &local_name!("canvas") => scripting,
-            _ => false,
+            _ => element.is_image_button(),
         }
         || is_svg_element(element)
 }
@@ -120,7 +120,8 @@ pub(crate) fn ignores_counter_properties(element: &ElementData) -> bool {
 }
 
 /// True if `::before` and `::after` apply: not for replaced elements, form
-/// controls and SVG elements. (Measured differences from Chromium 148,
+/// controls and SVG elements. An `img` has them only while its picture is missing, which
+/// layout decides (ADR 0224). (Measured differences from Chromium 148,
 /// not changed here: Chromium generates them for `canvas`, `object` and
 /// list-box `select` elements, and not for `math`.)
 pub(crate) fn generates_content_pseudos(element: &ElementData) -> bool {
@@ -128,8 +129,7 @@ pub(crate) fn generates_content_pseudos(element: &ElementData) -> bool {
         && !(element.is_html()
             && matches!(
                 &**element.local_name(),
-                "img"
-                    | "input"
+                "input"
                     | "select"
                     | "textarea"
                     | "iframe"

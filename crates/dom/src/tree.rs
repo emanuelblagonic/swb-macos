@@ -301,6 +301,14 @@ impl ElementData {
         self.is_html() && self.name.local == *local
     }
 
+    /// True for an `input` of the type `image`: a submit button that shows a picture.
+    pub fn is_image_button(&self) -> bool {
+        self.is_html_named(&local_name!("input"))
+            && self
+                .attr("type")
+                .is_some_and(|ty| ty.eq_ignore_ascii_case("image"))
+    }
+
     /// All attributes, in source order.
     pub fn attributes(&self) -> &[Attribute] {
         &self.attrs

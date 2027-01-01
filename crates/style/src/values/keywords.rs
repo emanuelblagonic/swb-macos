@@ -1094,6 +1094,7 @@ keyword_enum! {
         TextTop = "text-top",
         TextBottom = "text-bottom",
         Middle = "middle",
+        BaselineMiddle = "-webkit-baseline-middle",
         Top = "top",
         Bottom = "bottom",
     }

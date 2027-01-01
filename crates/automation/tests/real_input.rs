@@ -423,7 +423,9 @@ fn image_button_click_sends_the_point() {
         run_steps(&mut page, &steps(r#"[{"click":[50,25]}]"#)).unwrap();
         assert!(page.wait_until_loaded(Duration::from_secs(30)));
         let url = page.url().unwrap().to_string();
-        assert!(url.ends_with("target.html?im.x=50&im.y=25"), "{url}");
+        // The box stands 3 px below the top of the line: its text has the baseline of the line,
+        // as in Chromium (ADR 0224).
+        assert!(url.ends_with("target.html?im.x=50&im.y=22"), "{url}");
         let mut page = page_of(&site, &html);
         value(&mut page, "document.getElementById('i').click()");
         assert!(page.wait_until_loaded(Duration::from_secs(30)));

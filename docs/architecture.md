@@ -1594,7 +1594,9 @@ runtime (ADR 0028 section 15).
   layout of an item differs with a definite height, so that an item is laid
   out again only then (ADR 0200).
 - `replaced.rs` sizes replaced elements (CSS 2.2 §10.3.2, §10.6.2, with
-  the min/max rules of §10.4); `intrinsic.rs` computes min-content and
+  the min/max rules of §10.4); `missing.rs` builds the boxes of images that
+  did not load: an icon, the alternative text and a frame (ADR 0224;
+  `paint/src/missing_image.rs` draws the icon); `intrinsic.rs` computes min-content and
   max-content widths for shrink-to-fit boxes, flex base sizes, grid
   tracks and tables. `keywords.rs` says what `min-content`, `max-content`, `fit-content` and `stretch` stand for in the
   size properties of a box; all layout modes use it (ADR 0202). Margin collapsing (CSS 2.2 §8.3.1) uses the

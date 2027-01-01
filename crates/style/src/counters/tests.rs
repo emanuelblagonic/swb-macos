@@ -264,6 +264,8 @@ fn boxless_elements() {
 #pe3::before { counter-increment: c 3; content: none }
 #pe4 { counter-reset: c 4 }
 #pe4::before { counter-increment: c 3; content: "" }
+#im::before { counter-increment: c 3; content: open-quote; display: list-item }
+#im::after { counter-increment: c 3; content: counter(c) }
 "#,
         r#"
 <section style="counter-reset: c"><i class=hid></i><i id=hid1 class=v></i><i class=cont id=cont0></i><i id=cont1 class=v></i><i class=vh></i><i id=vh1 class=v></i></section>
@@ -278,6 +280,7 @@ fn boxless_elements() {
 <section><div id=pe3></div><div id=pe3b class=v></div></section>
 <section><div id=pe4></div><div id=pe4b class=v></div></section>
 <section style="counter-reset: c 1"><img class=inc><select class=inc><option class=inc>o</option></select><i id=rep class=v></i></section>
+<section style="counter-reset: c 1"><img id=im><i id=im2 class=v></i></section>
 "#,
         r"
 hid1::before '0'
@@ -299,6 +302,9 @@ pe3b::before '2'
 pe4::before ''
 pe4b::before '2'
 rep::before '3'
+im::before '“'
+im::after '1'
+im2::before '1'
 ",
     );
 }

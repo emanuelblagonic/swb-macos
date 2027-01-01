@@ -36,6 +36,7 @@ use swb_style::{ComputedStyle, FilterFunction, FilterGraph};
 use crate::display_list::{DisplayItem, ImageRef, SvgText, path_bounds, smoothing_for};
 use crate::group_bounds::{finish_groups, union_areas};
 use crate::mask::{MaskLayer, MaskLayerImage};
+use crate::missing_image;
 use crate::rope::ItemRope;
 
 /// `content` moved to a whole device pixel at `scale` device pixels per
@@ -239,6 +240,10 @@ fn mask_group(layers: &[SvgMaskLayer], origin: &Matrix) -> DisplayItem {
 /// one that stretches an SVG image, which is drawn for the size of its rectangle.
 fn picture(image: &SvgImage, origin: &Matrix, push: &mut dyn FnMut(DisplayItem)) {
     let mut total = origin.multiply(&image.transform);
+    if image.missing {
+        missing_image::icon(image.picture, &total).for_each(push);
+        return;
+    }
     let (mut picture, mut area) = (image.picture, image.area);
     if let Some(size) = image.drawn_for {
         let (sx, sy) = (picture.width / size.width, picture.height / size.height);

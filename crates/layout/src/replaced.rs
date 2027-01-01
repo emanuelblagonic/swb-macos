@@ -21,12 +21,12 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{AspectRatio, ComputedStyle, LengthPercentage};
 
-use crate::ReplacedSizes;
 use crate::block::{BoxEdges, ContainingBlock, SizeLimits, fill_width};
 use crate::box_tree::{IndependentBox, IndependentContents, Replaced};
 use crate::geom::clamp_length;
 use crate::intrinsic::ContentSizes;
 use crate::keywords::{Keywords, definite_height};
+use crate::{MissingImage, ReplacedSizes};
 
 /// The default object size in CSS px
 /// (<https://www.w3.org/TR/css-images-3/#default-object-size>).
@@ -182,9 +182,36 @@ pub(crate) struct NaturalUse {
     natural: Natural,
     /// Whether it is an SVG image, if the layout read that.
     vector: Option<bool>,
+    /// The state of an image, which decides what the element shows.
+    state: Option<ImageState>,
+}
+
+/// Whether an image element has a picture, loads it or has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ImageState {
+    LoadedOrLoading,
+    Missing(MissingImage),
+}
+
+impl ImageState {
+    fn of(node: NodeId, sizes: &dyn ReplacedSizes) -> Self {
+        (sizes.missing(node)).map_or(ImageState::LoadedOrLoading, ImageState::Missing)
+    }
 }
 
 impl NaturalUse {
+    /// The state of the image of `node`, whose natural size the layout does not read.
+    pub(crate) fn of_state(node: NodeId, sizes: &dyn ReplacedSizes) -> Self {
+        NaturalUse {
+            node,
+            absent: NO_IMAGE,
+            aspect: AspectRatio::AUTO,
+            natural: Natural::fixed(NO_IMAGE),
+            vector: None,
+            state: Some(ImageState::of(node, sizes)),
+        }
+    }
+
     /// The natural size of the image of `node`, or `absent`, for a box with
     /// the style `style`.
     pub(crate) fn new(
@@ -204,6 +231,7 @@ impl NaturalUse {
             aspect: style.aspect_ratio,
             natural: Natural::fixed(sizes.natural_size(node).unwrap_or(absent)),
             vector: None,
+            state: (!media).then(|| ImageState::of(node, sizes)),
         }
     }
 
@@ -228,6 +256,7 @@ impl NaturalUse {
             aspect: AspectRatio::AUTO,
             natural,
             vector: Some(vector),
+            state: Some(ImageState::of(node, sizes)),
         };
         (used, size)
     }
@@ -251,6 +280,7 @@ struct ReadSize {
     size: NaturalSize,
     read: u8,
     vector: Option<bool>,
+    state: Option<ImageState>,
 }
 
 impl NaturalUses {
@@ -262,8 +292,10 @@ impl NaturalUses {
             size: used.natural.size,
             read: used.natural.read.get(),
             vector: used.vector,
+            state: used.state,
         });
-        let counts = |used: &ReadSize| used.read != 0 || used.vector.is_some();
+        let counts =
+            |used: &ReadSize| used.read != 0 || used.vector.is_some() || used.state.is_some();
         NaturalUses(read.filter(counts).collect())
     }
 
@@ -274,6 +306,7 @@ impl NaturalUses {
             let new = sizes.natural_size(used.node).unwrap_or(used.absent);
             same_parts(used.read, used.aspect, &used.size, &new)
                 && used.vector.is_none_or(|v| v == sizes.is_vector(used.node))
+                && (used.state).is_none_or(|s| s == ImageState::of(used.node, sizes))
         })
     }
 }

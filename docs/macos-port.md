@@ -27,6 +27,7 @@ on macOS 26.4 with Rust 1.99.
 | `inert` | the attribute and the property `interactivity` act (ADR 0211) |
 | Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194); `filter` elements, also on boxes of HTML (ADR 0215); `image` elements (ADR 0216); text on paths, its lines, lengths and baselines, and the methods that measure it (ADR 0217) |
 | Underlines and other lines of text | place, thickness, styles and gaps around letters as in Chrome 159 (ADR 0218) |
+| Images that do not load | an icon, the `alt` text and a frame as in Chrome 159; image buttons show their picture (ADR 0224) |
 | Justified text and tabs | `text-align: justify` with `text-align-last` and `text-justify`; tab stops with `tab-size` (ADR 0219) |
 | List markers | every predefined counter style, `@counter-style`, `symbols()` and strings, and the triangle of `details` as in Chrome 159 (ADR 0220) |
 | Synthetic bold | where and how Chrome 159 makes it; the system says which fonts are bold (ADR 0006, update of 2027-01-01) |
