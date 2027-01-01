@@ -157,3 +157,12 @@ def layout_tests_dir() -> Path:
 def out_dir() -> Path:
     """Returns `out/`, the directory for generated output (not in git)."""
     return repo_root() / "out"
+
+
+def use_repo_tmp() -> None:
+    """Makes `tmp/` of the repository the directory for temporary files of this process and of
+    those that it starts (Chromium's profiles), as the justfile does: `/tmp` is in memory on
+    the development machine. A `TMPDIR` that is set wins."""
+    tmp = repo_root() / "tmp"
+    if "TMPDIR" not in os.environ and tmp.is_dir():
+        os.environ["TMPDIR"] = str(tmp)

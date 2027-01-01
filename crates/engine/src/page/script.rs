@@ -1300,7 +1300,8 @@ impl Page {
 
     /// Runs the event loop for `duration` of page time (real time waits;
     /// virtual time jumps from task to task while no request is pending),
-    /// but at most `timeout` of real time (the headless `--settle-ms`).
+    /// but at most `timeout` of real time (the headless `--settle-ms`). With
+    /// a `duration` above zero, what is due at the start runs in any case.
     pub fn run_event_loop(&mut self, duration: Duration, timeout: Duration) {
         self.run_until(Some(duration), timeout, |_| false);
     }
@@ -1379,12 +1380,15 @@ impl Page {
         mut done: impl FnMut(&mut Page) -> bool,
     ) -> bool {
         let end = page_time.map(|d| self.clock.now() + d.as_secs_f64() * 1000.0);
+        // A short page time in real time (the 1 us after an automation step)
+        // can be over before the first turn, when this thread loses the CPU.
+        let mut first = page_time.is_some_and(|d| !d.is_zero());
         loop {
             if done(self) {
                 return true;
             }
             if deadline.is_some_and(|d| Instant::now() >= d)
-                || end.is_some_and(|e| self.clock.now() >= e)
+                || (!std::mem::take(&mut first) && end.is_some_and(|e| self.clock.now() >= e))
                 || self.lent
             {
                 return false;
@@ -1450,9 +1454,6 @@ impl Page {
             }
             if let Some(due) = self.gpu_due() {
                 until = until.min(due);
-            }
-            if self.late_waits_for_the_count() {
-                until = until.min(Instant::now() + super::late::LATE_POLL);
             }
             let wait = until.saturating_duration_since(Instant::now());
             if let Some(completion) = self.loader.recv_timeout(wait) {

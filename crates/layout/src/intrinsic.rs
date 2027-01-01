@@ -239,12 +239,22 @@ fn compute_independent_sizes(
     if !matches!(ib.contents, IndependentContents::Replaced(_))
         && let Some(sizes) = contained_sizes(&ib.base.style)
     {
-        return sizes;
+        let style = &ib.base.style;
+        // An empty multi-column container still has its columns and gaps
+        // (`contain-inline-size` in `tools/probes/multi-column-swb.json`).
+        let columns = matches!(ib.contents, IndependentContents::Flow(_))
+            && crate::columns::is_multicol(style)
+            && style.contain_intrinsic_width.length.is_none();
+        return if columns {
+            columns_content_sizes(style, sizes, ctx.scale)
+        } else {
+            sizes
+        };
     }
     match &ib.contents {
         IndependentContents::Flow(container) => {
             let saved = enter_container(ctx, &ib.base.style, stretched);
-            let sizes = container_content_sizes(ctx, container, &ib.base.style);
+            let sizes = flow_root_content_sizes(ctx, container, &ib.base.style);
             ctx.intrinsic_height_base = saved;
             with_inside_marker(ctx, sizes, container, ib.marker.as_ref())
         }
@@ -646,48 +656,56 @@ fn with_inside_marker(
     }
 }
 
+/// The content sizes of a block container as one column.
 pub(crate) fn container_content_sizes(
     ctx: &mut LayoutContext<'_>,
     container: &BlockContainer,
     style: &ComputedStyle,
 ) -> ContentSizes {
-    let multicol = crate::columns::is_multicol(style);
-    let outer = ctx.skip_spanners;
-    ctx.skip_spanners |= multicol;
-    let sizes = match container {
+    match container {
         BlockContainer::Inline(ifc) => inline::content_sizes(ctx, ifc, style),
         BlockContainer::Blocks(children) => blocks_content_sizes(ctx, children),
-    };
-    ctx.skip_spanners = outer;
-    if multicol {
-        return columns_content_sizes(ctx, container, style, sizes);
     }
-    sizes
 }
 
-/// The content sizes of a multi-column container with the content sizes
-/// `content` in one column (measured in Chrome 159): `column-count` times
-/// the content with the gaps, where a column is at least `column-width`
-/// wide for the max-content size and at most that for the min-content
-/// size.
-fn columns_content_sizes(
+/// The content sizes of a block container that establishes a block
+/// formatting context, which can be a multi-column container.
+fn flow_root_content_sizes(
     ctx: &mut LayoutContext<'_>,
     container: &BlockContainer,
     style: &ComputedStyle,
-    content: ContentSizes,
 ) -> ContentSizes {
+    let multicol = crate::columns::is_multicol(style);
+    let outer = std::mem::replace(&mut ctx.skip_spanners, multicol);
+    let sizes = container_content_sizes(ctx, container, style);
+    ctx.skip_spanners = outer;
+    if multicol {
+        let sizes = columns_content_sizes(style, sizes, ctx.scale);
+        let spanners = spanner_sizes(ctx, container);
+        ContentSizes {
+            min: sizes.min.max(spanners.min),
+            max: sizes.max.max(spanners.max),
+        }
+    } else {
+        sizes
+    }
+}
+
+/// The content sizes of a multi-column container with the content sizes
+/// `content` in one column (measured in Chromium 148): `column-count` times
+/// the content with the gaps, where a column is at least `column-width`
+/// wide for the max-content size and at most that for the min-content
+/// size. The boxes that span the columns are not in it.
+fn columns_content_sizes(style: &ComputedStyle, content: ContentSizes, scale: f32) -> ContentSizes {
     let width = style.column_width;
     let count = style.column_count.unwrap_or(1).max(1) as f32;
-    let gaps = crate::columns::column_gap(style, 0.0) * (count - 1.0);
-    let max = content.max.max(width.unwrap_or(0.0)) * count + gaps;
-    let min = match width {
-        Some(width) => content.min.min(width),
-        None => content.min * count + gaps,
-    };
-    let spanners = spanner_sizes(ctx, container);
+    let gaps = crate::columns::column_gap(style, 0.0, scale) * (count - 1.0);
     ContentSizes {
-        min: min.max(spanners.min),
-        max: max.max(spanners.max),
+        min: match width {
+            Some(width) => content.min.min(width),
+            None => content.min * count + gaps,
+        },
+        max: content.max.max(width.unwrap_or(0.0)) * count + gaps,
     }
 }
 
@@ -695,7 +713,7 @@ fn columns_content_sizes(
 /// such a box independent.
 fn is_spanner(child: &BlockLevelBox) -> bool {
     matches!(child, BlockLevelBox::Independent(ib)
-        if ib.base.style.rare().column_span == swb_style::ColumnSpan::All)
+        if crate::columns::spans_all(&ib.base.style))
 }
 
 /// The content sizes of the boxes that span all columns, which are among

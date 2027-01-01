@@ -40,7 +40,7 @@ on macOS 26.4 with Rust 1.99.
 | `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0169) |
 | WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
 | HTTP cache | in the window only (ADR 0172) |
-| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0175, ADR 0177) |
+| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0079, ADR 0175) |
 | Gradients, patterns and masks of inline SVG, also masks and clip paths on boxes of HTML | work (ADR 0194) |
 | `<select>` | its list opens as a menu of macOS |
 | Number, date, time, color and file fields | arrows, entry by parts, the calendar, clock and color panel of macOS; the button of a file field, with `::file-selector-button` (ADR 0195) |
@@ -213,7 +213,7 @@ GPU process; without it the accelerated renderer is first.
 - **`Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: at first on macOS only, because
   they change what sites see; on all systems since the original has them (ADR 0064).
   facebook.com refuses navigations without them.
-- **Features that the original took from this port** (its M25 to M28): since the merge of
+- **Features that the original took from this port** (its M25 to M29): since the merge of
   2026-12-29 this repository has the original's version, because it was measured
   again and reviewed there, and one version is easier to keep. What the original left out
   was put back on top of it; docs/port-differences.md has the list.
@@ -281,7 +281,7 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 - Linux on x86-64, on a real GPU and in a real desktop session. The checks of
   the original ran in a container on 2026-12-25 (aarch64, llvmpipe;
   docs/port-differences.md, "What changes on Linux"). They did not run again
-  after the merges of 2026-12-29 and 2026-12-30; only the window code was compiled and linted
+  after the merges of 2026-12-29, 2026-12-30 and 2027-01-01; only the window code was compiled and linted
   as on Linux.
 - The signature of the FFmpeg download: the machine had no `gpg`
   in its `PATH`. The pinned SHA-256 was checked.

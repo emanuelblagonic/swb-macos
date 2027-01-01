@@ -44,3 +44,7 @@ swb-style.workspace = true
 swb-text.workspace = true
 swb-wasm.workspace = true
 url.workspace = true
+
+# The CPU time of a thread (`cpu_time` of the tests).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustix.workspace = true

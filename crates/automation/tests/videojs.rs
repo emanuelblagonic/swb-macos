@@ -146,10 +146,10 @@ use common::departures::Departures;
 use common::records::{Difference, paced, pixel_problems};
 use common::{
     PIXEL_TOLERANCE, fixture, load_at_capture_animated, load_at_capture_without_media,
-    on_page_thread, replay_page_with, replay_with_init_script, repo_root, step_groups, value,
+    on_page_thread, replay_page_with, replay_with_init_script, repo_root, step_groups, take_steps,
+    value,
 };
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::{ClockMode, Page, PageClock};
 use swb_net::ReplayFetcher;
 
@@ -581,7 +581,7 @@ fn check(sequence: &Sequence, dir: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     let mut sampled = 0;
     for (number, (label, steps)) in groups.iter().enumerate() {
-        run_steps(&mut page, &paced(steps, sequence.pause_ms))
+        take_steps(&mut page, &paced(steps, sequence.pause_ms))
             .unwrap_or_else(|e| panic!("group {label}: {e}"));
         let events = events_mode(number, label, orders.as_ref());
         let got = record(&mut page);
@@ -1025,7 +1025,7 @@ fn the_search_dialog_opens_as_in_chromium() {
             serde_json::from_str(include_str!("data/videojs-search-steps.json")).unwrap();
         let record = include_str!("data/videojs-search-record.js");
         let before = value(&mut page, record);
-        run_steps(&mut page, groups[0]["steps"].as_array().unwrap()).unwrap();
+        take_steps(&mut page, groups[0]["steps"].as_array().unwrap()).unwrap();
         let after = value(&mut page, record);
         let chromium: Value =
             serde_json::from_str(include_str!("data/videojs-search-dialog.json")).unwrap();

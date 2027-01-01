@@ -112,7 +112,7 @@ pub fn animation_bounds<S: std::hash::BuildHasher>(
             FragmentRef::Box(b) => &b.style,
             FragmentRef::Text(t) => &t.style,
         };
-        // The lines between columns that overflow are outside the box.
+        // Column rules that overflow are outside the box.
         let rect = match fragment {
             FragmentRef::Box(b) => b
                 .column_rules()

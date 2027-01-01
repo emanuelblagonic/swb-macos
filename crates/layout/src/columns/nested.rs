@@ -1,15 +1,22 @@
 //! A multi-column container in the columns of another one. Where the outer
 //! column ends, the inner columns go on in the next outer column: the inner
-//! container has a row of columns in each outer column (measured in Chrome
-//! 159). The last row is balanced.
+//! container has a row of columns in each outer column (measured in Chromium
+//! 148). The last row is balanced.
+
+use std::cell::Cell;
 
 use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::Point;
 
 use super::facts::FactMap;
-use super::slice::{Columns, Content, Piece, Pos, Slicer, Tail, attach};
+use super::pieces::attach;
+use super::slice::{Columns, Content, Piece, Pos, Slicer, Tail};
 use super::split::Part;
-use super::{ColumnFill, EPSILON, MAX_COLUMNS, Strip, balance, has_content, margin_or_zero, split};
+use super::{ColumnFill, EPSILON, MAX_COLUMNS, Strip, Units, balance, has_content, margin_or_zero};
+
+/// The heights of columns that are as dear as the visit of a box in the steps
+/// of [`super::STEP_BUDGET`].
+const COLUMNS_PER_STEP: usize = 64;
 
 /// The rows of inner columns, from the outer column where they start.
 struct Rows {
@@ -38,13 +45,15 @@ impl Rows {
     }
 
     /// The same rows, where `row` and the rows after it are `height` px high.
-    fn with_last(&self, row: usize, height: f32) -> Columns {
+    fn with_last(&self, row: usize, height: f32, steps: &Cell<usize>) -> Columns {
         let before = row * self.count;
+        super::charge(steps, 1 + before / COLUMNS_PER_STEP);
         let first = (0..before).map(|c| self.columns.height(c)).collect();
         Columns {
             first,
             rest: height,
             limit: self.columns.limit,
+            unit: self.columns.unit,
         }
     }
 }
@@ -56,28 +65,26 @@ impl Slicer<'_> {
         let left = b.border.left + b.padding.left;
         let mut content = Content::default();
         let mut at = Pos {
-            y: start.y + b.border.top + b.padding.top,
+            y: start.y + b.top_edge(),
             ..start
         };
         let mut limit = strip.limit;
-        let parts = split::split(&strip.root, &strip.facts, self.steps);
-        let count = parts.as_ref().map_or(1, Vec::len);
+        let count = strip.parts.as_ref().map_or(1, |parts| parts.len());
         let mut use_up = |height: f32| {
             if let Some(limit) = &mut limit {
-                *limit = (*limit - height).max(1.0);
+                *limit = (*limit - height).max(strip.units.device_px());
             }
             limit
         };
-        if let Some(parts) = parts {
-            for (index, part) in parts.into_iter().enumerate() {
-                let height = match &part {
-                    Part::Columns(root) => {
-                        let facts = FactMap::of(root);
+        if let Some(parts) = &strip.parts {
+            for (index, part) in parts.iter().enumerate() {
+                let height = match part {
+                    Part::Columns(root, facts) => {
                         let last = index + 1 == count;
                         let limit = use_up(0.0);
                         at = self.nested_rows(
                             strip,
-                            (root, &facts),
+                            (root, facts),
                             at,
                             limit,
                             last,
@@ -149,14 +156,15 @@ impl Slicer<'_> {
         left: f32,
         content: &mut Content,
     ) -> Pos {
-        let total = root.border_rect.height + facts.get(root).overflow;
+        let total = root.border_rect.height + facts.get(root).below();
         if total <= 0.0 && root.children.is_empty() {
             return at;
         }
-        let mut rows = self.rows(strip.sizes.count, at, limit, total);
+        let least = strip.units.device_px();
+        let mut rows = self.rows(strip.sizes.count, at, limit, (least, total));
         let balance = strip.style.rare().column_fill == ColumnFill::Balance || !last;
-        let (end, height) = self.last_row(&rows, root, facts, balance);
-        rows.columns = rows.with_last(end, height);
+        let (end, height) = self.last_row(&rows, root, facts, balance.then_some(strip.units));
+        rows.columns = rows.with_last(end, height, self.steps);
         if self.build {
             self.build_rows(strip, (root, facts), &rows, left, content);
         }
@@ -167,14 +175,20 @@ impl Slicer<'_> {
     }
 
     /// The rows with all the height that the outer columns have.
-    fn rows(&self, count: usize, start: Pos, limit: Option<f32>, total: f32) -> Rows {
+    fn rows(
+        &self,
+        count: usize,
+        start: Pos,
+        limit: Option<f32>,
+        (least, total): (f32, f32),
+    ) -> Rows {
         let height = |row: usize| {
             let room = if row == 0 {
                 self.room(start)
             } else {
                 self.columns.height(start.column + row)
             };
-            room.min(total).max(1.0)
+            room.min(total).max(least)
         };
         let known = self.columns.first.len().saturating_sub(start.column) + 1;
         let mut left = limit.unwrap_or(f32::INFINITY);
@@ -192,49 +206,50 @@ impl Slicer<'_> {
             left -= height;
             first.extend(std::iter::repeat_n(height, count));
         }
+        super::charge(self.steps, 1 + first.len() / COLUMNS_PER_STEP);
         Rows {
             count,
             start,
             end,
             columns: Columns {
-                rest: end.map_or_else(|| height(known), |_| left.max(1.0)),
+                rest: end.map_or_else(|| height(known), |_| left.max(least)),
                 first,
                 limit: MAX_COLUMNS,
+                unit: self.columns.unit,
             },
         }
     }
 
-    /// The last row with content of `root` and its height: with `balance`,
-    /// the smallest one that has room for the content in the row.
+    /// The last row with content of `root` and its height: with `balance`
+    /// (the layout units), the smallest one that has room for the content in the row.
     fn last_row(
         &mut self,
         rows: &Rows,
         root: &BoxFragment,
         facts: &FactMap,
-        balance: bool,
+        balance: Option<Units>,
     ) -> (usize, f32) {
-        let mut slicer = Slicer::measuring(&rows.columns, facts, self.steps);
-        let sliced = slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
-        let report = slicer.report;
+        let (sliced, report) = Slicer::measure(&rows.columns, facts, root, self.steps);
         self.report.violated |= report.violated;
         self.shorten(report.shortage);
         let (last, full) = rows.place(report.columns - 1);
         let height = rows.columns.height(report.columns - 1);
         let used = sliced.end.y.min(height);
-        if !balance {
+        let Some(units) = balance else {
             return (last, if full > 0 { height } else { used });
+        };
+        if report.too_high.is_some_and(|c| rows.place(c).0 == last) {
+            return (last, height);
         }
         let allowed = ((last + 1) * rows.count).max(report.columns);
         // The columns before the last one can end with lost space, so only
         // the last one counts.
         let low = used / rows.count as f32;
         let mut measure = |height: f32| {
-            let columns = rows.with_last(last, height);
-            let mut slicer = Slicer::measuring(&columns, facts, self.steps);
-            slicer.slice_box(root, Pos::default(), 0.0, Tail::default());
-            slicer.report
+            let columns = rows.with_last(last, height, self.steps);
+            Slicer::measure(&columns, facts, root, self.steps).1
         };
-        let height = balance::search(low, height, &mut measure, &|r| {
+        let height = balance::search((low, height), units, &mut measure, &|r| {
             r.columns <= allowed && (report.violated || !r.violated)
         });
         (last, height)

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use swb_layout::{BoxContent, BoxFragment, GroupTransform, Point, Rect, has_rounded_corner};
 use swb_style::Visibility;
 
-use super::{Builder, DisplayItem, MaskBoxes, MaskLayer, mask, resolve_radii};
+use super::{Builder, DisplayItem, MaskBoxes, MaskLayer, columns, mask};
 
 /// What [`Builder::open_group`] started for a box.
 pub(super) struct Group {
@@ -221,7 +221,7 @@ impl Builder<'_> {
         if !(rect.width > 0.0 && rect.height > 0.0) {
             return false;
         }
-        let radii = resolve_radii(style, rect);
+        let radii = columns::box_radii(b, rect);
         let rounded = has_rounded_corner(&radii);
         self.list.push(DisplayItem::BackdropFilter {
             filter: Arc::clone(list),

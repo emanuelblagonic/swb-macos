@@ -4,8 +4,11 @@
 
 #![allow(dead_code, reason = "each test crate uses a part")]
 
+#[path = "../../../engine/tests/common/cpu_time.rs"]
+mod cpu_time;
+
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -13,6 +16,9 @@ use swb_dom::{Document, HtmlParser, ParseStep, TextPosition, WrittenStep};
 use swb_js::{HeapConfig, RuntimeConfig};
 use swb_style::cssom::sheet::SheetRef;
 use swb_web::{ClockMode, EngineHost, Evaluation, JsonForm, PageClock, ScriptRuntime};
+
+use cpu_time::SCRIPT_CPU_TIME;
+pub(crate) use cpu_time::cpu_time;
 
 /// The URL of the test documents.
 pub(crate) const URL: &str = "file:///probe/page.html";
@@ -255,11 +261,28 @@ pub(crate) fn load_in(html: &str, stress: bool, mode: ClockMode) -> ScriptRuntim
     load_with(TestDocument::parsing(html), stress, mode)
 }
 
-/// How long a script may run in the GC stress mode, in real time (the browser's limits are 5 s for
-/// a task and 30 s for all long tasks). The collector runs at every allocation there: a case that
-/// takes 0.1 s without it can take seconds, and on a busy machine it passes the browser's limit. A
-/// test of the limits sets its own after the load.
-const STRESS_TIME: std::time::Duration = std::time::Duration::from_secs(120);
+/// How long a script may run in these tests, in real time (the browser's limits are 5 s for a task
+/// and 30 s for all long tasks). The limits count real time: a script that takes seconds in the
+/// test profile, or in the GC stress mode (a collection at every allocation), passes the browser's
+/// limit on a busy machine. A test of the limits sets its own after the load.
+const SCRIPT_TIME: std::time::Duration = std::time::Duration::from_secs(600);
+
+thread_local! {
+    /// The last runtime of this thread runs in the GC stress mode.
+    static STRESS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `script`; fails the test if this thread needs more than [`SCRIPT_CPU_TIME`] for it.
+fn within_cpu_time<T>(what: &str, script: impl FnOnce() -> T) -> T {
+    let start = cpu_time();
+    let value = script();
+    let used = cpu_time().saturating_sub(start);
+    assert!(
+        used < SCRIPT_CPU_TIME || STRESS.get(),
+        "{used:?} of CPU time: {what}"
+    );
+    value
+}
 
 /// [`load_in`] with a document of the caller's.
 pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> ScriptRuntime {
@@ -273,24 +296,25 @@ pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> Scr
     };
     let clock = PageClock::new(mode, None);
     let mut rt = ScriptRuntime::with_config(config, clock).expect("a runtime");
-    if stress {
-        rt.set_time_limit(STRESS_TIME);
-        rt.set_script_budget(STRESS_TIME);
-    }
+    rt.set_time_limit(SCRIPT_TIME);
+    rt.set_script_budget(SCRIPT_TIME);
     rt.lend(Box::new(doc));
-    rt.start_document();
-    // Nothing delays the load event of the test document.
-    rt.fire_load_event();
-    // The tasks that the scripts queued for now (notifications of
-    // rejected promises; timers of 0 ms).
-    rt.run_due_tasks(std::time::Duration::from_secs(5));
+    STRESS.set(stress);
+    within_cpu_time("the load of the page", || {
+        rt.start_document();
+        // Nothing delays the load event of the test document.
+        rt.fire_load_event();
+        // The tasks that the scripts queued for now (notifications of
+        // rejected promises; timers of 0 ms).
+        rt.run_due_tasks(SCRIPT_TIME);
+    });
     rt
 }
 
 /// The value of an evaluation as the probe prints it: parsed JSON, or
 /// `error: ...`.
 pub(crate) fn answer(rt: &mut ScriptRuntime, expression: &str) -> serde_json::Value {
-    match rt.evaluate(expression, JsonForm::Strict) {
+    match within_cpu_time(expression, || rt.evaluate(expression, JsonForm::Strict)) {
         Evaluation::Value(text) => serde_json::from_str(&text)
             .unwrap_or_else(|e| panic!("{expression}: invalid JSON {text}: {e}")),
         Evaluation::Error(text) => serde_json::Value::String(format!("error: {text}")),

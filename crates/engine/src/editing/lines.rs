@@ -38,11 +38,20 @@ struct Item<'a> {
     bottom: f32,
 }
 
+/// `x` moved from a column that is `from` right of the first one to a column that is `to`
+/// right of it ([`Lines::column_x`]).
+pub(crate) fn move_x(x: f32, from: f32, to: f32) -> f32 {
+    x - from + to
+}
+
 /// The lines of one paragraph.
 pub(crate) struct Lines<'a> {
     items: Vec<Item<'a>>,
     /// The first item of each line.
     starts: Vec<usize>,
+    /// For a block that goes on in the next column: the first item of each
+    /// further piece of it, and how far right of the first one it is.
+    columns: Vec<(usize, f32)>,
 }
 
 /// The runs of a paragraph by text node, to find offsets.
@@ -99,8 +108,9 @@ impl<'a> Lines<'a> {
         let places = Offsets::new(paragraph);
         let br = paragraph.br();
         let mut items: Vec<Item<'a>> = Vec::new();
-        // The items after which the block goes on in the next column.
-        let mut columns: Vec<usize> = Vec::new();
+        // The items after which the block goes on in the next column, and where the
+        // column starts.
+        let mut columns: Vec<(usize, f32)> = Vec::new();
         let enter = |b: &swb_layout::BoxFragment| {
             b.is_inline || b.node.is_none_or(|n| view.kind(n) == Kind::Inline)
         };
@@ -131,8 +141,12 @@ impl<'a> Lines<'a> {
                     });
                 }
                 FragmentRef::Box(b) => {
-                    if b.slice().is_some_and(|slice| slice.index > 0) {
-                        columns.push(items.len());
+                    if b.node == Some(paragraph.block)
+                        && let Some(slice) = b.slice()
+                        && let Some(piece) = slice.pieces.get(slice.index)
+                        && slice.index > 0
+                    {
+                        columns.push((items.len(), piece.origin.x));
                     }
                     let Some(node) = b.node.filter(|_| b.pseudo.is_none()) else {
                         return;
@@ -170,14 +184,33 @@ impl<'a> Lines<'a> {
             } else {
                 overlap < 0.0
             };
-            if starts.is_empty() || apart || columns.binary_search(&i).is_ok() {
+            // Lines side by side in two columns are two lines.
+            if starts.is_empty() || apart || columns.binary_search_by_key(&i, |c| c.0).is_ok() {
                 starts.push(i);
                 line = (item.top, item.bottom);
             } else {
                 line = (line.0.min(item.top), line.1.max(item.bottom));
             }
         }
-        Lines { items, starts }
+        Lines {
+            items,
+            starts,
+            columns,
+        }
+    }
+
+    /// How far right of its first column the column of line `line` is. A
+    /// caret that goes up or down in a block over several columns keeps its
+    /// place in the column (Chromium 148).
+    pub(crate) fn column_x(&self, line: usize) -> f32 {
+        let Some(&first) = self.starts.get(line) else {
+            return 0.0;
+        };
+        let after = self.columns.partition_point(|c| c.0 <= first);
+        after
+            .checked_sub(1)
+            .and_then(|i| self.columns.get(i))
+            .map_or(0.0, |c| c.1)
     }
 
     pub(crate) fn len(&self) -> usize {

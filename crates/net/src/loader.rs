@@ -17,7 +17,9 @@
 //!
 //! [`Loader::cancel_all`] cancels the requests that are queued: each job
 //! carries the loader's generation number at the time it was queued, and
-//! workers drop jobs from an older generation without fetching them.
+//! workers drop jobs from an older generation without fetching them, and
+//! wake the owner, for which these requests no longer count
+//! ([`Loader::unread_requests`]).
 //!
 //! The loader keeps one entry per request that it started and whose
 //! worker has not finished it (`JobState`); the entry is removed when the
@@ -307,9 +309,9 @@ struct Shared {
     /// A wake-up completion of [`Loader::waker`] is queued and not read yet
     /// (a flood of wake-ups queues one).
     wake_pending: AtomicBool,
-    /// The requests that were started and whose completion is not in the
-    /// completion channel yet ([`Loader::unsent_requests`]).
-    unsent: AtomicUsize,
+    /// The requests of the loader's owner whose completion it has not read
+    /// ([`Loader::unread_requests`]).
+    unread: AtomicUsize,
     /// Incremented by every call of [`Loader::cancel`],
     /// [`Loader::cancel_client`] and [`Loader::cancel_all`]
     /// ([`Loader::cancellations`]).
@@ -393,11 +395,11 @@ impl Shared {
         owner: Owner,
         request: Request,
     ) {
-        let unsent = match &owner {
-            Owner::Loader => &self.unsent,
+        let open = match &owner {
+            Owner::Loader => &self.unread,
             Owner::Handle(handle) => &handle.unsent,
         };
-        unsent.fetch_add(1, Ordering::Relaxed);
+        open.fetch_add(1, Ordering::Relaxed);
         self.states().insert(id, JobState::Queued);
         if client != NO_CLIENT {
             self.clients().insert(id, client);
@@ -546,7 +548,8 @@ impl Shared {
     fn still_wanted(&self, job: Job) -> Option<(Job, bool)> {
         if !self.is_wanted(&job.owner, job.generation) {
             let _ = self.finish(job.id);
-            self.unsent.fetch_sub(1, Ordering::Release);
+            self.unread.fetch_sub(1, Ordering::Release);
+            self.wake();
             return None;
         }
         let cancelled = self.states().get(&job.id) == Some(&JobState::Cancelled);
@@ -705,14 +708,12 @@ impl Shared {
         }
     }
 
-    /// Gives the completion of a started request to its owner: it is there
-    /// afterwards, and no longer counts as unsent.
+    /// Gives the completion of a started request to its owner. A request of
+    /// the loader's owner counts until the owner reads the completion
+    /// ([`Loader::read`]); one of a handle until the sink has it.
     fn complete_request(&self, owner: &Owner, completion: Completion) {
         match owner {
-            Owner::Loader => {
-                self.complete(completion);
-                self.unsent.fetch_sub(1, Ordering::Release);
-            }
+            Owner::Loader => self.complete(completion),
             Owner::Handle(handle) => {
                 // As for a fetcher: a panic must not end the worker, and the
                 // request must not count for ever.
@@ -857,7 +858,7 @@ impl Loader {
             streaming: AtomicUsize::new(0),
             detached_streams: AtomicUsize::new(0),
             wake_pending: AtomicBool::new(false),
-            unsent: AtomicUsize::new(0),
+            unread: AtomicUsize::new(0),
             cancellations: AtomicU64::new(0),
             cache_mode: Mutex::new(CacheMode::Default),
         });
@@ -1010,14 +1011,20 @@ impl Loader {
         self.shared.states().len()
     }
 
-    /// The number of started requests whose completion is not in the
-    /// completion channel yet (queued, or being fetched). When it is 0,
-    /// every completion that the owner still waits for is in the channel
-    /// ([`Loader::try_recv`] returns it): read it before the channel, and
+    /// The number of started requests whose completion the owner has not read
+    /// (queued, being fetched, or in the completion channel). When it is 0,
     /// nothing arrives while the owner waits (M15 step 6b: the page jumps
-    /// its virtual clock to the time of a late completion).
-    pub fn unsent_requests(&self) -> usize {
-        self.shared.unsent.load(Ordering::Acquire)
+    /// its virtual clock to the time of a late completion). When it is not
+    /// 0, a wait ([`Loader::recv_timeout`]) ends: each of the requests
+    /// queues a completion, and one that [`Loader::cancel_all`] dropped a
+    /// wake-up.
+    ///
+    /// The owner's read ends the count, not the worker's send. A worker that
+    /// counted after its send could lose the CPU between the two: the owner
+    /// then read the last completion, still saw a request, and waited for a
+    /// completion that never came.
+    pub fn unread_requests(&self) -> usize {
+        self.shared.unread.load(Ordering::Acquire)
     }
 
     /// Returns the next completion if one is ready. Does not block.
@@ -1030,10 +1037,20 @@ impl Loader {
         self.read(self.completions.recv_timeout(timeout).ok())
     }
 
-    /// Notes that the owner read a completion: a wake-up can queue again.
+    /// Notes that the owner read a completion: its request no longer counts;
+    /// after a wake-up the next one can queue.
     fn read(&self, completion: Option<Completion>) -> Option<Completion> {
-        if completion.as_ref().is_some_and(|c| c.client == WAKE_CLIENT) {
-            self.shared.wake_pending.store(false, Ordering::Release);
+        match &completion {
+            Some(c) if c.client == WAKE_CLIENT => {
+                // A swap, not a store: a worker that found the flag set and
+                // sent nothing changed the count before, and this read of its
+                // flag makes the change visible to the owner's next look.
+                self.shared.wake_pending.swap(false, Ordering::AcqRel);
+            }
+            Some(_) => {
+                self.shared.unread.fetch_sub(1, Ordering::Release);
+            }
+            None => {}
         }
         completion
     }
@@ -1493,9 +1510,12 @@ impl Worker {
             if matches!(owner, Owner::Loader)
                 && generation != self.shared.generation.load(Ordering::Relaxed)
             {
-                // Cancelled by `Loader::cancel_all` before it started.
+                // Cancelled by `Loader::cancel_all` before it started. No
+                // completion comes, so an owner that waits because of the
+                // count needs a wake-up.
                 let _ = self.shared.finish(id);
-                self.shared.unsent.fetch_sub(1, Ordering::Release);
+                self.shared.unread.fetch_sub(1, Ordering::Release);
+                self.shared.wake();
                 self.shared.abandon_followers(request.share.as_ref());
                 continue;
             }

@@ -1,4 +1,4 @@
-//! What layout keeps about a box for fragmentation (ADR 0177): the data
+//! What layout keeps about a box for fragmentation (ADR 0079): the data
 //! that the slicer needs to cut a box of a column strip ([`FlowInfo`]), and
 //! the data of the finished pieces ([`Slice`]).
 
@@ -35,6 +35,9 @@ pub struct Slice {
     pub index: usize,
     /// The pieces of the box in this row of columns.
     pub pieces: Arc<[SlicePiece]>,
+    /// The places in the columns around the box; `None` if no absolutely
+    /// positioned box goes there.
+    pub(crate) around: Option<Arc<Around>>,
     /// The height of the box in the rows of columns before this one: a box
     /// around one with `column-span: all` is in several rows.
     pub before: f32,
@@ -55,6 +58,15 @@ pub struct SlicePiece {
     pub offset: f32,
     /// Its height.
     pub height: f32,
+}
+
+/// The places above and below a box in its column and in the columns before
+/// and after it, from top to bottom: the absolutely positioned boxes in the
+/// box go on there. The offsets are relative to the first piece of the box.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Around {
+    pub(crate) above: Vec<SlicePiece>,
+    pub(crate) below: Vec<SlicePiece>,
 }
 
 impl Slice {
@@ -143,8 +155,8 @@ pub(crate) struct FlowInfo {
     /// How the box ends.
     pub(crate) height: HeightRule,
     /// How far `vertical-align` moved the content of a table cell. A cell
-    /// in several columns has its content at the top (measured in Chrome
-    /// 159).
+    /// in several columns has its content at the top (measured in Chromium
+    /// 148).
     pub(crate) shift: f32,
     /// For a box with `column-span: all` that spans its container: its left
     /// edge in the content box of the container.
@@ -161,6 +173,15 @@ impl BoxFragment {
         self.fragmentation.as_ref()?.slice.as_ref()
     }
 
+    /// The borders and paddings of the whole box: its own, or for a piece of a box in
+    /// several columns those of all pieces together.
+    pub fn whole_edges(&self) -> (Edges, Edges) {
+        match self.slice() {
+            Some(slice) => slice.whole_edges(&self.border, &self.padding),
+            None => (self.border, self.padding),
+        }
+    }
+
     /// The column rules of a multi-column container.
     pub fn column_rules(&self) -> &[Rect] {
         self.fragmentation.as_ref().map_or(&[], |f| &f.rules)
@@ -171,22 +192,39 @@ impl BoxFragment {
         self.fragmentation.as_ref()?.flow.as_ref()
     }
 
+    /// The column strip of a multi-column container in the columns of another one.
+    pub(crate) fn strip(&self) -> Option<&Strip> {
+        self.flow()?.strip.as_deref()
+    }
+
+    /// The width of the border and padding above the content.
+    pub(crate) fn top_edge(&self) -> f32 {
+        self.border.top + self.padding.top
+    }
+
+    /// The width of the border and padding below the content.
+    pub(crate) fn bottom_edge(&self) -> f32 {
+        self.border.bottom + self.padding.bottom
+    }
+
     /// Sets the data for the slicer from the layout of the children of the
     /// box: `natural` is the height of the content, `fixed` is true for a
-    /// `height` that is not `auto`.
-    pub(crate) fn record_flow(&mut self, contents: FlowContents, fixed: bool) {
+    /// `height` that is not `auto`. Without contents the box is not in
+    /// columns.
+    pub(crate) fn record_flow(&mut self, contents: Option<FlowContents>, fixed: bool) {
+        let Some(contents) = contents else { return };
         let edges = self.border.vertical() + self.padding.vertical();
         let slack = self.border_rect.height - edges - contents.natural;
         // A stretched item grows with its content.
         let fixed = fixed && !self.style.height.is_auto();
-        let height = if fixed || slack < -0.01 {
+        let height = if fixed || slack < -super::EPSILON {
             HeightRule::Exact
-        } else if slack > 0.01 {
+        } else if slack > super::EPSILON || super::items::has_blank_end(self) {
             HeightRule::AtLeast
         } else {
             HeightRule::Content
         };
-        let top = self.border.top + self.padding.top;
+        let top = self.top_edge();
         let mut lines = contents.lines;
         shift_lines(&mut lines, top);
         self.fragmentation = Some(Arc::new(Fragmentation {

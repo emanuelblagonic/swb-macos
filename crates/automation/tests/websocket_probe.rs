@@ -174,9 +174,20 @@ fn wanted(case: &str, index: usize, chromium: &Value) -> Value {
     value
 }
 
+/// The case with 15 s for each event that a script waits for (`until` of the
+/// probe file, 3 s). A wait ends with its event, so the values do not change;
+/// 3 s can be too short on a busy machine.
+fn patient(case: &Value) -> Value {
+    let text = case.to_string();
+    let longer = text
+        .replace("ms = 3000)", "ms = 15000)")
+        .replace(", 3000)", ", 15000)");
+    serde_json::from_str(&longer).unwrap()
+}
+
 /// Runs the case and compares each query with the wanted value.
 fn check(probe: Probe, name: &str) -> Vec<String> {
-    let case = probe.case(name);
+    let case = patient(&probe.case(name));
     let mut page = open(&case);
     let want = probe.expected(name);
     let mut failures = Vec::new();

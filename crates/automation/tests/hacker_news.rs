@@ -12,26 +12,46 @@
 mod common;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-use common::{fixture, on_page_thread, replay_page, value};
+use common::{fixture, html_response, on_page_thread, replay_page, replay_page_with, value};
 use serde_json::{Value, json};
 use swb_automation::run_steps;
-use swb_engine::{ConsoleLevel, Page};
+use swb_engine::{ConsoleLevel, Page, Url};
+use swb_net::{
+    CookieJar, Fetcher, NetError, ReplayFetcher, Request, Response, SlowFetcher, SlowRules,
+};
 
-/// The front page, loaded (1280x800, test fonts).
-fn load(dir: &Path, javascript: bool) -> Page {
-    let (mut page, url) = replay_page(dir, javascript);
+/// The fixture with an answer for the second page, which it lacks: a slow rule
+/// makes an answer late, but not an error.
+struct WithSecondPage(ReplayFetcher);
+
+impl Fetcher for WithSecondPage {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        if request.url.query() == Some("p=2") {
+            return Ok(html_response(request, 200, Vec::new()));
+        }
+        self.0.fetch(request)
+    }
+
+    fn cookie_jar(&self) -> Option<&CookieJar> {
+        self.0.cookie_jar()
+    }
+}
+
+/// Loads the front page (1280x800, test fonts).
+fn load(page: &mut Page, url: Url) {
     page.navigate(url);
     assert!(page.wait_until_loaded(Duration::from_secs(60)));
     page.run_event_loop(Duration::from_millis(300), Duration::from_secs(10));
-    page
 }
 
 /// The URL that the page navigates to after the steps (the pending
 /// navigation's URL while it loads).
 fn navigation(dir: &Path, javascript: bool, steps: &Value) -> (String, Page) {
-    let mut page = load(dir, javascript);
+    let (mut page, url) = replay_page(dir, javascript);
+    load(&mut page, url);
     run_steps(&mut page, steps.as_array().unwrap()).unwrap();
     let url = page.url().unwrap().to_string();
     (url, page)
@@ -44,9 +64,20 @@ fn hacker_news_works_with_javascript_on() {
         return;
     };
     on_page_thread(move || {
+        // The second page never comes: the test reads the count of the clicks
+        // after the click on "more", and the next document takes it away.
+        let (mut page, url) = replay_page_with(
+            &dir,
+            true,
+            Arc::new(SlowFetcher::new(
+                Arc::new(WithSecondPage(ReplayFetcher::load(&dir).unwrap())),
+                SlowRules::parse_all(&["stall,match=\\?p=2$"]).unwrap(),
+            )),
+            false,
+        );
+        load(&mut page, url);
         // `hn.js` ran to the end: its globals exist, the script made no
         // error and the page is complete.
-        let mut page = load(&dir, true);
         assert!(page.has_script_runtime());
         let errors: Vec<_> = page
             .console_messages()
@@ -76,6 +107,8 @@ fn hacker_news_works_with_javascript_on() {
             json!([{"click": "a.morelink"}]).as_array().unwrap(),
         )
         .unwrap();
+        // The navigation has started, and the old document is still there.
+        assert_eq!(page.url().unwrap().query(), Some("p=2"));
         assert_eq!(value(&mut page, "calls"), 2);
 
         // Links, the "more" link and the search form: the same navigations

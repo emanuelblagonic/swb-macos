@@ -4,7 +4,9 @@
 //! style sheets, `readyState`, `currentScript`, `DOMContentLoaded`, `load`,
 //! `pageshow`, script element events, skipped types, error positions),
 //! served by a fetcher that delays each response as the probe's server
-//! does; the load as `page.waitForLoad` sees it; the limit of script
+//! does (the cases: in page time, with a virtual clock, so that the load of
+//! the machine does not change the order of the answers and the timers);
+//! the load as `page.waitForLoad` sees it; the limit of script
 //! fetches in flight; a stopped load. Scripts run on a thread with a
 //! 16 MiB stack, as in swb.
 
@@ -23,8 +25,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use swb_engine::{Evaluation, JsonForm, Page, Size, Url};
-use swb_net::{Fetcher, Headers, NetError, Request, Response};
+use swb_engine::{ClockMode, Evaluation, JsonForm, Page, PageClock, Size, Url};
+use swb_net::{Fetcher, Headers, NetError, Request, Response, SlowRules};
 
 use common::{answer, new_page, on_page_thread};
 
@@ -153,6 +155,8 @@ struct DelaySite {
     files: HashMap<String, (Vec<u8>, Duration, String)>,
     /// The base of the URLs; [`ORIGIN`] if empty.
     origin: &'static str,
+    /// The delays in page time, in place of the ones in `files` in real time.
+    rules: Option<SlowRules>,
     in_flight: AtomicUsize,
     most_in_flight: AtomicUsize,
     /// The URLs of the requests, in order.
@@ -181,6 +185,10 @@ impl DelaySite {
 }
 
 impl Fetcher for DelaySite {
+    fn slow_rules(&self) -> Option<&SlowRules> {
+        self.rules.as_ref()
+    }
+
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.most_in_flight.fetch_max(now, Ordering::SeqCst);
@@ -191,7 +199,7 @@ impl Fetcher for DelaySite {
             .files
             .get(url)
             .or_else(|| self.files.get(url.split('?').next().unwrap_or(url)));
-        if let Some((_, delay, _)) = file {
+        if let (Some((_, delay, _)), None) = (file, &self.rules) {
             std::thread::sleep(*delay);
         }
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
@@ -220,14 +228,32 @@ fn open(site: DelaySite, name: &str) -> (Page, Arc<DelaySite>) {
         Size::new(400.0, 200.0),
     );
     page.set_javascript(true);
+    if site.rules.is_some() {
+        page.set_clock(PageClock::new(ClockMode::Virtual, None));
+    }
     page.navigate(Url::parse(&url).unwrap());
     (page, site)
+}
+
+/// The rules for the delays of `resources`. Each answer takes at least 1 ms
+/// of page time, as from a server: answers of one delay then come in the
+/// order of their requests.
+fn delays(resources: &[Resource]) -> SlowRules {
+    let rules: Vec<String> = resources
+        .iter()
+        .map(|r| {
+            let name = r.name.replace('.', "\\.");
+            format!("delay={},match=/{name}(\\?|$)", r.delay_ms.max(1))
+        })
+        .collect();
+    SlowRules::parse_all(&rules).unwrap()
 }
 
 /// Runs a case: loads it and compares each answer with Chromium's.
 fn run_case(case: &'static Case) -> Vec<String> {
     let mut site = DelaySite {
         origin: if case.file { "file:///" } else { ORIGIN },
+        rules: Some(delays(case.resources)),
         ..DelaySite::default()
     };
     site.add("case.html", case.html, 0, "text/html");
@@ -277,8 +303,6 @@ fn document_write_probe_cases() {
 }
 
 fn run_cases(cases: &'static [Case]) {
-    // The cases wait for their resources in real time; they run in
-    // parallel.
     let runs: Vec<_> = cases
         .iter()
         .map(|case| {

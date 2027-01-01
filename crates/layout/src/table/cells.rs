@@ -137,9 +137,7 @@ pub(crate) fn layout_cell(
             children.fragments,
             children.baselines.offset(sum.top),
         );
-        if let Some(flow) = flow {
-            fragment.record_flow(flow, false);
-        }
+        fragment.record_flow(flow, false);
         fragment
     })
 }

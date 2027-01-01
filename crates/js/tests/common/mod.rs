@@ -270,32 +270,63 @@ pub(crate) fn assert_clean(rt: &Runtime) {
     assert_eq!(rt.heap().stats().total_stale_roots, 0);
 }
 
+/// The CPU time that this thread has used (accurate to a tick of the
+/// scheduler, 1 to 4 ms). The bounds of the hostile tests ask how much work a
+/// script does, also after its deadline; real time would also count the time
+/// in which other programs had the CPU.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn cpu_time() -> Duration {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat")
+        .expect("the tests run on Linux with scheduler statistics");
+    let numbers: Vec<u64> = text
+        .split_whitespace()
+        .map(|n| n.parse().expect("schedstat has numbers"))
+        .collect();
+    // The time on a CPU (0 in the first moments of a thread), the time in the queue, and how often
+    // the thread got a CPU.
+    let &[time, _, turns] = &numbers[..] else {
+        panic!("schedstat has three numbers: {text}");
+    };
+    assert!(turns > 0, "the kernel has no scheduler statistics");
+    Duration::from_nanos(time)
+}
+
+/// [`cpu_time`] on macOS: the clock of the thread.
+#[cfg(target_os = "macos")]
+pub(crate) fn cpu_time() -> Duration {
+    let time = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::new(
+        time.tv_sec.unsigned_abs(),
+        u32::try_from(time.tv_nsec).expect("less than a second"),
+    )
+}
+
 /// Runs `source` with a deadline `deadline` after now; returns the result
-/// and the time it took. Each test file has its own deadline.
+/// and the CPU time it took. Each test file has its own deadline.
 pub(crate) fn eval_within(
     rt: &mut Runtime,
     source: &str,
     deadline: Duration,
 ) -> (Result<Value, ScriptError>, Duration) {
-    let start = Instant::now();
-    rt.set_deadline(Some(start + deadline));
+    let start = cpu_time();
+    rt.set_deadline(Some(Instant::now() + deadline));
     let result = rt.eval(source);
     rt.set_deadline(None);
-    (result, start.elapsed())
+    (result, cpu_time().saturating_sub(start))
 }
 
 /// Runs `source` and its jobs with a deadline; the result of the drain
-/// (or of the script) and the time it took.
+/// (or of the script) and the CPU time it took.
 pub(crate) fn run_with_deadline(
     rt: &mut Runtime,
     source: &str,
     deadline: Duration,
 ) -> (String, Duration) {
-    let start = Instant::now();
-    rt.set_deadline(Some(start + deadline));
+    let start = cpu_time();
+    rt.set_deadline(Some(Instant::now() + deadline));
     let out = run_in(rt, source);
     rt.set_deadline(None);
-    (out, start.elapsed())
+    (out, cpu_time().saturating_sub(start))
 }
 
 /// A runtime with a heap limit of `mib` MiB and the test functions.

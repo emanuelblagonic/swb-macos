@@ -21,7 +21,9 @@ use swb_engine::{Page, Size};
 use swb_net::NetworkFetcher;
 
 mod common;
-use common::{Site, finish_loading, new_page, on_page_thread, render_viewport, rgb, settle};
+use common::{
+    Site, cpu_time, finish_loading, new_page, on_page_thread, render_viewport, rgb, settle,
+};
 
 #[path = "editing/support.rs"]
 mod support;
@@ -859,8 +861,8 @@ fn keys_in_large_documents() {
 }
 
 /// A command on a large selection takes time in the size of the selection, not
-/// in the square of it. The limit is wide, for a loaded machine. Each line is
-/// a sequence on a new document of 20,000 parts, all selected.
+/// in the square of it. The limit is wide, and in CPU time. Each line is a
+/// sequence on a new document of 20,000 parts, all selected.
 #[test]
 fn commands_on_large_selections() {
     on_page_thread(|| {
@@ -892,12 +894,12 @@ fn commands_on_large_selections() {
                 run(&mut page, "getSelection().selectAllChildren(h);0");
                 for command in sequence.split(' ') {
                     let (name, value) = command.split_once(':').unwrap_or((command, ""));
-                    let start = Instant::now();
+                    let start = cpu_time();
                     run(
                         &mut page,
                         &format!("document.execCommand('{name}', false, '{value}');0"),
                     );
-                    let took = start.elapsed();
+                    let took = cpu_time().saturating_sub(start);
                     println!("{command} on {part}: {took:?}");
                     assert!(
                         took < Duration::from_secs(4),
@@ -913,11 +915,11 @@ fn commands_on_large_selections() {
                     "h.innerHTML='{part}'.repeat(20000);getSelection().selectAllChildren(h);0"
                 ),
             );
-            let start = Instant::now();
+            let start = cpu_time();
             let queries = "['bold','italic','foreColor','fontSize','formatBlock','justifyLeft',\
                            'insertOrderedList'].map(query).join()";
             text(&mut page, queries);
-            let took = start.elapsed();
+            let took = cpu_time().saturating_sub(start);
             assert!(took < Duration::from_secs(4), "queries on {part}: {took:?}");
         }
     });

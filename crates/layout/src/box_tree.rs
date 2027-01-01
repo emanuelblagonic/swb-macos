@@ -421,9 +421,6 @@ pub(crate) struct BuildState {
     svg: SvgBudget,
     /// The styles of the boxes that refer to a clip path or a mask.
     effects: Vec<Arc<ComputedStyle>>,
-    /// True for the content of a multi-column container: `column-span`
-    /// applies.
-    in_columns: bool,
 }
 
 impl BuildState {
@@ -656,13 +653,7 @@ pub(crate) fn build_independent(
         Display::Table | Display::InlineTable => {
             IndependentContents::Table(crate::table::build_table(ctx, &base, state))
         }
-        _ => {
-            let in_columns = state.in_columns;
-            state.in_columns = crate::columns::is_multicol(&base.style);
-            let contents = build_block_container(ctx, &base, state);
-            state.in_columns = in_columns;
-            IndependentContents::Flow(contents)
-        }
+        _ => IndependentContents::Flow(build_block_container(ctx, &base, state)),
     };
     IndependentBox {
         base,
@@ -1394,14 +1385,13 @@ fn build_block_level(
 ) -> BlockLevelBox {
     let style = &base.style;
     // A multi-column container establishes a new block formatting context
-    // (CSS Multicol 1 §2), and so does a box that spans the columns
-    // (§6.1).
-    let multicol = crate::columns::is_multicol(style)
-        || state.in_columns && style.rare().column_span == swb_style::ColumnSpan::All;
+    // (CSS Multicol 1 §2), and so does a box with `column-span: all` (§6.1),
+    // also outside columns (measured in Chromium 148).
+    let own_context = crate::columns::is_multicol(style) || crate::columns::spans_all(style);
     let establishes_bfc = !matches!(style.display, Display::Block | Display::ListItem)
         || style.overflow_x.is_scroll_container()
         || style.overflow_y.is_scroll_container()
-        || multicol
+        || own_context
         // Layout and paint containment (`contain`, `content-visibility`)
         // make an independent formatting context (measured in Chromium
         // 148, `ct-layout`, `ct-paint`, `ct-content`; ADR 0038, "7b").

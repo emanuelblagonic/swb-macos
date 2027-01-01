@@ -19,6 +19,11 @@
 //! resource, both origins serving the same files, and `__log` (the requests
 //! since the page loaded). The values are Chromium's; `DEPARTURES` lists
 //! the queries where swb differs on purpose, with the reason.
+//!
+//! The pages have a virtual clock and the delays are page time (the rules of
+//! the slow replay, `swb_net::SlowRules`), so neither the load of the
+//! machine nor the order of the network threads changes a result: two
+//! answers of one delay come in the order of their requests.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -26,8 +31,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use swb_engine::{Evaluation, JsonForm, Page, Size, Url};
-use swb_net::{Fetcher, Headers, Method, NetError, Request, Response};
+use swb_engine::{ClockMode, Evaluation, JsonForm, Page, PageClock, Size, Url};
+use swb_net::{Fetcher, Headers, Method, NetError, Request, Response, SlowRules};
 
 mod common;
 use common::{finish_loading, new_page, on_page_thread};
@@ -102,12 +107,66 @@ struct Sim {
     folder: String,
     html: String,
     resources: &'static [Res],
+    /// The delays of the resources.
+    delays: SlowRules,
     log: Mutex<Vec<Logged>>,
     /// The URLs requested (with the query), for the tests of form submissions.
     urls: Mutex<Vec<String>>,
 }
 
+/// The shortest time to an answer. A real server needs some time even
+/// without a delay, also for a 404: a timer of 0 ms runs before the response
+/// arrives, and Chromium gets the error of a missing module after the
+/// window's `load` (measured, case `import-call-missing`).
+const ANSWER_MS: u64 = 30;
+
+/// The rules for the delays of `resources` in the directory `folder`. The
+/// page and `__log` come at once.
+fn delays(folder: &str, resources: &[Res]) -> SlowRules {
+    let site = format!("^http://[^/]+/{folder}/");
+    let mut rules: Vec<String> = resources
+        .iter()
+        .filter(|r| r.delay_ms > ANSWER_MS)
+        .map(|r| {
+            let path = r.path.replace('.', "\\.");
+            format!("delay={},match={site}{path}(\\?|$)", r.delay_ms)
+        })
+        .collect();
+    rules.push(format!(
+        "delay={ANSWER_MS},match={site}(?!{folder}\\.html|(.*/)?__log)"
+    ));
+    SlowRules::parse_all(&rules).unwrap()
+}
+
 impl Sim {
+    /// The server of the case `folder` with the page `html`.
+    fn new(folder: &str, html: String, resources: &'static [Res]) -> Arc<Sim> {
+        Arc::new(Sim {
+            folder: folder.to_owned(),
+            html,
+            resources,
+            delays: delays(folder, resources),
+            log: Mutex::new(Vec::new()),
+            urls: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// A page of this server that has loaded, with a virtual clock and
+    /// `workers` network threads.
+    fn open(self: &Arc<Self>, workers: usize) -> Page {
+        let mut page = new_page(
+            Arc::clone(self) as Arc<dyn Fetcher>,
+            workers,
+            Size::new(400.0, 300.0),
+        );
+        page.set_javascript(true);
+        page.set_clock(PageClock::new(ClockMode::Virtual, None));
+        let folder = &self.folder;
+        page.navigate(Url::parse(&format!("{MAIN}/{folder}/{folder}.html")).unwrap());
+        finish_loading(&mut page, Duration::from_secs(60));
+        page
+    }
+
     fn substitute(&self, text: &str) -> String {
         text.replace("$ORIGIN", MAIN)
             .replace("$OTHER", OTHER)
@@ -160,6 +219,10 @@ fn reply(url: &Url, status: u16, headers: Vec<(String, String)>, body: Vec<u8>) 
 }
 
 impl Fetcher for Sim {
+    fn slow_rules(&self) -> Option<&SlowRules> {
+        Some(&self.delays)
+    }
+
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
         if matches!(request.url.scheme(), "data" | "about" | "blob") {
             return swb_net::NetworkFetcher::new().fetch(request);
@@ -228,10 +291,6 @@ impl Fetcher for Sim {
             return Ok(Self::options_answer(request, resource));
         }
         let Some(resource) = resource else {
-            // A real server needs some time for a 404 too: Chromium gets
-            // the error of a missing module after the window's `load`
-            // (measured, case `import-call-missing`).
-            std::thread::sleep(Duration::from_millis(30));
             return Ok(reply(
                 &request.url,
                 404,
@@ -239,9 +298,7 @@ impl Fetcher for Sim {
                 b"<!DOCTYPE HTML><title>Error response</title>".to_vec(),
             ));
         };
-        // A real server needs some time even without a delay: a timer of
-        // 0 ms runs before the response arrives (Chromium, measured).
-        std::thread::sleep(Duration::from_millis(resource.delay_ms.max(30)));
+
         let mut out: Vec<(String, String)> = resource
             .headers
             .iter()
@@ -357,25 +414,12 @@ fn failures_but_later(
             continue;
         }
         let folder = format!("case-{}", case.name);
-        let sim = Arc::new(Sim {
-            folder: folder.clone(),
-            html: case
-                .html
-                .replace("$ORIGIN", MAIN)
-                .replace("$OTHER", OTHER)
-                .replace("$FOLDER", &folder),
-            resources: case.resources,
-            log: Mutex::new(Vec::new()),
-            urls: Mutex::new(Vec::new()),
-        });
-        let mut page = new_page(
-            Arc::clone(&sim) as Arc<dyn Fetcher>,
-            workers,
-            Size::new(400.0, 300.0),
-        );
-        page.set_javascript(true);
-        page.navigate(Url::parse(&format!("{MAIN}/{folder}/{folder}.html")).unwrap());
-        finish_loading(&mut page, Duration::from_secs(20));
+        let html = case
+            .html
+            .replace("$ORIGIN", MAIN)
+            .replace("$OTHER", OTHER)
+            .replace("$FOLDER", &folder);
+        let mut page = Sim::new(&folder, html, case.resources).open(workers);
         for (index, (query, expected)) in case.queries.iter().enumerate() {
             if later
                 .iter()
@@ -383,14 +427,14 @@ fn failures_but_later(
             {
                 // The page still runs the query: a later query may depend
                 // on what it did.
-                let _ = evaluate(&mut page, &sim, query);
+                let _ = evaluate(&mut page, query);
                 continue;
             }
             let want = departures
                 .iter()
                 .find(|(c, i, _, _)| *c == case.name && *i == index)
                 .map_or(*expected, |d| d.2);
-            let got = scrub_origin(&evaluate(&mut page, &sim, query));
+            let got = scrub_origin(&evaluate(&mut page, query));
             let want = scrub_origin(want);
             let want: serde_json::Value = serde_json::from_str(&want).unwrap();
             let got: serde_json::Value =
@@ -406,7 +450,7 @@ fn failures_but_later(
     out
 }
 
-fn evaluate(page: &mut Page, _sim: &Sim, query: &str) -> String {
+fn evaluate(page: &mut Page, query: &str) -> String {
     match page.evaluate(query, JsonForm::Strict) {
         Some(Evaluation::Value(text)) => text,
         Some(Evaluation::Error(text)) => format!("{:?}", format!("error: {text}")),
@@ -1176,34 +1220,22 @@ fn blob_probe_cases_match_chromium() {
 #[test]
 fn a_formdata_listener_changes_the_submission() {
     on_page_thread(|| {
-        let sim = Arc::new(Sim {
-            folder: "case-form".to_owned(),
-            html: concat!(
-                "<!DOCTYPE html><form id=f action=echo.txt><input name=a value=1><input name=b value=2></form>",
-                "<script>document.getElementById('f').addEventListener('formdata', e => { e.formData.append('added', 'yes'); e.formData.delete('b'); });",
-                "document.getElementById('f').requestSubmit();</script>"
-            )
-            .to_owned(),
-            resources: &[Res {
-                path: "echo.txt",
-                text: "<!DOCTYPE html><p>echo</p>",
-                status: 200,
-                delay_ms: 0,
-                content_type: Some("text/html"),
-                headers: &[],
-                options: Options::None,
-            }],
-            log: Mutex::new(Vec::new()),
-            urls: Mutex::new(Vec::new()),
-        });
-        let mut page = new_page(
-            Arc::clone(&sim) as Arc<dyn Fetcher>,
-            3,
-            Size::new(400.0, 300.0),
+        let html = concat!(
+            "<!DOCTYPE html><form id=f action=echo.txt><input name=a value=1><input name=b value=2></form>",
+            "<script>document.getElementById('f').addEventListener('formdata', e => { e.formData.append('added', 'yes'); e.formData.delete('b'); });",
+            "document.getElementById('f').requestSubmit();</script>"
         );
-        page.set_javascript(true);
-        page.navigate(Url::parse(&format!("{MAIN}/case-form/case-form.html")).unwrap());
-        finish_loading(&mut page, Duration::from_secs(20));
+        let resources: &[Res] = &[Res {
+            path: "echo.txt",
+            text: "<!DOCTYPE html><p>echo</p>",
+            status: 200,
+            delay_ms: 0,
+            content_type: Some("text/html"),
+            headers: &[],
+            options: Options::None,
+        }];
+        let sim = Sim::new("case-form", html.to_owned(), resources);
+        let _page = sim.open(3);
         let urls = sim.urls.lock().unwrap().clone();
         assert_eq!(
             urls,

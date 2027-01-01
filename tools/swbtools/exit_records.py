@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from swbtools import leftovers
 from swbtools.records import ROOT, load_json, write_json
 
 FLAT_RADIUS = 3
@@ -231,6 +232,7 @@ def run_swb_steps(
     env = {**os.environ, "RUST_LOG": SWB_LOG_FILTER}
     start = time.monotonic()
     lines: list[tuple[float, str]] = []
+    leftovers.guard()
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
             command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=log, text=True

@@ -23,7 +23,7 @@ use encoding_rs::Encoding;
 use swb_dom::{Document, HtmlParser};
 use swb_net::{Origin, Response, Url, escape_html};
 
-use super::late::{LATE_POLL, LateWait};
+use super::late::LateWait;
 use super::{LoadState, Page, about_blank};
 use crate::access::ImageKey;
 use crate::document::{DocumentInit, DocumentState, indicated};
@@ -226,11 +226,13 @@ impl Page {
             }
             match self.late_wait() {
                 LateWait::Arrived => continue,
-                // Virtual time: the clock jumps to what is due next (a
-                // late completion or a task), as in the event loop.
+                // Virtual time: the clock jumps to what is due next, a late
+                // completion or a task of a script. Not to a frame or an
+                // idle period: this loop runs none, so one that is due would
+                // hold the clock for ever.
                 LateWait::Only => {
                     let due = self.late_next_due().unwrap_or(f64::INFINITY);
-                    let target = self.next_task_time().map_or(due, |time| time.min(due));
+                    let target = self.next_task_of_all().map_or(due, |time| time.min(due));
                     if target.is_finite() && !self.workers.wait_for_network() {
                         if self.workers.pass(target, false) {
                             self.clock.advance_to(target);
@@ -249,9 +251,6 @@ impl Page {
             {
                 self.run_due_tasks();
                 continue;
-            }
-            if self.late_waits_for_the_count() {
-                remaining = remaining.min(LATE_POLL);
             }
             if let Some(completion) = self.loader.recv_timeout(remaining) {
                 match completion.late {

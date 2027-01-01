@@ -25,13 +25,26 @@ root. Git ignores it, and Claude Code loads it after this file.
 
 ## Commands
 
-- `just check`: format check, clippy (warnings are errors), cargo-deny,
-  the lint and tests of the Python tools (`just tools-check`: ruff,
-  pytest), all tests. Must pass before every commit. The tests run last and
-  with `--no-fail-fast`: a failing test binary stops neither the other
-  test binaries nor the other steps (see "Checks" below for what to do
-  with a failure).
+- `just check-all`: every check that must pass before a commit, with one
+  summary: format check, clippy (warnings are errors), cargo-deny, the lint
+  and tests of the Python tools (`just tools-check`: ruff, pytest), all
+  tests, 6 programs at a time. A failed check does not stop the others (see
+  "Checks" below for what to do with a failure). With `--media` it also
+  runs the checks of `just check-media` (`--no-asan`: without the
+  sanitizers), with `--webgl` those of `just check-webgl`.
+- `just check`: the same checks one after another; it stops at the first
+  that fails (CI).
 - `just fmt`, `just lint`, `just test`: the individual steps.
+- `just t FILE [FILTER]`, `just t-lib CRATE [FILTER]`: the tests of one
+  test file or the unit tests of one crate, for the edit loop. `just
+  test-crates CRATE...`: all tests of some crates, 6 programs at a time;
+  it runs failed tests again alone and gives each a verdict
+  (docs/testing.md, "Tests in parallel").
+- `just job NAME COMMAND...`, then `just wait NAME`: every command that can
+  take more than a minute. They return when the command ends. Never wait
+  with `sleep`: a hook refuses it.
+- Builds and tests run at the lowest priority (ADR 0078). The recipes do
+  that; put `tools/low` before a raw `cargo` command.
 - `just run <url>`: build and run the browser.
 - `just ffmpeg`: download, check and build the pinned FFmpeg into
   `out/ffmpeg/` (once; needs a C compiler, `make`, `nasm`). Media builds
@@ -61,7 +74,13 @@ root. Git ignores it, and Claude Code loads it after this file.
 - `/tmp` is in memory on the development machine. Temporary files go to
   `tmp/` in the checkout (git-ignored): cargo and `just` set `TMPDIR` to
   it (`.cargo/config.toml`, `justfile`). Agents keep scratch files there
-  or in `out/`, not in `/tmp`.
+  or in `out/`, never in `/tmp`: also not in the "scratchpad" directory in
+  `/tmp` that Claude Code names to its agents.
+- No Chromium stays after its use, also not after an error or a timeout: the
+  tools end it (docs/testing.md, "The end of Chromium"). Check with
+  `ps -eo pid,etimes,args | grep '[h]eadless'` before the end of a turn. Run
+  one probe command at a time, and no generated page sets in parallel: a page
+  that hangs Chromium takes 0.4 GB of memory per second.
 - Test binaries and `cargo run` run with a memory limit of 24 GB
   (`.cargo/run-capped`, a systemd scope; `SWB_MEMORY_MAX` changes it), so
   that a test that allocates without bound is killed alone.
@@ -80,6 +99,9 @@ root. Git ignores it, and Claude Code loads it after this file.
   ffmpeg` it has media; it always has WebGL.
 - `SWB_WEBGL_RENDERER=software` selects Apple's software renderer for a WebGL
   test that you start by hand; `check.sh` sets it (ADR 0179).
+- The recipes of ADR 0078 (`check-all`, `t`, `t-lib`, `test-crates`, `job`,
+  `wait`) are for Linux, and no hook refuses `sleep` here: the original's
+  `.claude/settings.json` is left out (docs/port-differences.md).
 - The Python tools need `uv`. The memory limit of the test binaries needs
   systemd, so it does not act: watch the memory of a test that can allocate
   without bound.
@@ -121,33 +143,42 @@ Findings outside the feature's scope go to the backlog in
 
 ### Checks
 
-The full checks (`just check`, and `just check-media` for media code)
-take about 20 minutes each, mostly test time. Each commit gets one
+The full checks (`just check-all`, with `--media` for media code) take
+about 15 minutes, with media about 25. Each commit gets one
 green run of them on the exact code that it commits. Do not run them
 more often than this:
 
 - Implementers (of a feature or of a fix round) do not run the full
   checks. They run clippy for both feature sets (`just lint`, and
-  `just lint-media` for media code), the tests of the crates that they
-  changed (`cargo test -p <crate>`, with `--features swb/media` for
-  media code), and `just tools-check` when they changed `tools/`. For
-  WebGL code: `just lint-webgl` and the WebGL tests of the changed
+  `just lint-media` for media code), the test files that they changed or
+  expect to be affected (`just t`, `just t-lib`; for media code
+  `just features=swb/media t ...`), and `just tools-check` when they changed
+  `tools/` (`just tools-check-data` when they changed only case files).
+  For WebGL code: `just lint-webgl` and the WebGL tests of the changed
   crates with the environment of `just test-webgl`.
+- The orchestrator runs all tests of the changed crates (`just
+  test-crates`; for media code a second time as `just features=swb/media
+  test-crates`) in the implementer's worktree beside the review. Their
+  failures go into the same fix round as the findings of the review.
 - The orchestrator runs the full checks once in main on the final code
-  (after the review fixes), before the commit. When that code is
-  byte-identical to a tree in which the full checks passed (compare the
-  patches with `cmp`) and only docs changed since, it does not run them
-  again. A failure in a crate that the implementer did not test goes to
+  (after the review fixes), before the commit: `just job full just
+  check-all` with the options that the change needs. The summary names the
+  git tree that passed. When the staged files differ from it only in docs
+  and `tools/load_sensitive.toml` (`git diff --cached --stat TREE`), it does
+  not run them again, only the tests that read these files (`just t
+  'm*_exit'`, `tools/tests/test_test_run.py`). A failure in a crate that the implementer did not test goes to
   a fix round like a review finding.
 - The next step does not wait for this run: its implementer can start
   in its own worktree on top of the checked code. (M24: the
   orchestrator's checks took 3.6 h in which nothing else ran.)
-- A failed test: run it alone up to 3 times. If it passes and it is in
-  the item "Load-sensitive tests" of the roadmap backlog area "Flaky
-  tests" (or another item of that area), add a line to that item, and
-  the run counts as
-  green: do not run the whole check again. Any other failure is a real
-  failure until shown otherwise.
+- The run repeats a failed test alone and gives a verdict (docs/testing.md,
+  "Tests in parallel"). `passed alone` counts as green: add the step to the
+  entry in `tools/load_sensitive.toml`. `UNDECIDED`: other programs kept the
+  machine busy; `just retry-undecided` repeats the test on a quiet machine,
+  and the commit waits for that, the next step does not. Any other verdict
+  is a real failure until shown otherwise.
+- A test that fails falsely a second time is repaired in the same
+  milestone (ADR 0078).
 - Do not `cargo clean` before a check: incremental builds are reliable.
   Clean only for disk space (below 60 GB free).
 
@@ -169,12 +200,16 @@ Sub-agent types (`.claude/agents/`). Always pass a type:
 
 Rules for sub-agents:
 
+- A fix round continues the implementer of the step (a message to the same
+  agent): its worktree still has the build. Start a new agent only when
+  that one is gone or its transcript is very long.
 - A task must be small enough to finish in one session. If a sub-agent
   stops (for example at a usage limit) and its transcript is long, a new
   sub-agent continues from the patch and the notes file.
+- The common rules of a milestone's tasks come from
+  [docs/agent-brief.md](docs/agent-brief.md).
 - Report in at most 30 lines: what changed, scores, open issues. Details go
-  to a notes file in the scratchpad, which the orchestrator reads only when
-  needed.
+  to a notes file in `out/`, which the orchestrator reads only when needed.
 - Use the shared tools (docs/testing.md): the Chromium probe tool (add
   cases; do not write new probe scripts), the hostile-page set, and the
   persistent review worktree with its own target directory. Never build a
@@ -221,8 +256,21 @@ Maintenance: at the end of each milestone, review the whole codebase for
 duplication, dead code, unclear names and outdated docs, and clean up. Use
 at most two `reviewer` sub-agents (read-only, each with a part of the
 crates), make the changes yourself or with one `implementer`, and show
-with `just snapshot` that behaviour is unchanged. The maintenance runs
-`just check-media` as well as `just check`.
+with `just snapshot` that behaviour is unchanged.
+
+The end of a milestone does not run one step after another (ADR 0078):
+
+1. The two reviews of the codebase start when the last feature goes to its
+   review.
+2. When the fixes of that feature are in, the cleanup and the exit test
+   start, each in its own worktree.
+3. The exit measurements (`compare`, `perf`, `just hostile`) start when the
+   last feature is committed, beside the cleanup. If the cleanup changes
+   behaviour after all, repeat the measurements that it touches.
+4. The cleanup and the exit test are one commit after one `just check-all
+   --media --webgl` (always with WebGL: a limit of that build broke unseen in
+   M27). If it is red and the cause is not clear, run the failed programs
+   without the patch of the exit test.
 
 ## Code conventions
 

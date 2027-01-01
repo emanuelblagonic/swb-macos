@@ -15,7 +15,7 @@
 //! Chromium 148: `raf1`, `ro`, `io`; `timeout0` before them).
 //!
 //! The geometry comes from the engine through [`crate::EngineHost`]
-//! (`client_rects`, `observed_box`). Measured in Chromium (`tools/probes/
+//! (`client_rects`, `column_box_rect`, `observed_box`). Measured in Chromium (`tools/probes/
 //! web-intersection-observer.json`): the root of an element root is its padding
 //! box; a target that is not in the containing block chain of an explicit root,
 //! or that has no box, gets an entry with all rectangles 0 (also
@@ -712,14 +712,9 @@ impl Update {
         // observes the content of its own shadow tree, or a scroller in it what is slotted there.
         let own = engine_mut(rt)?.observed_box(target);
         // A box in several columns counts as one high box in its first
-        // column (measured in Chrome 159).
-        if let (Some(own), Some(first)) = (own.filter(|b| b.sliced), rects.first()) {
-            let (width, height) = own.border_size;
-            bounding = DomRect {
-                width,
-                height,
-                ..*first
-            };
+        // column, with the transforms of that piece (Chromium 148).
+        if let Some(whole) = engine_mut(rt)?.column_box_rect(target) {
+            bounding = whole;
         }
         let mut mode = own.map_or(ObservedPosition::Static, |b| b.position);
         let document_element = crate::state::dom(rt)?.document_element();

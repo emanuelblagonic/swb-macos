@@ -754,7 +754,7 @@ fn eval_recursion_ends_at_the_frame_limit() {
             "var ie = eval; function k() { ie('k()'); } k();",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
             assert_eq!(
                 result.map_err(|e| e.to_string()),
                 Err("Uncaught RangeError: Maximum call stack size exceeded".to_owned()),
@@ -828,7 +828,7 @@ fn eval_of_huge_strings_stays_under_the_heap_limit() {
         ];
         for (source, fits) in cases {
             let mut rt = runtime_with(config);
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(10));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(10));
             if fits {
                 assert_eq!(result, Ok(Value::Int(16_777_216)), "{source}");
             } else {
@@ -959,7 +959,7 @@ fn nested_eval_in_eval_code_is_bounded() {
         assert_eq!(rt.eval(&program(10)), Ok(Value::Int(1)));
         assert_eq!(rt.eval(&nested(10)), Ok(Value::Int(7)));
         let deep = nested(100);
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, &deep, Duration::from_secs(5));
+        let (result, elapsed) = eval_within(&mut rt, &deep, Duration::from_secs(5));
         assert_eq!(
             result.map_err(|e| e.to_string()),
             Err("Uncaught RangeError: Too many captured variables in a script".to_owned())
@@ -968,7 +968,7 @@ fn nested_eval_in_eval_code_is_bounded() {
         assert_clean(&rt);
         for functions in [100, 3_000] {
             let source = program(functions);
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, &source, Duration::from_secs(5));
+            let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_secs(5));
             assert_eq!(
                 result.map_err(|e| e.to_string()),
                 Err("Uncaught RangeError: Too many captured variables in a script".to_owned()),
@@ -1009,7 +1009,7 @@ fn function_constructor_with_huge_text_stays_under_the_heap_limit() {
         ];
         for (source, fits) in cases {
             let mut rt = runtime_with(config);
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(10));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(10));
             if fits {
                 assert_eq!(result, Ok(Value::Int(16_777_216)), "{source}");
             } else {
@@ -1052,7 +1052,7 @@ fn function_constructor_code_is_garbage_after_the_call() {
         let live = rt.heap().stats().live_bytes;
         assert!(live < 8 << 20, "{live}");
         // Functions that stay alive count their source against the limit.
-        let (result, _) = eval_with_deadline_of(
+        let (result, _) = eval_within(
             &mut rt,
             "var big = 'x'; while (big.length < 1000000) big += big; var keep = []; while (true) keep.push(Function('return 1; // ' + big + keep.length));",
             Duration::from_secs(10),
@@ -1102,7 +1102,7 @@ fn function_constructor_parameters_and_recursion_are_bounded() {
             "var h = Function('a', 'return h.apply(null, arguments)'); h(1, 2);",
         ];
         for source in recursion {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
             assert_eq!(
                 result.map_err(|e| e.to_string()),
                 Err("Uncaught RangeError: Maximum call stack size exceeded".to_owned()),
@@ -1150,24 +1150,11 @@ fn stress_mode_agrees_on_function_constructor_and_arguments() {
     }
 }
 
-/// Like [`eval_with_deadline`], with another deadline.
-fn eval_with_deadline_of(
-    rt: &mut Runtime,
-    source: &str,
-    deadline: Duration,
-) -> (Result<Value, ScriptError>, Duration) {
-    let start = Instant::now();
-    rt.set_deadline(Some(start + deadline));
-    let result = rt.eval(source);
-    rt.set_deadline(None);
-    (result, start.elapsed())
-}
-
 /// Runs `source` with a deadline and expects the time limit, at most
-/// `slack` after the deadline: a built-in that does much work per call
-/// must charge the time countdown for it.
+/// `slack` of CPU time more than the deadline: a built-in that does much work
+/// per call must charge the time countdown for it.
 fn assert_ends_at_deadline(rt: &mut Runtime, source: &str, deadline: Duration, slack: Duration) {
-    let (result, elapsed) = eval_with_deadline_of(rt, source, deadline);
+    let (result, elapsed) = eval_within(rt, source, deadline);
     assert_eq!(
         result,
         Err(ScriptError::Terminated(Termination::TimeLimit)),
@@ -1260,7 +1247,7 @@ fn long_digit_strings_parse_in_bounded_memory_and_time() {
             ("parseFloat('.' + z + '25e16777216')", 0.25),
         ];
         for (source, expected) in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(5));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(5));
             let value = result.unwrap_or_else(|e| panic!("{source}: {e:?}"));
             assert_eq!(value.as_number(), Some(expected), "{source}");
             assert!(elapsed < Duration::from_secs(2), "{source}: {elapsed:?}");
@@ -1324,7 +1311,7 @@ fn a_million_alternating_appends_and_prepends_then_one_flatten() {
         let mut rt = runtime(false);
         let source = "var s = ''; for (var i = 0; i < 1000000; i++) s = i % 2 ? 'x' + s : s + 'y'; \
                       print(s.length, s[0], s[499999], s[500000], s[999999]);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(30));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(30));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "1000000 x x y y");
         assert_clean(&rt);
@@ -1564,7 +1551,7 @@ fn searches_in_long_strings_stay_linear() {
         let source = "var h = 'a'.repeat(4000000); var n = 'a'.repeat(1000000) + 'b'; \
                       print(h.indexOf(n), h.lastIndexOf(n), h.includes(n), h.startsWith(n), h.endsWith(n), \
                             (h + 'b').indexOf(n), (h + 'b').lastIndexOf(n), h.split(n).length, h.replaceAll(n, 'x').length);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(
             run_in(&mut rt, ""),
@@ -1609,7 +1596,7 @@ fn split_into_a_million_pieces() {
         let mut rt = runtime(false);
         let source = "var s = 'ab,'.repeat(1000000); var p = s.split(','); var u = s.slice(0, 1000000).split(''); \
                       print(p.length, p[0], p[999999], p[1000000] === '', u.length, u[999999]);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "1000001 ab ab true 1000000 a");
         assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
@@ -1653,7 +1640,7 @@ fn replace_all_with_many_matches() {
         let source = "var s = 'a'.repeat(2000000); \
                       print(s.replaceAll('a', 'bc').length, s.replaceAll('', '-').length, \
                             s.replaceAll('a', '$&$&').length, s.replaceAll('a', () => 'z').length);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "4000000 4000001 4000000 2000000");
         assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
@@ -1661,7 +1648,7 @@ fn replace_all_with_many_matches() {
         // `$'` copies the tail for each match: quadratic output that the
         // length limit, the heap limit or the deadline ends.
         let quad = "var q = 'a'.repeat(200000); q.replaceAll('a', \"$'\");";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, quad, Duration::from_secs(5));
+        let (result, elapsed) = eval_within(&mut rt, quad, Duration::from_secs(5));
         assert!(
             matches!(
                 result,
@@ -1678,7 +1665,7 @@ fn replace_all_with_many_matches() {
         // per `$<`.
         let named = "var t = '$<'.repeat(2000000); \
                      print('a'.replace('a', t).length, 'xay'.replace('a', '[$<n>|$<|$&]'));";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, named, Duration::from_secs(5));
+        let (result, elapsed) = eval_within(&mut rt, named, Duration::from_secs(5));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "4000000 x[$<n>|$<|a]y");
         assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
@@ -1732,7 +1719,7 @@ fn uri_and_escape_functions_on_long_input() {
                       var e = encodeURIComponent(s); var d = decodeURIComponent(e); \
                       var x = escape(s); var u = unescape(x); \
                       print(e.length, d === s, x.length, u === s);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "15500000 true 12500000 true");
         assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
@@ -1788,8 +1775,7 @@ fn string_raw_from_char_code_and_iteration_end_at_the_deadline() {
             "var s = ' '.repeat(5000000) + 'x' + ' '.repeat(5000000); while (true) s.trim();",
             "var s = 'a\\ud800'.repeat(3000000); while (true) { s.isWellFormed(); s.toWellFormed(); }",
         ] {
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, source, Duration::from_millis(300));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_millis(300));
             assert!(
                 matches!(
                     result,
@@ -2038,7 +2024,7 @@ fn a_million_combining_marks_are_sorted_and_composed_in_linear_time() {
                       var k = ('a' + '\\u0323\\u0307'.repeat(500000)).normalize('NFC'); \
                       print(m.length, d.length, d.charCodeAt(1).toString(16), d.charCodeAt(2).toString(16), \
                             d.charCodeAt(d.length - 1).toString(16), c.length, k.length);";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(
             run_in(&mut rt, ""),
@@ -2065,7 +2051,7 @@ fn long_texts_of_expanding_characters() {
                       var g = '\\u0130'.repeat(1000000).toLowerCase(); \
                       print(e.length, f.length, g.length, e.charCodeAt(5999999).toString(16), \
                             g.charCodeAt(1999999).toString(16));";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "6000000 9000000 2000000 301 307");
         assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
@@ -2099,7 +2085,7 @@ fn locale_compare_of_long_strings() {
                       print(s1.localeCompare(s2), s2.localeCompare(s1), s1.localeCompare(s1 + ''), \
                             w1.localeCompare(w2), w2.localeCompare(w1), w1.localeCompare('\\u00e9'.repeat(1500000)), \
                             ('x' + '\\u0300'.repeat(1000000)).localeCompare('x' + '\\u0301'.repeat(1000000)));";
-        let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+        let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
         assert_eq!(result, Ok(Value::Undefined), "{elapsed:?}");
         assert_eq!(run_in(&mut rt, ""), "-1 1 0 -1 1 0 1");
         assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
@@ -2187,8 +2173,7 @@ fn moving_methods_on_huge_sparse_lengths_cost_the_stored_elements() {
         ];
         for (source, expected) in cases {
             let script = format!("{setup}print(eval({source:?}));");
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, &script, Duration::from_secs(10));
+            let (result, elapsed) = eval_within(&mut rt, &script, Duration::from_secs(10));
             assert_eq!(result, Ok(Value::Undefined), "{source}");
             assert_eq!(run_in(&mut rt, ""), expected, "{source}");
             assert!(elapsed < Duration::from_secs(1), "{source}: {elapsed:?}");
@@ -2221,8 +2206,7 @@ fn copies_of_huge_sparse_arrays_end_at_a_limit() {
             "var a = Array(1000000).fill(1); while (true) a = a.concat(a);",
             "var a = [1]; while (true) a.push.apply(a, a);",
         ] {
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, source, Duration::from_millis(500));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_millis(500));
             // `push.apply` with too many arguments throws V8's stack
             // RangeError; on a fast run it comes before the deadline.
             let too_many_arguments = source.contains("push.apply")
@@ -2289,7 +2273,7 @@ fn comparators_that_change_the_array_or_lie() {
                 ),
             ];
             for (source, expected) in cases {
-                let (result, elapsed) = eval_with_deadline_of(
+                let (result, elapsed) = eval_within(
                     &mut rt,
                     &format!("print(eval({source:?}));"),
                     Duration::from_secs(20),
@@ -2368,8 +2352,7 @@ fn chains_of_deferred_and_bound_calls_use_no_rust_recursion() {
             let source = format!(
                 "var f = function () {{ return 7; }}; for (var i = 0; i < 200000; i++) f = {make}; f() + f()"
             );
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, &source, Duration::from_secs(30));
+            let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_secs(30));
             assert_eq!(result, Ok(Value::Int(14)), "{make}");
             assert!(elapsed < Duration::from_secs(10), "{make}: {elapsed:?}");
             assert_clean(&rt);
@@ -2391,7 +2374,7 @@ fn chains_of_deferred_and_bound_calls_use_no_rust_recursion() {
             ),
         ];
         for (source, expected) in checks {
-            let (result, _) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(30));
+            let (result, _) = eval_within(&mut rt, source, Duration::from_secs(30));
             assert_eq!(result, Ok(expected), "{source}");
             assert_clean(&rt);
         }
@@ -2403,8 +2386,7 @@ fn chains_of_deferred_and_bound_calls_use_no_rust_recursion() {
             "var c = Function.prototype.call; var args = []; for (var i = 0; i < 1000000; i++) args.push(c); args.push(function () { return 5; }); c.apply(c, args)",
         ];
         for source in endless {
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, source, Duration::from_millis(500));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_millis(500));
             assert!(
                 matches!(result, Err(ScriptError::Terminated(Termination::TimeLimit))),
                 "{source}: {result:?}"
@@ -2431,7 +2413,7 @@ fn collection_churn_keeps_the_memory_bounded() {
             "var m = new Map(); for (var r = 0; r < 20; r++) { for (var i = 0; i < 20000; i++) m.set(i, i); m.clear(); } m.size",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
             assert!(result.is_ok(), "{source}: {result:?}");
             assert!(elapsed < Duration::from_secs(10), "{source}: {elapsed:?}");
             assert_clean(&rt);
@@ -2455,7 +2437,7 @@ fn abandoned_iterators_do_not_fill_the_heap() {
             "var m = new Map(); for (var i = 0; i < 500000; i++) { var it = m.keys(); m.set(i, i); m.delete(i - 1); } m.size",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(30));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(30));
             assert!(result.is_ok(), "{source}: {result:?}");
             assert!(elapsed < Duration::from_secs(15), "{source}: {elapsed:?}");
             assert_clean(&rt);
@@ -2483,7 +2465,7 @@ fn queues_and_churn_with_unfinished_iterators_stay_linear() {
             "var m = new Map([[-1, 1]]); for (var i = 0; i < 300000; i++) { m.keys(); m.set(i, 1); m.delete(i); for (var k of m) { } } m.size",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(30));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(30));
             assert!(result.is_ok(), "{source}: {result:?}");
             assert!(elapsed < Duration::from_secs(10), "{source}: {elapsed:?}");
             assert_clean(&rt);
@@ -2499,7 +2481,7 @@ fn many_live_iterators_make_no_quadratic_work() {
         // and runs only when the deleted entries are as many as the
         // iterators, so the work stays linear.
         let mut rt = runtime_with_limit(128);
-        let (result, elapsed) = eval_with_deadline_of(
+        let (result, elapsed) = eval_within(
             &mut rt,
             "var m = new Map([[0, 0]]); var its = []; for (var j = 0; j < 100000; j++) its.push(m.keys()); \
              for (var i = 1; i < 500000; i++) { m.set(i, i); m.delete(i - 1); } \
@@ -2510,7 +2492,7 @@ fn many_live_iterators_make_no_quadratic_work() {
         assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
         assert_clean(&rt);
         // Clearing is constant work, not one step per iterator.
-        let (result, elapsed) = eval_with_deadline_of(
+        let (result, elapsed) = eval_within(
             &mut rt,
             "var big = new Set(); for (var i = 0; i < 100000; i++) { big.add(i); } var its = []; \
              for (var j = 0; j < 50000; j++) its.push(big.values()); \
@@ -2536,7 +2518,7 @@ fn collections_with_many_keys_end_at_the_heap_limit() {
             "var m = Map.groupBy({ [Symbol.iterator]: function () { var i = 0; return { next: function () { return { value: i++, done: false }; } }; } }, function (x) { return x; });",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(10));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(10));
             assert!(is_limit(&result), "{source}: {result:?}");
             assert!(elapsed < Duration::from_secs(10), "{source}: {elapsed:?}");
             assert_clean(&rt);
@@ -2561,7 +2543,7 @@ fn colliding_looking_keys_do_not_make_collections_slow() {
             "var m = new Map(); for (var i = 0; i < 200000; i++) m.set(Symbol(), i); m.size",
         ];
         for source in cases {
-            let (result, elapsed) = eval_with_deadline_of(&mut rt, source, Duration::from_secs(20));
+            let (result, elapsed) = eval_within(&mut rt, source, Duration::from_secs(20));
             assert!(result.is_ok(), "{source}: {result:?}");
             assert!(elapsed < Duration::from_secs(5), "{source}: {elapsed:?}");
             assert_clean(&rt);
@@ -2625,8 +2607,7 @@ fn deep_helper_chains_end_with_a_catchable_error() {
                     "var it = [1, 2, 3].values(); for (var i = 0; i < 100000; i++) {{ {make} }} \
                      var r; try {{ r = {use_it}; }} catch (e) {{ r = e.name + ': ' + e.message; }} String(r)"
                 );
-                let (result, elapsed) =
-                    eval_with_deadline_of(&mut rt, &source, Duration::from_secs(20));
+                let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_secs(20));
                 assert!(
                     result.is_ok() || is_limit(&result),
                     "{name} {use_it}: {result:?}"
@@ -2671,7 +2652,7 @@ fn flat_map_of_deeply_nested_iterators_and_wide_concats() {
         assert_clean(&rt);
         // Many arguments for `concat`: a result, or the limit of the
         // stack for arguments.
-        let (result, _) = eval_with_deadline_of(
+        let (result, _) = eval_within(
             &mut rt,
             "var parts = new Array(4000000).fill([1]); try { Iterator.concat.apply(null, parts).next(); } catch (e) { e.name }",
             Duration::from_secs(20),
@@ -2708,14 +2689,13 @@ fn endless_iterators_end_at_the_time_or_heap_limit() {
         ];
         for case in cases {
             let source = format!("{endless}{case}");
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, &source, Duration::from_millis(300));
+            let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_millis(300));
             assert!(is_limit(&result), "{case}: {result:?}");
             assert!(elapsed < Duration::from_secs(5), "{case}: {elapsed:?}");
             assert_clean(&rt);
         }
         // The same over a built-in iterator that is never exhausted.
-        let (result, _) = eval_with_deadline_of(
+        let (result, _) = eval_within(
             &mut rt,
             "var a = [1]; var it = a.values(); var h = it.map(function (x) { a.push(x); return x; }); h.toArray()",
             Duration::from_millis(300),
@@ -2743,7 +2723,7 @@ fn huge_counts_and_endless_empty_inner_iterators() {
         );
         assert_clean(&rt);
         // A finite source of empty inner iterables is a finite loop.
-        let (result, elapsed) = eval_with_deadline_of(
+        let (result, elapsed) = eval_within(
             &mut rt,
             "var big = new Array(300000).fill(0); big.values().flatMap(function () { return []; }).toArray().length",
             Duration::from_secs(20),
@@ -2838,8 +2818,7 @@ fn deep_yield_star_chains_end_with_a_catchable_error() {
                 let source = format!(
                     "{setup} var r; try {{ r = JSON.stringify({use_it}); }} catch (e) {{ r = e && e.name ? e.name + ': ' + e.message : 'threw ' + e; }} r"
                 );
-                let (result, elapsed) =
-                    eval_with_deadline_of(&mut rt, &source, Duration::from_secs(20));
+                let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_secs(20));
                 let Ok(value) = result else {
                     panic!("{use_it}: {result:?}");
                 };
@@ -2979,8 +2958,7 @@ fn endless_delegates_end_at_the_time_or_heap_limit() {
         ];
         for case in cases {
             let source = format!("{endless}{case}");
-            let (result, elapsed) =
-                eval_with_deadline_of(&mut rt, &source, Duration::from_millis(300));
+            let (result, elapsed) = eval_within(&mut rt, &source, Duration::from_millis(300));
             assert!(is_limit(&result), "{case}: {result:?}");
             assert!(elapsed < Duration::from_secs(5), "{case}: {elapsed:?}");
             assert_clean(&rt);

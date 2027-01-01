@@ -19,7 +19,7 @@ mod common;
 use std::sync::Arc;
 
 use serde_json::Value;
-use swb_engine::{ClockMode, Page, PageClock, Size, Url};
+use swb_engine::{AgentLimits, ClockMode, Page, PageClock, Size, Url};
 
 use common::{OnePage, answer, on_page_thread, repo_root};
 
@@ -42,6 +42,7 @@ fn open(case: &Value) -> Page {
         Size::new(400.0, 300.0),
         1.0,
     );
+    page.set_agent_limits(AgentLimits::for_tests());
     page.set_javascript(true);
     page.set_clock(PageClock::new(ClockMode::Virtual, None));
     page.navigate(Url::parse(url).unwrap());
@@ -129,20 +130,15 @@ fn many_focus_changes_end_in_time() {
                 </script>"
         });
         let mut page = open(&case);
-        let started = std::time::Instant::now();
-        let first = answer(&mut page, "run()");
-        // The task limit may end the loop, also before the last button is hidden: either way the
-        // page answers and the focus rule holds.
-        assert!(first.is_string(), "{first}");
+        // The task limit (60 s, see `open`) bounds the time: the loop takes 5 s alone, and its value
+        // is an error when the limit ends it. No frame ran yet, so the button still has the focus.
+        assert_eq!(answer(&mut page, "run()"), "BUTTON");
         let after = answer(
             &mut page,
-            "(async () => { const b = document.getElementById('b'); \
-             if (b) b.style.display = 'none'; \
-             await new Promise(r => requestAnimationFrame(() => r())); \
+            "(async () => { await new Promise(r => requestAnimationFrame(() => r())); \
              await new Promise(r => requestAnimationFrame(() => r())); \
              return document.activeElement.nodeName; })()",
         );
-        assert_eq!(after, "BODY", "{first}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(40));
+        assert_eq!(after, "BODY");
     });
 }

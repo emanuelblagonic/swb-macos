@@ -1441,13 +1441,15 @@ fn parse_flex_flow(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseRes
     Ok(())
 }
 
-/// `columns`: `<'column-width'> || <'column-count'>` (CSS Multicol 1
-/// §3.3). `auto` sets whichever value is not given.
+/// `columns`: `[ <'column-width'> || <'column-count'> ] [ / <'column-height'> ]?`
+/// (CSS Multicol 2 §3.3). `auto` sets whichever value is not given. Chromium
+/// 148 has the height; swb has no `column-height`: it checks the grammar and
+/// drops the height, so that the container keeps its columns (ADR 0079).
 fn parse_columns(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
     let mut width = None;
     let mut count = None;
-    for _ in 0..2 {
-        if p.is_exhausted() {
+    for given in 0..2 {
+        if p.is_exhausted() || (given > 0 && p.peek().is_some_and(|v| v.is_delim('/'))) {
             break;
         }
         if p.try_parse(|p| p.expect_ident_matching("auto")).is_ok() {
@@ -1467,42 +1469,24 @@ fn parse_columns(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResul
         }
         return Err(ParseError::Invalid);
     }
+    if p.try_parse(|p| p.expect_delim('/')).is_ok()
+        && p.try_parse(|p| p.expect_ident_matching("auto")).is_err()
+    {
+        let _height = parse_column_width(p)?;
+    }
     out.push(LonghandValue::ColumnWidth(width.flatten()));
     out.push(LonghandValue::ColumnCount(count.flatten()));
     Ok(())
 }
 
 /// `column-rule`: `<'column-rule-width'> || <'column-rule-style'> ||
-/// <'column-rule-color'>` (CSS Multicol 1 §5.4).
+/// <'column-rule-color'>` (CSS Multicol 1 §5.4,
+/// <https://www.w3.org/TR/css-multicol-1/#column-rule>).
 fn parse_column_rule(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
-    let (mut width, mut style, mut color) = (None, None, None);
-    while !p.is_exhausted() {
-        if width.is_none()
-            && let Ok(w) = parse_line_width(p, false)
-        {
-            width = Some(w);
-        } else if style.is_none()
-            && let Ok(s) = parse_border_style(p)
-        {
-            style = Some(s);
-        } else if color.is_none()
-            && let Ok(c) = parse_color(p)
-        {
-            color = Some(c);
-        } else {
-            return Err(ParseError::Unexpected);
-        }
-    }
-    if width.is_none() && style.is_none() && color.is_none() {
-        return Err(ParseError::EndOfInput);
-    }
-    out.push(LonghandValue::ColumnRuleWidth(
-        width.unwrap_or(Lp::Length(Length::px(3.0))),
-    ));
-    out.push(LonghandValue::ColumnRuleStyle(style.unwrap_or_default()));
-    out.push(LonghandValue::ColumnRuleColor(
-        color.unwrap_or(Color::CurrentColor),
-    ));
+    let (width, style, color) = parse_border_side(p)?;
+    out.push(LonghandValue::ColumnRuleWidth(width));
+    out.push(LonghandValue::ColumnRuleStyle(style));
+    out.push(LonghandValue::ColumnRuleColor(color));
     Ok(())
 }
 

@@ -20,6 +20,8 @@ pub(crate) struct TestLayout {
     /// True if the float work budget ran out
     /// ([`LayoutContext::float_budget_spent`]).
     pub(crate) float_budget_spent: bool,
+    /// The work of columns that is left after the layout.
+    pub(crate) column_budget: crate::columns::ColumnBudget,
 }
 
 impl TestLayout {
@@ -142,6 +144,7 @@ pub(crate) fn layout_document_with(
     TestLayout {
         uncached_layouts: ctx.uncached_layouts,
         float_budget_spent: ctx.float_budget_spent,
+        column_budget: ctx.column_budget.clone(),
         doc,
         tree,
     }

@@ -4,6 +4,7 @@ The settings make Chromium output stable and comparable with swb. The
 reasons for each one are in docs/testing.md ("Chromium settings").
 """
 
+import asyncio
 import base64
 import io
 import logging
@@ -21,12 +22,14 @@ from PIL import Image
 from playwright.async_api import (
     Browser,
     BrowserContext,
+    CDPSession,
     Page,
     Playwright,
     async_playwright,
 )
+from playwright.async_api import Error as PlaywrightError
 
-from swbtools import paths, webgl
+from swbtools import leftovers, paths, webgl
 from swbtools.boxes import COLLECT_JS, BoxDump, from_page_data
 from swbtools.pixels import write_png_unless_close
 
@@ -37,6 +40,13 @@ PAGE_VIEWPORT = (1280, 800)
 
 LAYOUT_VIEWPORT = (800, 600)
 """Viewport for layout tests, in CSS px."""
+
+CAPTURE_TRIES = 25
+CAPTURE_PAUSE_S = 0.2
+"""How often `_capture` asks for a screenshot of a page without a frame, and the pause."""
+
+CLOSE_S = 10
+"""How long `close` waits for Chromium to end by itself."""
 
 CHROMIUM_ARGS = [
     # Linear (unhinted) glyph advances also for fallback fonts. Without it,
@@ -136,7 +146,9 @@ def write_fontconfig() -> Path:
 
 
 def browser_env(system_fonts: bool) -> dict[str, str]:
-    """Returns the environment for Chromium."""
+    """Returns the environment for Chromium. Every launch asks for it, so the watcher that
+    ends a Chromium that stays behind starts here (`leftovers.guard`)."""
+    leftovers.guard()
     env = dict(os.environ)
     if not system_fonts:
         env["FONTCONFIG_FILE"] = str(write_fontconfig())
@@ -220,9 +232,19 @@ async def launch(
         try:
             webgl.check_renderer(name, RENDERER)
         except RuntimeError:
-            await browser.close()
+            await close(browser)
             raise
     return browser
+
+
+async def close(chromium: Browser | BrowserContext) -> None:
+    """Closes Chromium, or a context that owns one. When it does not close in `CLOSE_S` (a
+    page hangs it), its processes are killed."""
+    try:
+        await asyncio.wait_for(chromium.close(), CLOSE_S)
+    except TimeoutError:
+        log.warning("Chromium did not close in %s s; its processes are killed", CLOSE_S)
+        leftovers.end_chromium()
 
 
 async def new_context(
@@ -334,7 +356,7 @@ async def session(
                 await fix_start_time(context, start_time)
             yield chromium, context, await context.new_page()
         finally:
-            await chromium.close()
+            await close(chromium)
 
 
 async def in_chromium[T](
@@ -430,6 +452,19 @@ async def collect_boxes(page: Page, url: str) -> BoxDump:
     return from_page_data(url, await page.evaluate(COLLECT_JS))
 
 
+async def _capture(session: CDPSession, parameters: dict[str, Any]) -> dict[str, Any]:
+    """`Page.captureScreenshot`. Chromium refuses it ("Unable to capture screenshot") while the
+    page has no frame yet, as under load (ADR 0078): then asks again, for at most about 5 s."""
+    for _ in range(CAPTURE_TRIES - 1):
+        try:
+            return await session.send("Page.captureScreenshot", parameters)
+        except PlaywrightError as error:
+            if "Unable to capture screenshot" not in str(error):
+                raise
+        await asyncio.sleep(CAPTURE_PAUSE_S)
+    return await session.send("Page.captureScreenshot", parameters)
+
+
 async def viewport_png(
     page: Page, window: tuple[int, int] = PAGE_VIEWPORT, scale: float = 1.0
 ) -> bytes:
@@ -444,9 +479,8 @@ async def viewport_png(
     try:
         # A margin of 0.4 device px: DevTools cuts the area to whole device pixels.
         clip = {"x": 0, "y": 0, "width": (width + 0.4) / scale, "height": (height + 0.4) / scale}
-        answer = await session.send(
-            "Page.captureScreenshot",
-            {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": False},
+        answer = await _capture(
+            session, {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": False}
         )
     finally:
         await session.detach()

@@ -1727,6 +1727,10 @@ impl swb_web::EngineHost for DocumentState {
         self.script_client_rects(element)
     }
 
+    fn column_box_rect(&mut self, element: NodeId) -> Option<swb_web::DomRect> {
+        self.script_column_box_rect(element)
+    }
+
     fn animations(&mut self, element: Option<NodeId>, subtree: bool) -> Vec<u64> {
         if self.retired {
             return Vec::new();

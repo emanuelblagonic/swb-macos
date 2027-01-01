@@ -703,7 +703,7 @@ pub struct BoxFragment {
     /// hit testing skip it and its descendants.
     pub ellipsized: bool,
     /// The data of a box in a multi-column container, and of the container
-    /// (ADR 0177).
+    /// (ADR 0079).
     pub fragmentation: Option<Arc<crate::Fragmentation>>,
     /// True if a descendant is a placeholder of an absolutely positioned box
     /// (`positioned.rs`): only then does the out-of-flow pass look at the

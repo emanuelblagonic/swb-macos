@@ -23,6 +23,18 @@ pub(crate) struct BackgroundAreas {
     /// the parts of a table use the padding box).
     pub(crate) content: Rect,
     pub(crate) painting: PaintingArea,
+    /// The areas in which the layers are positioned, if they are not the
+    /// ones above: those of the whole box, for a piece of a box in several
+    /// columns.
+    pub(crate) positioning: Option<Positioning>,
+}
+
+/// The boxes of `background-origin`.
+#[derive(Clone, Copy)]
+pub(crate) struct Positioning {
+    pub(crate) border: Rect,
+    pub(crate) padding: Rect,
+    pub(crate) content: Rect,
 }
 
 /// Where the layers of a background are painted.
@@ -45,6 +57,7 @@ impl BackgroundAreas {
             padding: b.padding_rect().translate(origin),
             content: b.content_rect().translate(origin),
             painting: PaintingArea::Own,
+            positioning: None,
         }
     }
 
@@ -63,15 +76,21 @@ impl BackgroundAreas {
             padding,
             content,
             painting,
+            positioning: None,
         }
     }
 
     /// The positioning area of `background-origin`.
     pub(crate) fn area(&self, which: BackgroundBox) -> Rect {
+        let areas = self.positioning.unwrap_or(Positioning {
+            border: self.border,
+            padding: self.padding,
+            content: self.content,
+        });
         match which {
-            BackgroundBox::BorderBox | BackgroundBox::Text => self.border,
-            BackgroundBox::PaddingBox => self.padding,
-            BackgroundBox::ContentBox => self.content,
+            BackgroundBox::BorderBox | BackgroundBox::Text => areas.border,
+            BackgroundBox::PaddingBox => areas.padding,
+            BackgroundBox::ContentBox => areas.content,
         }
     }
 
@@ -351,6 +370,7 @@ mod tests {
             padding: Rect::new(10.0, 10.0, 80.0, 80.0),
             content: Rect::new(22.0, 22.0, 56.0, 56.0),
             painting: PaintingArea::Own,
+            positioning: None,
         }
     }
 

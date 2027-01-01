@@ -35,9 +35,9 @@ use std::time::{Duration, Instant};
 use common::game_probe::{
     CASE_PAGE, CaseSite, Measure, PixelRule, Row, ScriptLimits, add_console_errors, assert_verdict,
     case_files, check_outcomes, color_difference, game_answer, open_site, run_cases,
-    state_differences, take_steps,
+    state_differences,
 };
-use common::repo_root;
+use common::{repo_root, take_steps};
 use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock};
 

@@ -585,11 +585,11 @@ fn elements_that_paint_outside_their_boxes() {
     });
 }
 
-/// Changes in multi-column containers (ADR 0177): boxes in several columns,
+/// Changes in multi-column containers (ADR 0079): boxes in several columns,
 /// lines between the columns that overflow, text that moves to the next
 /// column.
 #[test]
-fn changes_in_columns() {
+fn script_changes_in_columns() {
     on_page_thread(|| {
         let html = "<!DOCTYPE html><style>body{margin:0;font:16px/20px sans-serif}\
             .m{width:420px;margin:20px;columns:3;column-gap:30px;column-rule:5px dotted #909}\
@@ -917,5 +917,73 @@ fn transitions_of_hovers_and_class_changes() {
             assert!(oracle.region_frames > 0, "{label}: {}", oracle.summary());
             eprintln!("{label}: {}", oracle.summary());
         }
+    });
+}
+
+/// Boxes in several columns (ADR 0079): hover, a change of the rule color,
+/// changes that move content to another column, animations of `opacity` and
+/// `transform`, typed text, and a multi-column scroll container.
+#[test]
+fn changes_in_columns() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><style>body{margin:0;font:16px/20px sans-serif;height:1500px}\
+            .m{width:420px;margin:20px;columns:3;column-gap:30px;column-rule:5px dotted #909}\
+            #a:hover{column-rule-color:#0c0}\
+            #o{height:120px;column-fill:auto;overflow:auto}\
+            .x{border:6px double #06c;border-radius:14px;box-shadow:3px 5px 9px #0008,inset 0 0 0 4px #c80;\
+            background:linear-gradient(#fc8,#8cf);padding:5px;position:relative}\
+            .x:hover{background:linear-gradient(#cfc,#c8f);outline:3px solid #f00}\
+            @keyframes k{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(60px) rotate(9deg)}}\
+            #n{columns:2;width:300px;height:40px;column-fill:auto}\
+            #n div{height:80px;background:#8a8;animation:k 1s linear infinite alternate}\
+            #e{columns:2;width:300px;height:60px;column-fill:auto;margin-top:30px}</style>\
+            <div class=m id=a><div class=x id=x>Text of a box with a border, a radius, a \
+            shadow and a gradient that is in several columns.</div>\
+            <p id=p>A paragraph with some lines that change when a script changes the text \
+            before it.</p></div>\
+            <div id=n><div></div></div>\
+            <div id=e><p contenteditable id=q style=margin:0>Editable text that goes on in the \
+            second column of its box.</p></div>\
+            <div class=m id=o><div class=x style='height:560px'></div></div>";
+        let mut page = open(html, true);
+        let mut oracle = DamageOracle::default();
+        oracle.step(&mut page, "columns: first");
+        for (x, y) in [(60.0, 40.0), (210.0, 40.0), (360.0, 40.0), (600.0, 400.0)] {
+            page.mouse_move(x, y);
+            oracle.step(&mut page, &format!("columns: pointer at ({x}, {y})"));
+        }
+        for tick in 0..6 {
+            page.run_event_loop(Duration::from_millis(170), Duration::from_secs(10));
+            oracle.step(&mut page, &format!("columns: tick {tick}"));
+        }
+        let scripts = [
+            "document.getElementById('a').style.columnRuleColor = '#c00'",
+            "document.getElementById('x').append(' More text at the end of the box.')",
+            "document.getElementById('x').style.borderColor = '#c00'",
+            "document.getElementById('o').scrollLeft = 150",
+            "document.getElementById('o').scrollLeft = 154",
+            "scrollTo(0, 40)",
+            "scrollTo(0, 0)",
+            "document.getElementById('a').style.columnCount = 2",
+            "document.getElementById('a').style.columns = 'auto'",
+            "document.getElementById('o').style.display = 'none'",
+            "document.getElementById('q').focus(); getSelection().collapse(document.getElementById('q').firstChild, 30)",
+        ];
+        for script in scripts {
+            page.evaluate(script, JsonForm::Strict)
+                .expect("scripts run");
+            oracle.step(&mut page, &format!("columns: {script}"));
+        }
+        for c in ["a", "b", " ", "typed", "Backspace"] {
+            let key = match c {
+                "Backspace" => Key::Backspace,
+                c => Key::Character(c.into()),
+            };
+            page.key_down(&key, Modifiers::NONE);
+            page.key_up(&key, Modifiers::NONE);
+            oracle.step(&mut page, &format!("columns: key {c}"));
+        }
+        assert!(oracle.region_frames > 8, "{}", oracle.summary());
+        eprintln!("columns: {}", oracle.summary());
     });
 }

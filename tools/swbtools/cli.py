@@ -21,6 +21,7 @@ from swbtools.gui_voxel import RENDERERS as GUI_VOXEL_RENDERERS
 from swbtools.gui_voxel import run as gui_voxel
 from swbtools.gui_zoom import run as gui_zoom
 from swbtools.gui_zoom_robust import run as gui_zoom_robust
+from swbtools.hostile import JOBS as HOSTILE_JOBS
 from swbtools.hostile import hostile
 from swbtools.js_intl_data import write_data as write_js_intl_data
 from swbtools.js_survey import js_survey
@@ -282,7 +283,14 @@ def cmd_webgl_design_data(args: argparse.Namespace) -> int:
 
 def cmd_hostile(args: argparse.Namespace) -> int:
     return hostile(
-        args.names, args.swb, args.list, args.keep, args.media, args.webgl_build, args.zoom
+        args.names,
+        args.swb,
+        args.list,
+        args.keep,
+        args.media,
+        args.webgl_build,
+        args.zoom,
+        args.jobs,
     )
 
 
@@ -790,6 +798,14 @@ def _add_hostile(commands: Commands) -> None:
         help="run each case in a 1280 x 800 px window at page zoom Z (0.25 to 5; "
         "`--size` is the CSS viewport, `--scale Z`); results in out/hostile-zoom-Z. "
         "A case with its own --size or --scale is skipped",
+    )
+    p.add_argument(
+        "--jobs",
+        type=int,
+        default=HOSTILE_JOBS,
+        metavar="N",
+        help=f"run N cases at a time (default {HOSTILE_JOBS}); a case past a limit runs again "
+        "alone. Use 1 to compare times",
     )
     p.set_defaults(func=cmd_hostile)
 
@@ -1559,6 +1575,7 @@ def _add_list(commands: Commands) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    paths.use_repo_tmp()
     args = build_parser().parse_args(argv)
     if args.no_shared_worker:
         os.environ[paths.NO_SHARED_WORKER_ENV] = "1"

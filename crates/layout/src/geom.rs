@@ -559,6 +559,11 @@ impl Edges {
         }
     }
 
+    /// The widths as `[top, right, bottom, left]`.
+    pub fn sides(&self) -> [f32; 4] {
+        [self.top, self.right, self.bottom, self.left]
+    }
+
     /// Left + right.
     pub fn horizontal(&self) -> f32 {
         self.left + self.right

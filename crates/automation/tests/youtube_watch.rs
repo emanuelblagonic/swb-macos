@@ -26,10 +26,10 @@ use std::time::Duration;
 
 use common::console::console_problems;
 use common::{
-    Recording, fixture, load_at_capture, load_at_capture_with, on_page_thread, repo_root, value,
+    Recording, fixture, load_at_capture, load_at_capture_with, on_page_thread, repo_root,
+    take_steps, value,
 };
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::ReplayFetcher;
 
@@ -232,7 +232,7 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
             "scroll to the top",
         ];
         for (name, steps) in names.iter().zip(capture_groups(&names)) {
-            run_steps(&mut page, &steps).unwrap();
+            take_steps(&mut page, &steps).unwrap();
             peak.sample(&page);
             assert_record(name, &value(&mut page, RECORD), &expected[*name]);
             if *name == "reject consent" {
@@ -363,7 +363,7 @@ fn the_interactions_match_chromium_and_the_heap_stays_below_its_mark() {
         check(&mut page, "load", &want[0]);
         for (group, want) in groups.iter().zip(&want[1..]) {
             let name = group["name"].as_str().unwrap();
-            run_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
+            take_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
             let size = peak.sample(&page);
             heaps.push(HeapRow::new(name, peak.0, Some(size)));
             check(&mut page, name, want);
@@ -493,12 +493,12 @@ fn the_player_goes_fullscreen_with_the_root_and_the_page_is_not_empty() {
     on_page_thread(move || {
         let mut page = load_at_capture(&dir, Duration::from_millis(300));
         let consent = capture_groups(&["reject consent"]);
-        run_steps(&mut page, &consent[0]).unwrap();
+        take_steps(&mut page, &consent[0]).unwrap();
         let fullscreen = [
             serde_json::json!({"click": ".ytp-fullscreen-button"}),
             serde_json::json!({"wait": 1500}),
         ];
-        run_steps(&mut page, &fullscreen).unwrap();
+        take_steps(&mut page, &fullscreen).unwrap();
         let got = value(
             &mut page,
             r"(() => {

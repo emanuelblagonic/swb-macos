@@ -87,6 +87,8 @@ number that the original repository gives to one of its own.
 | 0075 | [A scroll moves the pixels of the last frame](0075-scroll-moves-pixels.md) | 2026-12-29 | accepted (M28 step 2) |
 | 0076 | [The Web Animations API](0076-web-animations-api.md) | 2026-12-29 | accepted (M28 steps 3a and 3b: the model, `Element.animate()`, the rest of the interface, the late phase of the collector) |
 | 0077 | [The second set of CSS properties](0077-css-properties-second-set.md) | 2026-12-29 | accepted (M28 step 4: `aspect-ratio` on controls, flex and grid containers; step 5: the rare records and the small properties) |
+| 0078 | [Faster checks: low priority, jobs without `sleep`, tests in parallel](0078-faster-checks.md) | 2026-12-30 | accepted |
+| 0079 | [Multi-column layout](0079-multi-column-layout.md) | 2026-12-31 | accepted (M29 steps 1 to 3: the properties, the layout, the limits, paint and the readers, accuracy) |
 | 0162 | [The window on macOS](0162-macos-window.md) | 2026-12-22 | accepted |
 | 0163 | [Tabs and the browser UI on macOS](0163-browser-ui-macos.md) | 2026-12-22 | accepted |
 | 0164 | [The profile on macOS: history, bookmarks, cookies, downloads](0164-profile.md) | 2026-12-22 | accepted |
@@ -101,7 +103,7 @@ number that the original repository gives to one of its own.
 | 0173 | [Members of the DOM that pages expect](0173-dom-members.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0175 | [CSS properties, second set](0175-css-properties-second-set.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0176 | [Subresource Integrity and images with CORS](0176-integrity-and-cors-images.md) | 2026-12-23 | accepted |
-| 0177 | [Multi-column layout](0177-multi-column-layout.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0177 | [Multi-column layout](0177-multi-column-layout.md) | 2026-12-23 | replaced by ADR 0079, which took its design and its code |
 | 0178 | [Resource Timing, and the stack of a DOMException](0178-resource-timing-and-exception-stacks.md) | 2026-12-23 | accepted |
 | 0179 | [WebGL 2 on macOS](0179-webgl-on-macos.md) | 2026-12-24 | accepted (amends ADR 0060 and ADR 0061 for macOS) |
 | 0180 | [Uniform blocks, GLSL ES 1.00 and WebGL 1](0180-uniform-blocks-essl1-webgl1.md) | 2026-12-24 | accepted (amends ADR 0060, ADR 0061 and ADR 0179) |

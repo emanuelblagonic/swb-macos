@@ -1,13 +1,7 @@
-//! The rows of the Chromium probe cases that several engine tests check
-//! (`cascade_layers.rs`, `container_queries.rs`, `css_small_features.rs`,
-//! `shadow_rendering.rs`, `top_layer.rs`, `backdrop_filter.rs`,
-//! `inline_alignment.rs`, `clip_path.rs`, `svg_text_dash.rs`, `smil.rs`,
-//! `css_conic_gradient.rs`, `img_radius_clip.rs`, `exif_orientation.rs`,
-//! `static_position_align.rs`): `ink`
+//! The rows of the Chromium probe cases that several engine tests check: `ink`
 //! areas and `ink` rows, `pixels` rows, `boxes` rows (border boxes, within a
 //! tolerance), `style` rows (computed values), and the loading of a probe
-//! file with Chromium's answers. The newer tests (`border_image.rs`,
-//! `transforms_3d.rs`, `css_second_set_small.rs`) share `check_js` (the `js`
+//! file with Chromium's answers. The newer tests share `check_js` (the `js`
 //! rows against a list of departures), `rects_row`, `pixels_row_scaled` (a
 //! `pixels` row at a device scale) and `departure_check`. Each test keeps its
 //! tolerances and its lists of departures; the older tests keep their own

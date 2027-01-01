@@ -12,16 +12,18 @@ use crate::geom::{Point, Rect};
 use super::EPSILON;
 use super::slice::{Pos, RowPlace, Slicer};
 
+/// The collapsed borders in each column, relative to the column in the
+/// vertical axis.
+type EdgesByColumn = Vec<Vec<CollapsedEdge>>;
+
 impl Slicer<'_> {
-    /// Gives `piece`, the piece of the table or table cell `b` in the column
-    /// `column` with its top at `y`, its part of the paint data. `strip_y` is
-    /// the top of `b` in the strip.
+    /// Gives `piece`, a piece of the table or table cell `b`, its part of the
+    /// paint data. `edges` are the collapsed borders in its column, relative
+    /// to the piece.
     pub(super) fn cut_table_paint(
-        &self,
         b: &BoxFragment,
         piece: &mut BoxFragment,
-        (column, y): (usize, f32),
-        strip_y: f32,
+        edges: Vec<CollapsedEdge>,
     ) {
         let Some(slice) = piece.slice() else { return };
         let (offset, total) = (slice.offset(), slice.total());
@@ -33,39 +35,9 @@ impl Slicer<'_> {
                     height: (total - paint.grid.y - below).max(0.0),
                     ..paint.grid
                 };
-                let edges = paint.collapsed.as_ref().map(|edges| {
-                    // Only the rows of this column and the edges at them: a
-                    // long table can be in thousands of columns.
-                    let rows: Vec<&RowPlace> = self
-                        .rows
-                        .iter()
-                        .filter(|r| (r.start.column..=r.end.column).contains(&column))
-                        .collect();
-                    let top = rows.iter().map(|r| r.strip.0).fold(f32::INFINITY, f32::min);
-                    let bottom = rows
-                        .iter()
-                        .map(|r| r.strip.1)
-                        .fold(f32::NEG_INFINITY, f32::max);
-                    let mut cut = Vec::new();
-                    for edge in edges {
-                        // As far as `cut_edge` looks for a row.
-                        let edge_y = strip_y + edge.rect.y;
-                        let near = 2.0 * edge.rect.height + EPSILON;
-                        let edge_bottom = edge_y + edge.rect.height;
-                        if edge_y - near > bottom || edge_bottom + near < top {
-                            continue;
-                        }
-                        let parts = self.cut_edge(edge, &rows, column, strip_y);
-                        cut.extend(parts.map(|rect| CollapsedEdge {
-                            rect: rect.translate(Point::new(0.0, -y)),
-                            ..edge.clone()
-                        }));
-                    }
-                    cut
-                });
                 piece.content = BoxContent::Table(Arc::new(TablePaint {
                     grid,
-                    collapsed: edges,
+                    collapsed: paint.collapsed.is_some().then_some(edges),
                 }));
             }
             BoxContent::TableCell(paint) if !paint.backgrounds.is_empty() => {
@@ -91,48 +63,83 @@ impl Slicer<'_> {
         }
     }
 
-    /// The parts of a collapsed border in a column with `rows`, relative to the column in
-    /// the vertical axis. A horizontal border between two rows in different
-    /// columns is below the first and above the second one (measured in
-    /// Chrome 159).
-    fn cut_edge(
+    /// The collapsed borders of the table `b` in the `count` columns from
+    /// `first` on; empty for another box. `strip_y` is the top of `b` in the
+    /// strip. The work is that of the parts that come out, not columns times
+    /// borders: a long table can be in thousands of columns.
+    pub(super) fn cut_edges(
+        &mut self,
+        b: &BoxFragment,
+        (first, count): (usize, usize),
+        strip_y: f32,
+    ) -> EdgesByColumn {
+        let edges = match &b.content {
+            BoxContent::Table(paint) => paint.collapsed.as_deref(),
+            _ => None,
+        };
+        let Some(edges) = edges else {
+            return Vec::new();
+        };
+        let mut rows = std::mem::take(&mut self.rows);
+        rows.sort_by(|a, b| a.strip.0.total_cmp(&b.strip.0));
+        let mut out = vec![Vec::new(); count];
+        for edge in edges {
+            let mut add = |column: usize, y: f32, height: f32| {
+                let list = column.checked_sub(first).and_then(|c| out.get_mut(c));
+                if let Some(list) = list {
+                    list.push(CollapsedEdge {
+                        rect: Rect {
+                            y,
+                            height,
+                            ..edge.rect
+                        },
+                        ..edge.clone()
+                    });
+                }
+            };
+            if edge.vertical {
+                self.cut_vertical_edge(edge, &rows, strip_y, &mut add);
+            } else {
+                cut_horizontal_edge(edge, &rows, strip_y, &mut add);
+            }
+        }
+        out
+    }
+
+    /// The parts of a vertical border: one in each column of the rows next to
+    /// it. `rows` are in the order of the strip.
+    fn cut_vertical_edge(
         &self,
         edge: &CollapsedEdge,
-        rows: &[&RowPlace],
-        column: usize,
+        rows: &[RowPlace],
         strip_y: f32,
-    ) -> impl Iterator<Item = Rect> + use<> {
+        add: &mut dyn FnMut(usize, f32, f32),
+    ) {
         let top = strip_y + edge.rect.y;
         let bottom = top + edge.rect.height;
-        if edge.vertical {
-            let parts = rows.iter().filter_map(|row| {
-                let from = top.max(row.strip.0);
-                let to = bottom.min(row.strip.1);
-                (from < to).then(|| self.cut_row(row, column))?
-            });
-            let part = parts.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
-            let rect = part.map(|(from, to)| Rect {
-                y: from,
-                height: to - from,
-                ..edge.rect
-            });
-            return [rect, None].into_iter().flatten();
+        // The column of the last part and its top and bottom.
+        let mut part: Option<(usize, f32, f32)> = None;
+        let from = rows.partition_point(|row| row.strip.1 <= top);
+        let beside = rows.get(from..).unwrap_or_default().iter();
+        for row in beside.take_while(|row| row.strip.0 < bottom) {
+            for column in row.start.column..=row.end.column {
+                let Some((from, to)) = self.cut_row(row, column) else {
+                    continue;
+                };
+                part = match part {
+                    Some((c, a, z)) if c == column => Some((c, a.min(from), z.max(to))),
+                    _ => {
+                        if let Some((c, a, z)) = part {
+                            add(c, a, z - a);
+                        }
+                        Some((column, from, to))
+                    }
+                };
+            }
         }
-        let middle = f32::midpoint(top, bottom);
-        let near = |y: f32| (y - middle).abs() <= edge.rect.height + EPSILON;
-        let place = |(at, from): (Pos, f32)| {
-            (at.column == column).then(|| Rect {
-                y: (at.y + top - from).max(0.0),
-                ..edge.rect
-            })
-        };
-        let below = rows.iter().find(|row| near(row.strip.0));
-        let above = rows.iter().rev().find(|row| near(row.strip.1));
-        let below = below.and_then(|row| place((row.start, row.strip.0)));
-        let above = above.and_then(|row| place((row.end, row.strip.1)));
-        // Both are the same border if the rows are in one column.
-        let above = above.filter(|_| below.is_none());
-        [below, above].into_iter().flatten()
+        if let Some((c, a, z)) = part {
+            add(c, a, z - a);
+        }
     }
 
     /// The top and bottom of a row in a column.
@@ -151,5 +158,36 @@ impl Slicer<'_> {
             self.columns.height(column)
         };
         (top < bottom).then_some((top, bottom))
+    }
+}
+
+/// The parts of a horizontal border. Between two rows in different columns
+/// it is below the first and above the second one (measured in Chromium
+/// 148). `rows` are in the order of the strip.
+fn cut_horizontal_edge(
+    edge: &CollapsedEdge,
+    rows: &[RowPlace],
+    strip_y: f32,
+    add: &mut dyn FnMut(usize, f32, f32),
+) {
+    let top = strip_y + edge.rect.y;
+    let height = edge.rect.height;
+    let middle = top + height / 2.0;
+    let near = height + EPSILON;
+    let is_near = |y: f32| (y - middle).abs() <= near;
+    let mut place = |at: Pos, from: f32| add(at.column, (at.y + top - from).max(0.0), height);
+    let below = rows.partition_point(|row| row.strip.0 < middle - near);
+    let below = rows.get(below).filter(|row| is_near(row.strip.0));
+    let above = rows.partition_point(|row| row.strip.1 <= middle + near);
+    let above = above.checked_sub(1).and_then(|i| rows.get(i));
+    let above = above.filter(|row| is_near(row.strip.1));
+    if let Some(row) = below {
+        place(row.start, row.strip.0);
+    }
+    // Both are the same border if the rows are in one column.
+    if let Some(row) = above
+        && below.is_none_or(|below| below.start.column != row.end.column)
+    {
+        place(row.end, row.strip.1);
     }
 }

@@ -22,7 +22,7 @@ from typing import Any, Self
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import ClientConnection, connect
 
-from swbtools import swb
+from swbtools import leftovers, swb
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +76,7 @@ class Browser:
             raise FileNotFoundError("the swb binary does not exist; run `just build`")
         command = swb.serve_command(binary, viewport, fixture, test_fonts, javascript, animations)
         log.info("running %s", " ".join(command))
+        leftovers.guard()
         if log_file is None:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
         else:

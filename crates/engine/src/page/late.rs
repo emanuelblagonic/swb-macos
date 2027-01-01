@@ -41,16 +41,10 @@
 //! requests in flight (each holds its response body, counted in the page's
 //! budgets).
 
-use std::time::Duration;
-
 use swb_net::{ClientId, Completion, Late, RequestId};
 
 use super::Page;
 use crate::frames::FrameId;
-
-/// How long the loops wait for a completion while late completions wait for the
-/// loader's count of requests ([`Page::late_waits_for_the_count`]).
-pub(super) const LATE_POLL: Duration = Duration::from_millis(2);
 
 /// The late completions of the page, by due time.
 #[derive(Debug, Default)]
@@ -187,18 +181,17 @@ impl Page {
     }
 
     /// Whether, in virtual time, the page waits for nothing but late
-    /// completions: every request of the loader has completed and no
-    /// completion is queued, so the clock may jump to the next due time
-    /// without a request that is in flight arriving "late". It reads the
-    /// loader's count first and the channel after, so that a completion
-    /// that came in between is handled and reported as
-    /// [`LateWait::Arrived`] (the caller then runs its loop again).
+    /// completions: it has read the completion of every request of the
+    /// loader, so the clock may jump to the next due time without a request
+    /// that is in flight arriving "late". It then empties the channel: a
+    /// wake-up there is reported as [`LateWait::Arrived`] (the caller runs
+    /// its loop again).
     pub(super) fn late_wait(&mut self) -> LateWait {
         self.purge_late();
         if !self.clock.is_virtual()
             || self.late.waiting.is_empty()
             || self.lent
-            || self.loader.unsent_requests() != 0
+            || self.loader.unread_requests() != 0
         {
             return LateWait::No;
         }
@@ -214,15 +207,6 @@ impl Page {
         } else {
             LateWait::Only
         }
-    }
-
-    /// True if [`Page::late_wait`] can change without a completion: a worker of
-    /// the loader sends a completion first and counts it as sent after, so the
-    /// page can read the last completion and still see its request in the
-    /// count. The loop must look again soon then, not wait for a completion
-    /// that never comes.
-    pub(super) fn late_waits_for_the_count(&self) -> bool {
-        self.clock.is_virtual() && !self.late.waiting.is_empty()
     }
 
     /// [`Page::frames_busy`] without the frames that wait for a late

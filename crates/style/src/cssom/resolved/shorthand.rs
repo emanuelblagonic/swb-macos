@@ -186,6 +186,7 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
             (w, c) if c == "auto" => w,
             (w, c) => format!("{w} {c}"),
         },
+        // The style `none` is left out (measured in Chromium 148).
         "column-rule" => {
             let (width, color) = (get("column-rule-width"), get("column-rule-color"));
             match get("column-rule-style").as_str() {

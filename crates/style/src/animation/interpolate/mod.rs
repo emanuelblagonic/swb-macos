@@ -419,14 +419,22 @@ fn interpolate_typed(
         ),
         L::OutlineWidth => border_width(&mut s.outline_width, a.outline_width, b.outline_width, p),
         L::ColumnRuleWidth => {
+            let (x, y) = (a.rare().column_rule_width, b.rare().column_rule_width);
             let mut width = 0.0;
-            border_width(
-                &mut width,
-                a.rare().column_rule_width,
-                b.rare().column_rule_width,
-                p,
-            );
+            let done = border_width(&mut width, x, y, p);
             rare::update(&mut s.rare, |r| r.column_rule_width = width);
+            done
+        }
+        L::Orphans | L::Widows => {
+            let lines = |s: &ComputedStyle| match id {
+                L::Orphans => s.rare_inherited().orphans,
+                _ => s.rare_inherited().widows,
+            };
+            let count = round_integer(lerp(lines(a) as f32, lines(b) as f32, p)).max(1);
+            rare::update(&mut s.rare_inherited, |r| match id {
+                L::Orphans => r.orphans = count,
+                _ => r.widows = count,
+            });
             true
         }
         L::ColumnRuleColor => {

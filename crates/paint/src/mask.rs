@@ -166,10 +166,6 @@ impl MaskBoxes {
     /// `layered` is the area of its descendants with their own layer (see
     /// [`needs_positioned_area`]).
     pub(crate) fn of(b: &BoxFragment, origin: Point, layered: Option<Rect>) -> Self {
-        // The mask covers the whole box; a piece shows its part of it.
-        // (Chrome 159 does not mask a box in several columns at all.)
-        let whole = b.slice().map(|slice| slice.whole_box(b));
-        let b = whole.as_ref().unwrap_or(b);
         let border = b.border_rect.translate(origin);
         let style = &b.style;
         // An outline extends `width + offset` outside the border box;

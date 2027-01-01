@@ -258,7 +258,7 @@ from typing import Any
 from PIL import Image
 from playwright.async_api import Browser, Page, async_playwright
 
-from swbtools import browser, paths, swb
+from swbtools import browser, leftovers, paths, swb
 from swbtools.boxes import BoxDump, Rect, read_dump, round2, union
 from swbtools.probe_cases import (
     _POINT_STEPS,
@@ -294,6 +294,14 @@ units), for anti-aliasing differences."""
 JS_TIMEOUT_S = 90
 """How long a `js` query may run in Chromium. A promise that never settles (a
 media element that waits for a source) gives an error row, not a hang."""
+
+LOAD_LIMIT_S = 40
+STATIC_LOAD_LIMIT_S = 15
+QUERY_LIMIT_S = 20
+"""How long the load of a case may take (Playwright ends the navigation itself after 30 s),
+that of a case without JavaScript and without a server, and a query other than `js`. Some
+pages hang Chromium's layout, which then takes about 0.4 GB of memory per second: the probe
+ends Chromium and names the case (`_within`)."""
 
 PIXEL_TOLERANCE = 2
 """The largest difference of one channel of a `pixels` value between swb and
@@ -883,18 +891,26 @@ async def set_viewport(page: Page, viewport: tuple[int, int]) -> None:
         await page.set_viewport_size(size)
 
 
-async def probe_case(
-    page: Page,
-    directory: Path,
-    number: int,
-    case: Case,
-    server: CaseServer | None = None,
-    shots: Path | None = None,
-) -> tuple[CaseResult, Path, str]:
-    """Loads the case in Chromium and runs its queries. Returns the result,
-    the path of the page file and its URL (`http:` from `server` for a case
-    with resources or `http`, else `file:`). `shots` is the directory of the
-    `shot` steps."""
+async def _within[T](limit_s: float, case: Case, what: str, work: Awaitable[T]) -> T:
+    """The result of `work`. When it takes longer than `limit_s`, the page hangs Chromium:
+    every Chromium of this process is killed and the run ends with the name of the case."""
+    try:
+        async with asyncio.timeout(limit_s) as limit:
+            return await work
+    except TimeoutError as error:
+        if not limit.expired():
+            raise
+        leftovers.end_chromium()
+        raise ProbeError(
+            f"case {case.name!r} hangs Chromium: {what} did not finish in {limit_s:g} s"
+            " (Chromium was ended)"
+        ) from error
+
+
+async def _load_case(
+    page: Page, directory: Path, number: int, case: Case, server: CaseServer | None
+) -> tuple[Path, str]:
+    """Loads the case. Returns the path of the page file and its URL."""
     if case.scale == 1:
         # At another scale the window is that of the browser's launch (`_scaled_browser`);
         # a viewport override would replace the real device scale factor.
@@ -913,6 +929,28 @@ async def probe_case(
     await browser.wait_for_fonts(page)
     if not case.animations:
         await browser.stop_animations(page)
+    return path, url
+
+
+async def probe_case(
+    page: Page,
+    directory: Path,
+    number: int,
+    case: Case,
+    server: CaseServer | None = None,
+    shots: Path | None = None,
+) -> tuple[CaseResult, Path, str]:
+    """Loads the case in Chromium and runs its queries. Returns the result,
+    the path of the page file and its URL (`http:` from `server` for a case
+    with resources or `http`, else `file:`). `shots` is the directory of the
+    `shot` steps."""
+    static = not (case.javascript or case.resources or case.http)
+    path, url = await _within(
+        STATIC_LOAD_LIMIT_S if static else LOAD_LIMIT_S,
+        case,
+        "the load",
+        _load_case(page, directory, number, case, server),
+    )
     if case.steps:
         try:
             await run_steps(page, case.steps, 0, shots, f"{case.name}-")
@@ -922,12 +960,13 @@ async def probe_case(
             message = first_line(error)
             raise ProbeError(f"case {case.name!r}: step failed: {message}") from error
     result = CaseResult(case.name, case.viewport)
+    js_limit_s = case.js_timeout_s or JS_TIMEOUT_S
     for query in case.queries:
-        result.rows.extend(
-            await _run_query(
-                page, query, case.animations, case.js_timeout_s or JS_TIMEOUT_S, case.scale
-            )
-        )
+        # A `js` query ends at its own limit with an error row.
+        extra_s = js_limit_s if query.kind == "js" else query.ms / 1000
+        work = _run_query(page, query, case.animations, js_limit_s, case.scale)
+        name = f"the query {query.kind!r}"
+        result.rows.extend(await _within(QUERY_LIMIT_S + extra_s, case, name, work))
     return result, path, url
 
 
@@ -1167,7 +1206,7 @@ async def _scaled_browser(
         chromium = await browser.launch(
             playwright, extra_args=chromium_args, window=case.viewport, scale=case.scale
         )
-        stack.push_async_callback(chromium.close)
+        stack.push_async_callback(browser.close, chromium)
         browsers[key] = chromium
     return browsers[key]
 

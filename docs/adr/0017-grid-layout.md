@@ -249,7 +249,8 @@ column pass (§12.1 steps 3 and 4), `fit-content` sizes of items
 `justify-items: legacy`, `safe`/`unsafe` overflow alignment (parsed and
 ignored), `z-index` on grid items that are not positioned (Grid 2 §6.5;
 paint does not make them stacking contexts, as for flex items),
-absolutely positioned items placed by grid lines, and fragmentation. The container's
+and absolutely positioned items placed by grid lines (a grid breaks
+between its rows in columns since M29 step 1, ADR 0079). The container's
 intrinsic widths resolve a percentage `height` against an indefinite
 size, so with `repeat(auto-fill)` rows they can use another number of
 repetitions than the layout.

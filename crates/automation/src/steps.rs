@@ -49,8 +49,9 @@ use crate::methods::{Outcome, execute};
 /// How long the due tasks after a step may run, in real time ([`run_steps`]).
 const STEP_PATIENCE: Duration = Duration::from_secs(5);
 
-/// How long an `eval` step waits for a promise at least: the limit of `Page::evaluate`.
-const EVALUATION_LIMIT: Duration = Duration::from_secs(30);
+/// How long an `eval` step waits for its promise at least, in real time: the limit of
+/// `Page::evaluate`.
+const EVAL_TIME: Duration = Duration::from_secs(30);
 
 /// Runs the steps in order. Returns the first error with its step number.
 /// The tasks that are due run after each step, as they do in Chromium while
@@ -424,8 +425,11 @@ fn run_step(
             // A promise gets the 30 s of `Page::evaluate`, or the caller's patience when that is
             // longer: the frames of a WebGL page on a slow software renderer (Apple's draws
             // about one frame of the voxel game a second, ADR 0179) take more.
-            let limit = patience.max(EVALUATION_LIMIT);
-            page.evaluate_with_timeout(source, JsonForm::Strict, limit);
+            let time = patience.max(EVAL_TIME);
+            let value = page.evaluate_with_timeout(source, JsonForm::Strict, time);
+            if let Some(Evaluation::Error(error)) = value {
+                log::warn!("the step eval {source}: {error}");
+            }
         }
         "record" => {
             let source = argument.as_str().ok_or("record needs an expression")?;

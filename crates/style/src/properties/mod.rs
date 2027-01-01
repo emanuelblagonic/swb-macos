@@ -444,7 +444,7 @@ pub(crate) fn parse_declaration(
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) -> bool {
-    match rare::legacy_page_break(name, value) {
+    match rare::legacy_break(name, value) {
         rare::LegacyBreak::No => {}
         rare::LegacyBreak::Invalid => return false,
         // `page-break-before: always` is `break-before: page`.

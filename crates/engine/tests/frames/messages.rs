@@ -7,11 +7,11 @@
 
 use serde_json::{Value as Json, json};
 use std::time::Duration;
-use swb_engine::{AgentLimits, FrameId, Page};
+use swb_engine::{AgentLimits, ClockMode, FrameId, Page, PageClock};
 
-use super::scripted::{compare_case, evaluate, evaluate_in};
-use super::{OTHER, Res, frame, open};
-use crate::common::on_page_thread;
+use super::scripted::{compare_case, compare_queries, evaluate, evaluate_in};
+use super::{MAIN, OTHER, Res, frame, open, open_case, url};
+use crate::common::{finish_loading, on_page_thread};
 
 /// A row where swb departs on purpose: (case, query, path of the value, why).
 const DEPARTURES: &[(&str, usize, &str, &str)] = &[
@@ -206,7 +206,21 @@ case_test!(
 );
 case_test!(the_ports_of_a_retired_realm, "port-retired-realm");
 case_test!(the_probe_of_post_message, "post-message");
-case_test!(the_probe_of_message_channel, "message-channel");
+
+/// The queries run in virtual time: one of them counts the messages that arrive in 50 ms, 1000 in
+/// Chromium, and a busy machine delivers fewer in 50 ms of real time.
+#[test]
+fn the_probe_of_message_channel() {
+    on_page_thread(|| {
+        let (mut page, _sim) = open_case("message-channel");
+        // The clock is that of the documents that commit after the call.
+        page.set_clock(PageClock::new(ClockMode::Virtual, None));
+        page.navigate(url(&format!("{MAIN}/case/case.html")));
+        finish_loading(&mut page, Duration::from_secs(60));
+        let failures = compare_queries(&mut page, "message-channel", DEPARTURES);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    });
+}
 
 /// A page with a frame of another origin at `/case/x.html`.
 fn page_with_frame(child: &str) -> (Page, FrameId) {
@@ -238,7 +252,7 @@ fn a_message_crosses_in_both_directions() {
         assert_eq!(got, json!(["pong", OTHER, true]));
         assert_eq!(
             evaluate_in(&mut page, "f", "[got[0].a, got[1], got[2]]"),
-            json!([1, super::MAIN, true])
+            json!([1, MAIN, true])
         );
     });
 }
@@ -350,10 +364,11 @@ fn ports_sent_to_the_top_level_count_for_the_frame_that_made_them() {
             &mut page,
             "window.got = []; addEventListener('message', e => got.push(e.ports[0])); 1",
         );
-        evaluate_in(&mut page, "f", "go(); 1");
-        run(&mut page, 300);
-        evaluate_in(&mut page, "f", "go(); 1");
-        run(&mut page, 300);
+        for _ in 0..2 {
+            evaluate_in(&mut page, "f", "go(); 1");
+            // Until the top level has all messages.
+            assert!(page.wait_until_idle(Duration::ZERO, Duration::from_secs(60)));
+        }
         let refused = evaluate_in(&mut page, "f", "refused").as_u64().unwrap();
         assert!(refused > 0);
         assert_eq!(
@@ -598,13 +613,17 @@ fn the_deserialization_of_a_message_is_no_long_task_of_its_target() {
         let (mut page, _f) = page_with_frame(
             "<!DOCTYPE html><script>addEventListener('message', () => { const v = Array.from({length: 200000}, (_, i) => ({a: i, b: i, c: i})); for (let i = 0; i < 4; i++) parent.postMessage(v, '*'); });</script>",
         );
+        let started = std::time::Instant::now();
         let got = evaluate(
             &mut page,
             "new Promise(r => { let n = 0; addEventListener('message', () => { if (++n === 4) r(n); }); addEventListener('messageerror', () => { r('messageerror after ' + n); }); f.contentWindow.postMessage(0, '*'); })",
         );
         assert_eq!(got, json!(4));
         let spent = page.script_runtime_mut().unwrap().long_task_time();
-        assert!(spent < Duration::from_millis(300), "{spent:?}");
+        // The deserializations are 44 % of the whole. A preempted listener is a long task too, so the
+        // bound is a part of the whole time and not a number of milliseconds.
+        let whole = started.elapsed();
+        assert!(spent < whole / 4, "{spent:?} of {whole:?}");
     });
 }
 
@@ -655,7 +674,7 @@ fn the_setter_of_a_domain_in_a_frame() {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
         let want = super::js_value("document-domain-setter", 0);
         let want: Json = serde_json::from_str(want.as_str().unwrap()).unwrap();
-        let (mut page, _sim) = super::open_case("document-domain-setter");
+        let (mut page, _sim) = open_case("document-domain-setter");
         let label = super::results("document-domain-setter")[0]["label"]
             .as_str()
             .unwrap()
@@ -678,7 +697,7 @@ fn the_setter_of_a_domain_in_a_frame() {
 #[test]
 fn what_the_frames_report_about_cookies() {
     on_page_thread(|| {
-        let (mut page, _sim) = super::open_case("cookies-frames");
+        let (mut page, _sim) = open_case("cookies-frames");
         let got = evaluate(
             &mut page,
             "new Promise(r => { const res = {}; addEventListener('message', e => { if (e.data && 'cookie' in e.data) { res[e.data.host] = e.data; if (Object.keys(res).length === 2) r(res); } }); f1.src = L3('tp.html'); f2.src = X('tp.html'); })",

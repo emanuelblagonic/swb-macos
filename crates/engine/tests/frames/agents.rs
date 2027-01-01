@@ -6,7 +6,7 @@
 //! tasks. A departure has a row with its reason.
 
 use std::fmt::Write as _;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value as Json, json};
 use swb_engine::{AgentLimits, FrameId, MAX_AGENTS, Page};
@@ -595,31 +595,38 @@ fn runtimes_that_take_turns_stop_in_a_window() {
 
 /// Frames share what the top level's runtime leaves of the page's long tasks: two busy
 /// frames stop, and the top level goes on. Each alone stays inside a runtime's limit,
-/// and together they would reach the page's cap, which stops all runtimes.
+/// and together they would reach the page's cap, which stops all runtimes. The limits count
+/// real time: a task that runs over its 0.4 s by less than 0.4 s (a busy machine) changes nothing.
 #[test]
 fn the_long_tasks_of_frames_leave_the_top_level_running() {
     on_page_thread(|| {
-        let busy = "<!DOCTYPE html><script>window.n = 0; setInterval(() => { const end = performance.now() + 80; while (performance.now() < end); n++; }, 1);</script>";
+        let busy = "<!DOCTYPE html><script>window.n = 0; setInterval(() => { const end = performance.now() + 400; while (performance.now() < end); n++; }, 1);</script>";
         let html = "<!DOCTYPE html><title>top</title><iframe id=f src='http://a.localhost:8001/case/x.html'></iframe><iframe id=g src='http://b.localhost:8001/case/x.html'></iframe>";
         let (mut page, _sim) = open(html, &[("/case/x.html", Res::html(busy))], true);
         page.set_agent_limits(AgentLimits {
-            long_tasks: Duration::from_millis(200),
-            page_long_tasks: Duration::from_millis(400),
-            ..AgentLimits::default()
+            long_tasks: Duration::from_secs(1),
+            page_long_tasks: Duration::from_secs(2),
+            ..AgentLimits::for_tests()
         });
         top(&mut page, "window.t = 0; setInterval(() => t++, 5); 1");
-        page.run_event_loop(Duration::from_secs(2), Duration::from_secs(5));
         for id in ["f", "g"] {
-            let frame = evaluate_in(&mut page, id, "n");
-            assert!(
-                frame.as_str().is_some_and(|e| e.contains("stopped")),
-                "{frame}"
-            );
+            let deadline = Instant::now() + Duration::from_secs(60);
+            loop {
+                let frame = evaluate_in(&mut page, id, "n");
+                if frame.as_str().is_some_and(|e| e.contains("stopped")) {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "{id} goes on: {frame}");
+                page.run_event_loop(Duration::from_millis(100), Duration::from_secs(5));
+            }
         }
         assert!(!page.script_runtime_mut().unwrap().stopped());
         let before = top(&mut page, "t").as_i64().unwrap();
-        page.run_event_loop(Duration::from_millis(200), Duration::from_secs(5));
-        assert!(top(&mut page, "t").as_i64().unwrap() > before);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while top(&mut page, "t").as_i64().unwrap() == before {
+            assert!(Instant::now() < deadline, "the top level stopped");
+            page.run_event_loop(Duration::from_millis(20), Duration::from_secs(5));
+        }
     });
 }
 

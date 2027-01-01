@@ -120,10 +120,9 @@ use std::time::Duration;
 
 use common::{
     PIXEL_TOLERANCE, Recording, console_errors, fixture, load_at_capture_with, on_page_thread,
-    step_groups, value,
+    step_groups, take_steps, value,
 };
 use serde_json::{Value, json};
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::ReplayFetcher;
 
@@ -233,7 +232,7 @@ fn bbc_works_with_javascript_on() {
         assert_eq!(groups.len() + 1, expected.len());
         for (index, (name, steps)) in groups.iter().enumerate() {
             let expected = &expected[index + 1];
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             if name == "consent" {
                 // The click in the consent frame left the two errors of Chromium's replay,
                 // in its order, and no other.
@@ -288,7 +287,7 @@ fn bbc_cookie_banner_settings_link_navigates() {
         let groups = step_groups(include_str!("data/bbc-settings-steps.json"));
         assert_eq!(groups.len() + 1, expected.len());
         for (_, steps) in &groups {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
         }
         assert_eq!(expected.last().unwrap()["navigated"], true);
         assert_eq!(page.url().unwrap().as_str(), COOKIE_SETTINGS);
@@ -329,7 +328,7 @@ fn consent_click(
     let groups = step_groups(steps);
     assert_eq!(groups.len() + 1, expected.len());
     for (index, (name, steps)) in groups.iter().enumerate() {
-        run_steps(&mut page, steps).unwrap();
+        take_steps(&mut page, steps).unwrap();
         let got = consent_record(&mut page);
         problems.extend(common::differences(
             name,
@@ -432,7 +431,7 @@ fn menu_clicks(
     let groups = step_groups(steps);
     assert_eq!(groups.len() + 1, expected.len());
     for (index, (name, steps)) in groups.iter().enumerate() {
-        run_steps(&mut page, steps).unwrap();
+        take_steps(&mut page, steps).unwrap();
         let expected = &expected[index + 1];
         if expected["navigated"] == true {
             assert_eq!(index + 1, groups.len(), "only the last group navigates");

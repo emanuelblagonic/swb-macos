@@ -186,13 +186,15 @@ fn the_backlog_is_decoded_before_a_read_that_would_wait() {
     );
 }
 
-/// The bytes that a [`Tap`] lets through so far, and whether it is cancelled.
+/// The bytes that a [`Tap`] lets through, how far its reads are, and whether it is cancelled.
 #[derive(Default)]
 struct Allowed {
     state: Mutex<(usize, bool)>,
     cv: Condvar,
     /// The bytes that the reads have taken so far.
     taken: AtomicUsize,
+    /// The position of the last read that had to wait.
+    waits_at: AtomicUsize,
 }
 
 impl Allowed {
@@ -208,7 +210,8 @@ impl Allowed {
 }
 
 /// A stream whose server sends exactly what the test allows; a read past it
-/// waits (in the source, as a read of the network does).
+/// waits (in the source, as a read of the network does), and the probe tells so before (without
+/// it the thread waits in the read with audio in its backlog, and the ring runs dry early).
 struct Tap {
     data: Arc<[u8]>,
     pos: usize,
@@ -219,6 +222,9 @@ impl ByteSource for Tap {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let (len, pos) = (self.data.len(), self.pos);
         let guard = self.allowed.state.lock().expect("lock");
+        if guard.0.min(len) <= pos {
+            self.allowed.waits_at.store(pos, Ordering::SeqCst);
+        }
         let guard = self
             .allowed
             .cv
@@ -249,6 +255,14 @@ impl ByteSource for Tap {
     fn size(&mut self) -> Option<u64> {
         None
     }
+
+    fn ready_probe(&self, min_bytes: usize) -> Option<swb_media::ReadyProbe> {
+        let allowed = Arc::clone(&self.allowed);
+        Some(Arc::new(move || {
+            let (bytes, cancelled) = *allowed.state.lock().expect("lock");
+            cancelled || bytes.saturating_sub(allowed.taken.load(Ordering::SeqCst)) >= min_bytes
+        }))
+    }
 }
 
 /// M16 step 2e fix round (the resume margin): an underrun that the network
@@ -276,7 +290,9 @@ fn an_underrun_that_the_network_caused_raises_the_resume_lead() {
     );
     let waker = Arc::new(TestWaker::default());
     let mut o = options(&waker);
-    o.stall_limit = Duration::from_millis(200);
+    // The run fails when its threads make no progress for the limit: long enough for a busy
+    // machine. Each piece waits for it once in real time.
+    o.stall_limit = Duration::from_secs(1);
     let mut p = Pipeline::open(opener, o);
     assert_eq!(p.resume_lead_us(), 250_000);
     let mut total = 4 * per_second;
@@ -285,10 +301,12 @@ fn an_underrun_that_the_network_caused_raises_the_resume_lead() {
     let mut piece = |p: &mut Pipeline, seconds: f64| {
         total += (seconds * per_second as f64) as usize;
         allowed.allow_to(total);
-        // The thread has read the piece (it is not still asleep: the
-        // pipeline would look starved and the driver would stop at once).
-        wait_until("the piece is read", || {
-            allowed.taken.load(Ordering::SeqCst) >= total
+        // The thread has decoded the piece and waits for the next one, or
+        // its ring is full. (A thread that is still in the read of the piece
+        // looks starved, and the driver would stop at once.)
+        wait_until("the piece is decoded", || {
+            allowed.waits_at.load(Ordering::SeqCst) >= total
+                || p.samples().is_some_and(|ring| ring.free() == 0)
         });
         let played = play_virtual(p, &waker, now, i64::MAX);
         now = played.now;

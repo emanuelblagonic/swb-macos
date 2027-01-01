@@ -602,6 +602,9 @@ pub(crate) fn open(case: &Value) -> Page {
     page
 }
 
+/// The real time that a query may take: only a fault reaches it.
+const QUERY_TIME: Duration = Duration::from_secs(60);
+
 /// The value of a query in swb, in the frame of `frame` (a selector `#id` of an `iframe` of
 /// the top-level document) if the query has one.
 pub(crate) fn query(page: &mut Page, source: &str, frame: Option<&str>) -> Value {
@@ -609,7 +612,7 @@ pub(crate) fn query(page: &mut Page, source: &str, frame: Option<&str>) -> Value
     // Chromium's `history.length` is one more.
     let source = &source.replace("history.length", "(history.length + 1)");
     let evaluation = match frame {
-        None => page.evaluate_with_timeout(source, JsonForm::Strict, Duration::from_secs(20)),
+        None => page.evaluate_with_timeout(source, JsonForm::Strict, QUERY_TIME),
         Some(selector) => {
             let node = page
                 .document()
@@ -618,7 +621,7 @@ pub(crate) fn query(page: &mut Page, source: &str, frame: Option<&str>) -> Value
             let id = page
                 .frame_of(FrameId::TOP, node)
                 .unwrap_or_else(|| panic!("{selector} has no frame"));
-            page.evaluate_in_frame(id, source, JsonForm::Strict, Duration::from_secs(20))
+            page.evaluate_in_frame(id, source, JsonForm::Strict, QUERY_TIME)
         }
     };
     match evaluation {

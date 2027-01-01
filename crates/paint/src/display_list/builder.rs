@@ -19,8 +19,8 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, FontSmoothing, Position, Rgba,
-    TextDecorationLine, Visibility, ZIndex,
+    BackgroundBox, BorderStyle, BoxShadow, ComputedStyle, Display, FillRule, FontSmoothing,
+    Position, Rgba, TextDecorationLine, Visibility, ZIndex,
 };
 
 use swb_text::Smoothing;
@@ -40,7 +40,6 @@ use crate::{background, box_shadow, control, control_parts, corner_shape, media}
 
 mod background_layers;
 mod columns;
-
 mod groups;
 mod layers;
 mod planes;
@@ -842,11 +841,7 @@ impl Builder<'_> {
         {
             self.list.push(DisplayItem::HitRegion { rect, node });
         }
-        // The box that is painted: for a piece of a box in several columns
-        // the whole box, cut at the edges of the piece.
-        let whole = columns::whole_box(b);
-        let painted = whole.as_ref().unwrap_or(b);
-        let mut areas = BackgroundAreas::of(painted, origin);
+        let mut areas = BackgroundAreas::of(b, origin);
         let mut border_rect = areas.border;
         let mut paint_border = true;
         match &b.content {
@@ -872,8 +867,8 @@ impl Builder<'_> {
             // captions; collapsed borders are painted after the cells.
             BoxContent::Table(table) => {
                 border_rect = table.grid.translate(rect.origin());
-                let padding = border_rect.inset(&painted.border);
-                let content = padding.inset(&painted.padding);
+                let padding = border_rect.inset(&b.border);
+                let content = padding.inset(&b.padding);
                 areas = BackgroundAreas::given(border_rect, padding, content, PaintingArea::Own);
                 paint_border = table.collapsed.is_none();
             }
@@ -887,7 +882,8 @@ impl Builder<'_> {
             | BoxContent::Frame(_)
             | BoxContent::Placeholder(_) => {}
         }
-        let radii = resolve_radii(style, border_rect);
+        columns::position_in_box(&mut areas, b, border_rect);
+        let radii = columns::box_radii(b, border_rect);
         // The root's background (or the body's, if it was propagated)
         // paints the canvas instead.
         let paints_canvas =
@@ -895,11 +891,7 @@ impl Builder<'_> {
         // Controls with the native look draw their own background and
         // border.
         let native = matches!(&b.content, BoxContent::Control(c) if c.native);
-        let cut = whole.is_some().then(|| columns::cut(b, rect)).flatten();
-        if let Some(area) = cut {
-            self.list.push(DisplayItem::PushClip(area));
-        }
-        self.outer_shadows(painted, border_rect, radii, native);
+        self.fragment_outer_shadows(b, border_rect, radii, native);
         if let BoxContent::Part(ControlPart::Swatch(color)) = b.content {
             // The color of the field, whatever background the page gives it.
             self.list.push(DisplayItem::Rect {
@@ -910,22 +902,10 @@ impl Builder<'_> {
         } else if !paints_canvas && !native {
             self.box_background(b, origin, &areas, radii);
         }
-        self.inner_shadows(painted, border_rect, radii, native);
-        let paint_border = paint_border && !native;
-        // Each piece of a box in several columns has the whole border image
-        // (measured in Chrome 159).
-        let image_per_piece = cut.is_some() && !matches!(b.content, BoxContent::Table(_));
-        let image_rect = if image_per_piece { rect } else { border_rect };
-        let image = paint_border
-            .then(|| self.border_image(painted, image_rect))
-            .flatten();
-        if paint_border && image.is_none() {
-            self.border(painted, border_rect, radii);
+        self.fragment_inner_shadows(b, border_rect, radii, native);
+        if paint_border && !native {
+            self.border(b, border_rect, radii);
         }
-        if cut.is_some() {
-            self.list.push(DisplayItem::PopClip);
-        }
-        self.list.extend(image);
         self.column_rules(b, rect.origin());
         self.box_content(b, origin);
     }
@@ -1110,6 +1090,17 @@ impl Builder<'_> {
         if s.box_shadow.is_empty() || native {
             return;
         }
+        self.push_outer_shadows(s, &s.box_shadow, rect, radii);
+    }
+
+    /// The outer shadows `shadows` of a box with the style `s` whose border box is `rect`.
+    fn push_outer_shadows(
+        &mut self,
+        s: &ComputedStyle,
+        shadows: &[BoxShadow],
+        rect: Rect,
+        radii: Radii,
+    ) {
         // An opaque background color that covers the border box hides the
         // part of the shadow below the box: no clip needed.
         // (With a `corner-shape` other than `round` the shortcut does not
@@ -1121,7 +1112,7 @@ impl Builder<'_> {
                 .unwrap_or(BackgroundBox::BorderBox)
                 == BackgroundBox::BorderBox;
         let shapes = corner_shape::shapes(s);
-        let items = box_shadow::outer(&s.box_shadow, s.color, rect, radii, opaque, shapes);
+        let items = box_shadow::outer(shadows, s.color, rect, radii, opaque, shapes);
         self.list.extend(items);
     }
 
@@ -1253,24 +1244,12 @@ impl Builder<'_> {
         }
     }
 
-    /// The border image of a box, if it has one that can be drawn.
-    fn border_image(&self, b: &BoxFragment, rect: Rect) -> Option<DisplayItem> {
-        let s = &b.style;
-        s.rare().border_image_source.as_ref()?;
-        let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
-        let image = BorderImage::new(s, rect, widths, |i| self.images.size(i))?;
-        Some(DisplayItem::BorderImage {
-            image: Arc::new(image),
-            pixelated: s.image_rendering.nearest(),
-            current_color: s.color,
-        })
-    }
-
     fn border(&mut self, b: &BoxFragment, rect: Rect, radii: Radii) {
         let s = &b.style;
         let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
         if s.rare().border_image_source.is_some()
-            && let Some(image) = BorderImage::new(s, rect, widths, |i| self.images.size(i))
+            && let Some(image) =
+                BorderImage::new(s, rect, columns::image_widths(b), |i| self.images.size(i))
         {
             self.list.push(DisplayItem::BorderImage {
                 image: Arc::new(image),
@@ -1618,7 +1597,7 @@ fn padding_radii(b: &BoxFragment, origin: Point) -> Option<Radii> {
     if !(style.clips_x() && style.clips_y()) {
         return None;
     }
-    let outer = resolve_radii(style, b.border_rect.translate(origin));
+    let outer = columns::box_radii(b, b.border_rect.translate(origin));
     let e = &b.border;
     let inner = [
         (
@@ -1662,7 +1641,7 @@ fn content_radii(b: &BoxFragment, origin: Point, content: Rect) -> Option<Radii>
     let radii = if padding_box == content {
         padding
     } else {
-        background::inner_radii(resolve_radii(&b.style, border), border, content)
+        background::inner_radii(columns::box_radii(b, border), border, content)
     };
     Some(radii).filter(|r| rounded_clip(content, r).is_some())
 }
@@ -1747,18 +1726,27 @@ pub(crate) fn outline_radii(radii: Radii, spread: f32) -> Radii {
 /// overlapping radii (CSS Backgrounds 3 §4.5,
 /// <https://www.w3.org/TR/css-backgrounds-3/#corner-overlap>).
 pub(crate) fn resolve_radii(style: &ComputedStyle, rect: Rect) -> Radii {
+    scale_radii(style_radii(style, rect), rect)
+}
+
+/// The radii of `border-*-radius` against the box `rect`, not yet scaled.
+fn style_radii(style: &ComputedStyle, rect: Rect) -> Radii {
     let r = |c: &swb_style::CornerRadius| {
         (
             c.horizontal.resolve(rect.width).max(0.0),
             c.vertical.resolve(rect.height).max(0.0),
         )
     };
-    let mut radii = [
+    [
         r(&style.border_top_left_radius),
         r(&style.border_top_right_radius),
         r(&style.border_bottom_right_radius),
         r(&style.border_bottom_left_radius),
-    ];
+    ]
+}
+
+/// Scales `radii` down so that the curves of the box `rect` do not overlap.
+fn scale_radii(mut radii: Radii, rect: Rect) -> Radii {
     let sums = [
         (radii[0].0 + radii[1].0, rect.width),
         (radii[1].1 + radii[2].1, rect.height),

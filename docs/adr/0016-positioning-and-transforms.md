@@ -403,7 +403,9 @@ size, percentages of margins to its width.
 
 (Amended by ADR 0077 section 11, M28 step 7: 3D transforms, `perspective`,
 `perspective-origin`, `transform-style` and `backface-visibility` are
-supported; the individual `translate`, `rotate` and `scale` came earlier.)
+supported; the individual `translate`, `rotate` and `scale` came earlier.
+Amended by ADR 0079, M29 step 1: a positioned box whose containing block is in
+several columns is placed in the whole containing block and then cut with it.)
 
 - `transform-box`; `will-change`, `filter`
   and `contain` (in Chromium they make containing blocks of absolutely

@@ -444,6 +444,7 @@ fn block_width_and_margins(
 }
 
 /// The result of laying out the children of a block container.
+#[derive(Default)]
 pub(crate) struct ChildrenLayout {
     /// The child fragments, relative to the container's content box.
     pub(crate) fragments: Vec<Fragment>,
@@ -463,7 +464,7 @@ pub(crate) struct ChildrenLayout {
     /// scrollable overflow (see `scroll.rs`).
     pub(crate) inflow: crate::geom::Size,
     /// The line boxes, for a container with inline content in columns
-    /// (ADR 0177).
+    /// (ADR 0079).
     pub(crate) lines: Vec<crate::columns::LineBox>,
     /// What a multi-column container adds.
     pub(crate) columns: Option<crate::columns::ColumnsResult>,
@@ -548,8 +549,6 @@ pub(crate) fn layout_block_container<'a>(
             ChildrenLayout {
                 fragments: lines.fragments,
                 content_height: lines.height,
-                start_margin: CollapsedMargin::default(),
-                end_margin: CollapsedMargin::default(),
                 collapsed_through: lines.line_count == 0,
                 baselines: Baselines {
                     first: lines.first_baseline,
@@ -557,7 +556,7 @@ pub(crate) fn layout_block_container<'a>(
                 },
                 inflow,
                 lines: lines.lines,
-                columns: None,
+                ..ChildrenLayout::default()
             }
         }
         BlockContainer::Blocks(children) => {
@@ -579,6 +578,7 @@ pub(crate) fn layout_flow_root<'a>(
     ctx.push_bfc();
     if style.legacy_box == swb_style::LegacyBox::LineClamp
         && let Some(lines) = style.line_clamp
+        && !crate::columns::is_multicol(style)
     {
         ctx.bfc().clamp = Some(crate::line_clamp::LineClamp::new(container, lines));
     }
@@ -825,8 +825,7 @@ impl ChildCursor {
             collapsed_through: self.all_collapsed_through,
             baselines: self.baselines,
             inflow: inflow.finish(self.y + trailing),
-            lines: Vec::new(),
-            columns: None,
+            ..ChildrenLayout::default()
         }
     }
 }
@@ -1534,9 +1533,7 @@ fn end_block_box(
         children.fragments,
         children.baselines.offset(edges.sum().top),
     );
-    if let Some(flow) = flow {
-        fragment.record_flow(flow, end.specified_height.is_some() && !end.grows);
-    }
+    fragment.record_flow(flow, end.specified_height.is_some() && !end.grows);
     BlockResult {
         laid_out: LaidOutBlock {
             fragment,
@@ -1892,9 +1889,7 @@ fn compute_sized(
         children.fragments,
         baselines,
     );
-    if let Some(flow) = flow {
-        fragment.record_flow(flow, specified_height.is_some() && !grows);
-    }
+    fragment.record_flow(flow, specified_height.is_some() && !grows);
     if let IndependentContents::Replaced(r) = &ib.contents {
         fragment.content = replaced_content(ctx, r, crate::geom::Size::new(content_width, height));
     } else if crate::scroll::is_scroll_container(style) {
@@ -1972,7 +1967,7 @@ pub(crate) fn layout_contents<'a>(
     let style = &ib.base.style;
     match &ib.contents {
         IndependentContents::Flow(container) if crate::columns::is_multicol(style) => {
-            crate::columns::layout(ctx, style, cb, limits, |ctx, column| {
+            crate::columns::layout(ctx, style, container, cb, limits, |ctx, column| {
                 layout_flow_root(ctx, container, style, column, markers)
             })
         }
@@ -1986,13 +1981,9 @@ pub(crate) fn layout_contents<'a>(
             ChildrenLayout {
                 fragments: layout.fragments,
                 content_height: layout.content_height,
-                start_margin: CollapsedMargin::default(),
-                end_margin: CollapsedMargin::default(),
-                collapsed_through: false,
                 baselines: layout.baselines,
                 inflow,
-                lines: Vec::new(),
-                columns: None,
+                ..ChildrenLayout::default()
             }
         }
         // Tables and grids size their own box (`layout_sized` calls their
@@ -2002,15 +1993,8 @@ pub(crate) fn layout_contents<'a>(
         | IndependentContents::Table(_)
         | IndependentContents::Grid(_)
         | IndependentContents::Control(_) => ChildrenLayout {
-            fragments: Vec::new(),
-            content_height: 0.0,
-            start_margin: CollapsedMargin::default(),
-            end_margin: CollapsedMargin::default(),
             collapsed_through: true,
-            baselines: Baselines::default(),
-            inflow: crate::geom::Size::default(),
-            lines: Vec::new(),
-            columns: None,
+            ..ChildrenLayout::default()
         },
     }
 }
@@ -2104,8 +2088,10 @@ fn place_spanner(
     if let Some(content_y) = c.content_y {
         c.y = cleared_position(ctx, Clear::Both, content_y + c.y) - content_y;
     }
-    // The spanner is not in the fragmentation of the columns.
-    let columns = ctx.columns.take();
+    // The spanner is not in the fragmentation of these columns, but in that
+    // of the columns around the container.
+    let columns = ctx.columns;
+    ctx.columns = columns.and_then(crate::columns::ColumnContext::around_spanner);
     let height = container.cb.height;
     let cb = ContainingBlock { width, height };
     let mut fragment = layout_independent_block_level(ctx, ib, cb).fragment;

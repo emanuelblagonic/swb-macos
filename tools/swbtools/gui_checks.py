@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from swbtools import automation
+from swbtools import automation, leftovers
 from swbtools.gui_latency import gui_environment, start_xvfb, stop
 from swbtools.xinput import XDisplay
 
@@ -99,6 +99,7 @@ def gui_session(
     `result.log_lines`. A value of `None` in `extra_environment` removes the
     variable. Leaving the block stops the GUI and the X server by their
     PIDs, also after an error."""
+    leftovers.guard()
     xvfb, name = start_xvfb()
     gui: subprocess.Popen[str] | None = None
     display: XDisplay | None = None

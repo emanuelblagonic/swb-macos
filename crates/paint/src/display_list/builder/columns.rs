@@ -1,80 +1,196 @@
-//! Painting of boxes in multi-column layout (ADR 0177): the lines between
-//! the columns, and the backgrounds, borders and shadows of a box that
-//! continues in several columns.
+//! Painting of boxes in multi-column layout (ADR 0079): the rules between
+//! the columns, and the decorations of a box that continues in several
+//! columns (`box-decoration-break: slice`, CSS Fragmentation 3 §5.4,
+//! <https://www.w3.org/TR/css-break-3/#break-decoration>).
 //!
-//! `box-decoration-break: slice` (CSS Fragmentation 3 §5.4,
-//! <https://www.w3.org/TR/css-break-3/#break-decoration>): the box is
-//! painted as if it were not broken, and each piece shows its part. A box
-//! with a plain color and solid borders looks the same when each piece is
-//! painted alone (its border is zero at a break), so only the others need the
-//! clip at the edges of the piece.
+//! Chromium 148 (measured in `tools/probes/multi-column-paint.json`) paints
+//! each piece with its own rectangle:
+//!
+//! - the borders of the piece (layout gives 0 at a break);
+//! - the corner radii of the style, resolved against the piece, and 0 at a
+//!   break;
+//! - background layers that are positioned in the whole box (as if its
+//!   pieces were below each other), inside the borders that the piece has,
+//!   and painted in the piece;
+//! - outer shadows that do not show a break edge; one with a negative
+//!   spread has an edge there, as an inner shadow has (see below);
+//! - inner shadows whose spread also runs along a break edge, but whose
+//!   blur and offset do not;
+//! - the whole border image, and the outline, around each piece.
 
-use swb_layout::{BoxContent, BoxFragment, Edges, Point, Rect, has_rounded_corner};
-use swb_style::{BorderStyle, ComputedStyle, Visibility};
+use swb_layout::{BoxFragment, Edges, Point, Rect};
+use swb_style::{BorderStyle, BoxShadow, Visibility};
 
-use super::{Builder, resolve_radii};
-use crate::display_list::DisplayItem;
+use super::{Builder, resolve_radii, scale_radii, style_radii};
+use crate::background::{BackgroundAreas, Positioning};
+use crate::box_shadow;
+use crate::display_list::{DisplayItem, Radii};
 
-/// The whole box around `b`, if `b` is a piece of a box in several columns
-/// and does not look the same when it is painted alone.
-pub(super) fn whole_box(b: &BoxFragment) -> Option<BoxFragment> {
-    let slice = b.slice()?;
-    let whole = slice.whole_box(b);
-    let plain = !matches!(b.content, BoxContent::Table(_)) && is_plain(&whole);
-    (!plain).then_some(whole)
+/// Which edges of a box fragment are edges of its box, not column breaks:
+/// (top, bottom). The bottom piece is the one that reaches the height of the
+/// box: content that overflows can add pieces without a height after it.
+fn real_edges(b: &BoxFragment) -> (bool, bool) {
+    b.slice().map_or((true, true), |s| {
+        (
+            s.offset() <= 0.0,
+            s.offset() + b.border_rect.height >= s.total() - 0.01,
+        )
+    })
 }
 
-/// True for a box with a background color and solid borders only.
-fn is_plain(b: &BoxFragment) -> bool {
-    let style = &b.style;
-    let solid = |width: f32, line: BorderStyle| width <= 0.0 || line == BorderStyle::Solid;
-    style.box_shadow.is_empty()
-        && style.rare().border_image_source.is_none()
-        && style.background_image.iter().all(Option::is_none)
-        && solid(b.border.top, style.border_top_style)
-        && solid(b.border.right, style.border_right_style)
-        && solid(b.border.bottom, style.border_bottom_style)
-        && solid(b.border.left, style.border_left_style)
-        && !has_rounded_corner(&resolve_radii(style, b.border_rect))
+/// The corner radii of the fragment `b`, whose border box is `rect`: those
+/// of the style against `rect`, and square corners at a column break.
+pub(crate) fn box_radii(b: &BoxFragment, rect: Rect) -> Radii {
+    let (top, bottom) = real_edges(b);
+    if top && bottom {
+        return resolve_radii(&b.style, rect);
+    }
+    let mut radii = style_radii(&b.style, rect);
+    let [top_left, top_right, bottom_right, bottom_left] = &mut radii;
+    if !top {
+        (*top_left, *top_right) = ((0.0, 0.0), (0.0, 0.0));
+    }
+    if !bottom {
+        (*bottom_right, *bottom_left) = ((0.0, 0.0), (0.0, 0.0));
+    }
+    scale_radii(radii, rect)
 }
 
-/// The area in which the piece `b`, whose border box is `rect`, shows its
-/// box: it ends at the breaks, and the shadows go beyond the other edges.
-pub(super) fn cut(b: &BoxFragment, rect: Rect) -> Option<Rect> {
-    let slice = b.slice()?;
-    let ink = shadow_extent(&b.style);
-    let is_first = slice.offset() <= 0.0;
-    let is_last = slice.index + 1 == slice.pieces.len() && slice.after <= 0.0;
-    Some(rect.inset(&Edges {
-        top: if is_first { -ink } else { 0.0 },
-        right: -ink,
-        bottom: if is_last { -ink } else { 0.0 },
-        left: -ink,
-    }))
+/// Moves the positioning areas of the background of a piece to those of the
+/// whole box. `border_rect` is the border box of the piece (the grid of a
+/// table).
+pub(super) fn position_in_box(areas: &mut BackgroundAreas, b: &BoxFragment, border_rect: Rect) {
+    let Some(slice) = b.slice() else {
+        return;
+    };
+    let whole = slice.whole(border_rect);
+    // Chromium 148 takes off the borders that this piece has, not those of
+    // the whole box; the paddings are taken off in the same way.
+    let padding = whole.inset(&b.border);
+    areas.positioning = Some(Positioning {
+        border: whole,
+        padding,
+        content: padding.inset(&b.padding),
+    });
+}
+
+/// The border widths of the border image of `b` (top, right, bottom, left):
+/// each piece has the whole image.
+pub(super) fn image_widths(b: &BoxFragment) -> [f32; 4] {
+    b.whole_edges().0.sides()
+}
+
+/// `rect` grown by `by` px at each column break of `b`.
+fn past_breaks(b: &BoxFragment, rect: Rect, top: f32, bottom: f32) -> Rect {
+    let (real_top, real_bottom) = real_edges(b);
+    rect.inset(&Edges {
+        top: if real_top { 0.0 } else { -top },
+        right: 0.0,
+        bottom: if real_bottom { 0.0 } else { -bottom },
+        left: 0.0,
+    })
 }
 
 /// How far the outer shadows of a box reach at most.
-fn shadow_extent(style: &ComputedStyle) -> f32 {
-    style
-        .box_shadow
+fn shadow_extent(shadows: &[BoxShadow]) -> f32 {
+    // Only these paint; a longer list must not cost more for each piece.
+    shadows
         .iter()
+        .take(box_shadow::MAX_SHADOWS)
         .filter(|s| !s.inset)
-        .map(|s| s.x.abs().max(s.y.abs()) + s.spread.max(0.0) + 2.0 * s.blur + 1.0)
+        .map(|s| s.x.abs().max(s.y.abs()) + s.spread.max(0.0) + 2.0 * s.blur.max(0.0) + 1.0)
         .fold(0.0, f32::max)
+        .min(1.0e6)
 }
 
 impl Builder<'_> {
-    /// The lines between the columns of `b`, whose border box starts at
+    /// The outer shadows of a box fragment. Those of a piece are those of a
+    /// box that goes on past each break, clipped there.
+    pub(super) fn fragment_outer_shadows(
+        &mut self,
+        b: &BoxFragment,
+        rect: Rect,
+        radii: Radii,
+        native: bool,
+    ) {
+        if b.slice().is_none() || native || b.style.box_shadow.is_empty() {
+            self.outer_shadows(b, rect, radii, native);
+            return;
+        }
+        let s = &b.style;
+        let ink = shadow_extent(&s.box_shadow);
+        let (top, bottom) = real_edges(b);
+        self.list.push(DisplayItem::PushClip(rect.inset(&Edges {
+            top: if top { -ink } else { 0.0 },
+            right: -ink,
+            bottom: if bottom { -ink } else { 0.0 },
+            left: -ink,
+        })));
+        // As `outer_shadows`, but each shadow has its own rectangle.
+        let outer = s.box_shadow.iter().take(box_shadow::MAX_SHADOWS);
+        for shadow in outer.rev().filter(|s| !s.inset) {
+            let (top, bottom) = if shadow.spread < 0.0 {
+                // The shadow's edge at a break is the piece's edge moved in
+                // by the spread, and out by the blur radius and by the offset
+                // that points past it.
+                let blur = shadow.blur.clamp(0.0, 1.0e6);
+                (
+                    blur + shadow.y.clamp(0.0, 1.0e6),
+                    blur + (-shadow.y).clamp(0.0, 1.0e6),
+                )
+            } else {
+                (ink, ink)
+            };
+            let area = past_breaks(b, rect, top, bottom);
+            self.push_outer_shadows(s, std::slice::from_ref(shadow), area, radii);
+        }
+        self.list.push(DisplayItem::PopClip);
+    }
+
+    /// The inner shadows of a box fragment. In a piece, Chromium 148 moves each break edge of
+    /// the padding box outwards by the blur radius and by the offset that
+    /// points to that edge, so only the spread shows there.
+    pub(super) fn fragment_inner_shadows(
+        &mut self,
+        b: &BoxFragment,
+        rect: Rect,
+        radii: Radii,
+        native: bool,
+    ) {
+        let s = &b.style;
+        if b.slice().is_none() || native || s.box_shadow.is_empty() {
+            self.inner_shadows(b, rect, radii, native);
+            return;
+        }
+        let padding = rect.inset(&b.border);
+        let radii = crate::clip_path::shrink(radii, &b.border);
+        let inset = s.box_shadow.iter().take(box_shadow::MAX_SHADOWS);
+        self.list.push(DisplayItem::PushClip(padding));
+        for shadow in inset.rev().filter(|s| s.inset) {
+            let blur = shadow.blur.clamp(0.0, 1.0e6);
+            let top = blur + shadow.y.clamp(0.0, 1.0e6);
+            let bottom = blur + (-shadow.y).clamp(0.0, 1.0e6);
+            let area = past_breaks(b, padding, top, bottom);
+            let one = std::slice::from_ref(shadow);
+            self.list
+                .extend(box_shadow::inner(one, s.color, area, radii));
+        }
+        self.list.push(DisplayItem::PopClip);
+    }
+
+    /// The rules between the columns of `b`, whose border box starts at
     /// `origin`: above its background, below its content (CSS Multicol 1
     /// §5, <https://www.w3.org/TR/css-multicol-1/#column-gaps-and-rules>).
+    /// Each rule is one border side of its width, so it looks as a collapsed
+    /// border of its style (§5.3).
     pub(super) fn column_rules(&mut self, b: &BoxFragment, origin: Point) {
         if b.column_rules().is_empty() || b.style.visibility != Visibility::Visible {
             return;
         }
         let rare = b.style.rare();
         let color = rare.column_rule_color.resolve(b.style.color);
-        // The styles look as for collapsed borders (§5.3).
         let style = match rare.column_rule_style {
+            BorderStyle::None | BorderStyle::Hidden => return,
             BorderStyle::Inset => BorderStyle::Ridge,
             BorderStyle::Outset => BorderStyle::Groove,
             other => other,

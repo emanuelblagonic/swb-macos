@@ -21,6 +21,10 @@ Standing rules:
   describes, with its own target directory (apply the diff there, and
   restore the worktree to a clean state when you finish). Never use the
   main repository's target directory.
+- Start every command that can take more than a minute with `just job NAME
+  COMMAND...` and wait with `just wait NAME`. Never wait with `sleep`. Do
+  not run all tests of the changed crates: the orchestrator does that at
+  the same time.
 - Measure Chromium with the shared probe tool; add cases instead of
   writing new scripts.
 - Do not read the source code of other browsers, rendering engines or
@@ -28,4 +32,5 @@ Standing rules:
 - Report at most 30 lines: findings ranked by severity, each with
   file:line, the problem, a concrete case (swb vs Chromium values), and
   severity (bug / robustness / provenance / quality / nit). Put long
-  evidence in a notes file in the scratchpad and give its path.
+  evidence in a notes file in the `out/` directory that your task names, or
+  in `tmp/` of the tree (never in `/tmp`), and give its path.

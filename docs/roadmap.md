@@ -857,11 +857,96 @@ CSS and rendering features from the fork. The owner accepted M28 on
 Details: devlog, 2026-12-29. Works list and step results:
 [milestone records](milestone-records.md#m28).
 
-## M29: multi-column layout (planned)
+## M29: multi-column layout (done; the owner's review is open)
 
-From the fork: `column-count`, `column-width`, column rules, spanners,
-balancing and nested columns, with a cap on the relayouts of nested
-balancing and hostile cases.
+Multi-column layout from the fork ([CSS Multicol
+1](https://www.w3.org/TR/css-multicol-1/), the breaks of [CSS
+Fragmentation 3](https://www.w3.org/TR/css-break-3/)). Base: 1c5b9728; the
+scores of the base are those of the M28 exit (the commits after it changed
+no rendering). The rules of M25 to M29 above apply. ADR 0079.
+
+Target: Wikipedia at the widths where Chromium 148 sets the references in 2
+columns (1024 px, and 1422 px and more: a wide window, or 1280 px at a zoom
+of 50 to 90 % and 125 %). Its geometry scores 0.41 there and 0.998 at 1280
+px.
+
+Before the plan (2026-12-31): the 406 pages of the fork, measured in Chrome
+159 on macOS, ran three times in Chromium 148 with equal results. 403 have
+the same values; two differ by the font; in the third Chromium 148 does not
+make columns in a `button`.
+
+Works list:
+
+1. Properties: `column-fill`, `column-rule` and its longhands and
+   `column-span` get values (`column-count`, `column-width`, `break-*`,
+   `orphans` and `widows` have them), the `-webkit-column-*` names, the
+   texts of `getComputedStyle`, the interpolation of those that
+   Chromium 148 interpolates.
+2. Layout as the fork does it: the content is laid out once in one long
+   column (the strip); the finished fragments are cut into columns. Breaks
+   between lines, blocks, table rows, flex lines and grid rows; forced
+   breaks, `avoid`, `orphans` and `widows`; margins at breaks; balancing;
+   `column-fill: auto`; columns that overflow; `column-span: all`;
+   absolutely positioned boxes; columns in columns; the content sizes of a
+   container.
+3. Bounds: the columns of a container, the fragments that cuts add, the
+   work of balancing, the containers in each other. A page without columns
+   pays nothing that `just perf` shows. Hostile cases: columns in columns, a
+   column height of 1 px, thousands of columns of a table with collapsed
+   borders, spanners in deep blocks, extreme sizes.
+4. Paint: the column rules; a box in several columns paints as one box that
+   is cut (`box-decoration-break: slice`): backgrounds, gradients, radii,
+   shadows, borders; clips, transforms, masks and `clip-path` of pieces. The
+   frame damage and the scroll that moves pixels stay exact.
+5. The readers of the layout: `getClientRects()`, the bounding box, the
+   offset, client and scroll members, `elementFromPoint()`, the observers,
+   `scrollIntoView()`, the selection, the caret keys, find in page.
+6. Accuracy: the fork lists 9 kinds of departures from Chrome, and 72 of its
+   304 random pages differ. New pages (like real pages, and hard ones),
+   written for swb and measured in Chromium 148, show what is left. The
+   departures that a real page can show are fixed.
+7. Exit, as for M25 to M29 above, and: Wikipedia at the target's widths has
+   the geometry score of 1280 px.
+
+Not in M29 (Chromium 148 has them; no target page uses them; they go to the
+backlog): `column-height` and `column-wrap`, the pseudo-element `::column`,
+`box-decoration-break: clone`. Not in swb: printing.
+
+Steps (each: an implementer, one `reviewer`, the full checks in main).
+Steps 2 and 3 change separate crates (step 2: `paint`, `engine`, `web`; step
+3: `layout`), so they run beside each other, on top of the reviewed step 1.
+
+1. Works items 1 to 3, `implementer-hard`. Fork: 6dba543a
+   (`layout/src/columns/`, its hooks in `block.rs`, `box_tree.rs`,
+   `intrinsic.rs`, `positioned.rs`, `inline/`, `table/cells.rs`; the
+   properties in `style`).
+2. Works items 4 and 5, `implementer`. Fork: 6dba543a
+   (`paint/src/display_list/builder/columns.rs` and the slices in
+   `paint`, `engine/src/document/geometry.rs`, `editing/lines.rs`,
+   `web/src/intersection_observer.rs`, `engine/tests/multi_column.rs`).
+3. Works item 6, `implementer-hard`.
+4. Works item 7 and the cleanup (CLAUDE.md, "Maintenance").
+
+M29 also measures the workflow of ADR 0078: after step 2 and at the end.
+
+### M29 exit: results (2026-12-31)
+
+- Measured at f2e53fd0 (`out/m29/exit/`): the 14 page fixtures equal the
+  base (the M28 exit); 15 of the 17 JavaScript fixtures too, the other two
+  (js-ars-technica, js-senko-rts) vary from run to run at the base as well.
+- Wikipedia at the widths of the target (`compare --scale Z --width-only`
+  for 50, 67, 75, 80, 90 and 125 %): geometry 0.9964 to 0.9978, 0.41 before.
+  At the page zoom itself 0.9978 at 125 %, but 0.70 to 0.77 below 100 %: all
+  48 references are in Chromium's column, and the page drifts by at most 4.7
+  px over 9,600 px, from margins and paddings that swb does not truncate to
+  1/64 device px (backlog, "Layout units for the other lengths"; rule B of
+  M24 step 4d).
+- The hostile sets: default build 1,037 cases, 993 ok, the known failure
+  `nest-div-100000`, 43 skipped; media build 42 of 42; WebGL build 10 of 10.
+- The exit test `crates/automation/tests/m29_exit.rs`: item 3 met, the others
+  met with listed departures. It pins the 4 probe files of M29 (1,243 cases),
+  the departure tables, the 15 hostile cases, the backlog lines and the
+  scores.
 
 ## Backlog
 
@@ -898,7 +983,9 @@ findings to the area where they belong.
   lengths, margin and padding alike, toward zero for negative values
   (step 4f); on Wikipedia it is the whole scale effect at 0.5 to 1.1
   after step 4e. Not built: the owner saw no difference from Chromium in
-  the GUI (2026-12-26).
+  the GUI (2026-12-26). Since M29 (columns) it is the only cause that is left
+  of Wikipedia's low geometry score at a zoom below 100 % (0.70 to 0.77; boxes at
+  most 4.7 px off over 9,600 px).
   At scale 1 Chromium rounds line heights too (swb equals it in 41 of
   the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
   snapshot. (M24 step 4d)
@@ -974,7 +1061,7 @@ findings to the area where they belong.
   height, such as `height: 100%; aspect-ratio: 1` in an `auto` column: 0 px wide, Chrome 80); `width:
   fit-content(<length>)` (Chrome does not know it); inheritance of
   `justify-items: legacy`; absolutely
-  positioned items placed by grid lines; fragmentation; subgrid; masonry; a percentage `min-height` in an item whose
+  positioned items placed by grid lines; subgrid; masonry; a percentage `min-height` in an item whose
   own `max-height` limits it; a percentage `height` of an image in an item.
   The intrinsic pass resolves a percentage `height` against an indefinite
   size, so `repeat(auto-fill)` rows can get another count there. (M3)
@@ -982,7 +1069,7 @@ findings to the area where they belong.
   swb. The sponsors section of videojs.org uses it; its boxes are not among
   the worst matches. The plan (more than 600 lines, track sizing) is in ADR
   0046. (M13 feature 2b)
-- Tables: `visibility: collapse`; fragmentation (repeated headers); the
+- Tables: `visibility: collapse`; repeated headers at a column or page break; the
   quirky margins of the first and last children of cells and of the body;
   the body and html fill-viewport quirks; collapsed-border joints
   (horizontal edges always cover the joint; Chromium decides per joint);
@@ -1072,8 +1159,7 @@ findings to the area where they belong.
   font), swb at 9.6 px. The default summary is not focusable. Fragment
   navigation, find and `scrollIntoView` do not open a closed `details`. A
   fixed box in closed content is placed relative to the viewport (Chromium:
-  the content box). `columns` on `details` does not apply (the content box
-  is a separate block). Hover and active states in content that closes stay
+  the content box). Hover and active states in content that closes stay
   until the next mouse move. `in_closed_details_content` walks the ancestors
   for each node in focus traversal (O(n · depth)). Two sources decide
   whether content is hidden: the selection reads the `contents_hidden`
@@ -1099,7 +1185,6 @@ findings to the area where they belong.
 - Ellipsis details: the "…" in the box of a `<br>` (Chromium's rect of the
   `br` is 16 px wide); `text-overflow: <string>` and the two-value form;
   the end edges of inline boxes that the "…" cuts. (M20 step 5)
-- `columns` on a line-clamp box: Chromium 60 px high, swb 40. (M20 step 5)
 - `text-overflow` in vertical writing modes differs (probe case
   `te-vertical`); not examined. (M20 step 5)
 - A text fragment that the "…" cuts keeps only its glyphs before the cut
@@ -1151,18 +1236,82 @@ findings to the area where they belong.
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
-- Multi-column layout (ADR 0177; the departures from Chrome are in it):
-  lines beside a float do not reflow after a break; insets of absolutely
-  positioned boxes do not reach a row of columns before a spanner;
-  `break-inside: avoid` on boxes higher than a column and chains of `avoid`
-  break in another place on hard pages; no `box-decoration-break: clone`,
-  no repeated table headers, no `column-height` and `column-wrap`; the
-  hostile-page set has no page with columns yet (the unit test
-  `hostile_columns_end` has). Not measured: the scores of the page fixtures
-  with columns, and the cost of pages without columns. A collapsed table of
-  60,000 rows in 10,000 columns of 1 px takes 15 s (`columns/table.rs` walks
-  all rows and borders for each column). When the steps are used up, a spanner
-  that stays in the columns takes no height and lies over the next box.
+- Multi-column layout: `column-height` and `column-wrap` (also in `columns: 2 / 10px`, where swb
+  drops the height; `columns: 2 / auto` keeps `/ auto` in the declared text). Chromium 148 has
+  them. (M29 step 1)
+- Declared text of multi-column properties: `column-count: 99999999999` keeps the number
+  (`1e+11`; Chromium 148: `2147483647`), and a shorthand with one `initial` part is not put
+  together from its longhands (`column-rule-width: initial; column-rule-style: solid;
+  column-rule-color: red`: Chromium 148 gives `column-rule: solid red`; not only this
+  shorthand). `DEPARTURES` of `crates/engine/tests/multi_column.rs`. (M29 maintenance)
+- Multi-column layout: the pseudo-element `::column` (Chromium 148 has it). (M29 step 1)
+- Multi-column paint and readers, differences from Chromium 148 (`DEPARTURES` of
+  `crates/engine/tests/multi_column_paint.rs`): a mask on a box in several columns (Chromium paints
+  none), `opacity` on such a box (Chromium applies it to the background and the children each for
+  itself), a cut sticky box, and the rectangles of a rotated or scaled box in columns. (M29 step 2)
+- Also without columns, found by the same cases: the dark side of the 3D border styles is lighter
+  than Chromium's; `Range.getClientRects()` has no rectangle for a line break at the start or end of
+  a text node; `Selection.toString()` drops the line break at the end of a selection that ends at
+  the start of a paragraph or line; `overflow-clip-margin` has no effect; the legend of a
+  `fieldset` is inside the border. (M29 step 2)
+- Find in page: swb has none on Linux, so there is none that scrolls to a column; on macOS it has
+  one (ADR 0163), without a test in columns. (M29 step 2)
+- `box-decoration-break: clone`: each piece of a box in several columns or lines with its own
+  borders and paddings (Chromium 148 has it). (M29 step 1)
+- Multi-column layout: `scrollWidth` leaves out a column without width and the columns to the left
+  of a right-to-left container (cases `gap-too-large` and `rtl-overflow` of
+  `tools/probes/multi-column.json`). (M29 step 1)
+- Multi-column layout: `scrollWidth` of a container with `overflow: visible` ends at its last box;
+  Chromium 148 counts the whole width of the last column (500 against 411 px for 5 rows of a table
+  in 100 px columns). A scroll container is right. (M29 step 3)
+- Multi-column layout, breaks that differ from Chromium 148 (`DEPARTURES` and `PAGE_DEPARTURES` in
+  `crates/engine/tests/multi_column.rs`: 63 of the 260 pages of step 3 differ, 13 of them for the
+  two items after this one):
+  - Lines, and the widths of blocks and tables, beside a float do not change when a break moves the
+    float or the lines (`float-in-lines`, `real-floats-28`, `-46`, `-112` and 4 hard pages). It
+    needs a second layout of the strip with the known breaks: a change of the design (ADR 0079,
+    "The next design step"). (M29 steps 1 and 3)
+  - The balanced height with forced breaks inside grid items and column flex items: Chromium's
+    columns are much higher (3 hard pages). (M29 step 3)
+  - The balanced height of some containers in containers and with boxes that do not fit in a column
+    (16 hard pages, `nested-containers`). (M29 steps 1 and 3)
+  - How rows of grids, flex containers and tables grow and stretch at a break: many small cases with
+    different causes (24 hard pages). In some, a table that is a flex or grid item is laid out again
+    in Chromium after a cut added height to it. (M29 step 3)
+  - A column flex container: an item below free space moves to the next column and is not cut, and an
+    item below a `flex: 1` item moves too far (`stretched-fl-colj`, `stretched-fl-colg`). The pieces
+    of a row flex container that is an item (`stretched-fl-row`). (M29 step 3)
+  - Two floats that a break brings beside each other keep the same left edge (`float-top-bal`).
+    (M29 step 3)
+  - A positioned inline box that is directly in the column container, around text and blocks (`<span
+    class=r>a<div>b <i class=m></i></div></span>`): the positioned boxes in the blocks do not count
+    for the balanced height and are not cut, as the container itself has no pieces. In a block, the
+    height is 10 px too small in the case tried (180 against 190). (M29 step 3)
+  - Items with `align-items: baseline`: a paragraph stays at the end of the first column, Chromium
+    puts it at the baseline in the next. (M29 step 3)
+  - Containers in containers: a box of the inner container goes over 2 outer columns in Chromium and
+    over 3 in swb (a page of the review of step 3). (M29 step 3)
+  - The insets of a positioned box do not reach a row of columns before a spanner
+    (`span-relative-parent`). (M29 step 1)
+  - An inline box around blocks has no empty pieces at its ends (`span-inline-parent`).
+    (M29 step 1)
+  - An empty table cell is as long as its row where `break-inside: avoid` made the row longer
+    (`cell-strut`). (M29 step 1)
+- `direction: rtl` does not change the place of boxes, also without columns: blocks and tables with
+  a width, grid and flex items and absolutely positioned boxes start at the left (9 pages of
+  `tools/probes/multi-column-pages.json`). (M29 step 3)
+- The bottom margin of the last child goes through the end of a box with `min-height` in Chromium
+  148, also without columns: a child of 30 px with a margin of 20 px in a box with
+  `min-height: 10px` gives a box of 30 px, 50 px in swb (4 pages of
+  `tools/probes/multi-column-pages.json`). (M29 step 3)
+- `wikipedia_web_browser.rs`: Chromium's records leave out the rectangles below the references
+  while these have two columns. swb has the columns since M29 step 1: record them again.
+  (M29 step 1)
+- A horizontal `-webkit-box`: its children do not shrink and do not take `column-gap` in Chromium
+  148; swb lays it out as `display: flex`. (M29 step 1)
+- A block in normal flow with `width: max-content` (or `min-content`) and `contain: inline-size`
+  is as wide as its content in swb, 0 px wide in Chromium 148; a multi-column container is right.
+  (M29 step 1)
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
@@ -1398,7 +1547,7 @@ findings to the area where they belong.
   keywords (`historical-forms` computes to `normal`). Also no
   `text-emphasis-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
-  `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
+  `isolation`, `box-shadow`, `text-shadow`, the shorthand
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
   unresolved. `getComputedStyle` lists 313 names, Chromium 456. No
@@ -1791,7 +1940,7 @@ findings to the area where they belong.
   corners on each line; Chrome slices them (`box-decoration-break: slice`).
   On Wikipedia, a link with the icon of external links shows it at the end
   of each line. The clip of pieces in columns (`columns.rs` in the display
-  list builder, ADR 0177) can serve here too. (multi-column layout)
+  list builder, ADR 0079) can serve here too. (multi-column layout)
 - The look of dotted, dashed, `groove` and `ridge` borders differs from
   Chrome's by some pixels (dot positions, shades). (multi-column layout)
 - Under a page scale: interpolated border widths and `outline-offset`
@@ -6479,7 +6628,7 @@ findings to the area where they belong.
   purpose; no hostile case has an AAC configuration with many channels.
   (M15 maintenance review)
 - A panic outside `catch_unwind` in `Worker::fetch` (the reservation code)
-  would leave `Loader::unsent_requests` one too high, and virtual time
+  would leave `Loader::unread_requests` one too high, and virtual time
   would then wait in real time until the caller's deadline. No such panic
   is known. (M15 step 6b review)
 - Hostile hover cases: hover over a 10,000-deep tree or 100,000 list items
@@ -6998,432 +7147,90 @@ findings to the area where they belong.
 
 ### Flaky tests
 
-- Load-sensitive tests (CLAUDE.md names this item). Tests that failed once
-  or a few times under load and passed alone. A new failure of a test in the
-  "fixed" list is real until shown otherwise. (M6 to M22)
-  - Fixed in M22 step 3.5: `script_location.rs`
-    `at_most_sixty_four_traversals_wait_and_reloads_are_one` (the test
-    counted requests that the next navigation may cancel: 4 document
-    requests where it allows 3; it was the most frequent load-sensitive
-    failure, 44 % of runs failed before, 200 of 200 pass now); the browser's
-    5 s task limit in tests that compare values (`AgentLimits::for_tests`,
-    `ScriptLimits`, `STRESS_TIME`; `range.rs` `probe_cases`,
-    `craigslist_posting.rs`, `race_frames.rs`, `race_game.rs` pass beside a
-    busy Chrome); `css_transitions.rs` `transition_probe_rows` (the
-    animation tests run in virtual time). `videojs_player.rs`
-    `the_settings_menu_and_the_mute_button_give_chromiums_states` was a real
-    bug, fixed in M15 step 7b2.
-  - Still open for all tests below: real-time waits in tests and completions
-    in the order of the network threads.
-  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
-    (found with ADR 0181): on the Mac 9 of 120 runs alone and 1 of 12 runs
-    of the whole crate fail before the changes of that ADR, 4 of 60 and 3
-    of 12 after them. The test expects exactly the 3 whole
-    blocks; the reader can also get the bytes of the block that did not
-    complete, before the retry drops them (the same race that
-    `a_server_that_always_closes_early_fails_the_resource` allows for).
-    It failed once more in the final check of the merged code of ADR
-    0181 (the whole crate) and passed alone 3 of 3.
-  - `swb-engine` `webgl.rs`
-    `a_small_read_into_a_large_view_writes_only_its_pixel` (the 5 s
-    time limit of scripts; a loop over 62 MiB in a debug build): failed
-    twice on the Mac when the 11 tests of the file ran together (ADR
-    0181, sections 2 and 3); alone it takes 5 to 6 s of wall time and
-    passes.
-  - `craigslist_posting` (5 s task limit; failed once in a full parallel
-    workspace run, M8 feature 12b); `test_probe_reads_pixels_in_chromium`
-    (`KeyError: 'pixels'`, next to a cargo build);
-    `ars_technica_works_with_javascript_on` ("grid settings: active element
-    differs"; twice); `network_frames`, `osm_zagreb`, `bbc.rs` and
-    `probe_net` module graph (M16 step 2c, load average about 16);
-    `media_element.rs`; `rts_game.rs`.
-  - Fixed on 2026-12-23 (two tests of `slow_replay.rs`,
-    `aborted_stalled_requests_release_their_responses` and
-    `an_abort_controller_cancels_a_late_fetch`): the page read the last
-    completion before the worker counted it as sent and then waited for ever
-    (`Page::late_waits_for_the_count`; 5 of 6 runs on the Mac failed), and
-    the second asked for idleness before the
-    answer had to be there.
-  - Fixed on 2026-12-23: `frame_outdated.rs` `images_and_lazy_images_arrive_later` waits
-    for the end of the load, and `media_element.rs`
-    `a_missing_preload_reads_ahead_as_metadata_does` allows any read-ahead below 9 s (both
-    6 of 6 at a load average of 90).
-  - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
-    `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
-    averages of 200 to 400; both pass alone.
-  - `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (the body ended early;
-    macOS, once next to two builds; 3 of 3 alone).
-  - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; twice, macOS, all
-    test binaries at once; 3 of 3 and 1 of 1 alone).
-  - `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`
-    (`buffered` and `seekable` are read one after the other while the demux thread moves
-    both; macOS, twice under load; 27 of 28 alone).
-  - `race_game.rs` and `rts_game.rs` (automation; the state after fewer frames; macOS, load
-    averages of 60 to 150; both pass alone); `date_hostile` `long_strings_to_parse` at the
-    same time (3 of 3 alone later).
-  - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
-    once at a load average of 120, 3 of 3 alone), and
-    `mse_lifecycle_matches_chromium` (`end-of-stream` #2, the ready state; once on macOS
-    beside other builds, 3 of 3 alone). Counted on 2026-12-26 on macOS, alone: 86 of 100 pass
-    before the merge of the end of M24 and 80 of 100 after it. `readyState` stays 1 for the
-    300 ms after `endOfStream()` with an init segment only.
-  - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
-    order of two `load` events; 2 of 6 pass at a load average of 90).
-  - macOS, 2026-12-23, beside the builds of other agents (load averages of 50 to 400):
-    `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (3 of 3 alone);
-    `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
-    `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
-    `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone)
-    The merge of 2026-12-23 at a load average of 20 to 28: the same two, and
-    `media_source` `mse_playback_matches_chromium` (`gap-tolerance #0`, `readyState` 1 for 2),
-    3 of 3 alone.
-  - macOS, 2026-12-23, beside three other builds: `node_iterator.rs`
-    `a_million_iterators_made_and_dropped_all_work`, `range.rs`
-    `many_ranges_made_and_dropped_and_many_live` and the two tests of `osm_gaps_limits.rs`
-    above (the time limit of a task; twice as fast a little later, and as fast as a build
-    from before the change); `probe_net` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-inserted` #0, the order of two loads) and `network_frames`
-    (`fetch-parse` #0); these two pass alone. `network_frames` (`fetch-parse` #0: 1 frame,
-    Chromium 0) failed again on 2026-12-24 in the final check of ADR 0181, beside two other
-    jobs, and passed alone 3 of 3.
-  - macOS, 2026-12-23, six test programs at once: `rts_game`
-    `the_strategy_game_matches_chromium_but_the_departures` (16 frames instead of 20) and
-    `language_hostile.rs` `locale_compare_of_long_strings` (3.6 s, limit 3 s; 1.5 s alone);
-    both pass alone. A second run: `language_hostile.rs`
-    `long_digit_strings_parse_in_bounded_memory_and_time` (a deadline; 3 of 3 alone) and the
-    two `import-call-base` cases of `probe_net` below (1 of 3 passes at a low load).
-  - macOS, 2026-12-24, the check of ADR 0180 step 3 (four test programs at once) beside the
-    work of another session, load averages of 120 to 160: `media_live.rs`
-    `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered` (2 of 3
-    alone), `probe_net` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-inserted` #0; 3 of 3 alone), `real_input.rs` `probe_cases` (a step
-    ran before the script of its page: `flush is not defined`; 3 of 3 alone), and two tests
-    of `engine/tests/webgl.rs` that were not in this list:
-    `a_small_read_into_a_large_view_writes_only_its_pixel` (the time limit of a script) and
-    `query_results_and_syncs_come_in_a_later_task` (its wait of 30 s; alone it takes 18 s on
-    Apple's software renderer); both 3 of 3 alone.
-  - macOS, 2026-12-24, the tests of images and frames beside two other builds, load averages
-    of 120 to 290: `webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` (the time
-    limit; 2 of 3 alone). (The test of a video with ranges of two origins failed there as
-    well: its video could fail before its first frame was decoded. The server holds the
-    second range now until the test lets it go.)
-  - macOS, 2026-12-26, the check of the merge of M24 (six test programs at once) beside a
-    build: `query_results_and_syncs_come_in_a_later_task` again (its wait of 30 s; 3 of 3
-    alone).
-  - macOS, 2026-12-26, the check of ADR 0186 (six test programs at once): `probe_net`
-    `module_graph_probe_cases_match_chromium` again (3 of 3 alone). `swb-automation`
-    `zoom.rs` `srcset_candidates_follow_the_zoom` read the list of requests before the
-    network threads had noted them (1 of 3 failed alone); it waits for them now.
-  - macOS, 2026-12-29, the check of ADR 0190 (six test programs at once): `slow_replay`
-    `after_and_count_choose_the_late_requests` (two requests of one moment in the other
-    order) and `date_hostile` `long_strings_to_parse` (3 of 3 alone each), `probe_net`
-    `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
-  - macOS, 2026-12-30, the check of ADR 0191 (six test programs at once): `date_hostile`
-    `long_strings_to_parse` and `webgl.rs` `query_results_and_syncs_come_in_a_later_task` again
-    (3 of 3 alone each), `probe_net` `module_graph_probe_cases_match_chromium` again. Its case
-    `import-call-base-inserted` fails about every second time on a quiet Mac too (alone with two others:
-    7 of 15 with ADR 0191, 9 of 15 before it): it expects two files that are asked for at the same moment to
-    arrive in that order, and each has its own network thread.
-  - macOS, 2026-12-30, the check of ADR 0194 (six test programs at once): `real_input.rs` `probe_cases`
-    again and `tab_order_follows_the_focus_navigation_scopes` (the script of the page had not run yet; 3 of 3
-    alone), `probe_net` `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
-  - macOS, 2026-12-31, the check of ADR 0198 and ADR 0199 (six test programs at once, beside builds): `media_source`
-    `mse_lifecycle_matches_chromium` again (`end-of-stream` #2) and `webgl.rs`
-    `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone each), `probe_net`
-    `module_graph_probe_cases_match_chromium` again (`import-call-base-inserted`, `import-call-base-cors-absolute`). And 2026-12-31, the
-    check of ADR 0200: `import-call-base-cors-absolute`, `import-call-base-handler-callbacks` (2 of 3 alone). The
-    check of ADR 0202, the same day: `import-call-base-inserted` (1 of 3 alone).
-  - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
-    beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
-    3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`
-    `ports_sent_to_the_top_level_count_for_the_frame_that_made_them`,
-    `the_deserialization_of_a_message_is_no_long_task_of_its_target` and
-    `a_port_message_near_the_limit_leaves_the_top_level_running`, `swb-web` `node_iterator`
-    `a_million_iterators_made_and_dropped_all_work`. The sixth is the next item. In the runs before it: `date_hostile`
-    `long_strings_to_parse`, and `probe_net` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-inserted`; 2 of 3 fail alone, in the original's code too).
-  - `gpu_process_flag.rs` `a_default_build_has_no_gpu_process` (Linux, 1 of 3 alone, in the original's code too): the
-    process without WebGL can end before the browser sends its `Hello`. Then the error is
-    "Broken pipe" and does not name the feature `webgl`. `handshake` in
+- Load-sensitive tests: `tools/load_sensitive.toml` lists them, one entry for
+  each test with what fails, the cause if known and every false failure (ADR
+  0078; the list was here until then). `just test-crates` reads it. A failure
+  of a test that is not in the file is real until shown otherwise.
+  - The repairs of 2026-12-30 (docs/testing.md, "Tests in parallel", has the
+    causes and what to do about each) removed 44 of the 48 entries: a
+    failure of one of those tests is real. Four tests stay, each seen once.
+  - Fixed before: `script_location.rs`
+    `at_most_sixty_four_traversals_wait_and_reloads_are_one`;
+    `css_transitions.rs` `transition_probe_rows` (virtual time);
+    `videojs_player.rs`
+    `the_settings_menu_and_the_mute_button_give_chromiums_states` (a real
+    bug, M15 step 7b2); `swb-net`
+    `media::tests::a_failed_resource_still_serves_its_cache` (it failed in
+    the full checks of M27 step 2 to step 5, M27 step 6 and later; the M28
+    maintenance: the test waits until the request has failed and the cache
+    holds the three blocks).
+  - Not in the file, because nobody noted which test of the program failed:
+    `network_frames.rs`, `bbc.rs` and `rts_game.rs` (once each, M16 step 2c,
+    load 16). `race_frames.rs`: before M22 step 3.5, four copies at once
+    failed 3 tests (the race never started). Python:
+    `test_probe_reads_pixels_in_chromium` (`KeyError: 'pixels'`, beside a
+    cargo build); `test_live_cpu.py`
+    `test_chromium_plays_a_live_stream_and_the_run_measures_it` (a stall of
+    0.055 s, beside `just repeat`, 2026-12-30).
+  - A virtual page clock in the slow replay delays answers, not errors (a
+    missing fixture, a refused request): their order stays that of the
+    network threads. No test needs it now. (2026-12-30)
+  - Some tests still have a bound in real time that no load has broken yet
+    (`rg 'elapsed\(\) <' crates/*/tests`; the closest is
+    `script_processing.rs`, a stopped script within 1.4 s). `cpu_time` of the
+    shared helpers fits most of them. (2026-12-31)
+  - `wait_until_loaded` uses the whole CPU while a request is in flight and a
+    frame or an idle period is due, in real time: `next_task_instant` is
+    "now" then, and this loop runs neither. The result is right. (Review of
+    2026-12-31)
+  - `race_game.rs` takes about 4 minutes alone with 6 cases at once (9 with
+    3; each case boots the game: 3 s of interpreter in release, more in the
+    test profile);
+    near-duplicate cases (`demo-t1`, `demo-t2`, `demo-t5`, the three
+    `loading-*` cases, some `drive-*` variants) could go; `demo-t75-finish`
+    and `demo-track-4` run only in the ignored release test. (M18 step 5)
+  - On the Mac (`tools/macos/check.sh` runs up to six test programs at once and does not read the
+    file; the repairs of ADR 0078 are in the port since the merge of M29). The failures until
+    2026-12-31 are in the history of this file (commit 48329174). These tests can still fail there,
+    and each passes alone unless the line says otherwise:
+    - `probe_net` `module_graph_probe_cases_match_chromium` (`import-call-base-inserted`,
+      `import-call-base-cors-absolute`, `import-call-base-handler-callbacks`): the order of two files
+      that are asked for at the same moment, each by its own network thread. It fails about every
+      second time, also alone and in builds from before the port changed anything there.
+    - `webgl.rs` `query_results_and_syncs_come_in_a_later_task` (its wait of 30 s; alone it takes 18 s
+      on Apple's software renderer) and `a_small_read_into_a_large_view_writes_only_its_pixel` (4.5 to
+      4.9 s of the 5 s for a script); `webgl_voxel.rs` `the_voxel_page_loads_and_draws_a_frame` and
+      `voxel_game.rs` `the_voxel_game_matches_chromium_on_llvmpipe` (frames in real time).
+    - `date_hostile.rs` `long_strings_to_parse`, and `language_hostile.rs`
+      `locale_compare_of_long_strings`, `long_digit_strings_parse_in_bounded_memory_and_time` and
+      `costly_number_conversions_in_loops_end_at_the_deadline` (limits of 1 to 3 s).
+    - `media_source.rs` `mse_lifecycle_matches_chromium` (`end-of-stream` #2; 80 to 86 of 100 pass
+      alone: `readyState` stays 1 for the 300 ms after `endOfStream()` with an init segment only),
+      `mse_buffers_match_chromium` and `mse_playback_matches_chromium` (the ready state);
+      `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`;
+      `media_controls_timers.rs`
+      `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does`;
+      `media_frame_loop.rs` (frames in one second of real time).
+    - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time").
+    - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`,
+      `script_animations.rs` `the_most_animations_of_a_page`, `node_iterator.rs`
+      `a_million_iterators_made_and_dropped_all_work`, and `osm_gaps_limits.rs`
+      `thousands_of_workers_with_large_messages_stay_bounded` and
+      `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; not seen since the
+      limits of the test helpers count CPU time).
+    - `websocket_probe.rs` `handshakes` (`ws-cross-origin` without its `close`), `fetch_network`
+      `an_endless_body_read_by_text_stops_at_the_budget` and
+      `a_page_that_does_not_read_holds_the_sender_back`, and `webgl_chrome_mac.rs`
+      `a_video_with_ranges_of_two_origins_is_not_uploaded` ("not usable" for the 10 s of the wait).
+  - `gpu_process_flag.rs` `a_default_build_has_no_gpu_process` (Linux, 1 of 3 alone, in the original's
+    code too): the process without WebGL can end before the browser sends its `Hello`. Then the error
+    is "Broken pipe" and does not name the feature `webgl`. `handshake` in
     `gpu-ipc/src/host/process.rs` can give the same cause in both cases.
-  - macOS, 2026-12-24, the tests of ADR 0183 section 3 beside two other builds:
-    `engine/tests/webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` again
-    (the time limit of a script; 1 of 2 alone, in 4.9 s of the 5 s).
-  - macOS, 2026-12-24, the check of ADR 0183 (all engine tests, four programs at a time,
-    beside other builds with a load average of 300 to 460): 5 of 2,009 tests failed.
-    `a_small_read_into_a_large_view_writes_only_its_pixel` again, 0 of 3 alone at that
-    load and 3 of 3 alone at a load average of 110, in 4.56 s each: its loop over 65
-    million bytes takes 4.5 to 4.9 s of the 5 s for a script, so it fails whenever the
-    machine is busier; the test needs a smaller view or a count in native code.
-    `probe_net.rs` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-cors-absolute`; 1 of 3 alone). `webgl_chrome_mac.rs`
-    `a_video_with_ranges_of_two_origins_is_not_uploaded` (2 of 3 alone) and, not in this
-    list before, `media_origin.rs`
-    `a_video_from_another_origin_stays_unreadable_after_a_range_of_the_pages_origin`
-    (2 of 3 alone; it ends in 0.05 s with `ok` for the reads and `InvalidStateError`
-    for `createImageBitmap`: the video has no frame yet at `loadeddata`, so nothing is
-    drawn and nothing is read; no pixel of another origin is read, but the test cannot
-    tell; the same symptom as the test before it, so probably the wait for the first
-    frame in `engine/src/media/frames.rs`; not checked on the commit before ADR 0183).
-    Not in this list before:
-    `media_controls_timers.rs`
-    `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does`
-    (50 renders with controls, 48 without, in a window of real time; 3 of 3 alone).
-  - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
-    once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
-  - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
-    beside four other test programs; 2 of 2 alone);
-    `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
-    macOS, beside other test programs and a build; 3 of 3 alone);
-    the `swb-net` test `a_failed_resource_still_serves_its_cache` (twice, the second time on
-    2026-12-25 in the check of the merge of M23, 3 of 3 alone), macOS;
-    `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
-    load average 25; passes alone); `frames` `the_bytes_of_waiting_events_count` (once,
-    macOS, load average 50; passes alone);
-    `language_hostile` `costly_number_conversions_in_loops_end_at_the_deadline` and
-    `long_digit_strings_parse_in_bounded_memory_and_time`, `swb-style`
-    `hostile_class_toggles_among_20000_siblings`, `media_fetch`
-    `the_requests_and_states_of_a_load_match_chromium`, and `rts_game` (each once, macOS,
-    load average 100; pass alone; the first again at load average 150, 3 of 3 alone).
-  - `swb-js` `locale_compare_of_long_strings`, `a_million_iterators…` and `swb-web`
-    `an_element_with_many_attributes…`, `many_ranges_made…` (time limits of 1 to 3 s; macOS,
-    load average up to 98; they pass on a quieter machine).
-  - `swb-web` `thousands_of_workers_with_large_messages…` (time limit; macOS, load average
-    32) and `script_animations.rs` `the_most_animations_of_a_page` (100,010 animations in
-    one task; macOS, load average 60 to 90): once each, 3 of 3 alone.
-  - One run on macOS on 2026-12-24 at a load average of 200 to 400 (another build):
-    `hostile_class_toggles_among_20000_siblings`, `the_bytes_of_waiting_events_count` and
-    `the_most_animations_of_a_page` again, and `media_frame_loop.rs`
-    `a_hidden_window_converts_no_frames` and
-    `a_hidden_video_converts_no_frames_and_a_shown_one_does`; 3 of 3 alone.
-  - `slow_replay.rs`
-    `after_and_count_choose_the_late_requests` (two late completions of
-    equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
-    while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
-    alone; macOS, 2026-12-29, the check of ADR 0188, 63 of 63 alone, 38 of 40
-    with 12 busy processes).
-  - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
-    ms run after a lazy image; a wait for an idle page would remove the
-    race).
-  - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
-    or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; M23 step 9b in `just
-    check-media`, and then once in 3 runs alone on a quiet machine; the M23
-    closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; the
-    M24 step 6 commit and the M24 maintenance in `just check`
-    (`slow_replay.rs:450`), 3 of 3 alone each; M26 step 5b in a run of
-    `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
-    `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
-    built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
-    (the base) under the same load; M28 step 2 in `just
-    check-media-no-asan` while two agents built, 1 of 3 alone; M28 step 3a
-    in the implementer's `cargo test -p swb-engine` under load; M28 step 7
-    in a run of `swb-engine` after a release build, then 0 of 4 alone under
-    `cargo test` at once and 4 of 5 and 3 of 3 a minute later; a test that
-    waits for the abort's rejection instead of 30 ms of quiet would close
-    it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
-    assertion "no real waiting": the run took more than 4 s of real time
-    for 4 s of page time; M28 step 2 in `just check-media-no-asan` while two
-    agents built; 3 of 3 alone, each in 0.01 s, so the clock jumps; a bound
-    on the real time under load) and
-    `after_and_count_choose_the_late_requests` (two late completions of
-    equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
-    while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
-    alone; M25 step 1 in a run of `swb-engine` and `swb-net`, 3 of 3
-    alone). `aborted_stalled_requests_release_their_responses` (the log
-    stops at an early wave and the test ends after 20 s; M25 step 2 in
-    `just check` and 3 of 3 alone while an agent ran tests (load 7 on 20
-    cores), then 3 of 3 pass at load 4; pinned to one CPU with `taskset`
-    it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
-    cause is older than step 2: a real-time wait of the stalled network
-    threads; M26 step 1 in `just check` at load 9 while an agent built, 3
-    of 3 alone; M26 step 5b in `just check` while an agent built, 3 of 3
-    alone).
-  - `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll`
-    ("description close: comments" at y 244, Chromium 298; the first
-    failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
-    then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
-    runs of the whole binary; cause not found; M28 step 1 in `just check`
-    while three agents built: "description close" gave `scrollY` 1734
-    (Chromium 495), and the test
-    `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
-    failed in the same group; the binary passes 2 of 2 alone; M28 step 4
-    the same two tests while two agents built ("description close":
-    `scrollY` 549; "scroll to the comments": 1695, Chromium 2195), the
-    binary 3 of 3 alone. It failed in 2 of the 2 full checks of M28 so
-    far, and in none of the 5 of M27: if it fails in the next check too,
-    measure it at 8460f381 and at 58787c54 under the same load).
-  - `zoom.rs` `srcset_candidates_follow_the_zoom` (after five zoom steps
-    the request of `b.png` was not in the list yet: the fetcher records a
-    request on one of the two network threads, and the test reads the list
-    without a wait; M28 step 1 in `just check` while three agents built, 3
-    of 3 alone). Fix: wait until the request arrives, with a time limit.
   - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
     the page exits and asks for the lock again at the 1,000th motion, and
     the steps send the later motions while the new lock is pending, so they
     are not motions of a lock; the case sends them without a wait for the
     lock; M26 exit in `just hostile` at load 5 to 7, 3 of 3 alone).
-  - `webgl_voxel.rs` `the_voxel_page_loads_and_draws_a_frame` (`just
-    check-webgl`; the first animation frame drew nothing: `passes[..2]` on
-    a list of 1; the test ran 6.6 s, and its setup runs the page's tasks for
-    at most 5 s of real time, `run_due_tasks`, which is the likely cause;
-    M26 step 8a while an agent built and tested in parallel, 3 of 3 alone
-    in 3.1 s, as on the base commit).
-  - `osm_zagreb_matches_chromium_without_webgl` and
-    `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
-    `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other
-    order; once also one sample pixel on a marker; the first failed in 2 of
-    2 runs while the `swb-engine` tests ran in parallel, 0 of 4 on an idle
-    machine, once in 13 runs in the first review; M13 feature 6 review, M14
-    feature 8, M16 step 3b1). Find what orders them by timing. M23 step
-    5a3b (the second, with an agent's build and tests in parallel): another
-    symptom, 1 of 24 tiles loaded and the map's content off place (845
-    problems); 3 of 3 alone. M24 maintenance, the first in `just check`
-    (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
-    alone. M26 maintenance, the second in `just check-media`
-    (markers `#1` and `#2` swapped), 3 of 3 alone. M28 maintenance, the
-    second in `just check-media` (markers `#1` and `#2` swapped), 2 of 3
-    alone while another program used about 2.7 cores (load 8.7).
-  - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
-    `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
-    against a server that sleeps 30 ms or more per request).
-  - `probe_net` `shadow_dom_probe_cases_match_chromium` (`walks-in-shadow` #2; macOS,
-    2026-12-23, 2 of 16 times alone at load averages from 80 to 190). The reading of the
-    system's certificates in `NetworkFetcher::new()` took most of the 0.2 s of the case; it
-    is lazy now, and the case passes;
-  - `frames` `ports_sent_to_the_top_level_count_for_the_frame_that_made_them` (fewer than
-    30,000 ports in 300 turns; once at the same load, 5 of 5 alone);
-  - `frames` `agents::the_budget_of_runtimes` ("no evaluation"; once, macOS, load average 180;
-    3 of 3 alone);
-  - `probe_net` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-inserted`: two module loads in the other order, a 900
-    ms timer; failed in a loaded `just check-media` run, then in M14 feature
-    7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
-    alone) and M18 steps 2b and 4; M14 feature 4; often on macOS (four of
-    four times alone in a media build during a backup, 2026-12-22; three of
-    three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
-    where `dep.js` arrives after `load`; both cases failed in runs of older
-    commits too; 2026-12-24 alone at a load average of 20, alternately: 1 of 4
-    pass, and 1 of 4 with a build of c9304e56; later that day 2 of 3 alone;
-    2026-12-26 at a load average of 3, alternately: 1 of 3 pass with ADR 0187, and
-    1 of 3 with 6336b9da)).
-  - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
-    `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
-    `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,
-    2026-12-23, beside builds with a load average of 40 to 90; each 3 of 3 alone; all
-    three again on 2026-12-24 in the check of ADR 0183 at a load average of 110, each 1
-    of 1 alone).
-  - `media_playback.rs`
-    `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
-    (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead
-    of 1.25 s; passes alone).
-  - `swb-media` `pipeline` `seeks_show_the_frame_at_the_target` (once, macOS, during
-    another build).
-  - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
-    (11 frames in one second of real time instead of at least 12, beside
-    other tests on macOS; 3 of 3 alone, 2026-12-22).
-  - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
-    (failed once on macOS in a loaded run, then passed alone 3 of 3 times;
-    again on 2026-12-24 in the check of WebGL on macOS, six test programs
-    at once: "the places of the requests", 3 of 3 alone; and in the check of ADR 0186
-    on 2026-12-26, beside other builds, 2 of 2 alone).
-  - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
-    failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
-    times alone, and 5 of 30 times on the base commit f7546af: the
-    `buffered` ends of the default and the `metadata` element differ by two
-    cache blocks (0.125 s) when their read-ahead races, and the test asserts
-    "within one block". Fix: wait until both elements suspend, or allow two
-    blocks. (M16 step 3a) M25 step 5, in `just check-media`: the two
-    `metadata` elements ended at 5.06 and 6.19 s (1.1 s apart, not two
-    blocks); alone 1 of 10 fails at step 4 (9a7415f8) and 3 of 10 with
-    step 5, with the same values, so the wider race is older than step 5.
-    A fix needs more than two blocks of tolerance, or the wait. M27
-    maintenance, in `just check-media-no-asan`: the two `metadata` elements
-    ended at 6.25 and 5.06 s; 3 of 3 alone.
-  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
-    (an assertion on the bytes; failed once in the M19 step 5b check, in the
-    full checks of M27 step 2, M27 step 3, M27 step 5, M27 step 6 and M27
-    step 7, in 3 of the 10 of M28, and 2 of 3 alone under load; fixed in the M28
-    maintenance: the test waits, with a time limit, until the request has
-    failed and the cache holds the three blocks; 30 of 30 alone. A failure
-    of it now is real until shown otherwise).
-  - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
-    the race never started, `Game.screen.race` undefined; passed alone 3 of
-    3; four copies at once fail the same 3 tests in about 14 s, also at
-    older commits; older than M19 step 4) and `race_game.rs` (script limits;
-    `real-keys-menu-letters` in M21 step 2; `real-keys-pause-and-quit` in
-    the `just check-media-no-asan` of M28 step 7 while an agent built: the
-    cars of the state at other places, 175 against 227; the same code
-    passed in `just check` and 1 of 1 alone). Probable cause: the game's boot
-    tasks of 1 to 5 s reach the 5 s task limit (not verified); a retry as in
-    `race_game.rs`, or a longer time limit for the test's page, would close
-    it. `race_game.rs` also takes about 6 minutes of `just check` (each case
-    boots the game: 3 s of interpreter in release, more in the test
-    profile); near-duplicate cases (`demo-t1`, `demo-t2`, `demo-t5`, the
-    three `loading-*` cases, some `drive-*` variants) could go; it retries a
-    case that reached a limit; `demo-t75-finish` and `demo-track-4` run only
-    in the ignored release test. (M18 step 5)
-  - `restyle_oracle.rs` (in `just check`): failed once on the GitHub JS
-    fixture and passed in 52 later runs; the JS runs use real-time timers,
-    so a rare failure may come back. Its message names the difference
-    (`StyleMap::first_difference`). (M11 feature 5)
-  - Fixed on 2026-12-23: `crates/automation/tests/focus_fixup.rs`
-    `many_focus_changes_end_in_time`. Under load the time limit of 5 s stopped the loop
-    between `focus()` and the hiding of the button, and then the button has the focus.
-    The test hides it before it asks.
-  - `crates/automation/tests/real_input.rs` `probe_cases`, case
-    `javascript-link-targets`: gave `click@p` before `ran-s` once under the
-    load of `just check`: the task of the `javascript:` URL of one click ran
-    after the next click (passed 5 of 5 runs alone). Make the step runner
-    run the queued tasks before the next input step, as Chromium does
-    between real clicks. (M10 3a-3)
-  - `long_digit_strings_parse_in_bounded_memory_and_time` in
-    `language_hostile.rs` fails about 1 run in 6 when the whole file runs
-    (its tests in parallel): a `while (true) parseInt(d)` or `parseFloat(z)`
-    loop over 16M units ends 213 to 243 ms after start, against a 100 ms
-    deadline plus 100 ms slack. Alone it passes. The cause is not checked
-    yet (the length of one call in the dev profile under load, or the
-    granularity of the step charge). The 12a review saw the same with
-    `time_limit_object_keys_of_a_big_string_object` in `vm_limits.rs` (a 250
-    ms bound) at a load average of 12; it passes alone and with
-    `--test-threads=1`. The 13b session saw `long_strings_to_parse` in
-    `date_hostile.rs` (`Date.parse('x'.repeat(100_000_000))`) reach its
-    deadline while test262 ran on all CPUs. Again in the full check of M19
-    step 1b (2026-12-08). The time-limit tests (`2 x deadline + 50 ms`) can
-    fail on a loaded machine. M26 step 1: `costly_number_conversions_in_loops_end_at_the_deadline`
-    (`while (true) Number.MIN_VALUE.toString(2)` took 77 ms) in `just check`
-    at load 9 while an agent built, 3 of 3 alone. M26 step 4:
-    `long_digit_strings_parse_in_bounded_memory_and_time` and
-    `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
-    17 (three agents built), 3 of 3 alone each. M26 step 5a:
-    `long_strings_to_parse` (`date_hostile.rs`) in `just check` while two
-    agents built, 3 of 3 alone; M28 step 3b the same (0.9 s alone; the step
-    changed the collector of `swb-js`, but this test has no host that asks
-    for the late phase). (M6/M7 found 2026-10-18,
-    also at 788905a)
-  - Script time limits in `swb-web` tests under load (M26 step 4, the full
-    check at load 15 to 17 while three agents built; step 4 changed none of
-    their code): `node_iterator.rs`
-    `a_million_iterators_made_and_dropped_all_work` ("the time limit was
-    exceeded"; 3 of 3 alone), `osm_gaps_limits.rs`
-    `thousands_of_workers_with_large_messages_stay_bounded` (3 of 3 alone)
-    and `an_element_with_many_attributes_reads_as_nodes` (20,000
-    `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
-    for the whole test binary at load 8 against the script limit of 5 s;
-    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8; M28 step 8 in
-    `just check` while an agent built, 3 of 3 alone in 2.4 s).
-  - M27 step 2, in `just check-media-no-asan` while two agents built (the
-    step changed neither test's code path): `blob_sync_probe.rs`
-    `blob_scripts` (case `script-referrer`: the simulated server logged the
-    `fetch()` and the `XMLHttpRequest` of one blob script in the other
-    order, the order of the network threads; 3 of 3 alone with and without
-    media) and `videojs_player.rs`
-    `a_slow_replay_stalls_the_hero_and_shows_the_spinner` (other appends
-    at 6 s of the slow replay, real-time waits; 3 of 3 alone).
-  - `websocket_probe.rs` `handshakes`, case `ws-cross-origin`: the
-    `close` event did not come within the case's real-time wait of 3 s
-    in the full check of M27 step 4 (the step changed no socket code);
-    5 of 5 alone. A longer wait in the probe case would close it.
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);
@@ -7437,51 +7244,6 @@ findings to the area where they belong.
     hostile cases with scripts (`shadow-*`, `dom-deep-has-3000`,
     `dom-append-with-layout-1000`, `canvas-*`, two frame cases) and 8 test
     binaries failed on time.
-  - On the Mac, beside two other builds (2026-12-24): `webgl_voxel.rs`
-    `the_voxel_page_loads_and_draws_a_frame` of `swb-web` (151 of 154
-    buffers when its 5 s of real time ended; alone 3.7 s) and
-    `webgl_chrome_mac.rs`
-    `a_video_with_ranges_of_two_origins_is_not_uploaded` of `swb-engine`
-    (`createImageBitmap` of the video: "not usable" for the 10 s that
-    the test waits; it failed in 3 of 5 runs of the test program and
-    passed alone 2 of 2).
-  - On the Mac, beside other builds or 6 test programs at once (the merge
-    of M28, 2026-12-30), each passed 3 of 3 alone: `date_hostile`
-    `long_strings_to_parse`, `language_hostile`
-    `costly_number_conversions_in_loops_end_at_the_deadline` and
-    `locale_compare_of_long_strings`, `fetch_network`
-    `an_endless_body_read_by_text_stops_at_the_budget` and
-    `a_page_that_does_not_read_holds_the_sender_back`, and
-    `script_animations` `the_most_animations_of_a_page` (100,010 animations
-    within the 5 s of a script; 64,286 when it failed). In the full check
-    of the same day only `websocket_probe.rs` `handshakes` (the `close` of
-    `ws-cross-origin`; 3 of 3 alone) and `probe_net`
-    `module_graph_probe_cases_match_chromium` (the order of two scripts in
-    `import-call-base-inserted`; 2 of 3 alone) failed.
-  - On the Mac, 6 test programs at once (the check of ADR 0192, 2026-12-30):
-    `probe_net` `module_graph_probe_cases_match_chromium` again
-    (`import-call-base-cors-absolute` #0; 2 of 3 alone) and `webgl.rs`
-    `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
-  - On the Mac, 6 test programs at once beside a build in another tree (the
-    check of ADR 0195, 2026-12-30): `webgl.rs`
-    `query_results_and_syncs_come_in_a_later_task` again.
-  - On the Mac, 6 test programs at once beside builds in another tree (the check of ADR 0197, 2026-12-31): `websocket_probe.rs`
-    `handshakes` (`ws-cross-origin` without its `close`), `webgl.rs` `query_results_and_syncs_come_in_a_later_task` and
-    `language_hostile.rs` `locale_compare_of_long_strings` (3.04 s) again; each passed 9 of 9 alone.
-  - The same in the check of ADR 0201 (2026-12-31): `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
-  - The same in the check of ADR 0204 (2026-12-31): `query_results_and_syncs_come_in_a_later_task` and
-    `locale_compare_of_long_strings` again, `indexed_db.rs` `databases_stay_on_the_disk`, `media_controls_timers.rs`
-    `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does` (each 3 of 3 alone), `date_hostile.rs`
-    `long_strings_to_parse` (2 of 3 alone, the first beside a build), `voxel_game.rs`
-    `the_voxel_game_matches_chromium_on_llvmpipe` (155 of 161 frames; 2 of 2 alone).
-  - The same in the check of ADR 0212 (2026-12-31): `websocket_probe.rs` `handshakes` (`ws-cross-origin` without its `close`) and
-    `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` again (3 of 3 alone each), `probe_net`
-    `module_graph_probe_cases_match_chromium` again (1 of 3 alone).
-  - The same in the check of ADR 0210 and ADR 0211 (2027-01-01): `probe_net` `module_graph_probe_cases_match_chromium` again
-    (`import-call-base-inserted`; 2 of 3 alone, another case the third time).
-  - The same in the check of ADR 0213 (2027-01-01): `query_results_and_syncs_come_in_a_later_task`, `locale_compare_of_long_strings` and
-    `long_strings_to_parse` again, `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
-    `an_element_with_many_attributes_reads_as_nodes` (each 3 of 3 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

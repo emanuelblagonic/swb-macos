@@ -971,13 +971,8 @@ fn layout_content(
             Inner::boxes(Vec::new(), 0.0, 0.0, None)
         }
         ControlContents::Flow(container) => {
-            let children = if crate::columns::is_multicol(style) {
-                crate::columns::layout(ctx, style, cb, SizeLimits::NONE, |ctx, column| {
-                    layout_flow_root(ctx, container, style, column, &mut Vec::new())
-                })
-            } else {
-                layout_flow_root(ctx, container, style, cb, &mut Vec::new())
-            };
+            // A button makes no columns (ADR 0079).
+            let children = layout_flow_root(ctx, container, style, cb, &mut Vec::new());
             let mut inner = Inner::boxes(
                 children.fragments,
                 width,

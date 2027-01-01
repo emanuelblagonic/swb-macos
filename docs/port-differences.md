@@ -3,7 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-b36795f1 (2026-12-29, the end of its milestone M28).
+5fa4f574 (2026-12-31, the end of its milestone M29).
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -20,8 +20,8 @@ those of this repository.
 | Page zoom | yes | yes, from the original; the tabs share the zoom of a host and the profile keeps it; Command keys, no percent button (ADR 0063 section 6) |
 | Tabs, history, bookmarks, downloads, menus, find | no | yes, on macOS only |
 | `WebSocket`, `EventSource`, `contenteditable`, the rest of the 2D canvas, XML, `FontFace` and more | yes, since its milestones M25 to M27, which took them from this port | yes, now in the original's version |
-| CSS nesting, animations of scripts, smooth scrolling, scroll snap, 3D transforms, `border-image` and more | yes, since its milestone M28, which took them from this port | yes, now in the original's version |
-| IndexedDB, WebAssembly, HTTP cache, columns and more | no | yes, on all systems |
+| CSS nesting, animations of scripts, smooth scrolling, scroll snap, 3D transforms, `border-image`, columns and more | yes, since its milestones M28 and M29, which took them from this port | yes, now in the original's version |
+| IndexedDB, WebAssembly, HTTP cache, scroll-driven animations, `@scope` and more | no | yes, on all systems |
 | Tested on | Linux | macOS; the checks of the original also on Linux, in a container (2026-12-25, see "What changes on Linux") |
 
 So this is more than a port: the code that only macOS uses is about 3,000 lines without
@@ -60,9 +60,9 @@ was used; older versions were not tried).
 
 ## Features that began here and that the original has now
 
-The original took these from this port (its commits of M25 to M28, 2026-12-26 to 2026-12-29; from 71049cec), measured
-them again in Chromium 148 and changed them where the measurements differed. Since the merges of 2026-12-29 and
-2026-12-30 this repository has the original's version of each, with its tests, on all systems. The last column is what this port has
+The original took these from this port (its commits of M25 to M29, 2026-12-26 to 2026-12-31; from 71049cec), measured
+them again in Chromium 148 and changed them where the measurements differed. Since the merges of 2026-12-29,
+2026-12-30 and 2027-01-01 this repository has the original's version of each, with its tests, on all systems. The last column is what this port has
 beyond it.
 
 | Feature | ADR of the original | Beyond it in this port |
@@ -83,10 +83,11 @@ beyond it.
 | A scroll moves the pixels of the last frame, exactly | 0075 | The window of macOS draws layers instead (0187). A correction for all systems: fixed content inside an element whose opacity is animated could leave old pixels behind (0075, "Update") |
 | `Element.animate()` and the Web Animations API | 0076 | The search for lost elements also frees canvases (`web/src/reach.rs`) |
 | `aspect-ratio` on controls, flex and grid containers | 0077 | |
-| `caret-color`, `scrollbar-color`, `text-align-last`, `quotes`, `paint-order`, `background-blend-mode`, `break-*` and other small properties | 0077 | `break-*` act in columns (0177); `font-kerning`; `accent-color` colors the controls of macOS |
+| `caret-color`, `scrollbar-color`, `text-align-last`, `quotes`, `paint-order`, `background-blend-mode`, `break-*` and other small properties | 0077 | `font-kerning`; `accent-color` colors the controls of macOS |
 | `border-image` | 0077 | |
 | 3D transforms, perspective, `backface-visibility` | 0077 | |
 | Smooth scrolling, `scrollend`, scroll snap | 0077 | The gestures of a trackpad (0175, "Update"): the page follows the fingers at once and snaps to the nearest position after the gesture. Not tried by hand |
+| Multi-column layout (here ADR 0177) | 0079 | `background-origin: content-box` in the pieces of a box; the kept layers (0187), the layout of the changed part (0190) and shadow roots see the pieces |
 
 What a script sees that changed here with the original's version: `navigator.getGamepads()` has four slots, not eight;
 `TextMetrics` has no `emHeightAscent` and `emHeightDescent`; `convertToBlob()` settles in a later task; the entry of a
@@ -105,7 +106,6 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
 | `@scope`, `CSSScopeRule`, `@supports at-rule()` | All | e8942e7f | 0201 | `@supports at-rule()` is false for at-rules that swb does not have; the backlog has the rest |
-| Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
@@ -303,7 +303,6 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - `rel=preload` makes requests that did not exist before.
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.
-- Columns: pages with `column-count` or `column-width` have another geometry.
 - `img.width` and `img.height` without a box give the natural size, not 0.
 - `ua.css` has rules for editing hosts; elements with `contenteditable` take the focus and are edited with the Ctrl keys.
 - English `Intl` results of existing calls: `notation: 'compact'` and `dayPeriod` had no effect before and act now.
@@ -633,7 +632,9 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 | WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32; `UNIFORM_BUFFER_OFFSET_ALIGNMENT` 256; Mesa 16) and the differences that ADR 0179 and ADR 0180 list. Uniform buffers: the layer checks the blocks of every draw and keeps the storage of every buffer at a multiple of 16 bytes (ADR 0180 section 4). The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
 | PipeWire | Replaced by Core Audio. `media-ffi/tests/pipewire.rs` is off; `coreaudio.rs` has 1 test, run by hand |
 | Sanitizers (`just media-asan`, part of `just check-media`) | Not usable; the sound output alone was checked by hand |
-| `just check` | Not usable (macos-port.md:60); test crate by crate |
+| `just check` | Not usable (docs/macos-port.md, "Build and run"); test crate by crate |
+| `just check-all`, `just t`, `just test-crates`, `just job`, `just wait` (ADR 0078) | Not tried: they need `uv`, and some of them tools of Linux. `just check-macos` takes their place |
+| `.claude/settings.json`: a hook of Claude Code that refuses commands that sleep (ADR 0078) | Left out. A hook runs a program of the repository on the machine of whoever works in it, and its advice (`just job`) does not work here. The program itself, `tools/hooks/no_sleep.py`, is in the tree and nothing calls it |
 | Memory limit of tests (`.cargo/run-capped`, systemd) | No limit: without systemd the script starts the program directly |
 | fontconfig tests (`text/tests/fontconfig_bundled.rs`, 2 tests) | Not compiled |
 | Python tools for the window (`gui_latency`, `live_gui`, `media_gui`, `xinput`, `pw_private`, `procfs`) | Made for X11/Xvfb, PipeWire and `/proc`; not tried. Instead: `window.*` of the automation server |

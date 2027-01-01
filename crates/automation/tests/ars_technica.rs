@@ -81,10 +81,9 @@ use std::time::Duration;
 
 use common::{
     PIXEL_TOLERANCE, Recording, console_errors, fixture, load_at_capture_with, on_page_thread,
-    step_groups, value,
+    step_groups, take_steps, value,
 };
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::Page;
 use swb_net::ReplayFetcher;
 
@@ -212,7 +211,7 @@ fn ars_technica_works_with_javascript_on() {
         let groups = step_groups(include_str!("data/ars-technica-steps.json"));
         assert_eq!(groups.len() + 1, expected.len());
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             if name == "view classic" {
                 // The page navigates away: Chromium's record is the one of
                 // the error page.
@@ -278,7 +277,7 @@ fn ars_technica_lazy_images_load_as_in_chromium() {
         let groups = step_groups(include_str!("data/ars-technica-lazy-steps.json"));
         assert_eq!(groups.len() + 1, expected.len());
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             page.run_event_loop(Duration::from_millis(1500), Duration::from_secs(60));
             assert_eq!(
                 requested(&fetcher),

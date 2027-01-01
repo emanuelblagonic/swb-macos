@@ -308,7 +308,8 @@ per-item tables of the inline formatting context that holds the floats).
 
 ### Not supported
 
-- Shapes (`shape-outside`), fragmentation, writing modes and right-to-left
+- Shapes (`shape-outside`; column breaks came with ADR 0079: the lines
+  beside a float do not change at a break), writing modes and right-to-left
   (`inline-start` and `inline-end` map to left and right).
 - An empty inline box in an empty line whose container's position is not
   known yet is not moved past the floats before it (Chromium moves it).

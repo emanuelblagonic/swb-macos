@@ -228,6 +228,31 @@ fn script_scrolls_of_boxes() {
     ]);
 }
 
+/// Scrolls of a page with boxes in several columns, with rules, shadows and
+/// pieces of one box side by side (ADR 0079).
+/// The scrolls of a multi-column scroll container are not here: a scroll
+/// moves pixels only for the viewport (ADR 0075 section 1).
+#[test]
+fn script_scrolls_of_columns() {
+    let columns = "<!DOCTYPE html><style>body{margin:0;font:14px sans-serif;width:960px}\
+        .m{columns:3;column-gap:30px;column-rule:6px dashed #909;margin:20px;width:700px}\
+        .round{border:5px double #06c;border-radius:20px;box-shadow:4px 6px 8px #0006,inset 0 0 0 5px #c80;\
+        background:linear-gradient(#fc8,#8cf)}</style>"
+        .to_owned()
+        + "<div class=m><h2>Columns</h2><div class=round>"
+        + &"<p>a line of the text in the box that goes on in the next column</p>".repeat(18)
+        + "</div></div>";
+    let html = format!(
+        "{columns}{}",
+        "<div class=m><p>more text</p></div>".repeat(60)
+    );
+    run_all(vec![
+        ("columns", html.clone(), (1.0, 1.0), 2),
+        ("columns", html.clone(), (1.25, 1.0), 2),
+        ("columns", html, (1.0, 1.1), 2),
+    ]);
+}
+
 /// What moves with the page in one mode and not in the other: groups with
 /// fixed and sticky boxes inside, a fixed root background, blend modes, a
 /// frame, a table with collapsed borders, columns, negative and large

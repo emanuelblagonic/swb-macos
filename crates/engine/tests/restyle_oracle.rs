@@ -249,6 +249,36 @@ fn script_dom_changes_equal_full_restyles() {
     assert!(swb_engine::restyle_checks() > 0);
 }
 
+/// Changes of classes, text and the tree inside multi-column containers
+/// (ADR 0079): each targeted restyle equals a full one.
+#[test]
+fn script_changes_in_columns_equal_full_restyles() {
+    swb_engine::set_restyle_check(true);
+    common::on_page_thread(|| {
+        let mut page = scripted_page(
+            "<!doctype html><style>\
+             #m{columns:3;width:300px;column-rule:2px solid} .hot{column-rule-color:red}\
+             .hot p{background:#eee;box-shadow:0 0 2px} p:nth-child(odd){color:rgb(1, 2, 3)}\
+             .wide{column-span:all}</style>\
+             <div id=m><p>one</p><p>two</p><p>three</p><p>four</p></div>",
+        );
+        let out = value(
+            &mut page,
+            "const m = document.getElementById('m'); const out = []; \
+             for (let i = 0; i < 12; i++) { \
+               m.classList.toggle('hot'); \
+               const p = document.createElement('p'); p.textContent = 'n' + i; \
+               if (i % 4 == 2) p.className = 'wide'; m.insertBefore(p, m.children[i % 3]); \
+               out.push(getComputedStyle(p).color, p.getClientRects().length); \
+               if (i % 5 == 4) m.lastChild.remove(); \
+             } JSON.stringify(out.slice(-4))",
+        );
+        assert!(out.contains("rgb"), "{out}");
+        render(&mut page);
+    });
+    assert!(swb_engine::restyle_checks() > 0);
+}
+
 /// ADR 0042, amendment of M20 step 7b: rules whose compounds are attribute
 /// selectors only (the subject, an ancestor, a sibling, the relative selector
 /// and the anchor of `:has()`, `:is()` and `:not()` arguments, `[DIALOG]` on

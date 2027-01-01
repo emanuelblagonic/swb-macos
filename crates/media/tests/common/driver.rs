@@ -102,13 +102,18 @@ pub(crate) fn settle(p: &Pipeline, waker: &TestWaker) {
     );
 }
 
-/// Settles and updates at `now` until nothing is pending at `now`;
-/// collects the reports.
+/// Settles and updates at `now` until nothing is pending at `now` and the
+/// last update had nothing to report; collects the reports. (No pending work
+/// after an update that reported is not the end: the threads may have
+/// finished the next step, the first frame after the metadata, before the
+/// question, and only the next update takes it.)
 pub(crate) fn settle_update(p: &mut Pipeline, waker: &TestWaker, now: i64, out: &mut Vec<Report>) {
     loop {
         settle(p, waker);
-        out.extend(p.update(now));
-        if !p.has_pending_work() {
+        let reports = p.update(now);
+        let quiet = reports.is_empty();
+        out.extend(reports);
+        if quiet && !p.has_pending_work() {
             return;
         }
     }

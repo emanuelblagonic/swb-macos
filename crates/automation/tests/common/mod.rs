@@ -23,11 +23,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::Value;
+use swb_automation::run_steps_within;
 use swb_engine::{
     AgentLimits, ClockMode, ConsoleLevel, Evaluation, FontContext, JsonForm, Page, PageClock,
     PageConfig, Size, Url,
 };
-use swb_net::{CookieJar, Fetcher, Headers, NetError, ReplayFetcher, Request, Response};
+use swb_net::{
+    CookieJar, Fetcher, Headers, NetError, ReplayFetcher, Request, Response, SlowFetcher, SlowRules,
+};
 
 /// The largest difference of a color channel between swb's pixel and
 /// Chromium's in the pixel points of the page tests. The points are in
@@ -290,6 +293,15 @@ impl Fetcher for Recording {
     }
 }
 
+/// `fetcher` with every answer 1 ms of page time late (a rule of the slow
+/// replay), for a page with a virtual clock: the answers of the requests of
+/// one moment then come in the order of the requests, and not in that of the
+/// network threads, so every run gives the same page.
+pub(crate) fn in_request_order(fetcher: Arc<dyn Fetcher>) -> Arc<dyn Fetcher> {
+    let rules = SlowRules::parse_all(&["delay=1,match=^"]).unwrap();
+    Arc::new(SlowFetcher::new(fetcher, rules))
+}
+
 /// A fetcher that replays the fixture in `dir` and inserts the script `script`
 /// at the start of the `head` of the fixture's document (its `url` in
 /// `fixture.json`), as the replay tool's `--init-script` runs one in Chromium
@@ -377,6 +389,14 @@ pub(crate) fn replay_page_with(
     // section 10, docs/testing.md "Animations in the references").
     page.set_animations(animations);
     (page, url)
+}
+
+/// Runs `steps`, where the tasks after each step may take minutes of real
+/// time. `run_steps` gives them 5 s: on a busy machine a `wait` of a page
+/// with much script ends then before its page time has passed, and the page
+/// is in an earlier state than Chromium's.
+pub(crate) fn take_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
+    run_steps_within(page, steps, Duration::from_secs(300))
 }
 
 /// The value of the expression `source` in the page, as JSON.

@@ -48,10 +48,9 @@
 //! on the frames between the module loads), the absence of the SVG
 //! fallback of Popups and the computed `clip-path` of the popup container.
 //! The rectangles below the references are recorded only while the
-//! references fit one column (swb has no multi-column layout: with the
-//! table of contents or the Appearance panel unpinned, the content is wide
-//! enough for two columns and everything below the references is 271 px
-//! higher in Chromium).
+//! references fit one column. With the table of contents or the Appearance
+//! panel unpinned, the content is wide enough for two columns; swb had one
+//! column there until M29 step 1.
 //!
 //! Since feature 12d the records have the link preview (`pvr`: the
 //! rectangles of its container, image, extract, first paragraph, footer,
@@ -135,10 +134,10 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    PIXEL_TOLERANCE, console_errors, fixture, load_at_capture, on_page_thread, step_groups, value,
+    PIXEL_TOLERANCE, console_errors, fixture, load_at_capture, on_page_thread, step_groups,
+    take_steps, value,
 };
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::Page;
 
 /// The record of the page (`window.__s()`).
@@ -208,7 +207,7 @@ fn wikipedia_web_browser_works_with_javascript_on() {
             serde_json::from_str(include_str!("data/wikipedia-web-browser-pixels.json")).unwrap();
         let mut sampled = 0;
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             let got = record(&mut page);
             problems.extend(common::differences(
                 name,

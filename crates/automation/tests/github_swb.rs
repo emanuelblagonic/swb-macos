@@ -89,10 +89,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{
-    PIXEL_TOLERANCE, Recording, fixture, load_at_capture_with, on_page_thread, step_groups, value,
+    PIXEL_TOLERANCE, Recording, fixture, load_at_capture_with, on_page_thread, step_groups,
+    take_steps, value,
 };
 use serde_json::Value;
-use swb_automation::run_steps;
 use swb_engine::{ConsoleLevel, Page};
 use swb_net::ReplayFetcher;
 
@@ -431,7 +431,7 @@ fn github_interactions_match_chromium() {
         let mut problems =
             compare_interaction("load", &interaction_record(&mut page), &expected[0]);
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             let got = interaction_record(&mut page);
             let mut want = expected[index + 1].clone();
             if name == "go to file type" {
@@ -530,7 +530,7 @@ fn github_tab_order_matches_chromium() {
             common::differences("load", &tab_record(&mut page), &expected[0], &[], 0);
         let mut visited = Vec::new();
         for (index, (name, steps)) in groups.iter().enumerate() {
-            run_steps(&mut page, steps).unwrap();
+            take_steps(&mut page, steps).unwrap();
             // `html { scroll-behavior: smooth }`: a Tab scrolls over some
             // frames (M28 step 8); Chromium's records come after the end.
             for _ in 0..200 {
@@ -583,7 +583,7 @@ fn navigation_case(
     let mut problems = Vec::new();
     let (mut page, fetcher) = loaded_page(dir, "1");
     assert!(fetcher.missing().is_empty(), "{name}: the load lacks URLs");
-    run_steps(&mut page, steps).unwrap();
+    take_steps(&mut page, steps).unwrap();
     let want_missing: Vec<String> = want["missing"]
         .as_array()
         .unwrap()

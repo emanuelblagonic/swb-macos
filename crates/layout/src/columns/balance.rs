@@ -5,14 +5,16 @@
 //! The search starts at the height of the content divided by the number of
 //! columns and grows by the smallest height that changes a break. Each step
 //! walks the strip once, without making fragments. After
-//! [`MAX_STEPS`] steps it halves the interval instead, so that it ends after
-//! a fixed number of walks, whatever the content is.
+//! [`MAX_STEPS`] steps it doubles the steps until the content fits and then
+//! halves the interval, so that it ends after a fixed number of walks,
+//! whatever the content is.
 
+use super::Units;
 use super::slice::Report;
 
 /// The most steps by the smallest shortage.
 const MAX_STEPS: usize = 12;
-/// The most halvings: enough for 1/64 px in a strip of 10^7 px.
+/// The most doublings and the most halvings: enough for 1/64 px in a strip of 10^7 px.
 const MAX_HALVINGS: usize = 30;
 /// The most columns that [`lowest`] gives to the runs one by one.
 const MAX_EXTRA: usize = 1000;
@@ -58,15 +60,15 @@ pub(super) fn lowest(runs: &[f32], count: usize) -> f32 {
 }
 
 /// The smallest height from `low` to `high` that `measure` finds good, in
-/// multiples of 1/64 px (Chrome's layout units). `high` always counts as
-/// good.
+/// whole layout units. `high` always counts as good.
 pub(super) fn search(
-    low: f32,
-    high: f32,
+    (low, high): (f32, f32),
+    units: Units,
     measure: &mut dyn FnMut(f32) -> Report,
     good: &dyn Fn(&Report) -> bool,
 ) -> f32 {
-    let mut height = ceil_unit(low);
+    let unit = units.one();
+    let mut height = units.ceil(low);
     for _ in 0..MAX_STEPS {
         if height >= high {
             return high;
@@ -80,15 +82,29 @@ pub(super) fn search(
         } else {
             0.0
         };
-        height = ceil_unit(height + step.max(UNIT));
+        height = units.ceil(height + step.max(unit));
     }
-    // `height - UNIT` or less was not good.
-    let (mut bad, mut best) = (height - UNIT, high);
+    // `height - unit` or less was not good. The next good height is near in
+    // most cases: look for it with steps that double.
+    let (mut bad, mut best) = (height - unit, high);
+    let mut step = (height - units.ceil(low)).max(unit);
     for _ in 0..MAX_HALVINGS {
-        if best - bad <= UNIT {
+        let next = units.ceil(bad + step);
+        if next >= high {
             break;
         }
-        let middle = ceil_unit(bad.midpoint(best));
+        if good(&measure(next)) {
+            best = next;
+            break;
+        }
+        bad = next;
+        step *= 2.0;
+    }
+    for _ in 0..MAX_HALVINGS {
+        if best - bad <= unit {
+            break;
+        }
+        let middle = units.ceil(bad.midpoint(best));
         if middle >= best {
             break;
         }
@@ -101,15 +117,6 @@ pub(super) fn search(
     best
 }
 
-/// 1/64 px.
-const UNIT: f32 = 1.0 / 64.0;
-
-/// `v` rounded up to a multiple of 1/64 px. A value just above a multiple
-/// (rounding errors of `f32`) is that multiple.
-pub(super) fn ceil_unit(v: f32) -> f32 {
-    ((v * 64.0) - 0.05).ceil() / 64.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +125,7 @@ mod tests {
         Report {
             columns,
             violated: false,
+            too_high: None,
             shortage,
         }
     }
@@ -129,7 +137,9 @@ mod tests {
             walks += 1;
             report(if h < 40.0 { 4 } else { 3 }, 10.0)
         };
-        let height = search(20.0, 90.0, &mut measure, &|r| r.columns <= 3);
+        let height = search((20.0, 90.0), Units::at(1.0), &mut measure, &|r| {
+            r.columns <= 3
+        });
         assert_eq!(height, 40.0);
         assert_eq!(walks, 3);
     }
@@ -141,14 +151,18 @@ mod tests {
             walks += 1;
             report(if h < 777.25 { 4 } else { 3 }, 0.001)
         };
-        let height = search(1.0, 100_000.0, &mut measure, &|r| r.columns <= 3);
+        let height = search((1.0, 100_000.0), Units::at(1.0), &mut measure, &|r| {
+            r.columns <= 3
+        });
         assert_eq!(height, 777.25);
-        assert!(walks < 50, "{walks}");
+        assert!(walks < 60, "{walks}");
     }
 
     #[test]
     fn the_highest_value_needs_no_walk() {
-        let height = search(5.0, 5.0, &mut |_| unreachable!(), &|_| false);
+        let height = search((5.0, 5.0), Units::at(1.0), &mut |_| unreachable!(), &|_| {
+            false
+        });
         assert_eq!(height, 5.0);
     }
 }

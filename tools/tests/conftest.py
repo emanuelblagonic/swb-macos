@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from playwright.async_api import async_playwright
 
+from swbtools import leftovers
+
 
 def write_wav(path: Path, samples: np.ndarray, rate: int = 48000, size: int | None = None) -> None:
     """A 32-bit float WAV file of `samples` (frames by channels, stereo: 8 bytes a frame).
@@ -36,9 +38,19 @@ def read_response(
 
 
 async def _launch_chromium() -> None:
+    leftovers.guard()
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         await browser.close()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """The tests that need `Xvfb` run a real window in real time: with `-n` they stay in one
+    worker, one after another."""
+    for item in items:
+        reasons = [mark.kwargs.get("reason", "") for mark in item.iter_markers("skipif")]
+        if any("Xvfb" in reason for reason in reasons):
+            item.add_marker(pytest.mark.xdist_group("window"))
 
 
 @pytest.fixture(scope="session")

@@ -48,10 +48,12 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
 ];
 
 /// The properties that swb supports now (M28 steps 5, 8 and 9, `css_second_set_small.rs`,
-/// `scroll_snap.rs`): their values are not departures of this test.
+/// `scroll_snap.rs`; M29 step 1, `multi_column.rs`): their values are not departures of this test.
 const SUPPORTED: &[&str] = &[
     "background-blend-mode",
     "caret-color",
+    "column-rule-color",
+    "column-rule-width",
     "orphans",
     "quotes",
     "scroll-behavior",

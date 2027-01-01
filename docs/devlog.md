@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: the original's M29 merged
+
+- The 8 commits of senko/swb up to 5fa4f574 are in: multi-column layout and faster checks (ADR 0078, ADR 0079). The columns began in this port (ADR 0177) and were measured
+  again there on 731 more pages, so the original's version stays, as in the last merges (docs/port-differences.md, "Features that began here and that the original has now").
+- On top of it again: `background-origin: content-box` in the pieces of a box, the color of a color field in columns, and shadow roots for the observers. The tests of the readers of
+  the layout with Chrome 159's numbers stay beside the original's (`multi_column_readers.rs`). The columns of a `button` are gone: Chromium makes none.
+- The network loader of the original counts a request until its owner has read the end, not until it is sent, and a request that is dropped wakes the owner. Followers of a shared
+  download and the thread that prepares images (ADR 0188) keep that count too.
+- The original's tests now bound the CPU time of a thread, which they read from `/proc`. On macOS the clock of the thread gives it.
+- The original's hook for Claude Code is left out (docs/port-differences.md, "What the original has on Linux and macOS lacks or does differently").
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 8963 passed and one failed.
+  The exit test of M29 asks for the backlog line about find in page in columns, which the
+  merge had dropped; it is back, and the test passes.
+
 ## 2027-01-01: arrows, charts in charts, and geometry from CSS in inline SVG
 
 - Inline SVG draws markers, nested `<svg>` elements and `switch`; `r`, `cx`, `d` and the other geometry properties work in CSS; `transform-box`, `paint-order` and `context-fill` act (ADR 0213).
@@ -221,6 +235,167 @@ in commit messages, ADRs and other docs.
 - Next: sheets that arrive one by one and query containers, which still compute all styles: about an eighth of the work
   that is left on these pages. Then the JavaScript engine (docs/macos-port.md, "Next steps").
 
+## 2026-12-31: M29 maintenance, the exit test and the exit measurements; M29 done
+
+- Two read-only reviews gave 34 items. The cleanups change no rendering (`just snapshot` byte
+  equal, 418 files): `columns/slice.rs` in four files, the containing blocks of the positioned pass
+  in one type, shared helpers for edges and for the probe tests, stale backlog lines.
+- The tools end swb too when they are killed (`leftovers.guard()` in `hostile`, the automation, the
+  GUI, media and audio tools and the tests of the tools), not only Chromium. The private PipeWire
+  daemon of `just pw-private start` stays until `stop`, as it must. `guard()` has a lock: four
+  threads of `hostile` started four watchers, and one whose pipe closed would have ended swb
+  processes that still ran.
+- Measurements at f2e53fd0 (`out/m29/exit/`): 14 page fixtures equal the M28 exit; 15 of 17
+  JavaScript fixtures too, the other two vary from run to run at the base as well (js-senko-rts:
+  its low mode in 5 of 10 runs at the base, 6 of 10 now). All hostile sets pass (1,037, 42 and 10
+  cases; the known failure `nest-div-100000`).
+- Wikipedia with its references in two columns: geometry 0.9964 to 0.9978 at the widths of the
+  zoom levels (0.41 before). At a zoom below 100 % it is 0.70 to 0.77: every reference is in
+  Chromium's column, but margins are not truncated to 1/64 device px (known since M24). Each step of
+  the error is at most 0.06 px, the sum at most 4.7 px over 9,600 px.
+- Speed (`perf`, base 1c5b9728 against the final code, best of three runs of 20, six pages): equal
+  within 1 to 2 % in every stage, also for hover and scroll.
+- `m29_exit.rs`: the verdicts of the 7 works items (item 3 met, the others met with listed
+  departures) and six guards (1,243 probe cases, the departure tables, the backlog lines, 15 hostile
+  cases, the scores).
+- The workflow of ADR 0078 in M29: a full check takes 11 to 14 minutes (33 to 45 before), the
+  hostile set 9 minutes in the default build (31 before), the last check with media and WebGL 26
+  minutes. From the commit of the last feature to this one: 0.9 hours (3.2 in M28), as the cleanup
+  and the exit test started before that commit. A second review of a fix round found two
+  regressions: it was worth its 10 minutes.
+- Decisions for the owner's review (each taken as recommended):
+  1. Lines beside a float that a column break moves are not laid out again (3 of 130 pages as on
+     real sites): the design cuts one finished column. A second layout is in the backlog.
+  2. The rounding of margins at a zoom below 100 % stays in the backlog: no visible difference.
+  3. Find in page: swb has none, so columns needed nothing there. It is a feature of its own.
+  4. Known differences in paint: masks, `opacity`, cut sticky boxes, and the rectangles of rotated or
+     scaled boxes in columns (backlog).
+
+## 2026-12-31: M29 step 3: the accuracy of columns
+
+- 260 new pages, 130 as on real sites and 130 that mix everything, against
+  Chromium 148: 168 matched after step 1, 197 match now; of the real ones 127
+  of 130.
+- Fixed: table rows with a height; absolutely positioned boxes across columns
+  and in the balanced height, also in inline boxes; stretched flex and grid
+  containers; margins and top edges of flex and grid items; the margins of
+  floats and the boxes beside them; columns in columns.
+- The three real pages that are left have lines beside a float that a break
+  moves. The design (one strip, then cuts) does not lay out lines again; ADR
+  0079 has a sketch of a second layout. Backlog.
+- 13 of the 63 pages that differ do so without columns too (`direction: rtl`,
+  the margin of the last child in a box with `min-height`).
+- Three small pages that hang Chromium are a hostile case; swb lays them out
+  in about 0.1 s.
+- The review found three errors that the 260 pages did not show or that a
+  vague cause in the list hid (a badge in a link, a stretched card, the top
+  margin of a float at the top of a column). Its pages are cases now.
+- A second review, of these repairs alone, found two regressions: a positioned
+  box in an inline-block counted for the height of the columns, and a float
+  with a negative top margin left its column. 57 cases more, 465 now.
+- Three tests that wait in real time failed beside other test runs:
+  `refresh_by_meta` (0.2 s to spare for four page loads),
+  `blob_sheets_and_fonts` and `ends` of `websocket_probe` (a fixed wait, then
+  a look at the server's log). The first has more time, the others wait for
+  the entry in the log. Each passes 20 times alone and 10 times under load.
+- The workflow of ADR 0078 after two steps: a full check takes 12 to 14
+  minutes (33 to 45 before), a step 58 to 65 minutes of an implementer
+  (median 81 before).
+- Next: the end of the milestone (cleanup, measurements, exit test).
+
+## 2026-12-31: M29 step 2: columns painted and read
+
+- Boxes that continue in several columns are painted as Chromium 148 paints
+  them. It paints borders, radii, shadows, outlines and groups for each
+  piece, not the whole box and then cut, as the fork assumes. Backgrounds are
+  placed in the whole box, inside the borders that the piece has.
+- The rules between the columns are drawn from the rectangles that the layout
+  keeps: a change of their color or style needs no layout.
+- Scripts and observers see the whole box where they do in Chromium; the
+  caret keys keep their place in the column. ADR 0079 has the table of the
+  readers. The frame damage, the paint-only path and the scroll that moves
+  pixels needed no code; their tests have sessions with columns now.
+- 112 cases in `tools/probes/multi-column-paint.json`. The cases that stay
+  different (masks, `opacity` and sticky boxes that are cut, dash patterns)
+  run too: the test has swb's answer for each.
+- The review found one error (`IntersectionObserver` ignored a transform on a
+  cut box) and that a shadow with a negative spread has an edge at a break.
+- Find in page is not in swb, so there was nothing to adapt.
+- Next: step 3 (accuracy of the layout), then the end of the milestone.
+
+## 2026-12-31: M29 step 1: the layout of columns, and the end of Chromium
+
+- The properties and the layout of multi-column containers, from the fork
+  (ADR 0079). The content is laid out once as one long column; the finished
+  fragments are cut into columns.
+- 394 of the 406 pages of the fork and 147 of 152 cases of swb match
+  Chromium 148, among them Wikipedia's references at eight widths. The
+  differences are listed in the test (`DEPARTURES`) and in the backlog.
+- New against the fork: layout units of the page scale, no columns in
+  buttons and `-webkit-box`, and limits that hold for spanners, table columns
+  and empty pieces. No page of the snapshot changed; `perf` shows no cost
+  without columns.
+- The review found a quadratic loop (40,000 empty flex items beside a high
+  one: more than 90 s, now 0.35 s). The fix round found a similar one for
+  grid items across rows.
+- The development machine ran out of memory and froze. A script of an agent
+  ran generated column pages in Chromium, six at a time; some of them hang
+  Chromium, which then takes about 0.4 GB of memory per second. The time-out
+  of the script killed only `uv`: Chromium stayed and grew.
+  - A watcher process now ends everything that a tool started when the tool
+    or its `uv` ends in any way (`tools/swbtools/leftovers.py`).
+  - The probe ends a page that hangs Chromium after 15 to 40 s and names it.
+  - The tools put their temporary files in `tmp/`, also when they are not
+    started by `just`; the instructions for agents no longer name the
+    scratchpad, which is in `/tmp`.
+- Next: step 2 (paint and the readers of the layout) and step 3 (accuracy).
+
+## 2026-12-31: Faster checks, part 3: the load-sensitive tests
+
+- 44 of the 48 entries left `tools/load_sensitive.toml`: a failure of one of
+  those tests is real again. Four stay, each seen once.
+- The proof is the new `just repeat FILE TEST...`: 20 runs alone and 10
+  beside busy loops (5 and 3 for a test over 20 s). The busy loops did not
+  show every fault; 6 to 60 copies of a test on one or two CPUs did.
+- Four causes were in the product code, not in the tests:
+  - `swb-net`: the loader lowered its count of unsent requests after it sent
+    the completion. When the network thread lost the CPU between the two, a
+    page in virtual time waited for an answer that it already had. The owner
+    of the loader now lowers the count when it reads the completion
+    (`unread_requests`).
+  - `wait_until_loaded` jumped the virtual clock to due frames and idle
+    periods, which it does not run: a page with one of them waited, at full
+    CPU, until the deadline. It jumps to script tasks only.
+  - `run_event_loop` with a very short time could end before its first turn.
+    It now takes at least one.
+  - The automation step `eval` gave a promise 30 s of real time and hid the
+    time-out. It now has the patience of the step runner and logs the error.
+- The other causes were in the tests: a fixed wait, a limit in real time, two
+  network threads in a race. docs/testing.md has the table of causes and
+  repairs. `race_game` runs 6 cases at once instead of 3: 229 s alone, 532 s
+  before.
+- The review found no fault in the product code, but one loss in the tests:
+  the longer limits of the shared helpers also removed a guard, the 5 s after
+  which a script that became too slow failed its test. The helpers of `engine`
+  and `web` now fail a script that uses more than 10 s of CPU time, which
+  does not depend on the load.
+- The test run beside the review found one more: `websocket_probe` `talk`
+  closed its connection before the last echoes had come. The case now waits
+  for them; Chromium gives the same values.
+- The WebGL checks, which no commit of M27 and M28 needed, showed a limit
+  that had been passed unseen: a new script runtime has 525,351 bytes with
+  the names of WebGL (524 KB without). The limit of that build is now
+  527,000.
+- The full check with media on this code: the 398 programs in 6.5 minutes
+  and the media tests in 6, both green without one false failure.
+- The hostile set: 9 minutes with 4 cases at a time on a quiet machine (31
+  one after another). The 10 cases that stopped early in part 2 pass.
+  `workers-large-messages-at-the-same-time` stopped early in 1 of 6 runs of
+  the last commit and 3 of 6 of this one: the page had 4 s beside its 128
+  busy workers. With 10 s both pass 10 of 10.
+- Next: M29 (multi-column layout), when the owner says so. It is measured
+  after two feature steps and at its end (ADR 0078).
+
 ## 2026-12-30: the memory of removed nodes comes back
 
 - A node that left the document and that nothing reaches gives its memory back (ADR 0196). Before, an arena only grew, and after
@@ -353,6 +528,65 @@ in commit messages, ADRs and other docs.
   then alone too (roadmap, "Load-sensitive tests").
 - Next: a page's scroll without its script, or a process for each page.
 
+## 2026-12-30: Faster checks, part 2: the full check in parallel
+
+- `just check-all` (ADR 0078 sections 7 and 8) runs every check of a commit
+  with one summary, bound to the git tree of the files. `just test` and
+  `just test-media` run 6 programs at a time and repeat each failure alone.
+  `just hostile` runs 4 cases at a time and repeats alone what the load can
+  cause.
+- Measured, each time while the owner's programs or an agent used the
+  machine: the last check one after another took 46 minutes, the same
+  checks with `just check-all` 16, 24 (the race game failed under load and
+  ran again) and 14. All ran the same 398 programs and 7,202 tests. With
+  media 24 minutes (60 to 65 before).
+- Proof: a test and a build broken on purpose, each reported as REAL
+  FAILURE. New load-sensitive tests: `script_animations`, `workers` and
+  `media_playback_api`, all time limits or fixed waits.
+- The hostile set in parallel: 16 minutes beside a full check (31 alone
+  before). 10 of the 1,022 cases stopped at the 5 s script limit on the busy
+  machine; all others gave the result of the M28 exit or better. The 10 run
+  again on a quiet machine with the repair of the flaky tests.
+- The review found no way to a false green in the run itself, but gaps
+  after it: the comparison with the commit, a run that did not end, and
+  undecided tests after a media build. All fixed, each with a test.
+- CLAUDE.md "Maintenance": the end of a milestone runs its parts at the
+  same time.
+- This part came before the repair of the flaky tests, because that takes
+  longer; so the repair already gets the fast check.
+- Next: the repair of the flaky tests, then M29.
+
+## 2026-12-30: Faster checks, part 1: the sessions of the implementers
+
+- The owner found the last milestones too slow (M27 10.4 h, M28 14 h). An
+  analysis of both: the implementers waited for 60 % of their time (builds,
+  tests, `sleep` after the job had ended); the full check used 2 of 20
+  threads; 17 of 20 full checks were red, almost always from tests that
+  fail only under load. The owner approved a plan in three commits: the
+  sessions of the implementers (this one), the repair of the flaky tests,
+  the full check in parallel. The level of proof stays the same.
+- ADR 0078: all builds and tests run at the lowest priority, so that the
+  owner's programs go first; `just job` and `just wait` instead of
+  `sleep`, which a hook refuses; `just test-crates` runs 6 test programs at
+  a time and repeats failures alone; the list of load-sensitive tests is a
+  data file; one build for all commands of the edit loop; the Python tests
+  run 4 at a time.
+- Measured: all 398 test programs 9.5 minutes (28 one after another), with
+  the same programs and the same number of tests; the 204 of `style`, `web`
+  and `engine` about 3; the Python tests 77 s (274).
+- Changed from the plan: no kept worktrees for the implementers. Claude
+  Code pins an agent to the worktree in which it starts. A fix round
+  continues the same agent instead, so its build stays warm.
+- Found by the parallel run: Chromium refuses a screenshot of a page that
+  has no frame yet; the capture helper asks again.
+- The review found two ways to a false green in the new test runner (failed
+  doc tests that `just retry-undecided` forgot; a crash after a failed test
+  that passed alone) and some smaller faults; all fixed, each with a test.
+- The full check, one program after another for the last time: three tests
+  failed, all on the list, and passed alone (`aborted_stalled_requests_...`
+  1 of 3, beside other work).
+- Next: the repair of the flaky tests.
+
 ## 2026-12-29: a layout of the changed part only
 
 - A layout keeps its results, and the next one takes those of the boxes that are the same (ADR 0190). On twelve real pages
@@ -417,6 +651,7 @@ in commit messages, ADRs and other docs.
   images on eight real pages. The check mode of the paint-only path is the oracle for it, which made the test short.
 - To keep the last layouts for sliders that change a style and take it back brought nothing on these pages. It is not in.
 - Next: a layout of the changed part only. It is what the news page needs.
+
 ## 2026-12-29: M28 accepted; the M28 records
 
 - The owner accepted M28 and the seven decisions of its review as

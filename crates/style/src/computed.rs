@@ -337,8 +337,7 @@ pub struct ComputedStyle {
     pub align_content: Alignment,
     pub row_gap: Gap,
     pub column_gap: Gap,
-    /// `column-width` in px; `None` for `auto`. Layout uses it only to find
-    /// multi-column containers (no multi-column layout yet).
+    /// `column-width` in px; `None` for `auto`.
     pub column_width: Option<f32>,
     /// `column-count`; `None` for `auto`.
     pub column_count: Option<u32>,

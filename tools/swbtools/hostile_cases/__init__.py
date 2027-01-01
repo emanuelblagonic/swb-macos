@@ -109,6 +109,7 @@ MODULES = (
     "transforms_3d",
     "smooth_scrolling",
     "scroll_snap",
+    "multi_column",
     "math_and_colors",
     "scroll_timelines",
     "enter_and_leave",

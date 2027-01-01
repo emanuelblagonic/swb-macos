@@ -318,9 +318,6 @@ pub struct ObservedBox {
     pub border_widths: [f64; 4],
     /// True if the box is a part of an inline box: it has no size.
     pub inline: bool,
-    /// True if the box continues in several columns: the sizes are those of
-    /// the whole box.
-    pub sliced: bool,
     /// The `position`.
     pub position: ObservedPosition,
     /// True if the element has a transform (it is the containing block of
@@ -2706,6 +2703,14 @@ pub trait EngineHost: Any {
     fn client_rects(&mut self, element: NodeId) -> Vec<DomRect> {
         let _ = element;
         Vec::new()
+    }
+
+    /// The whole box of `element` in viewport coordinates, with its
+    /// transforms, if it continues in several columns; `None` for other
+    /// elements. Flushes style and layout.
+    fn column_box_rect(&mut self, element: NodeId) -> Option<DomRect> {
+        let _ = element;
+        None
     }
 
     /// `offsetParent` and the `offset*` values of `element`.

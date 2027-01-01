@@ -9,6 +9,14 @@ export PATH := env_var('HOME') + "/.cargo/bin:" + env_var('PATH')
 # the checkout, not to /tmp, which is in memory on the development machine.
 export TMPDIR := justfile_directory() + "/tmp"
 
+# Runs a command at the lowest priority, so that the other programs of the
+# machine go first (ADR 0078).
+low := justfile_directory() + "/tools/low"
+
+# The Cargo features of `just t`, `just t-lib`, `just repeat` and `just test-crates`, for media and WebGL code. Example: just features=swb/media t media_element
+features := ""
+feature_args := if features == "" { "" } else { "--features " + features }
+
 default: check
 
 # Run every check that must pass before a commit. The tests run last, so a failing test does not skip the other steps.
@@ -24,11 +32,38 @@ fmt-check:
 
 # Run clippy on all crates and targets; warnings are errors.
 lint:
-    cargo clippy --workspace --all-targets --locked -- -D warnings
+    {{low}} cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Run all tests. A failing test binary does not stop the others (CLAUDE.md "Checks": what to do with a failure).
+# Every check of a commit in one command, with one summary: the checks of `just check`, with --media also those of `check-media` (--no-asan: without the sanitizers), with --webgl also those of `check-webgl`. Every check runs, also after a failed one. Example: just job full just check-all --media
+check-all *ARGS:
+    @{{low}} env PYTHONPATH=tools python3 -m swbtools.check_all {{ARGS}}
+
+# Run all tests, 6 programs at a time; a failed test runs again alone (docs/testing.md, "Tests in parallel").
 test:
-    cargo test --workspace --locked --no-fail-fast
+    {{low}} python3 tools/swbtools/test_run.py run -- --workspace
+
+# Run the tests of one test file (the edit loop), of every crate that has a file with this name. It builds with the features of the whole workspace, so every such command uses the same build. Example: just t css_transitions transition_probe
+[positional-arguments]
+t FILE *FILTER:
+    @{{low}} cargo test --locked --workspace {{feature_args}} --test "$1" -- "${@:2}"
+
+# Run the unit tests of one crate (the edit loop). Example: just t-lib style cascade::
+[positional-arguments]
+t-lib CRATE *FILTER:
+    @{{low}} python3 tools/swbtools/test_run.py lib {{feature_args}} "$@"
+
+# Run all tests of some crates, 6 programs at a time; a failed test runs again alone (docs/testing.md, "Tests in parallel"). Example: just job tests just test-crates style web engine
+test-crates +CRATES:
+    {{low}} python3 tools/swbtools/test_run.py run {{prepend("--crate ", CRATES)}} -- {{feature_args}}
+
+# Does a test pass every time? Runs each test 20 times alone and 10 times beside busy loops on every thread of the slice (a test over 20 s: 5 and 3): the proof for a repaired load-sensitive test. Example: just job rep just repeat slow_replay without_a_rule_nothing_changes; with media: just features=swb/media repeat media_element TEST
+[positional-arguments]
+repeat *ARGS:
+    @PYTHONPATH=tools {{low}} python3 -m swbtools.test_repeat {{feature_args}} "$@"
+
+# Run the tests again that a test run could not decide, because other programs kept the machine busy. Waits until the machine is quiet.
+retry-undecided:
+    {{low}} python3 tools/swbtools/test_run.py retry-undecided
 
 # Generate the Web API binding glue from crates/web/idl/ (and the test IDL) with swb-webidl; the freshness test fails until this ran.
 bindings:
@@ -48,7 +83,7 @@ run *ARGS:
 
 # Build the release binary.
 build:
-    cargo build --release -p swb
+    {{low}} cargo build --release -p swb
 
 # macOS: build swb and pack it as an application, out/macos/swb.app (docs/macos-port.md).
 app *ARGS:
@@ -68,7 +103,7 @@ ffmpeg:
 
 # Build the release binary with media.
 build-media: ffmpeg
-    cargo build --release -p swb --features media
+    {{low}} cargo build --release -p swb --features media
 
 # Build and run the browser with media (release mode). Example: just run-media https://senko.net/
 run-media *ARGS: ffmpeg
@@ -76,16 +111,16 @@ run-media *ARGS: ffmpeg
 
 # Run the tests with media of the crates that depend on swb-media. The other crates build without a change, so their test binaries are the ones of `just test` (measured: a workspace build after this one compiles nothing).
 test-media: ffmpeg
-    cargo test --locked --no-fail-fast --features swb/media -p swb-media-ffi -p swb-media -p swb-engine -p swb-automation -p swb
+    {{low}} python3 tools/swbtools/test_run.py run -- --features swb/media -p swb-media-ffi -p swb-media -p swb-engine -p swb-automation -p swb
 
 # Run clippy with media on all crates and targets; warnings are errors.
 lint-media: ffmpeg
-    cargo clippy --workspace --all-targets --locked --features swb/media -- -D warnings
+    {{low}} cargo clippy --workspace --all-targets --locked --features swb/media -- -D warnings
 
 # Run the decode tests with AddressSanitizer and UndefinedBehaviorSanitizer on the C boundary, FFmpeg's and PipeWire's file (own target directory).
 media-asan: ffmpeg
     SWB_MEDIA_ASAN=1 ASAN_OPTIONS=verify_asan_link_order=0:detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
-        cargo test --locked --target-dir target/media-asan -p swb-media-ffi -p swb-media --features swb-media/ffmpeg,swb-media/pipewire
+        {{low}} cargo test --locked --target-dir target/media-asan -p swb-media-ffi -p swb-media --features swb-media/ffmpeg,swb-media/pipewire
 
 # Every check of a media commit (with `just check`): FFmpeg, clippy with media and with every optional feature, cargo-deny, the sanitizers, the tests with media.
 check-media: ffmpeg lint-media lint-full deny media-asan test-media
@@ -104,7 +139,7 @@ check-webgl: lint-webgl deny test-webgl hostile-webgl
 
 # Run clippy with the WebGL features (webgl, the driver tests, the test-only commands) on all crates and targets; warnings are errors.
 lint-webgl:
-    cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-automation/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
+    {{low}} cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-automation/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
 
 # Fails with the name of what is missing without glvnd's libEGL.so.1, Mesa's EGL (libEGL_mesa.so.0) or an EGL vendor file of Mesa; the check of test-webgl and hostile-webgl (the recipe's name goes into the message).
 _check-egl name:
@@ -129,21 +164,21 @@ test-webgl: (_check-egl "test-webgl")
     #!/usr/bin/env bash
     set -euo pipefail
     vendor="${SWB_TEST_EGL_VENDOR_FILE:-$(grep -l libEGL_mesa /usr/share/glvnd/egl_vendor.d/*.json 2>/dev/null | head -n 1 || true)}"
-    cargo test --locked -p swb --features webgl --no-run
+    {{low}} cargo test --locked -p swb --features webgl --no-run
     export __EGL_VENDOR_LIBRARY_FILENAMES="$vendor" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
     status=0
-    cargo test --locked --no-fail-fast -p swb-gl-ffi --features driver-tests || status=1
-    cargo test --locked --no-fail-fast -p swb-gpu -p swb-gpu-ipc --all-features || status=1
-    cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_shader_effects --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag --test gpu_process_uniform_blocks --test gpu_process_webgl1 --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback --test gpu_process_levels || status=1
-    cargo test --locked --no-fail-fast -p swb-web --features webgl || status=1
-    cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl --test webgl_workers || status=1
-    cargo test --locked --no-fail-fast -p swb-automation --features webgl --test voxel_game || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb-gl-ffi --features driver-tests || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb-gpu -p swb-gpu-ipc --all-features || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_shader_effects --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag --test gpu_process_uniform_blocks --test gpu_process_webgl1 --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback --test gpu_process_levels || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb-web --features webgl || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl --test webgl_workers || status=1
+    {{low}} cargo test --locked --no-fail-fast -p swb-automation --features webgl --test voxel_game || status=1
     exit "$status"
 
 # Run the WebGL hostile cases (default: all of them, `tools/swbtools/hostile_cases/webgl.py`) with the WebGL build of the tests (`target/debug/swb`, as `just test-webgl` builds it); the GPU process runs on llvmpipe only.
 hostile-webgl *NAMES: (_check-egl "hostile-webgl")
-    cargo test --locked -p swb --features webgl --no-run
-    uv run --project tools swbtools hostile --webgl-build --swb target/debug/swb {{NAMES}}
+    {{low}} cargo test --locked -p swb --features webgl --no-run
+    {{low}} uv run --project tools swbtools hostile --webgl-build --swb target/debug/swb {{NAMES}}
 
 # --- Full builds: every optional feature of the browser. ---
 # `--all-features` of the crate `swb`: today `media` and `webgl`. A new
@@ -156,7 +191,7 @@ hostile-webgl *NAMES: (_check-egl "hostile-webgl")
 
 # Build the release binary with every optional feature. The binary is target/release/swb; the next `just build` or `just run` replaces it with the default build.
 build-full: ffmpeg
-    cargo build --release -p swb --all-features
+    {{low}} cargo build --release -p swb --all-features
 
 # Build and run the browser with every optional feature (release mode). Example: just run-full --js https://senko.net/
 run-full *ARGS: ffmpeg
@@ -169,7 +204,7 @@ lint-full: ffmpeg
     # Every feature of the crate `swb` (today swb/media,swb/webgl).
     features=$(cargo metadata --no-deps --format-version 1 --locked | python3 -c 'import json, sys; m = json.load(sys.stdin); print(",".join("swb/" + f for p in m["packages"] if p["name"] == "swb" for f in sorted(p["features"]) if f != "default"))')
     echo "lint-full: --features $features"
-    cargo clippy --workspace --all-targets --locked --features "$features" -- -D warnings
+    {{low}} cargo clippy --workspace --all-targets --locked --features "$features" -- -D warnings
 
 # --- JavaScript engine tools (crates/js, tools/). See docs/testing.md. ---
 
@@ -303,13 +338,13 @@ update-scores: build
 perf *NAMES: build
     uv run --project tools swbtools perf {{NAMES}}
 
-# Run swb on the hostile-page set (default: all cases) and check time and memory limits. Pages and logs: out/hostile/.
+# Run swb on the hostile-page set (default: all cases), 4 cases at a time, and check time and memory limits (--jobs 1: to compare times). Pages and logs: out/hostile/.
 hostile *NAMES: build
-    uv run --project tools swbtools hostile {{NAMES}}
+    {{low}} uv run --project tools swbtools hostile {{NAMES}}
 
 # Build the release binary with media and run the hostile cases that play media (default: all of them; M14 feature 10a). The release binary is then a media build; `just hostile` builds it again without media.
 hostile-media *NAMES: build-media
-    uv run --project tools swbtools hostile --media --swb target/release/swb {{NAMES}}
+    {{low}} uv run --project tools swbtools hostile --media --swb target/release/swb {{NAMES}}
 
 # Write tests/layout/*.boxes.json with Chromium (default: all layout tests).
 layout-refs *NAMES:
@@ -323,15 +358,57 @@ probe *ARGS:
 snapshot DIR: build
     tools/snapshot.sh {{DIR}}
 
+# --- Long commands without `sleep` (tools/swbtools/jobs.py, ADR 0078). ---
+
+# Start a command at the lowest priority and wait up to 110 s for its end; the output goes to tmp/jobs/NAME.log. Exit code 75: it still runs, call `just wait NAME`. Example: just job lint just lint
+[no-exit-message, positional-arguments]
+@job NAME *COMMAND:
+    python3 tools/swbtools/jobs.py job "$@"
+
+# Wait up to 110 s for the end of a job: returns when it ends, with its exit code and its failures (75: it still runs).
+[no-exit-message]
+@wait NAME:
+    python3 tools/swbtools/jobs.py wait {{NAME}}
+
+# List the jobs of this tree.
+@jobs:
+    python3 tools/swbtools/jobs.py jobs
+
+# Stop a job.
+[no-exit-message]
+@stop-job NAME:
+    python3 tools/swbtools/jobs.py stop-job {{NAME}}
+
 # Prepare the persistent review worktree (../swb-review). Example: just review-tree staged
 review-tree *ARGS:
     tools/review-tree.sh {{ARGS}}
 
-# Lint, format check and tests of the Python tools. The automation tests use the release binary.
+# In a new worktree: link the page fixtures and the FFmpeg build that git ignores from the main repository.
+link-fixtures:
+    tools/link-fixtures.sh
+
+# Lint, format check and tests of the Python tools, 4 tests at a time (the tests with a window one after another). The automation tests use the release binary.
 tools-check: build
     uv --directory tools run ruff check
     uv --directory tools run ruff format --check
-    uv --directory tools run pytest -q
+    {{low}} uv --directory tools run pytest -q -n 4 --dist loadgroup
+
+# `tools-check` for a change that touches only case files in tools/ (tools/probes/*.json, tools/swbtools/hostile_cases/*.py): ruff, and the tests that read such files. With any other changed file in tools/ it runs all of `tools-check`.
+tools-check-data:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    changed="$(git status --porcelain --untracked-files=all --no-renames -- tools | cut -c4-)"
+    patterns=()
+    if grep -qE '^tools/probes/.*\.json$' <<<"$changed"; then patterns+=(-e probes); fi
+    if grep -qE '^tools/swbtools/hostile_cases/.*\.py$' <<<"$changed"; then patterns+=(-e hostile_cases); fi
+    if [ "${#patterns[@]}" -eq 0 ] || grep -qvE '^tools/(probes/.*\.json|swbtools/hostile_cases/.*\.py)$' <<<"$changed"; then
+        echo "tools-check-data: not only case files changed; running tools-check"
+        exec just tools-check
+    fi
+    uv --directory tools run ruff check
+    uv --directory tools run ruff format --check
+    mapfile -t tests < <(cd tools && grep -lE "${patterns[@]}" tests/test_*.py)
+    {{low}} uv --directory tools run pytest -q -n 4 --dist loadgroup "${tests[@]}"
 
 # Format the Python tools and apply safe lint fixes.
 tools-fmt:

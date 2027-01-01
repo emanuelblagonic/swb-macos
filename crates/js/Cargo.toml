@@ -32,3 +32,7 @@ serde_json.workspace = true
 # dependencies for one target, so it also compiles for users of the library.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator.workspace = true
+
+# The CPU time of a thread (`cpu_time` of the tests).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustix.workspace = true

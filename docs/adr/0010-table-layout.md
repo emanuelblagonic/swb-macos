@@ -218,8 +218,9 @@ pushed per cell, so raster work stays proportional to the cell's area.
   yet.
 - Not supported: `visibility: collapse` for rows and columns, the
   "quirky" margins of the first and last children of cells in quirks mode,
-  the body and html fill-viewport quirks, fragmentation (repeated
-  headers).
+  the body and html fill-viewport quirks, repeated headers in a table that
+  is in several columns (tables break between rows since M29 step 1, ADR
+  0079).
 
 ## Consequences
 

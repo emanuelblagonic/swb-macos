@@ -3249,6 +3249,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "log",
+ "rustix 1.1.7",
  "serde_json",
  "sha2",
  "similar",
@@ -3330,6 +3331,7 @@ dependencies = [
  "icu_segmenter",
  "jiff",
  "log",
+ "rustix 1.1.7",
  "serde_json",
  "swb-js-regexp",
  "swb-js-syntax",
@@ -3515,6 +3517,7 @@ dependencies = [
  "ghash",
  "hmac",
  "log",
+ "rustix 1.1.7",
  "serde",
  "serde_json",
  "sha1",

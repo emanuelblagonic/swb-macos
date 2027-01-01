@@ -70,7 +70,7 @@ use crate::block::{
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, InlineItem,
 };
-use crate::columns::{Moved, Slice, place_absolute};
+use crate::columns::{CutBlock, Moved, Slice, place_absolute};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Matrix, Point, Rect, Size, clamp_length};
 use crate::intrinsic::content_sizes_in;
@@ -113,9 +113,19 @@ pub struct Placeholder {
     /// block-level and follows content on its line, the rectangle starts
     /// at the bottom of that line).
     extent: Size,
+    /// In the columns of a multi-column container: how far the box reaches
+    /// above and below the placeholder ([`measure_in_columns`]); 0 if its
+    /// containing block is outside the columns.
+    reach: (f32, f32),
 }
 
 impl Placeholder {
+    /// How far the box reaches above and below the placeholder, for a
+    /// placeholder in columns.
+    pub(crate) fn reach(&self) -> (f32, f32) {
+        self.reach
+    }
+
     /// Sets the size of the static-position rectangle (see
     /// [`Placeholder::extent`]).
     pub(crate) fn set_extent(&mut self, extent: Size) {
@@ -151,6 +161,7 @@ pub(crate) fn placeholder(
         box_id: ib.base.id,
         parent,
         extent,
+        reach: (0.0, 0.0),
     });
     Fragment::Box(fragment)
 }
@@ -319,17 +330,17 @@ fn own_padding_box(fragment: &BoxFragment) -> Rect {
 }
 
 /// The padding box of the box of a fragment, relative to the border-box origin
-/// of the fragment: for a box in several columns, that of the whole box as
-/// if its pieces were below each other.
+/// of the fragment. For a box in several columns: the whole box as if its
+/// pieces were below each other, without the borders of this piece. The borders
+/// of the other pieces count as padding (measured in Chromium 148).
 fn whole_padding_box(fragment: &BoxFragment) -> Rect {
     let Some(slice) = fragment.slice() else {
         return own_padding_box(fragment);
     };
     let r = fragment.border_rect;
-    let (border, _) = slice.whole_edges(&fragment.border, &fragment.padding);
     slice
         .whole(Rect::new(0.0, 0.0, r.width, r.height))
-        .inset(&border)
+        .inset(&fragment.border)
 }
 
 /// The content box of a fragment, relative to its own border-box origin.
@@ -346,6 +357,8 @@ fn own_content_box(fragment: &BoxFragment) -> Rect {
 #[derive(Default)]
 struct InlineContainingBlocks {
     rects: HashMap<(Option<NodeId>, Option<PseudoKind>), (Rect, Rect)>,
+    /// The piece of the block container, if it is in several columns.
+    slice: Option<Slice>,
 }
 
 impl InlineContainingBlocks {
@@ -379,6 +392,9 @@ impl InlineContainingBlocks {
         }
         let mut found = None;
         scan(block, Point::default(), &mut found);
+        if let Some(found) = &mut found {
+            found.slice = block.slice().cloned();
+        }
         found
     }
 
@@ -395,33 +411,103 @@ impl InlineContainingBlocks {
     }
 }
 
+/// The containing block of a kind of positioned descendants, in the coordinates of the
+/// border box of the fragment being visited.
+#[derive(Clone, Copy)]
+struct Containing<'m> {
+    /// The padding box of the containing block.
+    rect: Rect,
+    /// Its pieces, if it is in several columns: `rect` is then the padding box of the whole
+    /// box, as if the pieces were below each other.
+    cut: Option<CutBlock<'m>>,
+    /// True if the containing block is in the tree that the pass visits.
+    inside: bool,
+}
+
+impl Containing<'_> {
+    /// A containing block outside the visited tree and columns.
+    fn outside(rect: Rect) -> Self {
+        Containing {
+            rect,
+            cut: None,
+            inside: false,
+        }
+    }
+
+    /// The same block, `by` further.
+    fn translate(self, by: Point) -> Self {
+        Containing {
+            rect: self.rect.translate(by),
+            ..self
+        }
+    }
+}
+
 /// The containing blocks for the descendants of the fragment being
 /// visited, in the coordinates of its border box.
 #[derive(Clone, Copy)]
 struct Scope<'m> {
     /// For absolutely positioned descendants.
-    absolute: Rect,
+    absolute: Containing<'m>,
     /// For fixed descendants.
-    fixed: Rect,
+    fixed: Containing<'m>,
     /// The containing blocks of the positioned inline boxes of the
     /// enclosing block container, and that container's border-box origin
     /// in the coordinates of the fragment being visited.
     inline: Option<(&'m InlineContainingBlocks, Point)>,
-    /// The pieces of the containing blocks, if they are in several columns:
-    /// `absolute` and `fixed` are then the padding boxes of the whole boxes,
-    /// as if the pieces were below each other.
-    slices: (Option<&'m Slice>, Option<&'m Slice>),
 }
 
-impl Scope<'_> {
+impl<'m> Scope<'m> {
+    /// The containing block of a box with `position`.
+    fn containing(&self, position: Position) -> Containing<'m> {
+        if position == Position::Fixed {
+            self.fixed
+        } else {
+            self.absolute
+        }
+    }
+
+    /// Makes `f`, a fragment in this scope, the containing block of its positioned
+    /// descendants where it is one. `slice` is the place of `f` in its columns.
+    fn enter(&mut self, f: &BoxFragment, slice: Option<&'m Slice>) {
+        if f.is_inline {
+            if f.style.position != Position::Static
+                && let Some((cbs, origin)) = self.inline
+                && let Some(rect) = cbs.get(f)
+            {
+                self.absolute = Containing {
+                    rect: rect.translate(origin),
+                    cut: CutBlock::of(rect, cbs.slice.as_ref()),
+                    inside: true,
+                };
+            }
+            return;
+        }
+        if is_absolute_containing_block(f) {
+            let rect = whole_padding_box(f);
+            self.absolute = Containing {
+                rect,
+                cut: CutBlock::of(rect, slice),
+                inside: true,
+            };
+        }
+        if is_fixed_containing_block(f) {
+            let rect = whole_padding_box(f);
+            self.fixed = Containing {
+                rect,
+                cut: CutBlock::of(rect, slice),
+                inside: true,
+            };
+        }
+    }
+
     /// The scope in the coordinates of a child at `at`.
     fn translated(self, at: Point) -> Self {
         let back = Point::new(-at.x, -at.y);
         Scope {
             absolute: self.absolute.translate(back),
             fixed: self.fixed.translate(back),
-            inline: self.inline.map(|(m, o)| (m, o + back)),
-            slices: self.slices,
+            inline: self.inline.map(|(m, origin)| (m, origin + back)),
         }
     }
 }
@@ -441,8 +527,9 @@ pub(crate) fn place_out_of_flow(
         return;
     }
     let pass = OutOfFlow {
-        boxes: out_of_flow_boxes(root_box),
+        boxes: out_of_flow_boxes(Item::Box(root_box)),
         moved: RefCell::default(),
+        measuring: false,
     };
     let icb = Rect::new(
         -root.border_rect.x,
@@ -451,24 +538,64 @@ pub(crate) fn place_out_of_flow(
         viewport.height,
     );
     let scope = Scope {
-        absolute: icb,
-        fixed: icb,
+        absolute: Containing::outside(icb),
+        fixed: Containing::outside(icb),
         inline: None,
-        slices: (None, None),
     };
     // No scroll container is above the root, so "placed" is not needed.
     let _ = pass.visit(ctx, root, scope);
     Moved::insert(pass.moved.into_inner(), root);
 }
 
-/// The absolutely positioned boxes of a box tree, by box number.
-fn out_of_flow_boxes(root: &IndependentBox) -> HashMap<usize, &IndependentBox> {
-    enum Item<'t> {
-        Box(&'t IndependentBox),
-        Container(&'t BlockContainer),
+/// Notes in the placeholders in `root`, the content of a multi-column
+/// container before it is cut into columns, how far the boxes reach above
+/// and below them ([`Placeholder::reach`]), if their containing block is in `root`:
+/// they count for the height of balanced columns. `container` has the boxes
+/// of `root`. The boxes get their place after the cuts, as all others.
+pub(crate) fn measure_in_columns(
+    ctx: &mut LayoutContext<'_>,
+    container: &BlockContainer,
+    root: &mut BoxFragment,
+) {
+    if !has_placeholder(root) {
+        return;
     }
+    let pass = OutOfFlow {
+        boxes: out_of_flow_boxes(Item::Container(container)),
+        moved: RefCell::default(),
+        measuring: true,
+    };
+    let scope = Scope {
+        absolute: Containing::outside(Rect::default()),
+        fixed: Containing::outside(Rect::default()),
+        inline: None,
+    };
+    let _ = pass.visit(ctx, root, scope);
+}
+
+/// True if a placeholder is in `b`, not in the columns of a nested
+/// container.
+fn has_placeholder(b: &BoxFragment) -> bool {
+    b.placeholders
+        && b.children.iter().any(|child| match child {
+            Fragment::Box(b) => {
+                matches!(b.content, BoxContent::Placeholder(_))
+                    || b.strip().is_none() && has_placeholder(b)
+            }
+            Fragment::Text(_) => false,
+        })
+}
+
+/// A part of a box tree to walk.
+enum Item<'t> {
+    Box(&'t IndependentBox),
+    Container(&'t BlockContainer),
+}
+
+/// The absolutely positioned boxes of a box tree, by box number.
+fn out_of_flow_boxes(root: Item<'_>) -> HashMap<usize, &IndependentBox> {
     let mut boxes = HashMap::new();
-    let mut stack = vec![Item::Box(root)];
+    let mut stack = vec![root];
     while let Some(item) = stack.pop() {
         match item {
             Item::Box(ib) => {
@@ -541,6 +668,8 @@ struct OutOfFlow<'t> {
     boxes: HashMap<usize, &'t IndependentBox>,
     /// The pieces that go into another column than their placeholders.
     moved: RefCell<Vec<Moved>>,
+    /// True to only measure the boxes ([`measure_in_columns`]).
+    measuring: bool,
 }
 
 impl OutOfFlow<'_> {
@@ -551,29 +680,13 @@ impl OutOfFlow<'_> {
     /// Fragments that hold no placeholder stay as they are: kept fragments
     /// share their children with the tree, so that a change copies them.
     fn visit(&self, ctx: &mut LayoutContext<'_>, f: &mut BoxFragment, outer: Scope<'_>) -> bool {
-        if !std::mem::take(&mut f.placeholders) {
+        if !f.placeholders {
             return false;
         }
+        f.placeholders = self.measuring;
         let mut scope = outer;
         let slice = f.slice().cloned();
-        if f.is_inline {
-            if f.style.position != Position::Static
-                && let Some((cbs, origin)) = outer.inline
-                && let Some(rect) = cbs.get(f)
-            {
-                scope.absolute = rect.translate(origin);
-                scope.slices.0 = None;
-            }
-        } else {
-            if is_absolute_containing_block(f) {
-                scope.absolute = whole_padding_box(f);
-                scope.slices.0 = slice.as_ref();
-            }
-            if is_fixed_containing_block(f) {
-                scope.fixed = whole_padding_box(f);
-                scope.slices.1 = slice.as_ref();
-            }
-        }
+        scope.enter(f, slice.as_ref());
         // An anonymous block is part of the inline content of its parent.
         let container = !f.is_inline && f.node.is_some();
         let inline_cbs = if container {
@@ -604,20 +717,16 @@ impl OutOfFlow<'_> {
         // The containing block of the positioned inline box around the next
         // block (block in inline): the innermost positioned one of the
         // fragments right before it.
-        let mut around: Option<Rect> = None;
+        let mut around: Option<(Rect, Option<CutBlock<'_>>)> = None;
         for child in Arc::make_mut(children) {
             let Fragment::Box(b) = child else {
                 around = None;
                 continue;
             };
-            if let BoxContent::Placeholder(p) = b.content {
-                match self.lay_out(ctx, p, b.border_rect.origin(), &parent, scope) {
-                    Some(fragment) => {
-                        *b = fragment;
-                        placed = true;
-                    }
-                    None => dropped = true,
-                }
+            if matches!(b.content, BoxContent::Placeholder(_)) {
+                let known = self.place_or_measure(ctx, b, &parent, scope);
+                placed |= known && !self.measuring;
+                dropped |= !known;
                 around = None;
                 continue;
             }
@@ -626,7 +735,8 @@ impl OutOfFlow<'_> {
                     && let Some((cbs, origin)) = scope.inline
                     && let Some(rect) = cbs.get(b)
                 {
-                    around = Some(rect.translate(origin));
+                    let cut = CutBlock::of(rect, cbs.slice.as_ref());
+                    around = Some((rect.translate(origin), cut));
                 }
                 continue;
             }
@@ -634,10 +744,16 @@ impl OutOfFlow<'_> {
             let mut inner = scope;
             if b.in_positioned_inline
                 && !b.is_inline
-                && let Some(rect) = around
+                && let Some((rect, cut)) = around
             {
-                inner.absolute = rect;
-                inner.slices.0 = None;
+                inner.absolute = Containing {
+                    rect,
+                    cut,
+                    inside: true,
+                };
+            }
+            if self.measuring && b.strip().is_some() {
+                continue;
             }
             placed |= self.visit(ctx, b, inner.translated(at));
             around = None;
@@ -653,6 +769,31 @@ impl OutOfFlow<'_> {
         placed
     }
 
+    /// Replaces the placeholder `b` by its box, or notes in it how far the box
+    /// goes. Returns false if the box is not known or is in another column.
+    fn place_or_measure(
+        &self,
+        ctx: &mut LayoutContext<'_>,
+        b: &mut BoxFragment,
+        parent: &StaticContext<'_>,
+        scope: Scope<'_>,
+    ) -> bool {
+        let at = b.border_rect.origin();
+        let BoxContent::Placeholder(p) = &mut b.content else {
+            return true;
+        };
+        if self.measuring {
+            p.reach = self.reach(ctx, *p, at, parent, scope);
+            return true;
+        }
+        let placed = self.lay_out(ctx, *p, at, parent, scope);
+        let known = placed.is_some();
+        if let Some(fragment) = placed {
+            *b = fragment;
+        }
+        known
+    }
+
     /// Lays out the box of placeholder `p` (at `at` in `parent`) and its
     /// out-of-flow descendants. Returns its fragment; `None` if the box is
     /// not known, or if it is in another column.
@@ -664,50 +805,9 @@ impl OutOfFlow<'_> {
         parent: &StaticContext<'_>,
         scope: Scope<'_>,
     ) -> Option<BoxFragment> {
-        let Some(&ib) = self.boxes.get(&p.box_id) else {
-            // `out_of_flow_boxes` misses a kind of container.
-            debug_assert!(false, "no box for a placeholder");
-            log::error!("no box for an absolutely positioned placeholder; it is not laid out");
-            return None;
-        };
-        let style = &ib.base.style;
-        let (cb, slice) = if style.position == Position::Fixed {
-            (scope.fixed, scope.slices.1)
-        } else {
-            (scope.absolute, scope.slices.0)
-        };
-        // `justify-self: auto` takes the parent's `justify-items` (not in
-        // inline layout); `align-self: auto` the parent's `align-items` in
-        // a grid, not in a block container (Chromium 148).
-        let justify = match (style.justify_self, p.parent) {
-            (Alignment::Auto, StaticParent::Inline) => Alignment::Normal,
-            (Alignment::Auto, _) => parent.style.justify_items,
-            (a, _) => a,
-        };
-        let position = match p.parent {
-            StaticParent::Flow | StaticParent::Inline => {
-                let rect = Rect::new(at.x, at.y, p.extent.width, p.extent.height);
-                StaticPosition::aligned(rect, justify, style.align_self)
-            }
-            StaticParent::Flex => flex_static_position(parent.style, parent.content, style),
-            // The padding box if the grid container is the containing block
-            // (the area of `auto` lines, CSS Grid 2 §9.4), else the content
-            // box (§10.2), as in Chromium.
-            StaticParent::Grid => {
-                let is_containing_block = if style.position == Position::Fixed {
-                    parent.contains.1
-                } else {
-                    parent.contains.0
-                };
-                let rect = if is_containing_block {
-                    parent.padding
-                } else {
-                    parent.content
-                };
-                let align = resolve_self_alignment(style.align_self, parent.style.align_items);
-                StaticPosition::aligned(rect, justify, align)
-            }
-        };
+        let ib = self.box_of(p)?;
+        let Containing { rect: cb, cut, .. } = scope.containing(ib.base.style.position);
+        let position = static_position(p, ib, at, parent);
         let place = |ctx: &mut LayoutContext<'_>| layout_absolute(ctx, ib, cb, position);
         let visited = |ctx: &mut LayoutContext<'_>, mut fragment: BoxFragment| {
             let origin = fragment.border_rect.origin();
@@ -715,14 +815,14 @@ impl OutOfFlow<'_> {
             let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
             fragment
         };
-        let Some(slice) = slice else {
+        let Some(slice) = cut else {
             let fragment = place(ctx);
             return Some(visited(ctx, fragment));
         };
         let mut here = None;
         for (index, piece) in place_absolute(ctx, slice, cb, place) {
             let piece = visited(ctx, piece);
-            if index == slice.index {
+            if slice.is_here(index) && here.is_none() {
                 here = Some(piece);
             } else {
                 let moved = Moved::new(slice, cb, index, piece);
@@ -730,6 +830,85 @@ impl OutOfFlow<'_> {
             }
         }
         here
+    }
+
+    /// The box of a placeholder.
+    fn box_of(&self, p: Placeholder) -> Option<&IndependentBox> {
+        let ib = self.boxes.get(&p.box_id);
+        if ib.is_none() {
+            // `out_of_flow_boxes` misses a kind of container.
+            debug_assert!(false, "no box for a placeholder");
+            log::error!("no box for an absolutely positioned placeholder; it is not laid out");
+        }
+        ib.copied()
+    }
+
+    /// How far the box of the placeholder `p` reaches above and below it, or 0 if its
+    /// containing block is not in the tree. The arguments are those of
+    /// [`OutOfFlow::lay_out`].
+    fn reach(
+        &self,
+        ctx: &mut LayoutContext<'_>,
+        p: Placeholder,
+        at: Point,
+        parent: &StaticContext<'_>,
+        scope: Scope<'_>,
+    ) -> (f32, f32) {
+        let Some(ib) = self.box_of(p) else {
+            return (0.0, 0.0);
+        };
+        let Containing {
+            rect: cb, inside, ..
+        } = scope.containing(ib.base.style.position);
+        if !inside {
+            return (0.0, 0.0);
+        }
+        let position = static_position(p, ib, at, parent);
+        let rect = layout_absolute(ctx, ib, cb, position).border_rect;
+        ((at.y - rect.y).max(0.0), (rect.bottom() - at.y).max(0.0))
+    }
+}
+
+/// The static position of the box `ib` of the placeholder `p`, which is at
+/// `at` in `parent`.
+fn static_position(
+    p: Placeholder,
+    ib: &IndependentBox,
+    at: Point,
+    parent: &StaticContext<'_>,
+) -> StaticPosition {
+    let style = &ib.base.style;
+    // `justify-self: auto` takes the parent's `justify-items` (not in
+    // inline layout); `align-self: auto` the parent's `align-items` in
+    // a grid, not in a block container (Chromium 148).
+    let justify = match (style.justify_self, p.parent) {
+        (Alignment::Auto, StaticParent::Inline) => Alignment::Normal,
+        (Alignment::Auto, _) => parent.style.justify_items,
+        (a, _) => a,
+    };
+    match p.parent {
+        StaticParent::Flow | StaticParent::Inline => {
+            let rect = Rect::new(at.x, at.y, p.extent.width, p.extent.height);
+            StaticPosition::aligned(rect, justify, style.align_self)
+        }
+        StaticParent::Flex => flex_static_position(parent.style, parent.content, style),
+        // The padding box if the grid container is the containing block
+        // (the area of `auto` lines, CSS Grid 2 §9.4), else the content
+        // box (§10.2), as in Chromium.
+        StaticParent::Grid => {
+            let is_containing_block = if style.position == Position::Fixed {
+                parent.contains.1
+            } else {
+                parent.contains.0
+            };
+            let rect = if is_containing_block {
+                parent.padding
+            } else {
+                parent.content
+            };
+            let align = resolve_self_alignment(style.align_self, parent.style.align_items);
+            StaticPosition::aligned(rect, justify, align)
+        }
     }
 }
 
@@ -1022,10 +1201,9 @@ pub(crate) fn lay_out_top_layer(
     let icb = Rect::new(0.0, 0.0, viewport.width, viewport.height);
     let position = StaticPosition::aligned(Rect::default(), Alignment::Start, Alignment::Start);
     let scope = Scope {
-        absolute: icb,
-        fixed: icb,
+        absolute: Containing::outside(icb),
+        fixed: Containing::outside(icb),
         inline: None,
-        slices: (None, None),
     };
     boxes
         .iter()
@@ -1033,8 +1211,9 @@ pub(crate) fn lay_out_top_layer(
             let mut fragment = layout_absolute(ctx, ib, icb, position);
             if fragment.placeholders {
                 let pass = OutOfFlow {
-                    boxes: out_of_flow_boxes(ib),
+                    boxes: out_of_flow_boxes(Item::Box(ib)),
                     moved: RefCell::default(),
+                    measuring: false,
                 };
                 let at = fragment.border_rect.origin();
                 let _ = pass.visit(ctx, &mut fragment, scope.translated(at));
@@ -1804,7 +1983,7 @@ impl GroupTransform {
 /// <https://www.w3.org/TR/css-transforms-1/#transform-rendering>).
 /// Percentages refer to the border box, or to the content box with
 /// `transform-box`; each piece of a box in several
-/// columns is transformed about its own (as Chrome 159 paints it; its
+/// columns is transformed about its own (as Chromium 148 and Chrome 159 paint it; its
 /// `getClientRects` differ from what it paints). `None` if the box has no
 /// transform. A transform with infinite or NaN entries maps everything to
 /// one point, so that the box is not visible.

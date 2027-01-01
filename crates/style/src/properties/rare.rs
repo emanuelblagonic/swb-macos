@@ -32,7 +32,7 @@ use super::svg_geometry as geometry;
 use crate::ComputedStyle;
 use crate::animation::timeline::values as timelines;
 use crate::animation::timeline::{TimelineAxis, TimelineInset};
-use crate::cssom::resolved::{image_text, length_percentage_text, url_text};
+use crate::cssom::resolved::{image_text, length_percentage_text, px, url_text};
 use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
@@ -77,11 +77,11 @@ pub struct RareStyle {
     pub background_blend_mode: Arc<[MixBlendMode]>,
     /// `scrollbar-gutter`: no effect, the scroll indicators are overlays.
     pub scrollbar_gutter: ScrollbarGutter,
-    /// `break-before`: only column breaks have an effect.
+    /// `break-before`: only the column breaks have an effect (ADR 0079).
     pub break_before: BreakBetween,
-    /// `break-after`: only column breaks have an effect.
+    /// `break-after`: as `break-before`.
     pub break_after: BreakBetween,
-    /// `break-inside`: only column breaks have an effect.
+    /// `break-inside`: `avoid-page` has no effect.
     pub break_inside: BreakInside,
     /// `column-fill`.
     pub column_fill: ColumnFill,
@@ -196,9 +196,9 @@ pub struct RareInherited {
     pub text_rendering: TextRendering,
     /// `font-optical-sizing`: no effect.
     pub font_optical_sizing: FontOpticalSizing,
-    /// `orphans`: the lines that stay before a column break.
+    /// `orphans`: the least lines before a column break.
     pub orphans: i32,
-    /// `widows`: the lines that go behind a column break.
+    /// `widows`: the least lines after a column break.
     pub widows: i32,
     /// `forced-color-adjust`: no effect, swb has no forced colors.
     pub forced_color_adjust: ForcedColorAdjust,
@@ -483,7 +483,7 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BreakInside => r.break_inside.as_str().to_owned(),
         L::ColumnFill => r.column_fill.as_str().to_owned(),
         L::ColumnSpan => r.column_span.as_str().to_owned(),
-        L::ColumnRuleWidth => format!("{}px", format_number(f64::from(r.column_rule_width))),
+        L::ColumnRuleWidth => px(r.column_rule_width),
         L::ColumnRuleStyle => r.column_rule_style.as_str().to_owned(),
         L::ColumnRuleColor => color(r.column_rule_color),
         L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
@@ -565,7 +565,7 @@ pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<Str
     text(&style, id)
 }
 
-/// What a declaration of a legacy name is ([`legacy_page_break`]).
+/// What a declaration of a legacy name is ([`legacy_break`]).
 pub(crate) enum LegacyBreak {
     /// Not a legacy name.
     No,
@@ -575,24 +575,31 @@ pub(crate) enum LegacyBreak {
     Longhand(&'static str, Vec<ComponentValue>),
 }
 
+/// The longhand of a legacy name, the values that the legacy name has, and the break that
+/// its `always` is. `None` for another name.
+fn legacy_name(name: &str) -> Option<(&'static str, &'static [&'static str], &'static str)> {
+    const PAGE: &[&str] = &["auto", "always", "avoid", "left", "right"];
+    const COLUMN: &[&str] = &["auto", "always", "avoid"];
+    const INSIDE: &[&str] = &["auto", "avoid"];
+    Some(match name {
+        "page-break-before" => ("break-before", PAGE, "page"),
+        "page-break-after" => ("break-after", PAGE, "page"),
+        "-webkit-column-break-before" => ("break-before", COLUMN, "column"),
+        "-webkit-column-break-after" => ("break-after", COLUMN, "column"),
+        "page-break-inside" | "-webkit-column-break-inside" => ("break-inside", INSIDE, ""),
+        _ => return None,
+    })
+}
+
 /// The legacy names `page-break-before`, `page-break-after` and `page-break-inside` (CSS
-/// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>), and
-/// `-webkit-column-break-*` (CSS Compatibility). They are other names of `break-before`,
-/// `break-after` and `break-inside` with fewer values: `always` is the break of their own
-/// fragmentation, `page` or `column`, and a value that the legacy name does not have is invalid
-/// (measured in Chromium 148; the names of columns in Chrome 159).
-pub(crate) fn legacy_page_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
-    let columns: &[&str] = &["auto", "always", "avoid"];
-    let (longhand, words): (&'static str, &[&str]) = match name {
-        "-webkit-column-break-before" => ("break-before", columns),
-        "-webkit-column-break-after" => ("break-after", columns),
-        "page-break-before" => (
-            "break-before",
-            &["auto", "always", "avoid", "left", "right"],
-        ),
-        "page-break-after" => ("break-after", &["auto", "always", "avoid", "left", "right"]),
-        "-webkit-column-break-inside" | "page-break-inside" => ("break-inside", &["auto", "avoid"]),
-        _ => return LegacyBreak::No,
+/// Fragmentation 3 §3.4, <https://drafts.csswg.org/css-break-3/#page-break-properties>) and the
+/// same names with `-webkit-column-break-`. They are other names of `break-before`,
+/// `break-after` and `break-inside` with fewer values: `always` is the break of the name's own
+/// fragments (`page` or `column`), and a value that the legacy name does not have is invalid
+/// (measured in Chromium 148).
+pub(crate) fn legacy_break(name: &str, value: &[ComponentValue]) -> LegacyBreak {
+    let Some((longhand, words, always)) = legacy_name(name) else {
+        return LegacyBreak::No;
     };
     if crate::properties::CssWideKeyword::from_value(value).is_some()
         || crate::properties::has_references(value)
@@ -606,39 +613,33 @@ pub(crate) fn legacy_page_break(name: &str, value: &[ComponentValue]) -> LegacyB
     let Some(word) = words.iter().find(|w| word.eq_ignore_ascii_case(w)) else {
         return LegacyBreak::Invalid;
     };
-    let word = match *word {
-        "always" if name.starts_with("-webkit-column") => "column",
-        "always" => "page",
-        word => word,
-    };
+    let word = if *word == "always" { always } else { word };
     LegacyBreak::Longhand(longhand, vec![ComponentValue::Ident((*word).into())])
 }
 
 /// The value that `getPropertyValue` of the legacy name `name` gives when the value of the
 /// longhand is `text`: `always` for `page`, the same for the other values that the legacy name
 /// has, else empty. `computed` is true for a computed style, which also writes `avoid` for
-/// `break-inside: avoid-page` (measured in Chromium 148). The `-webkit-column-break-*` names give
-/// `always` for `column` and the other values as they are (Chrome 159). `None` if `name` is not a
-/// legacy name.
-pub(crate) fn legacy_page_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
-    if matches!(
-        name,
-        "-webkit-column-break-before" | "-webkit-column-break-after"
-    ) {
-        return Some(if text == "column" { "always" } else { text }.to_owned());
-    }
-    if !matches!(
-        name,
-        "page-break-before" | "page-break-after" | "page-break-inside"
-    ) {
-        return None;
-    }
+/// `break-inside: avoid-page` (for the column names, `avoid-column`). A declared style gives no
+/// value for the column names (all measured in Chromium 148). `None` if `name` is not a legacy
+/// name.
+pub(crate) fn legacy_break_text(name: &str, text: &str, computed: bool) -> Option<String> {
+    let (longhand, ..) = legacy_name(name)?;
+    let columns = name.starts_with("-webkit-");
     if crate::properties::CssWideKeyword::from_value(&swb_css::parse_component_values(text))
         .is_some()
     {
         return Some(text.to_owned());
     }
-    let legacy = if name == "page-break-inside" {
+    let legacy = if columns {
+        match text {
+            _ if !computed => None,
+            "auto" | "avoid" => Some(text),
+            "avoid-column" => Some("avoid"),
+            "column" => Some("always"),
+            _ => None,
+        }
+    } else if longhand == "break-inside" {
         match text {
             "auto" | "avoid" => Some(text),
             "avoid-page" if computed => Some("avoid"),

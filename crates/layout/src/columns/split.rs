@@ -14,33 +14,47 @@ use super::flow::{Fragmentation, HeightRule, Slice, SlicePiece};
 use super::{FlowInfo, Point, SPLIT_COST, charge};
 
 /// A part of a strip.
+#[derive(Debug)]
 pub(super) enum Part {
-    /// Content for a row of columns, in a box without edges.
-    Columns(BoxFragment),
+    /// Content for a row of columns, in a box without edges, with its facts.
+    /// The facts are by address, so the box does not move.
+    Columns(Arc<BoxFragment>, FactMap),
     /// A box across all columns. Its position is relative to the container,
     /// its top is 0.
     Spanner(BoxFragment),
 }
 
 /// The parts of the strip `root`; `None` if nothing in it spans the columns.
-/// When no `steps` are left, the spanners that remain stay in the columns.
+/// Without enough `steps` for a box around spanners, they stay in the
+/// columns.
 pub(super) fn split(root: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Option<Vec<Part>> {
-    if !facts.get(root).spanner {
+    if facts.get(root).spanners == 0 {
         return None;
     }
-    let mut parts = split_box(root, facts, steps);
-    // Nothing is before a spanner at the start or after one at the end.
-    parts.retain(|p| match p {
-        Part::Columns(b) => !b.children.is_empty() || b.border_rect.height > 0.0,
-        Part::Spanner(_) => true,
+    let parts = split_box(root, facts, steps).into_iter();
+    let parts = parts.filter_map(|part| match part {
+        // Nothing is before a spanner at the start or after one at the end.
+        BoxPart::Piece(b) if b.children.is_empty() && b.border_rect.height <= 0.0 => None,
+        BoxPart::Piece(b) => {
+            let b = Arc::new(b);
+            let facts = FactMap::of(&b);
+            Some(Part::Columns(b, facts))
+        }
+        BoxPart::Spanner(b) => Some(Part::Spanner(b)),
     });
-    Some(parts)
+    Some(parts.collect())
+}
+
+/// A part of a box: a piece of it or a spanner.
+enum BoxPart {
+    Piece(BoxFragment),
+    Spanner(BoxFragment),
 }
 
 /// The parts of the box `b`, which has a spanner in it: at least one part of
 /// `b` before and one after each spanner. The recursion depth is bounded by
 /// the depth of the box tree.
-fn split_box(b: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Vec<Part> {
+fn split_box(b: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Vec<BoxPart> {
     let mut parts = Vec::new();
     let mut builder = PartBuilder {
         b,
@@ -52,8 +66,8 @@ fn split_box(b: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Vec<Part>
         let spanning = match child {
             Fragment::Box(c)
                 if ChildKind::of(b, c) == ChildKind::Flow
-                    && facts.get(c).spanner
-                    && charge(steps, SPLIT_COST) =>
+                    && facts.get(c).spanners > 0
+                    && charge(steps, SPLIT_COST * facts.get(c).spanners) =>
             {
                 c
             }
@@ -66,11 +80,11 @@ fn split_box(b: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Vec<Part>
         };
         let top = strip_top(b, spanning);
         if let Some(left) = spanning.flow().and_then(|f| f.spanner) {
-            parts.push(Part::Columns(builder.end(top, false)));
+            parts.push(BoxPart::Piece(builder.end(top, false)));
             let mut spanner = spanning.clone();
             spanner.border_rect.y -= top;
             spanner.border_rect.x = left;
-            parts.push(Part::Spanner(spanner));
+            parts.push(BoxPart::Spanner(spanner));
             continue;
         }
         let mut below = top;
@@ -79,21 +93,20 @@ fn split_box(b: &BoxFragment, facts: &FactMap, steps: &Cell<usize>) -> Vec<Part>
         let last = inner.len().saturating_sub(1);
         for (i, part) in inner.into_iter().enumerate() {
             match part {
-                Part::Columns(mut piece) => {
+                BoxPart::Piece(mut piece) => {
                     let height = piece.border_rect.height;
                     piece.border_rect.y = below - builder.top + relative;
                     below += height;
                     builder.children.push(Fragment::Box(piece));
                     if i != last {
-                        let _ = charge(steps, SPLIT_COST);
-                        parts.push(Part::Columns(builder.end(below, false)));
+                        parts.push(BoxPart::Piece(builder.end(below, false)));
                     }
                 }
-                Part::Spanner(spanner) => parts.push(Part::Spanner(spanner)),
+                BoxPart::Spanner(spanner) => parts.push(BoxPart::Spanner(spanner)),
             }
         }
     }
-    parts.push(Part::Columns(builder.end(b.border_rect.height, true)));
+    parts.push(BoxPart::Piece(builder.end(b.border_rect.height, true)));
     parts
 }
 
@@ -134,6 +147,7 @@ impl PartBuilder<'_> {
                     offset: 0.0,
                     height: part.border_rect.height,
                 }]),
+                around: None,
                 before: self.top,
                 after: (b.border_rect.height - bottom).max(0.0),
                 border: (b.border.top, b.border.bottom),

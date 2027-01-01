@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from swbtools import automation, paths, pw_private, swb
+from swbtools import automation, leftovers, paths, pw_private, swb
 from swbtools.gui_latency import exit_on_sigterm, monotonic, start_xvfb, stop
 from swbtools.procfs import process_cpu_s, status_value, thread_cpu
 from swbtools.xinput import XDisplay, XError
@@ -678,6 +678,8 @@ def private_daemon(
     """The private PipeWire daemon (a cycle of `quantum` frames) with its isolation
     proof, and the links; stopped by its PID at the end. Raises
     `pw_private.IsolationError` when the proof fails (nothing then runs)."""
+    # Also ends the daemon, swb and the X server when the tool is killed.
+    leftovers.guard()
     report = pw_private.start(directory, quantum)
     watcher = LinkWatcher(directory)
     watcher.start()
@@ -848,6 +850,7 @@ def start_swb(
         warn_uncapped()
     command = build_command(options.binary, args, unset, set_env, systemd)
     log.info("running %s", " ".join(command))
+    leftovers.guard()
     return subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=os.environ
     )

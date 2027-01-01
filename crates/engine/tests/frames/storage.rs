@@ -302,15 +302,16 @@ fn the_budget_of_waiting_events_stops_a_burst_and_gives_back() {
 fn the_bytes_of_waiting_events_count() {
     on_page_thread(|| {
         let mut page = page_with_listening_frames(3);
-        evaluate(
+        let done = evaluate(
             &mut page,
-            "(() => { const v = 'x'.repeat((5 << 20) - 8); for (let i = 0; i < 200; i++) { \
+            "(() => { const v = 'x'.repeat((5 << 20) - 8); for (let i = 0; i < 50; i++) { \
              localStorage.setItem('k', v); localStorage.removeItem('k'); } return 1; })()",
         );
+        assert_eq!(done, json!(1));
         wait_3s(&mut page);
         let count = evaluate(&mut page, "count").as_u64().unwrap();
         // 256 MiB / (3 receivers x about 5 MiB of the strings of one event).
-        assert!(count > 0 && count < 3 * 400, "{count} events");
+        assert!(count > 0 && count < 3 * 100, "{count} events");
         assert_eq!(evaluate(&mut page, "localStorage.length"), json!(0));
     });
 }

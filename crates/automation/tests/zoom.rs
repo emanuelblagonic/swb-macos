@@ -618,8 +618,10 @@ fn srcset_candidates_follow_the_zoom() {
         let press = |page: &mut Page, key: &str, times: usize| {
             let steps = vec![json!({ "xkey": key }); times];
             run_steps_recording(page, &steps).unwrap();
-            // The new source is selected at the next style computation.
+            // The new source is selected at the next style computation; the
+            // server has logged its request when the page is idle.
             answer(page, "document.body.offsetWidth");
+            assert!(page.wait_until_idle(Duration::from_millis(30), Duration::from_secs(30)));
         };
         // The network threads note the requests: a new one can come a moment
         // after the style computation.

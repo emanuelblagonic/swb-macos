@@ -1,0 +1,44 @@
+# The load-sensitive tests: Rust tests that failed under load and passed
+# alone. The test runner (`tools/swbtools/test_run.py`, ADR 0078) counts a
+# failure of one of them as passed when the test then passes alone. A failure
+# of any other test is real until someone explains it.
+#
+# Fields of an entry:
+#   program  crate without `swb-`, `/`, test file (`engine/zoom`; unit tests:
+#            `net/swb_net`)
+#   name     the test, with its modules
+#   note     what fails, and why if known
+#   seen     where it failed falsely, the newest last ("parallel run": the
+#            first runs with 6 programs at a time, 2026-12-30)
+#   alone    true: runs after all others, one at a time
+#
+# Before you add a test, read the message of its failure: a time limit under
+# load belongs here, a wrong value does not until its cause is known. A test
+# that fails falsely a second time is repaired in the same milestone. Remove
+# an entry when the test is repaired; a failure is then real again.
+
+# --- swb-engine ---
+
+[[test]]
+program = "engine/frame_outdated"
+name = "images_and_lazy_images_arrive_later"
+note = "A run of 50 ms of real time after a lazy image."
+seen = ["M16"]
+
+[[test]]
+program = "engine/restyle_oracle"
+name = "targeted_restyles_equal_full_restyles_on_js_fixtures"
+note = "The GitHub fixture once, then 52 runs without: real-time timers."
+seen = ["M11 feature 5"]
+
+[[test]]
+program = "engine/media_playback_api"
+name = "more_promises_than_the_bound_reject_the_rest_at_once"
+note = "The time limit of the probe helper: 70,000 promises did not settle in time (media build)."
+seen = ["parallel run"]
+
+[[test]]
+program = "engine/workers"
+name = "the_probe_cases_match_chromium"
+note = "`terminate.ticks`: the case waits 100 ms for the first ticks of a worker, whose thread starts late under load."
+seen = ["parallel run"]

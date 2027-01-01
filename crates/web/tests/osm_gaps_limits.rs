@@ -9,9 +9,9 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use common::{answer, load, on_big_stack};
+use common::{answer, cpu_time, load, on_big_stack};
 use serde_json::json;
 
 #[test]
@@ -46,14 +46,14 @@ fn huge_image_data_fails_without_allocating() {
         );
         // A loop of failing allocations does not grow the heap, and a
         // small image still works afterwards.
-        let started = Instant::now();
+        let started = cpu_time();
         let after = answer(
             &mut rt,
             "(() => { for (let i = 0; i < 500; i++) { try { new ImageData(16384, 16384); } catch (e) {} } \
              const small = new ImageData(256, 256); return [small.data.length, small.width]; })()",
         );
         assert_eq!(after, json!([262_144, 256]));
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(cpu_time().saturating_sub(started) < Duration::from_secs(10));
         rt.collect();
         assert!(rt.heap_size() < (64 << 20), "{} bytes", rt.heap_size());
     });
@@ -137,7 +137,7 @@ fn image_data_ignores_a_redefined_length() {
 fn thousands_of_workers_with_large_messages_stay_bounded() {
     on_big_stack(|| {
         let mut rt = load("<!DOCTYPE html><p>x", false);
-        let started = Instant::now();
+        let started = cpu_time();
         let made = answer(
             &mut rt,
             "(() => { const big = {a: Array.from({length: 300}, (_, i) => ({i, s: 'x'.repeat(40)}))}; \
@@ -148,7 +148,7 @@ fn thousands_of_workers_with_large_messages_stay_bounded() {
              return keep.length; })()",
         );
         assert_eq!(made, json!(100));
-        assert!(started.elapsed() < Duration::from_secs(30));
+        assert!(cpu_time().saturating_sub(started) < Duration::from_secs(30));
         // The messages are dropped when they are made: nothing grows.
         rt.collect();
         assert!(rt.heap_size() < (64 << 20), "{} bytes", rt.heap_size());
@@ -217,7 +217,7 @@ fn get_context_is_null_and_webgl_fires_the_creation_error() {
 fn an_element_with_many_attributes_reads_as_nodes() {
     on_big_stack(|| {
         let mut rt = load("<!DOCTYPE html><p>x", false);
-        let started = Instant::now();
+        let started = cpu_time();
         let out = answer(
             &mut rt,
             "(() => { const el = document.createElement('div'); \
@@ -227,7 +227,7 @@ fn an_element_with_many_attributes_reads_as_nodes() {
              return [all.length, sum]; })()",
         );
         assert_eq!(out, json!([20000, 20000]));
-        assert!(started.elapsed() < Duration::from_secs(20));
+        assert!(cpu_time().saturating_sub(started) < Duration::from_secs(20));
     });
 }
 

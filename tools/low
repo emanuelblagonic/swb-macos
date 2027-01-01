@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs a command at the lowest priority: `tools/low cargo build`. The
+# command goes into the slice of this tree (tools/slice.sh, ADR 0078), with
+# idle disk priority. In the slice already, or without a systemd user
+# manager (CI), it runs the command directly.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=tools/slice.sh
+source "$root/tools/slice.sh"
+if swb_in_slice || ! swb_have_systemd; then
+    exec "$@"
+fi
+swb_set_slice "$root"
+exec systemd-run --user --scope --quiet --collect --slice="$swb_slice" -- ionice -c 3 "$@"

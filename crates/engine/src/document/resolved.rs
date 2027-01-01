@@ -388,14 +388,11 @@ fn visit(
         b.border_rect.width,
         b.border_rect.height,
     );
-    let edges = |e: &swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
     let style = &b.style;
     // A box in several columns has the used values of the whole box
-    // (measured in Chrome 159).
+    // (Chromium 148).
     let slice = b.slice();
-    let (border, padding) = slice.map_or((b.border, b.padding), |s| {
-        s.whole_edges(&b.border, &b.padding)
-    });
+    let (border, padding) = b.whole_edges();
     let whole = slice.map_or(rect, |s| s.whole(rect));
     if let Some(node) = b.node {
         index
@@ -407,8 +404,8 @@ fn visit(
     }
     stack.push(Frame {
         rect: whole,
-        padding: edges(&padding),
-        border: edges(&border),
+        padding: padding.sides(),
+        border: border.sides(),
         is_inline: b.is_inline,
         display: style.display,
         row: style.flex_direction.is_row(),

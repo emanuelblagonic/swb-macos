@@ -199,7 +199,10 @@ fn after_and_count_choose_the_late_requests() {
         let html = fetching(&["/a/0", "/a/1", "/a/2", "/a/3"]);
         let mut page = open(&html, 10, &["after=1,count=2,delay=1000,match=/a/"], false);
         run(&mut page, 3000);
-        let entries = log(&mut page);
+        // The network has two threads, so two answers of one delay come in
+        // any order.
+        let mut entries = log(&mut page);
+        entries.sort();
         let late: Vec<&str> = entries
             .iter()
             .filter(|(_, time)| *time >= 900)
@@ -394,6 +397,25 @@ fn a_late_subresource_of_a_frame_delays_the_load_event_in_page_time() {
     });
 }
 
+/// Frames and idle periods do not run in `wait_until_loaded`: one that is due must not hold the
+/// clock at its time while a late completion waits (the wait ended at its limit).
+#[test]
+fn due_frames_and_idle_periods_do_not_hold_the_clock_of_the_load() {
+    for wait in [
+        "requestAnimationFrame(() => {})",
+        "requestIdleCallback(() => {})",
+    ] {
+        on_page_thread(move || {
+            let html = logging_load("<img src='/i.png'>") + &format!("<script>{wait}</script>");
+            let mut page = open(&html, 10, &["delay=2000,match=/i\\.png"], false);
+            assert!(page.wait_until_loaded(Duration::from_secs(10)), "{wait}");
+            let entries = log(&mut page);
+            assert_eq!(entries.len(), 1, "{wait}: {entries:?}");
+            assert!((2000..2100).contains(&entries[0].1), "{wait}: {entries:?}");
+        });
+    }
+}
+
 // ----- A cancelled request is not waited for (review finding 2) -----
 //
 // Fetch standard "abort the fetch" and HTML "navigate"/"stop document
@@ -414,9 +436,13 @@ fn request_then(then: &str) -> String {
     )
 }
 
-/// Runs the page to idle and returns the page time and the log.
+/// Runs the page past the cancel at 100 ms, then to idle, and returns the
+/// page time and the log. Without the first run the result depends on the
+/// network threads: a request in flight does not make the page busy, so the
+/// page can be idle before the answer comes, at 0 ms and without the cancel.
 fn idle_time(page: &mut Page) -> (f64, Vec<(String, u64)>) {
     let started = Instant::now();
+    run(page, 200);
     assert!(page.wait_until_idle(Duration::from_millis(30), Duration::from_secs(10)));
     assert!(
         started.elapsed() < Duration::from_secs(4),

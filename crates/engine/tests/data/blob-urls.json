@@ -282,7 +282,7 @@
       "results": [
         {
           "kind": "js",
-          "label": "(async () => { const u = mk(new TextEncoder().encode('#t { background: url(' + D + 'bg.png) } @font-face { font-family: BF; src: url(' + D + 'f.woff) } #t { font-family: BF }'), 'text/css'); const r = await css(u); document.body.offsetHeight; await W(300); return [r, await LOG(/\\.(png|woff)$/)]; })()",
+          "label": "(async () => { const u = mk(new TextEncoder().encode('#t { background: url(' + D + 'bg.png) } @font-face { font-family: BF; src: url(' + D + 'f.woff) } #t { font-family: BF }'), 'text/css'); const r = await css(u); document.body.offsetHeight; let l = []; for (let i = 0; i < 25 && l.length < 2; i++) l = await LOG(/\\.(png|woff)$/); return [r, l]; })()",
           "value": [
             "load",
             [

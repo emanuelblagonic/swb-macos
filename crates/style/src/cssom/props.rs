@@ -126,7 +126,7 @@ pub(crate) enum Kind {
     BorderSide,
     /// Components in any order, each to the first longhand that takes it
     /// (`outline`, `list-style`, `text-decoration`, `flex-flow`,
-    /// `columns`).
+    /// `columns`, `column-rule`).
     AnyOrder,
     /// `flex`.
     Flex,
@@ -307,7 +307,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-background-clip", "background-clip"),
     ("-webkit-perspective", "perspective"),
     ("-webkit-print-color-adjust", "print-color-adjust"),
-    // Not redundant after `legacy_page_break` (which translates the declarations): these rows
+    // Not redundant after `legacy_break` (which translates the declarations): these rows
     // give the names to `attribute_names` (`style.pageBreakBefore`), `names` (`item`, `in`)
     // and `CSS.supports`.
     ("page-break-before", "break-before"),

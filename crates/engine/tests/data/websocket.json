@@ -357,7 +357,7 @@
       "results": [
         {
           "kind": "js",
-          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  const out = {before: ws.bufferedAmount};\n  await until(() => ws.readyState === 1);\n  out.open = ws.bufferedAmount;\n  ws.send('abc'); out.afterText = ws.bufferedAmount;\n  ws.send('é'); out.afterUtf8 = ws.bufferedAmount;\n  ws.send(new ArrayBuffer(10)); out.afterBinary = ws.bufferedAmount;\n  ws.send(new Blob(['xyz'])); out.afterBlob = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.drained = ws.bufferedAmount;\n  const big = 'x'.repeat(1 << 20); ws.send(big); out.afterBig = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.bigDrained = ws.bufferedAmount;\n  ws.close(1000); out.closing = [ws.readyState, ws.bufferedAmount];\n  ws.send('late'); out.afterLate = ws.bufferedAmount;\n  ws.send('é'); out.afterLate2 = ws.bufferedAmount;\n  await until(() => ws.readyState === 3); out.closed = ws.bufferedAmount;\n  ws.send('after close'); out.afterClosed = ws.bufferedAmount;\n  out.log = log.filter(l => !l.startsWith('message:\"xxxxxxxx'));\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  const out = {before: ws.bufferedAmount};\n  await until(() => ws.readyState === 1);\n  out.open = ws.bufferedAmount;\n  ws.send('abc'); out.afterText = ws.bufferedAmount;\n  ws.send('é'); out.afterUtf8 = ws.bufferedAmount;\n  ws.send(new ArrayBuffer(10)); out.afterBinary = ws.bufferedAmount;\n  ws.send(new Blob(['xyz'])); out.afterBlob = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.drained = ws.bufferedAmount;\n  const big = 'x'.repeat(1 << 20); ws.send(big); out.afterBig = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.bigDrained = ws.bufferedAmount;\n  await until(() => log.length >= 6, 30000);\n  ws.close(1000); out.closing = [ws.readyState, ws.bufferedAmount];\n  ws.send('late'); out.afterLate = ws.bufferedAmount;\n  ws.send('é'); out.afterLate2 = ws.bufferedAmount;\n  await until(() => ws.readyState === 3); out.closed = ws.bufferedAmount;\n  ws.send('after close'); out.afterClosed = ws.bufferedAmount;\n  out.log = log.filter(l => !l.startsWith('message:\"xxxxxxxx'));\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()",
           "value": {
             "before": 0,
             "open": 0,
@@ -1090,7 +1090,7 @@
       "results": [
         {
           "kind": "js",
-          "label": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 1500);\n    await sleep(30);\n    const s = await SL(name);\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()",
+          "label": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 10000);\n    let s; for (let i = 0; i < 100 && !(s && s.end); i++) { await sleep(30); s = await SL(name); }\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()",
           "value": {
             "utf8": [
               [
@@ -1705,7 +1705,7 @@
       "results": [
         {
           "kind": "js",
-          "label": "(async () => {\n  const ws = new WebSocket(OWS + 'echo'); const log = track(ws);\n  const url = N(ws.url);\n  await until(() => ws.readyState === 1); ws.send('x');\n  await until(() => log.length >= 2);\n  ws.close();\n  const e = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => [e.server, N(e.origin)]);\n  return {url, log, e};\n})()",
+          "label": "(async () => {\n  const ws = new WebSocket(OWS + 'echo'); const log = track(ws);\n  const url = N(ws.url);\n  await until(() => ws.readyState === 1); ws.send('x');\n  await until(() => log.length >= 2);\n  ws.close();\n  await until(() => log.length >= 3);\n  const e = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => [e.server, N(e.origin)]);\n  return {url, log, e};\n})()",
           "value": {
             "url": "ws://OTHER/case-N/echo",
             "log": [
