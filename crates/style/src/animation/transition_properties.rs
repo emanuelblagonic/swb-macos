@@ -318,12 +318,7 @@ fn is_reserved(ident: &str) -> bool {
 
 /// Names of Chromium's animatable properties that swb does not parse as
 /// properties, for the lower-casing of `transition-property`.
-const OTHER_PROPERTIES: &[&str] = &[
-    "offset",
-    "caret-color",
-    "text-decoration-thickness",
-    "border-image",
-];
+const OTHER_PROPERTIES: &[&str] = &["offset", "caret-color", "border-image"];
 
 /// A property name in the canonical case: lower case for a name that is a
 /// property, else as written (custom properties keep their case).

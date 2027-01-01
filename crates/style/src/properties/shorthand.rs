@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use swb_css::{ParseError, Parser};
 
+use super::decoration::parse_thickness;
 use super::effects;
 use super::ids::{LonghandId, LonghandValue};
 use super::inert::{scroll_margin, scroll_padding};
@@ -149,7 +150,7 @@ shorthands! {
     FontVariant "font-variant" [FontVariantLigatures, FontVariantCaps, FontVariantNumeric];
     Marker "marker" [MarkerStart, MarkerMid, MarkerEnd];
     ListStyle "list-style" [ListStyleType, ListStylePosition, ListStyleImage];
-    TextDecoration "text-decoration" [TextDecorationLine, TextDecorationStyle, TextDecorationColor];
+    TextDecoration "text-decoration" [TextDecorationLine, TextDecorationThickness, TextDecorationStyle, TextDecorationColor];
     TextWrap "text-wrap" [TextWrapMode, TextWrapStyle];
     WhiteSpace "white-space" [WhiteSpaceCollapse, TextWrapMode];
     WebkitTextStroke "-webkit-text-stroke" [TextStrokeWidth, TextStrokeColor];
@@ -1329,13 +1330,12 @@ fn parse_list_style(
     Ok(())
 }
 
-/// `text-decoration`: `<line> || <style> || <color> || <thickness>`. The
-/// thickness is accepted and ignored.
+/// `text-decoration`: `<line> || <thickness> || <style> || <color>`.
 fn parse_text_decoration(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
     let mut line = None;
     let mut style = None;
     let mut color = None;
-    let mut thickness = false;
+    let mut thickness = None;
     while !p.is_exhausted() {
         if line.is_none()
             && let Ok(l) = parse_text_decoration_line(p)
@@ -1349,20 +1349,22 @@ fn parse_text_decoration(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> Pa
             && let Ok(c) = parse_color(p)
         {
             color = Some(c);
-        } else if !thickness
-            && (p.expect_one_of(&[("auto", ()), ("from-font", ())]).is_ok()
-                || parse_length_percentage(p, LengthOptions::LENGTH_PERCENTAGE).is_ok())
+        } else if thickness.is_none()
+            && let Ok(t) = parse_thickness(p)
         {
-            thickness = true;
+            thickness = Some(t);
         } else {
             return Err(ParseError::Unexpected);
         }
     }
-    if line.is_none() && style.is_none() && color.is_none() && !thickness {
+    if line.is_none() && style.is_none() && color.is_none() && thickness.is_none() {
         return Err(ParseError::EndOfInput);
     }
     out.push(LonghandValue::TextDecorationLine(
         line.unwrap_or(TextDecorationLine::empty()),
+    ));
+    out.push(LonghandValue::TextDecorationThickness(
+        thickness.unwrap_or_default(),
     ));
     out.push(LonghandValue::TextDecorationStyle(
         style.unwrap_or(TextDecorationStyle::Solid),

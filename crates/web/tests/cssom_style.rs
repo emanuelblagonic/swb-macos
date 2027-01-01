@@ -37,12 +37,6 @@ const SWB_VALUES: &[Departure] = &[
         r#""object [object CSS] escape,supports 1 1 supports undefined {\"value\":{},\"writable\":true,\"enumerable\":false,\"configurable\":true} {\"writable\":true,\"enumerable\":true,\"configurable\":true} true""#,
         "swb's `CSS` has only `supports` and `escape` (Chromium also `highlights`, `paintWorklet`, the unit functions)",
     ),
-    (
-        "review-7a1",
-        4,
-        r#"["", "text-decoration: line-through 2px;"]"#,
-        "swb has no `text-decoration-thickness`, so a `text-decoration` with a thickness is kept as written",
-    ),
 ];
 
 /// Runs every probe case with and without the GC stress mode.

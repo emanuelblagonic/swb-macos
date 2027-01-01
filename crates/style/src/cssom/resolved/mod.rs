@@ -303,7 +303,7 @@ pub fn custom_property_names(style: &ComputedStyle) -> Vec<String> {
 // ----- Number forms -----
 
 /// A number as Chromium writes it (six significant digits).
-fn number(value: f32) -> String {
+pub(crate) fn number(value: f32) -> String {
     super::value::format_number(f64::from(value))
 }
 

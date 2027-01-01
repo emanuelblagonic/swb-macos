@@ -303,6 +303,10 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   `SVGTextContentElement` has its methods. Turned and stroked masks above 1,024 pixels have half the precision, also those of `-webkit-text-stroke` in HTML.
 - SVG images with text show it (ADR 0217). Those images, and images with a background on the root element or with `@media` and `var()` in their styles, are drawn by swb and not by `resvg`.
 - `letter-spacing` turns common ligatures off (`fi`), in HTML too, as in Chrome.
+- The lines of `text-decoration` (ADR 0218) have the place and the thickness of Chrome's in device pixels and stop around letters: each underline moves by up to two pixels. `text-decoration-style`,
+  `-thickness` and `-skip-ink`, `text-underline-offset` and `text-underline-position` act and are reported, lines have shadows, and a block in an underlined inline element is underlined.
+- `text-align: justify` and `text-align-last: justify` fill lines, and `text-justify` is a property (ADR 0219). Preserved tabs end at tab stops, `tab-size` acts and takes lengths; before, each tab was a box of 12 px.
+  `text-wrap: balance` and `pretty` act below and beside floats too, and one word alone on the last line costs as much as in Chrome, so headings break in other places (ADR 0221). White space that fits at the end of a right-aligned or centered line with a forced end counts in its width.
 - After a script removes an open modal dialog, the page takes clicks again. `user-select: text` reaches the descendants. The close of a dialog clears the focus if nothing
   had it before.
 - `@scope` rules act (ADR 0201); before, they were dropped with what is in them. In `@media`, `@layer`, `@supports` and

@@ -3377,6 +3377,12 @@ pub(super) const ROWS: &[(&str, &str, &str, Option<&str>)] = &[
     ),
     (
         r"text-decoration",
+        r"auto",
+        r"none",
+        Some(r"text-decoration: none;"),
+    ),
+    (
+        r"text-decoration",
         r"red",
         r"red",
         Some(r"text-decoration: red;"),

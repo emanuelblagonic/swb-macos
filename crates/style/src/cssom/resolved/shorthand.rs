@@ -6,6 +6,7 @@
 
 use super::longhand::{self, area_rows, grid_line, lp, track_list, track_size};
 use super::{Resolver, number, px};
+use crate::DecorationThickness;
 use crate::values::{
     Color, FontStyle, FontVariantCaps, GridLine, LineHeight, PositionComponent, TextDecorationStyle,
 };
@@ -459,6 +460,9 @@ fn text_decoration(r: &Resolver<'_>) -> String {
     let line = longhand::value("text-decoration-line", r);
     if line != "none" {
         parts.push(line);
+    }
+    if s.rare().text_decoration_thickness != DecorationThickness::Auto {
+        parts.push(longhand::value("text-decoration-thickness", r));
     }
     if s.text_decoration_style != TextDecorationStyle::Solid {
         parts.push(s.text_decoration_style.as_str().to_owned());

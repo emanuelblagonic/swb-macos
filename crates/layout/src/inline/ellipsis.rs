@@ -15,6 +15,7 @@ use std::sync::Arc;
 use super::{BoxFragment, Fragment, LineBuilder, LineState, PositionedGlyph, TextFragment};
 use crate::LayoutContext;
 use crate::fonts;
+use crate::fragment::DecorationBase;
 use crate::geom::Rect;
 
 /// The text of the ellipsis.
@@ -91,6 +92,10 @@ fn shape_ellipsis(ctx: &mut LayoutContext<'_>, host: &TextFragment) -> Option<Te
         carets: Arc::from([]),
         line_top: host.line_top + host.rect.y - top,
         line_height: host.line_height,
+        root: host.root.map(|root| DecorationBase {
+            baseline: root.baseline + host.rect.y - top,
+            ..root
+        }),
         symbol: None,
         ellipsized: false,
     })

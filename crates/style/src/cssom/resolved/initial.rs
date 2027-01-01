@@ -87,7 +87,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("text-emphasis-color", "currentcolor"),
     ("text-emphasis-position", "over"),
     ("text-emphasis-style", "none"),
-    ("text-justify", "auto"),
     ("text-orientation", "mixed"),
     ("text-spacing-trim", "normal"),
     ("writing-mode", "horizontal-tb"),

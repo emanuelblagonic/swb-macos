@@ -143,10 +143,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
         "-webkit-mask-box-image-slice: 5 fill",
         "two or more values, or a list",
     ),
-    (
-        "text-justify: var(--x, none)",
-        "a `var()` value is valid for any property: not computed",
-    ),
 ];
 
 fn open(html: &str) -> Page {
@@ -348,20 +344,17 @@ fn detection_still_says_that_the_property_is_unknown() {
             "<!DOCTYPE html><style>@supports (caret-shape: block) { #d { margin-left: 7px } }\
              @supports not (caret-shape: block) { #d { margin-right: 9px } }\
              html { caret-shape: block }</style>\
-             <div id=d style='caret-shape: block; text-justify: inter-word'>a</div>",
+             <div id=d style='caret-shape: block; ruby-align: center'>a</div>",
         );
         let got = answer(
             &mut page,
             "const c = getComputedStyle(d);
-             [c.caretShape, c.getPropertyValue('text-justify'), 'caretShape' in d.style,
+             [c.caretShape, c.getPropertyValue('ruby-align'), 'caretShape' in d.style,
               d.style.caretShape === undefined, d.style.getPropertyValue('caret-shape'),
               CSS.supports('caret-shape', 'block'), CSS.supports('(caret-shape: x)'),
               d.style.length, c.marginLeft, c.marginRight,
               getComputedStyle(document.documentElement).caretShape].join('|')",
         );
-        assert_eq!(
-            got,
-            "block|inter-word|false|true||false|false|0|0px|9px|block"
-        );
+        assert_eq!(got, "block|center|false|true||false|false|0|0px|9px|block");
     });
 }

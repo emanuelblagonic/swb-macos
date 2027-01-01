@@ -76,12 +76,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "values-longhand-numbers",
-        7,
-        r#"["4 => 4","10px => 8","0 => 0"]"#,
-        "swb's `tab-size` takes numbers only",
-    ),
-    (
-        "values-longhand-numbers",
         13,
         r#"["auto => auto","16 / 9 => 1.77778 / 1","16/9 => 1.77778 / 1","2 => 2 / 1","auto 1/1 => auto 1 / 1","1 / 1 auto => auto 1 / 1","0.5 => 0.5 / 1"]"#,
         "swb keeps the aspect ratio as one number",
@@ -128,12 +122,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "values-shorthands",
-        23,
-        r#"["underline => underline","underline red dotted => underline dotted rgb(255, 0, 0)","none => none","red => rgb(255, 0, 0)","underline overline => underline overline","line-through 2px => line-through","underline solid => underline"]"#,
-        "swb has no `text-decoration-thickness`",
-    ),
-    (
-        "values-shorthands",
         44,
         r#"["text => border-box"]"#,
         "swb has no `-webkit-mask-clip: text`",
@@ -149,18 +137,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         56,
         r#"["condensed => 75%"]"#,
         "swb parses `font-width` as an alias of `font-stretch`",
-    ),
-    (
-        "values-shorthands",
-        57,
-        r#"["2px => auto"]"#,
-        "swb does not compute `text-decoration-thickness` (its initial value)",
-    ),
-    (
-        "values-shorthands",
-        58,
-        r#"["2px => auto"]"#,
-        "swb does not compute `text-underline-offset` (its initial value)",
     ),
     (
         "grid",
@@ -219,8 +195,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 344","::before  =>   0"," ::before => rgb(0, 128, 0) normal 344",":after => rgb(0, 0, 255) none 344","::-webkit-scrollbar => rgb(0, 128, 0) normal 344",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 344",":first-line => rgb(0, 128, 0) normal 344","::backdrop => rgb(0, 128, 0) normal 344","::part(x) => rgb(0, 128, 0) normal 344","::slotted(p) => rgb(0, 128, 0) normal 344","::details-content => rgb(0, 128, 0) normal 344"]"#,
-        "a declaration lists swb's properties (344; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 345","::before  =>   0"," ::before => rgb(0, 128, 0) normal 345",":after => rgb(0, 0, 255) none 345","::-webkit-scrollbar => rgb(0, 128, 0) normal 345",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 345",":first-line => rgb(0, 128, 0) normal 345","::backdrop => rgb(0, 128, 0) normal 345","::part(x) => rgb(0, 128, 0) normal 345","::slotted(p) => rgb(0, 128, 0) normal 345","::details-content => rgb(0, 128, 0) normal 345"]"#,
+        "a declaration lists swb's properties (345; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -231,7 +207,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,338,-1]"#,
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,339,-1]"#,
         "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

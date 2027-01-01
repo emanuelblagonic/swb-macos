@@ -26,6 +26,8 @@ on macOS 26.4 with Rust 1.99.
 | Entry and exit animations | `@starting-style`; dialogs and popovers stay until their transitions end (ADR 0211) |
 | `inert` | the attribute and the property `interactivity` act (ADR 0211) |
 | Inline SVG | markers, nested `<svg>`, `switch`, geometry from CSS, `transform-box`, `paint-order` (ADR 0213); gradients, patterns and masks (ADR 0194); `filter` elements, also on boxes of HTML (ADR 0215); `image` elements (ADR 0216); text on paths, its lines, lengths and baselines, and the methods that measure it (ADR 0217) |
+| Underlines and other lines of text | place, thickness, styles and gaps around letters as in Chrome 159 (ADR 0218) |
+| Justified text and tabs | `text-align: justify` with `text-align-last` and `text-justify`; tab stops with `tab-size` (ADR 0219) |
 | Text in SVG images | the badges of a README; images with text are drawn by swb itself, with the fonts of the system (ADR 0217) |
 | Icons in web components | gradients, masks, clip paths and `<use>` find their elements in the shadow tree (ADR 0204) |
 | Web components in the HTML of the server | `<template shadowrootmode>` becomes the shadow root while the page is parsed (ADR 0205) |

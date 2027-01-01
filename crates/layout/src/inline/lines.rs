@@ -8,17 +8,19 @@ use swb_style::TextAlignLast;
 
 use crate::fragment::hold_placeholders;
 
+use super::plan::FloatsAtStart;
+
 use super::{
     Arc, BoxContent, BoxEdges, BoxFragment, ComputedStyle, Cut, Display, EPSILON, FIT_TOLERANCE,
     Fill, FloatAt, FloatSite, Flow, FlowY, Fragment, Group, GroupText, InlineBoxEdges, InlineItem,
-    LINE_RETRY_COST, Line, LineBuilder, LineEdge, LineFloat, LineMetrics, LineStart, LineState,
-    MAX_LINE_ATTEMPTS, OpenBox, Opportunity, PendingFloat, PendingMarker, Piece, Point, Purpose,
-    Rect, Reject, Run, StaticParent, StaticRule, Strut, TextAlign, TriedLine, VerticalAlign,
-    apply_relative_position, baseline_shift, break_lines, collapse_to_line_top,
+    LINE_RETRY_COST, Line, LineBounds, LineBuilder, LineEdge, LineFloat, LineMetrics, LineStart,
+    LineState, MAX_LINE_ATTEMPTS, OpenBox, Opportunity, PendingFloat, PendingMarker, Piece, Point,
+    Purpose, Rect, Reject, Run, StaticParent, StaticRule, Strut, TextAlign, TriedLine,
+    VerticalAlign, apply_relative_position, baseline_shift, break_lines, collapse_to_line_top,
     float_margin_box_end, fonts, has_inline_end_edge, has_inline_start_edge, has_quirky_end_edge,
     has_quirky_start_edge, inline_box_style, is_continued, mark_hanging, move_placeholders,
     piece_extent, placed_text, placeholder, set_line_box, shape_marker, strut_for, strut_metrics,
-    text_fragment,
+    text_fragment, trailing_after,
 };
 
 impl LineBuilder<'_, '_> {
@@ -74,22 +76,32 @@ impl LineBuilder<'_, '_> {
         }
     }
 
-    /// The width that piece `i` takes on a line.
+    /// The width that piece `i` takes on a line (0 for a tab, see [`super::Tabs`]).
     pub(super) fn piece_width(&self, i: usize) -> f32 {
         piece_extent(self.ifc, self.shaped, &self.atomics, self.width, i)
     }
 
-    /// The cuts of `group` where it may break if it does not fit, with the
-    /// width before each, up to the first one after `limit`.
-    pub(super) fn cuts(&self, group: &Group, limit: f32) -> Vec<(Cut, f32)> {
+    /// The width of `group` if it starts `at` px from the content edge of the container, and
+    /// the white space at its end that hangs; up to a width of `limit` (see
+    /// [`super::Tabs::group_extent`]).
+    fn group_extent(&self, group: &Group, at: f32, limit: f32) -> (f32, f32) {
+        self.tabs
+            .group_extent(self.shaped, group, at, limit, |i| self.piece_width(i))
+    }
+
+    /// The cuts of `group`, which starts `at` px from the content edge, where it may break if
+    /// it does not fit, with the width before each, up to the first one after `limit`.
+    pub(super) fn cuts(&self, group: &Group, at: f32, limit: f32) -> Vec<(Cut, f32)> {
         if !group.cuttable {
             return Vec::new();
         }
         GroupText {
             ifc: self.ifc,
             shaped: self.shaped,
+            tabs: &self.tabs,
             pieces: group.pieces.clone(),
             head: group.head,
+            at,
         }
         .cuts(Purpose::Layout, limit, |i| self.piece_width(i))
     }
@@ -169,20 +181,35 @@ impl LineBuilder<'_, '_> {
     ) {
         let mut next = 0;
         let mut first = true;
+        let earlier_floats = (self.ctx.bfc().exclusions)
+            .clearance(swb_style::Clear::Both)
+            .is_some_and(|bottom| bottom > content_y);
         while next < groups.len() {
             let line_top = content_y + self.y;
+            let waiting = if first { self.waiting_floats() } else { 0 };
+            let leading_end = self.place_leading_floats(groups, next, line_top, content_y);
+            let floats = first.then(|| FloatsAtStart {
+                earlier: earlier_floats,
+                leading: waiting.saturating_sub(self.waiting_floats()),
+            });
             let start = LineStart {
                 group: next,
-                leading_end: self.place_leading_floats(groups, next, line_top, content_y),
+                leading_end,
                 indent: if first { indent } else { 0.0 },
                 content_y,
             };
+            self.plan_breaks(groups, next, start.indent, line_top, floats);
             let Some(line) = self.fit_line(groups, &start, line_top, markers) else {
                 return;
             };
             next = self.commit_line(groups, line, content_y, markers);
             first = false;
         }
+    }
+
+    /// The number of floats that are not placed yet.
+    pub(super) fn waiting_floats(&self) -> usize {
+        self.floats.iter().flatten().count()
     }
 
     /// Finds the first layout opportunity at or below `line_top` where the
@@ -365,8 +392,11 @@ impl LineBuilder<'_, '_> {
             return Err(self.reject(groups, &line, fill, Reject::TooWide { need }));
         }
         let line_markers: &[PendingMarker<'_>] = if empty { &[] } else { markers };
-        let open = self.open.clone();
-        let (state, open) = self.build_line(groups, &line, start.indent, line_markers, &open);
+        let before_line = self.open.clone();
+        self.line_left = fill.left - self.flow_x;
+        self.moved.clone_from(&fill.moved);
+        let (state, open) =
+            self.build_line(groups, &line, start.indent, line_markers, &before_line);
         // The line's own floats do not count (they are beside it).
         let (cx0, cx1) = (self.flow_x, self.flow_x + self.width);
         let before = fill.checkpoint.as_ref();
@@ -378,6 +408,19 @@ impl LineBuilder<'_, '_> {
         {
             return Err(self.reject(groups, &line, fill, Reject::TooTall(at)));
         }
+        // A justified line is built again, with the space that it has left.
+        let used = (state.x, state.trailing_space);
+        let stretch = self.stretch(groups, &line, used, fill.right - fill.left);
+        let (state, open) = match stretch {
+            Some(stretch) if !empty => {
+                self.stretch = Some(stretch);
+                let built =
+                    self.build_line(groups, &line, start.indent, line_markers, &before_line);
+                self.stretch = None;
+                built
+            }
+            _ => (state, open),
+        };
         Ok(TriedLine {
             state,
             open,
@@ -401,8 +444,10 @@ impl LineBuilder<'_, '_> {
             .filter(|g| g.pieces.clone().any(|i| self.piece_has_content(i)))
             .map_or(0.0, |g| {
                 // A group that can be cut needs room for its first part.
-                let first = self.cuts(g, 0.0).first().map(|&(_, before)| before);
-                start.indent + first.unwrap_or(g.width - g.trailing_space)
+                let at = start.indent;
+                let first = self.cuts(g, at, 0.0).first().map(|&(_, before)| before);
+                let (width, trailing) = self.group_extent(g, at, f32::INFINITY);
+                start.indent + first.unwrap_or(width - trailing)
             })
     }
 
@@ -442,6 +487,7 @@ impl LineBuilder<'_, '_> {
             overflow: false,
             tail: None,
             placed: Vec::new(),
+            moved: Vec::new(),
             queued: Vec::new(),
             checkpoint: None,
             group_checkpoint: None,
@@ -452,8 +498,10 @@ impl LineBuilder<'_, '_> {
         let mut content_before = false;
         let mut trailing = 0.0;
         for (index, group) in groups.iter().enumerate().skip(start.group) {
-            let width = used + group.width - group.trailing_space;
-            if fill.end > start.group && width > fill.right - fill.left + FIT_TOLERANCE {
+            let available = fill.right - fill.left + FIT_TOLERANCE;
+            let at = fill.left - self.flow_x + used;
+            let extent = self.group_extent(group, at, available - used);
+            if fill.end > start.group && used + extent.0 - extent.1 > available {
                 break;
             }
             // A line that `text-wrap: balance` or `pretty` planned ends
@@ -468,7 +516,7 @@ impl LineBuilder<'_, '_> {
                     trailing_space: 0.0,
                     content_before,
                 };
-                if !self.group_floats(group, site, start, o, &mut fill) {
+                if !self.group_floats(group, extent, site, start, o, &mut fill) {
                     break;
                 }
             }
@@ -476,8 +524,8 @@ impl LineBuilder<'_, '_> {
                 content_before =
                     content_before || group.pieces.clone().any(|i| self.piece_has_content(i));
             }
-            used += group.width;
-            trailing = group.trailing_space;
+            used += extent.0;
+            trailing = extent.1;
             fill.end = index + 1;
             if group.forced_break_after {
                 break;
@@ -492,7 +540,8 @@ impl LineBuilder<'_, '_> {
             && let Some(group) = groups.get(start.group)
         {
             let room = available - start.indent + FIT_TOLERANCE;
-            let cuts = self.cuts(group, room);
+            let at = fill.left - self.flow_x + start.indent;
+            let cuts = self.cuts(group, at, room);
             let cut = cuts.iter().rev().find(|(_, before)| *before <= room);
             if let Some(&(cut, before)) = cut.or(cuts.first()) {
                 fill.tail = Some((cut, before));
@@ -503,7 +552,7 @@ impl LineBuilder<'_, '_> {
     }
 
     /// Handles the floats in `group`, which starts at `site.position` on
-    /// the line. Returns false if a float inside the group (no break
+    /// the line; `extent` is its width, and the part of it that hangs. Returns false if a float inside the group (no break
     /// opportunity around it) leaves no room for the rest of the group:
     /// then the group's floats are undone, the line ends before the group,
     /// and the floats are placed again on the next line (Chromium rewinds
@@ -511,6 +560,7 @@ impl LineBuilder<'_, '_> {
     pub(super) fn group_floats(
         &mut self,
         group: &Group,
+        extent: (f32, f32),
         mut site: FloatSite,
         start: &LineStart,
         o: &Opportunity,
@@ -519,29 +569,39 @@ impl LineBuilder<'_, '_> {
         let used = site.position;
         let (left, right) = (fill.left, fill.right);
         let (placed, queued) = (fill.placed.len(), fill.queued.len());
+        let moved = fill.moved.len();
         let (cx0, cx1) = (self.flow_x, self.flow_x + self.width);
         for i in group.pieces.clone() {
             if let Some(item) = self.float_at(i) {
                 if i >= start.leading_end {
                     self.handle_float(item, FloatSite { piece: i, ..site }, start, o, fill);
                     let (l, r) = self.ctx.bfc().exclusions.range_at(o.top, cx0, cx1);
-                    fill.left = fill.left.max(l);
+                    if l > fill.left {
+                        fill.moved.push((i, fill.left - self.flow_x));
+                        fill.left = l;
+                    }
                     fill.right = fill.right.min(r).max(fill.left);
                 }
                 continue;
             }
-            site.position += self.piece_width(i);
-            site.trailing_space = match self.shaped.pieces.get(i) {
-                Some(Piece::Text { trailing_space, .. }) => *trailing_space,
-                _ => 0.0,
-            };
+            let tab = self.tabs.extent(i, fill.left - self.flow_x + site.position);
+            let (width, hangs) = tab.unwrap_or_else(|| {
+                let hangs = match self.shaped.pieces.get(i) {
+                    Some(Piece::Text { trailing_space, .. }) => *trailing_space,
+                    _ => 0.0,
+                };
+                (self.piece_width(i), hangs)
+            });
+            site.position += width;
+            site.trailing_space = trailing_after(site.trailing_space, width, hangs);
         }
         if let Some(checkpoint) = fill.group_checkpoint.take()
-            && used + group.width - group.trailing_space > fill.right - fill.left + FIT_TOLERANCE
+            && used + extent.0 - extent.1 > fill.right - fill.left + FIT_TOLERANCE
         {
             self.ctx.bfc().restore(checkpoint);
             (fill.left, fill.right) = (left, right);
             fill.placed.truncate(placed);
+            fill.moved.truncate(moved);
             fill.queued.truncate(queued);
             return false;
         }
@@ -646,7 +706,7 @@ impl LineBuilder<'_, '_> {
                 // Floats moved the line down.
                 self.y = top - content_y;
             }
-            let soft_wrap = self.ends_at_soft_wrap(Self::piece_range(groups, &line));
+            let soft_wrap = self.ends_at_soft_wrap(groups, &line);
             // The line that a `-webkit-line-clamp` ends at.
             let clamped = self.clamp.filter(|c| c.line == self.line_count + 1);
             if let Some(c) = clamped {
@@ -697,6 +757,7 @@ impl LineBuilder<'_, '_> {
                 forced_break_after: group.forced_break_after,
                 last_out_of_flow: group.last_out_of_flow.filter(|&p| p >= cut.piece),
                 cuttable: group.cuttable,
+                has_tab: group.has_tab,
             };
             return index;
         }
@@ -847,9 +908,14 @@ impl LineBuilder<'_, '_> {
         }
     }
 
-    /// True if the line of the pieces `range` ends at a soft wrap: not at
-    /// a forced line break and not at the end of the content.
-    pub(super) fn ends_at_soft_wrap(&self, range: std::ops::Range<usize>) -> bool {
+    /// True if `line` ends at a soft wrap: not at a forced line break and
+    /// not at the end of the content.
+    pub(super) fn ends_at_soft_wrap(&self, groups: &[Group], line: &Line) -> bool {
+        // The rest of a word that is cut is on the next line.
+        if line.tail.is_some() {
+            return true;
+        }
+        let range = Self::piece_range(groups, line);
         if range.end >= self.shaped.pieces.len() {
             return false;
         }
@@ -871,12 +937,12 @@ impl LineBuilder<'_, '_> {
         let (baseline, strut) = state.parent();
         let continued = is_continued(self.ifc, item);
         let open = self.open_box(item, &style, state.x, baseline, &strut, continued);
-        if !continued {
+        if !continued && open.edges.start() != 0.0 {
             state.x += open.edges.start();
+            state.trailing_space = 0.0;
         }
         let open = Self::start_relative_box(state, open);
         state.push_open(open, !continued && has_quirky_start_edge(&style));
-        state.trailing_space = 0.0;
     }
 
     /// Starts the aligned subtree of an inline box with `vertical-align:
@@ -929,17 +995,39 @@ impl LineBuilder<'_, '_> {
             state.include_parent_strut(false);
             state.has_content = true;
         }
+        let stretched = self.stretch.as_ref();
+        let mut changed = stretched.and_then(|s| s.apply(piece, run, &placed.glyphs));
+        let (mut width, mut trailing) = (placed.width, placed.trailing_space);
+        // A float behind a tab does not change how wide the tab is.
+        let left = self.moved.iter().find(|(float, _)| *float > piece);
+        let left = left.map_or(self.line_left, |&(_, left)| left);
+        let at = left + state.x - state.stretched;
+        if let Some(tab) = self.tabs.extent(piece, at) {
+            (width, trailing) = tab;
+            changed = changed.or_else(|| Some((run.part(&placed.glyphs)?, 0.0)));
+            if let Some((run, _)) = &mut changed
+                && let Some(glyph) = run.glyphs.last_mut()
+            {
+                glyph.advance += width * run.scale;
+            }
+        }
+        state.trailing_space = trailing_after(state.trailing_space, width, trailing);
+        let (run, glyphs, added) = match &changed {
+            Some((run, added)) => (run, 0..run.glyphs.len(), *added),
+            None => (run, placed.glyphs, 0.0),
+        };
+        state.stretched += added;
+        let width = width + added;
         let fragment = text_fragment(
             self.ifc,
             run,
-            placed.glyphs,
+            glyphs,
             placed.text,
             &style,
             Point::new(state.x, baseline),
-            placed.width,
+            width,
         );
-        state.x += placed.width;
-        state.trailing_space = placed.trailing_space;
+        state.x += width;
         state.push_child(Fragment::Text(fragment));
     }
 
@@ -1068,10 +1156,16 @@ impl LineBuilder<'_, '_> {
         // does without the cut (Chromium 148). (The ellipsis of `-webkit-line-clamp` is
         // another matter: Chromium aligns the text without it, and puts it after the text,
         // also outside the box; swb aligns both, see ADR 0077 section 5.)
+        // The white space at the end hangs at a soft wrap, and at a forced
+        // break or the end of the content only if it does not fit (CSS
+        // Text 3 §4.1.3, as Chromium 148).
+        let hangs = state.trailing_space > 0.0 && (soft_wrap || state.x > width);
         let aligned = if overflows {
             line_width.max(uncut_width)
-        } else {
+        } else if hangs {
             line_width
+        } else {
+            state.x
         };
         let offset = left + self.align_offset(aligned, width, !soft_wrap);
         self.content_right = self.content_right.max(offset + line_width.max(uncut_width));
@@ -1085,12 +1179,13 @@ impl LineBuilder<'_, '_> {
         }
         let line_height = state.extent.bottom - state.extent.top;
         let cb = self.cb;
-        // The white space at the end hangs at a soft wrap, and at a forced
-        // break or the end of the content only if it does not fit (CSS
-        // Text 3 §4.1.3, as Chromium 148).
-        let hangs = state.trailing_space > 0.0 && (soft_wrap || state.x > width);
+        let line = LineBounds {
+            top: line_top,
+            height: line_height,
+            root: state.root.metrics.decoration_base(baseline_y),
+        };
         for fragment in &mut state.top_level {
-            set_line_box(fragment, 0.0, line_top, line_height, cb);
+            set_line_box(fragment, 0.0, &line, cb);
             if hangs {
                 mark_hanging(fragment, offset + line_width);
             }
@@ -1271,6 +1366,7 @@ impl LineBuilder<'_, '_> {
             first_baseline: None,
             last_baseline: None,
             is_inline: true,
+            decoration_base: Some(m.decoration_base(open.baseline - top)),
             scrollable_overflow: None,
             overflow_base: None,
             in_positioned_inline: false,
@@ -1309,8 +1405,8 @@ impl LineBuilder<'_, '_> {
         }
     }
 
-    /// The horizontal offset of a line for `text-align`. `justify` is not
-    /// supported and aligns to the start. `last` is true for a line that
+    /// The horizontal offset of a line for `text-align`. A justified line fills
+    /// its range (`justify.rs`) and is at the start. `last` is true for a line that
     /// ends the block or that ends at a forced break: `text-align-last`
     /// (CSS Text 3 §7.2, <https://drafts.csswg.org/css-text-3/#text-align-last-property>)
     /// aligns it, if it is not `auto`.

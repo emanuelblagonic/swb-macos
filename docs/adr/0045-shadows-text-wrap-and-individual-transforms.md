@@ -1,6 +1,6 @@
 # ADR 0045: Shadows, text wrapping styles, individual transforms and corner shapes
 
-- Status: accepted (2026-11-20)
+- Status: accepted (2026-11-20); "Balance and pretty" amended by ADR 0221
 - Date: 2026-11-20
 
 ## Context

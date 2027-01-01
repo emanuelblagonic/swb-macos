@@ -25,7 +25,8 @@ use std::sync::Arc;
 use swb_layout::{BoxFragment, Fragment, Point, Rect, ScrollState, TextFragment};
 use swb_style::{Position, Rgba, TextDecorationLine, Visibility};
 
-use super::{Builder, Decoration, DisplayItem, child_decorations, decoration_rect};
+use super::decoration::{Decoration, Lined, around_child, child_decorations, text_length};
+use super::{Builder, DisplayItem, passes_decorations};
 
 /// The most shapes of the text that one group clips by. A glyph counts 1
 /// (2 if stroked) and each decoration line rectangle counts 1. A box with
@@ -96,7 +97,7 @@ impl Builder<'_> {
             limit: MAX_SHAPES.min(MAX_SHAPES_TOTAL.saturating_sub(self.text_clip_shapes)),
             over: false,
         };
-        let decorations = child_decorations(b, &[]);
+        let decorations = child_decorations(b, rect, &[], false);
         self.collect_text(b, child_origin, scroll, &decorations, &mut found);
         self.text_clip_shapes = self.text_clip_shapes.saturating_add(found.count);
         if found.over {
@@ -125,12 +126,9 @@ impl Builder<'_> {
         decorations: &[Decoration],
         found: &mut Collected,
     ) {
-        // The decoration lines of all ancestors are white shapes: the union
-        // paints the same pixels as the lines one by one.
-        let lines = decorations
-            .iter()
-            .fold(TextDecorationLine::empty(), |all, d| all | d.lines);
-        for child in b.children.iter() {
+        // The fragments of the text that goes on.
+        let mut text_end = 0;
+        for (i, child) in b.children.iter().enumerate() {
             if found.over {
                 return;
             }
@@ -138,12 +136,23 @@ impl Builder<'_> {
                 continue;
             }
             match child {
-                Fragment::Text(t) => collect_fragment(t, origin, lines, found),
+                Fragment::Text(t) => {
+                    if i >= text_end {
+                        let rest = b.children.get(i..).unwrap_or(&[]);
+                        text_end = i + text_length(rest);
+                        let texts = b.children.get(i..text_end).unwrap_or(&[]);
+                        let text = Lined::new(texts, origin, self.scale, self.fonts);
+                        collect_lines(t, &text, decorations, found);
+                    }
+                    collect_fragment(t, origin, found);
+                }
                 Fragment::Box(cb) if !paints_in_own_layer(cb) => {
                     let rect = cb.border_rect.translate(origin);
                     let (child_origin, child_scroll) =
                         scroll.enter(cb, rect.origin(), self.offsets);
-                    let own = child_decorations(cb, decorations);
+                    let passes = passes_decorations(cb);
+                    let around = around_child(&b.children, i, decorations);
+                    let own = child_decorations(cb, rect, &around, passes);
                     self.collect_text(cb, child_origin, child_scroll, &own, found);
                 }
                 Fragment::Box(_) => {}
@@ -152,38 +161,42 @@ impl Builder<'_> {
     }
 }
 
-/// Adds the shapes of one text fragment: decoration lines (the union of
-/// those of the ancestors, `lines`), the glyphs and their stroke.
-fn collect_fragment(
+/// Adds the decoration lines of a text whose first fragment is `t`.
+fn collect_lines(
     t: &TextFragment,
-    origin: Point,
-    lines: TextDecorationLine,
+    text: &Lined<'_>,
+    decorations: &[Decoration],
     found: &mut Collected,
 ) {
-    let style = &t.style;
-    if style.visibility != Visibility::Visible || t.glyphs.is_empty() {
+    if t.style.visibility != Visibility::Visible || t.glyphs.is_empty() {
         return;
     }
-    let stroked = style.text_stroke_width > 0.0;
-    let shapes = t.glyphs.len() * if stroked { 2 } else { 1 } + lines.bits().count_ones() as usize;
-    if !found.reserve(shapes) {
-        return;
-    }
-    let rect = t.rect.translate(origin);
-    let baseline = Point::new(rect.x, rect.y + t.baseline);
     for line in [
         TextDecorationLine::UNDERLINE,
         TextDecorationLine::OVERLINE,
         TextDecorationLine::LINE_THROUGH,
     ] {
-        if lines.contains(line) {
-            found.push(DisplayItem::Rect {
-                rect: decoration_rect(line, rect, baseline.y, t.font_size),
-                radii: [(0.0, 0.0); 4],
-                color: Rgba::WHITE,
-            });
-        }
+        text.draw(line, decorations, Some(Rgba::WHITE), |item| {
+            if found.reserve(1) {
+                found.push(item);
+            }
+        });
     }
+}
+
+/// Adds the shapes of one text fragment: the glyphs and their stroke.
+fn collect_fragment(t: &TextFragment, origin: Point, found: &mut Collected) {
+    let style = &t.style;
+    if style.visibility != Visibility::Visible || t.glyphs.is_empty() {
+        return;
+    }
+    let stroked = style.text_stroke_width > 0.0;
+    let shapes = t.glyphs.len() * if stroked { 2 } else { 1 };
+    if !found.reserve(shapes) {
+        return;
+    }
+    let rect = t.rect.translate(origin);
+    let baseline = Point::new(rect.x, rect.y + t.baseline);
     // The shapes are as thick as black text (measured in Chrome).
     let smoothing = super::text_smoothing(style, Rgba::BLACK);
     found.push(DisplayItem::Text {

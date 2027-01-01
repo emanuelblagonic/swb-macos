@@ -31,7 +31,9 @@ use swb_css::ComponentValue;
 use super::keyframes::{AnimatedProperty, PropertyKeyframes};
 use super::properties::Composition;
 use crate::ComputedStyle;
+use crate::properties::decoration::DecorationThickness;
 use crate::properties::svg::BaselineShift;
+use crate::properties::tab_size::TabSize;
 use crate::properties::{LonghandId, rare};
 use crate::values::{
     BackgroundSize, ComputedCalc, ContentVisibility, CornerRadius, Display, FlexBasis, Gap,
@@ -377,7 +379,18 @@ fn interpolate_typed(
         L::FlexGrow => number!(flex_grow, 0.0, f32::MAX),
         L::FlexShrink => number!(flex_shrink, 0.0, f32::MAX),
         L::StrokeMiterlimit => number!(stroke_miterlimit, 1.0, f32::MAX),
-        L::TabSize => number!(tab_size, 0.0, f32::MAX),
+        L::TabSize => {
+            let mix = |x, y| match p {
+                Blend::Between(_) => lerp(x, y, p).max(0.0),
+                Blend::Sum => lerp(x, y, p),
+            };
+            s.tab_size = match (a.tab_size, b.tab_size) {
+                (TabSize::Number(x), TabSize::Number(y)) => TabSize::Number(mix(x, y)),
+                (TabSize::Length(x), TabSize::Length(y)) => TabSize::Length(mix(x, y)),
+                _ => return false,
+            };
+            true
+        }
         L::LetterSpacing => number!(letter_spacing, f32::MIN, f32::MAX),
         L::WordSpacing => number!(word_spacing, f32::MIN, f32::MAX),
         L::TextStrokeWidth => number!(text_stroke_width, 0.0, f32::MAX),
@@ -465,6 +478,26 @@ fn interpolate_typed(
             };
             let mixed = BaselineShift::Length(lp(x, y, p, false));
             rare::update(&mut s.rare, |r| r.baseline_shift = mixed);
+            true
+        }
+        L::TextDecorationThickness => {
+            let (DecorationThickness::Length(x), DecorationThickness::Length(y)) = (
+                &a.rare().text_decoration_thickness,
+                &b.rare().text_decoration_thickness,
+            ) else {
+                return false;
+            };
+            let mixed = DecorationThickness::Length(lp(x, y, p, false));
+            rare::update(&mut s.rare, |r| r.text_decoration_thickness = mixed);
+            true
+        }
+        L::TextUnderlineOffset => {
+            let offset = |s: &ComputedStyle| s.rare_inherited().text_underline_offset.clone();
+            let (Some(x), Some(y)) = (offset(a), offset(b)) else {
+                return false;
+            };
+            let mixed = Some(lp(&x, &y, p, false));
+            rare::update(&mut s.rare_inherited, |r| r.text_underline_offset = mixed);
             true
         }
         L::FloodColor => {

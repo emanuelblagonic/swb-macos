@@ -633,6 +633,23 @@ pub struct ControlContent {
     pub scroll: Point,
 }
 
+/// What the lines of `text-decoration` need to know of the line of text and of the font of a
+/// box (ADR 0218), in CSS px.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DecorationBase {
+    /// The baseline, relative to the box that has this.
+    pub baseline: f32,
+    /// The ascent of the primary font.
+    pub ascent: f32,
+    /// The lower edge of the em box below the baseline (`text-underline-position: under`).
+    pub under: f32,
+    /// The top of the font's own underline below the baseline, and its thickness
+    /// (`from-font`).
+    pub underline: f32,
+    /// See `underline`.
+    pub thickness: f32,
+}
+
 /// The fragment of a box.
 #[derive(Clone, Debug)]
 pub struct BoxFragment {
@@ -663,6 +680,8 @@ pub struct BoxFragment {
     pub last_baseline: Option<f32>,
     /// True if this fragment is part of an inline box (not a block).
     pub is_inline: bool,
+    /// The baseline of an inline box, relative to its border box, and its font.
+    pub decoration_base: Option<DecorationBase>,
     /// The scrollable overflow rectangle (CSS Overflow 3 §2.2), relative
     /// to the border-box origin, if the box is a scroll container. It
     /// starts at the padding box (see `scroll.rs`).
@@ -824,6 +843,9 @@ pub struct TextFragment {
     pub line_top: f32,
     /// The height of the line box.
     pub line_height: f32,
+    /// The baseline of the line, relative to `rect.y`, and the font of the block container:
+    /// its decorations are there. `None` for a list marker outside of its item, which has none.
+    pub root: Option<DecorationBase>,
     /// True for text that `text-overflow: ellipsis` or a
     /// `-webkit-line-clamp` hides at the end of a line: it keeps its
     /// rectangle (geometry queries see it) but paint and selection skip

@@ -182,7 +182,10 @@ Rules:
   the color: one group for the rows with the corners at the top and one
   at the bottom, the part between them without a group
   (`display_list/builder/layers.rs`; the layers themselves are in
-`builder/background_layers.rs`; the planes of a 3D rendering context in
+`builder/background_layers.rs`; the lines of `text-decoration` of one line
+of text, their shadows and their gaps are in `builder/decoration.rs`, with the
+outlines from `text/src/ink.rs` and the joining of gaps from
+`layout/src/decoration.rs`, which SVG text shares, ADR 0218; the planes of a 3D rendering context in
 `builder/planes.rs`, ADR 0077 section 11). The builder collects items in chunks
   (`paint/src/rope.rs`), so moving the items of positioned boxes copies
   each item a bounded number of times, and computes the bounds of all
@@ -1649,7 +1652,12 @@ runtime (ADR 0028 section 15).
   itself is cut at grapheme boundaries when `overflow-wrap` or
   `word-break` allow it (`inline/overflow.rs`). Text item widths are
   rounded up to 1/64 px; small capitals are synthesized in
-  `inline/caps.rs`. The line builder's steps (fit against floats,
+  `inline/caps.rs`. A preserved tab is a piece of its own, whose width
+  depends on its place on the line (`inline/tabs.rs`), and a justified line is
+  built a second time with the space that is left (`inline/justify.rs`, ADR
+  0219). `inline/balance.rs` plans the breaks of `text-wrap: balance` and
+  `pretty` before the first line, with the width that each line has beside
+  floats (ADR 0221). The line builder's steps (fit against floats,
   placement, closing a line) are in `inline/lines.rs`; the data of the
   passes are in `inline/mod.rs`. The ellipsis of `text-overflow` and of
   `-webkit-line-clamp` (the cut of the line and the `…` fragment) is

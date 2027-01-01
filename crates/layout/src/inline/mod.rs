@@ -38,9 +38,12 @@ mod balance;
 mod breaks;
 mod caps;
 mod ellipsis;
+mod justify;
 mod lines;
 mod overflow;
+mod plan;
 mod shaping;
+mod tabs;
 
 use std::sync::Arc;
 
@@ -56,7 +59,9 @@ use crate::box_tree::{
 };
 use crate::floats::{EPSILON, FloatBox, Opportunity, PendingFloat};
 use crate::fonts::{self, LineMetrics};
-use crate::fragment::{BoxContent, BoxFragment, Caret, Fragment, PositionedGlyph, TextFragment};
+use crate::fragment::{
+    BoxContent, BoxFragment, Caret, DecorationBase, Fragment, PositionedGlyph, TextFragment,
+};
 use crate::geom::{Point, Rect, clamp_length};
 use crate::intrinsic::ContentSizes;
 use crate::list_marker::{PendingMarker, shape_marker};
@@ -67,6 +72,7 @@ pub(crate) use lines::text_align_offset;
 use overflow::{Cut, GroupText, Purpose};
 pub(crate) use shaping::{Glyph, Run, ShapedText, shape as shape_ifc, shape_items};
 use shaping::{Piece, snapped_width};
+use tabs::{Tabs, trailing_after};
 
 /// The result of laying out an inline formatting context.
 pub(crate) struct InlineLayout {
@@ -112,17 +118,10 @@ pub(crate) fn layout_inline(
     let width = cb.width;
     let atomics = layout_atomics(ctx, ifc, cb);
     let floats = layout_floats(ctx, ifc, cb, flow.x);
-    let mut groups = build_groups(ifc, &shaped, &shaped.break_before, &atomics, width);
+    let tabs = Tabs::new(ctx, ifc, &shaped, container_style);
+    let mut groups = build_groups(ifc, &shaped, &tabs, &shaped.break_before, &atomics, width);
     let indent = clamp_length(container_style.text_indent.resolve(width));
 
-    let planned = plan_breaks(
-        ctx,
-        &groups,
-        container_style,
-        width,
-        indent,
-        !floats.is_empty(),
-    );
     let root_metrics = strut_metrics(ctx, container_style);
     // The line that a `-webkit-line-clamp` ends at, in this context.
     let clamp = ctx
@@ -137,9 +136,13 @@ pub(crate) fn layout_inline(
         clamp,
         clamp_bottom: None,
         ellipsis_pending: false,
+        stretch: None,
         ctx,
         ifc,
         shaped: &shaped,
+        tabs,
+        line_left: 0.0,
+        moved: Vec::new(),
         atomics,
         floats,
         container_style,
@@ -156,7 +159,8 @@ pub(crate) fn layout_inline(
         content_right: 0.0,
         in_flow_floats: crate::geom::Size::default(),
         lines: Vec::new(),
-        planned,
+        planned: Vec::new(),
+        unplanned: None,
     };
     if ifc.is_empty() {
         builder.layout_empty(&groups, indent, flow);
@@ -185,38 +189,6 @@ pub(crate) fn layout_inline(
         in_flow_floats: builder.in_flow_floats,
         lines: builder.lines,
     }
-}
-
-/// The line starts that `text-wrap: balance` or `pretty` plans for the
-/// groups (empty for `auto` and `stable`, for text that does not wrap, and
-/// where floats could narrow the lines).
-fn plan_breaks(
-    ctx: &mut LayoutContext<'_>,
-    groups: &[Group],
-    style: &ComputedStyle,
-    width: f32,
-    indent: f32,
-    has_floats: bool,
-) -> Vec<usize> {
-    use swb_style::TextWrapStyle;
-    if !matches!(
-        style.text_wrap_style,
-        TextWrapStyle::Balance | TextWrapStyle::Pretty
-    ) || !style.white_space.wraps()
-        || has_floats
-        || !ctx.bfc().exclusions.is_empty()
-    {
-        return Vec::new();
-    }
-    let items: Vec<balance::Item> = groups
-        .iter()
-        .map(|g| balance::Item {
-            width: g.width,
-            trailing: g.trailing_space,
-            forced: g.forced_break_after,
-        })
-        .collect();
-    balance::plan(&items, width, indent, style.text_wrap_style)
 }
 
 /// [`layout_inline`] for a container that establishes a new block
@@ -281,6 +253,7 @@ pub(crate) fn content_sizes(
     container_style: &ComputedStyle,
 ) -> ContentSizes {
     let shaped = ctx.shaped(ifc, container_style.white_space.wraps());
+    let tabs = Tabs::new(ctx, ifc, &shaped, container_style);
     let (min_atomics, max_atomics) = atomic_content_sizes(ctx, ifc);
     // The table cell width calculation quirk
     // (https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk):
@@ -305,14 +278,16 @@ pub(crate) fn content_sizes(
     // Min-content: the widest unbreakable group, with the atomic inlines at
     // their min-content widths, or the widest float. Groups with text that
     // breaks anywhere count with their widest grapheme cluster.
-    for group in &build_groups(ifc, &shaped, &break_before, &min_atomics, 0.0) {
+    for group in &build_groups(ifc, &shaped, &tabs, &break_before, &min_atomics, 0.0) {
         let whole = group.width - group.trailing_space;
         let min = if group.cuttable {
             let text = GroupText {
                 ifc,
                 shaped: &shaped,
+                tabs: &tabs,
                 pieces: group.pieces.clone(),
                 head: None,
+                at: 0.0,
             };
             let width_of = |i| piece_extent(ifc, &shaped, &min_atomics, 0.0, i);
             text.min_content(group.width, group.trailing_space, width_of)
@@ -330,8 +305,10 @@ pub(crate) fn content_sizes(
     // the line starts a new line (Chromium).
     let mut line = indent;
     let mut line_floats = LineFloats::default();
-    for group in &build_groups(ifc, &shaped, &break_before, &max_atomics, 0.0) {
-        line += group.width;
+    for group in &build_groups(ifc, &shaped, &tabs, &break_before, &max_atomics, 0.0) {
+        let width_of = |i| piece_extent(ifc, &shaped, &max_atomics, 0.0, i);
+        let (width, trailing) = tabs.group_extent(&shaped, group, line, f32::INFINITY, width_of);
+        line += width;
         if !floats.is_empty() {
             for piece in group.pieces.clone() {
                 if let Some(Piece::OutOfFlow(item)) = shaped.pieces.get(piece)
@@ -341,9 +318,7 @@ pub(crate) fn content_sizes(
                 }
             }
         }
-        sizes.max = sizes
-            .max
-            .max(line - group.trailing_space + line_floats.width());
+        sizes.max = sizes.max.max(line - trailing + line_floats.width());
         if group.forced_break_after {
             line = 0.0;
             line_floats = LineFloats::default();
@@ -629,7 +604,7 @@ fn inline_box_edges(
 
 /// The width that piece `i` takes on a line; `atomics` hold the sizes of
 /// the atomic inlines, and percentages of box edges resolve against
-/// `cb_width`.
+/// `cb_width`. 0 for a tab, whose width depends on its place ([`Tabs`]).
 fn piece_extent(
     ifc: &InlineFormattingContext,
     shaped: &ShapedText,
@@ -661,9 +636,13 @@ struct Group {
     /// Where the group starts inside its first piece: the rest of a group
     /// that was cut because it did not fit on a line (see `overflow.rs`).
     head: Option<Cut>,
+    /// Its width, at the start of a line if it has a tab.
     width: f32,
     trailing_space: f32,
     forced_break_after: bool,
+    /// True if the widths depend on where the group is on its line: then
+    /// [`Tabs::group_extent`] has them.
+    has_tab: bool,
     /// The last out-of-flow piece (float or absolutely positioned box): a
     /// group without one needs no float handling.
     last_out_of_flow: Option<usize>,
@@ -710,6 +689,7 @@ fn sticky_image_breaks(ifc: &InlineFormattingContext, shaped: &ShapedText) -> Ve
 fn build_groups(
     ifc: &InlineFormattingContext,
     shaped: &ShapedText,
+    tabs: &Tabs,
     break_before: &[bool],
     atomics: &[Option<Box<AtomicLayout>>],
     cb_width: f32,
@@ -746,6 +726,9 @@ fn build_groups(
             }
         });
         pending_start = None;
+        if pending_width != 0.0 {
+            group.trailing_space = 0.0;
+        }
         group.width += pending_width;
         pending_width = 0.0;
         match piece {
@@ -755,8 +738,11 @@ fn build_groups(
                 trailing_space,
                 ..
             } => {
+                let tab = tabs.extent(i, group.width);
+                group.has_tab |= tab.is_some();
+                let (width, hangs) = tab.unwrap_or((*width, *trailing_space));
+                group.trailing_space = trailing_after(group.trailing_space, width, hangs);
                 group.width += width;
-                group.trailing_space = *trailing_space;
                 group.cuttable |= shaped.runs.get(*run).is_some_and(|run| {
                     matches!(ifc.items.get(run.item), Some(InlineItem::Text { style, .. })
                         if overflow::breaks_anywhere(style, Purpose::Layout))
@@ -1046,6 +1032,8 @@ struct LineBuilder<'a, 'b> {
     /// The groups that start a line by the plan of `text-wrap: balance` or
     /// `pretty` (see `balance.rs`), sorted; empty without a plan.
     planned: Vec<usize>,
+    /// The text whose breaks are not planned yet (see `plan.rs`).
+    unplanned: Option<plan::Unplanned>,
     /// The line boxes so far, only for content in columns.
     lines: Vec<crate::columns::LineBox>,
     /// The line that a `-webkit-line-clamp` ends at, if it is in this
@@ -1055,6 +1043,13 @@ struct LineBuilder<'a, 'b> {
     clamp_bottom: Option<f32>,
     /// True while the line that is committed gets the ellipsis.
     ellipsis_pending: bool,
+    /// How the line that is built fills its range, if it is justified.
+    stretch: Option<justify::Stretch>,
+    tabs: Tabs,
+    /// Where the line that is built starts, from the content edge of the container.
+    line_left: f32,
+    /// See [`Fill::moved`].
+    moved: Vec<(usize, f32)>,
 }
 
 /// The line of an inline formatting context that a `-webkit-line-clamp`
@@ -1118,6 +1113,8 @@ struct LineState {
     /// Inline boxes open at the current position.
     stack: Vec<OpenBox>,
     x: f32,
+    /// The part of `x` that a justified line has added. The stops of tabs do not move with it.
+    stretched: f32,
     /// Width of hanging white space at the current end of the line.
     trailing_space: f32,
     /// True once text or an atomic inline is on the line.
@@ -1159,6 +1156,9 @@ struct Fill {
     /// The cut of the line's only group, if it does not fit and can be cut.
     tail: Option<(Cut, f32)>,
     placed: Vec<LineFloat>,
+    /// The floats on the line that moved its start: the piece of each, and where the line
+    /// started before, from the content edge of the container.
+    moved: Vec<(usize, f32)>,
     /// Floats to place below the line.
     queued: Vec<FloatAt>,
     /// The state before the first float placed on the line.
@@ -1277,6 +1277,7 @@ impl LineState {
             outside_markers: Vec::new(),
             stack: Vec::new(),
             x: indent,
+            stretched: 0.0,
             trailing_space: 0.0,
             has_content: false,
             placeholders: Vec::new(),
@@ -1539,28 +1540,36 @@ fn move_placeholders(fragments: &mut [Fragment], rules: &[StaticRule], line: (f3
     walk(fragments, Point::default(), &mut rules.iter(), line);
 }
 
-/// Records the line box (`line_top` to `line_top + line_height`, in the
-/// coordinates of the fragment's parent, offset by `origin_y`) in the text
-/// fragments of a line, also inside inline boxes. The line box moves with
-/// relatively positioned inline boxes, as their text does. Atomic inlines
+/// A line box: its top, its height, and its baseline with the font of the block container.
+#[derive(Clone, Copy)]
+struct LineBounds {
+    top: f32,
+    height: f32,
+    root: DecorationBase,
+}
+
+/// Records the line box (in the coordinates of the fragment's parent, offset by `origin_y`)
+/// in the text fragments of a line, also inside inline boxes. The line box moves with
+/// relatively positioned inline boxes, as their text does, but the lines of
+/// `text-decoration` of the block stay (measured in Chrome 159). Atomic inlines
 /// have their own lines.
-fn set_line_box(
-    fragment: &mut Fragment,
-    origin_y: f32,
-    line_top: f32,
-    line_height: f32,
-    cb: ContainingBlock,
-) {
+fn set_line_box(fragment: &mut Fragment, origin_y: f32, line: &LineBounds, cb: ContainingBlock) {
     match fragment {
         Fragment::Text(t) => {
-            t.line_top = line_top - (origin_y + t.rect.y);
-            t.line_height = line_height;
+            let y = origin_y + t.rect.y;
+            t.line_top = line.top - y;
+            t.line_height = line.height;
+            if let Some(root) = &mut t.root {
+                *root = line.root;
+                root.baseline -= y;
+            }
         }
         Fragment::Box(b) if b.is_inline => {
             let origin_y = origin_y + b.border_rect.y;
-            let line_top = line_top + relative_offset(&b.style, cb).1;
+            let mut line = *line;
+            line.top += relative_offset(&b.style, cb).1;
             for child in Arc::make_mut(&mut b.children) {
-                set_line_box(child, origin_y, line_top, line_height, cb);
+                set_line_box(child, origin_y, &line, cb);
             }
         }
         Fragment::Box(_) => {}
@@ -1761,6 +1770,7 @@ fn text_fragment(
         carets: carets.into(),
         line_top: 0.0,
         line_height: run.metrics.ascent + run.metrics.descent,
+        root: Some(run.metrics.decoration_base(run.metrics.ascent)),
         symbol: None,
         ellipsized: false,
     }
@@ -1926,6 +1936,9 @@ mod tests {
             descent: 7.0,
             line_gap: 0.0,
             x_height: 15.0,
+            under: 0.0,
+            underline: 0.0,
+            line_thickness: 0.0,
         };
         let mut style = ComputedStyle::clone(&ComputedStyle::initial());
         style.font_size = 30.0;

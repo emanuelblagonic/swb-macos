@@ -40,6 +40,7 @@ mod columns;
 #[cfg(test)]
 mod containment_tests;
 mod control;
+pub mod decoration;
 mod definite;
 mod flex;
 mod floats;
@@ -100,9 +101,9 @@ pub use control::{
 pub use fonts::font_unit_ratios;
 pub use fragment::{
     BoxContent, BoxFragment, CanvasBackground, Caret, CellPaint, CollapsedEdge, ControlContent,
-    Fragment, FragmentRef, FragmentTree, MediaButton, MediaContent, MediaControlsView, MediaPart,
-    MediaPartKind, MediaText, MediaTimes, PartBackground, PositionedGlyph, TablePaint,
-    TextFragment,
+    DecorationBase, Fragment, FragmentRef, FragmentTree, MediaButton, MediaContent,
+    MediaControlsView, MediaPart, MediaPartKind, MediaText, MediaTimes, PartBackground,
+    PositionedGlyph, TablePaint, TextFragment,
 };
 pub use geom::{Edges, KAPPA, Matrix, Point, Rect, Size};
 pub use list_symbol::{ListSymbol, ListSymbolShape};

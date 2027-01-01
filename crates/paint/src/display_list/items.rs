@@ -16,7 +16,7 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{BorderStyle, FillRule, Rgba, StrokeLinejoin};
-use swb_text::{FontId, Smoothing, StrokeJoin};
+use swb_text::{FontContext, FontId, Smoothing, StrokeJoin};
 
 use crate::group_bounds::transform_ends;
 use crate::mask::MaskLayer;
@@ -852,6 +852,8 @@ pub struct Scrolling<'a> {
     /// `translate`, `rotate`, `scale` or `opacity` (ADR 0044 section 19).
     /// `None` or an empty set at rest.
     pub composited: Option<&'a HashSet<AnimationOwner>>,
+    /// The fonts of the text, for the gaps of the underlines; `None` for lines without gaps.
+    pub fonts: Option<&'a FontContext>,
 }
 
 impl Scrolling<'_> {
@@ -861,5 +863,6 @@ impl Scrolling<'_> {
         indicators: false,
         scale: 1.0,
         composited: None,
+        fonts: None,
     };
 }

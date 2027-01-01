@@ -149,6 +149,7 @@ impl Page {
         }
         let scrolling = Scrolling {
             scale: view.scale,
+            fonts: Some(fonts),
             ..Scrolling::NONE
         };
         let list = build_display_list(&tree?, &images, &NoHighlights, &scrolling);

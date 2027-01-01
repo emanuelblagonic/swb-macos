@@ -1,4 +1,3 @@
 # Layout tests that are expected to fail until the feature is implemented.
 # Format: test name, two spaces, then "# reason".
-pre-tabs  # tabs do not advance to tab stops
 list-marker-inside-breaking  # inside markers are added after line breaking, and are narrower than in Chromium

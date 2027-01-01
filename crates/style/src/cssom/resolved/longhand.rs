@@ -640,7 +640,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "word-break" => s.word_break.as_str().to_owned(),
         "overflow-wrap" => s.overflow_wrap.as_str().to_owned(),
         "hyphens" => s.hyphens.as_str().to_owned(),
-        "tab-size" => number(s.tab_size),
+        "tab-size" => s.tab_size.text(),
         "visibility" => s.visibility.as_str().to_owned(),
         "list-style-type" => s.list_style_type.as_str().to_owned(),
         "list-style-position" => s.list_style_position.as_str().to_owned(),
@@ -942,12 +942,6 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         ),
         "user-select" => s.user_select.as_str().to_owned(),
         "unicode-bidi" => s.unicode_bidi.as_str().to_owned(),
-        // Properties that swb accepts and does not compute: their initial
-        // values, as Chromium gives them.
-        "text-decoration-thickness"
-        | "text-underline-offset"
-        | "text-underline-position"
-        | "text-decoration-skip-ink" => "auto".to_owned(),
         "will-change" | "touch-action" => LonghandId::from_name(name)
             .and_then(|id| InertStyle::text(s, id))
             .unwrap_or_default()

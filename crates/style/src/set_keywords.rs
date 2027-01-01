@@ -139,7 +139,6 @@ static ROWS: &[Row] = &[
     row("text-combine-upright", true, true, "none", kw!["all", "none"]),
     row("text-emphasis-position", true, true, "over", kw!["over", "under"]),
     row("text-emphasis-style", true, true, "none", &[("none", ""), ("circle", ""), ("dot", ""), ("double-circle", ""), ("sesame", ""), ("triangle", ""), ("filled", "dot"), ("open", "open dot")]),
-    row("text-justify", true, false, "auto", &[("auto", ""), ("inter-character", ""), ("inter-word", ""), ("none", ""), ("distribute", "inter-character")]),
     row("text-orientation", true, false, "mixed", &[("mixed", ""), ("sideways", ""), ("upright", ""), ("sideways-right", "sideways")]),
     row("text-spacing-trim", true, false, "normal", kw!["normal", "space-all", "space-first", "trim-start"]),
     row("writing-mode", true, false, "horizontal-tb", &[("horizontal-tb", ""), ("sideways-lr", ""), ("sideways-rl", ""), ("vertical-lr", ""), ("vertical-rl", ""), ("lr", "horizontal-tb"), ("lr-tb", "horizontal-tb"), ("rl", "horizontal-tb"), ("rl-tb", "horizontal-tb"), ("tb", "vertical-rl"), ("tb-rl", "vertical-rl")]),

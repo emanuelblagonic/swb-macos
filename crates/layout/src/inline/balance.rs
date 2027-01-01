@@ -1,25 +1,35 @@
 //! `text-wrap: balance` and `text-wrap: pretty` (CSS Text 4 §5.2,
 //! <https://www.w3.org/TR/css-text-4/#text-wrap-style>): where the lines of
-//! a paragraph break. The specification leaves the algorithm open. The
-//! rules here are fitted to Chromium 148's line breaks (213 paragraph and
-//! width pairs of `tools/probes/css-videojs-2a.json`, cases `wrap-*`, all
-//! equal) and are not Chromium's algorithm:
+//! a paragraph break, which is the text between two forced breaks here. The
+//! specification leaves the algorithm open. The rules are fitted to the line breaks of Chromium 148 (213 paragraph
+//! and width pairs of `tools/probes/css-videojs-2a.json`, cases `wrap-*`)
+//! and of Chrome 159 (about 12,000 paragraphs, most of them random and
+//! beside floats; ADR 0221), and are not Chromium's algorithm:
 //!
 //! - `balance`: a paragraph of two to [`MAX_BALANCED_LINES`] lines (as
-//!   greedy breaking gives them) keeps its number of lines, and the lines
-//!   break where the sum of the squares of the line widths is smallest.
-//!   A longer paragraph breaks as with `auto` (Chromium does the same).
+//!   greedy breaking gives them) breaks where the sum of the squares of the
+//!   free space of its lines is smallest; a single word on the last line
+//!   costs [`ONE_WORD_COST`] more. A longer paragraph breaks as with `auto`.
+//!   Only the text up to the first forced break is balanced, and with
+//!   `-webkit-line-clamp` only the lines that show.
 //! - `pretty`: only if the last line of the greedy breaks is one word
 //!   narrower than a third of the available width (an orphan), the last
-//!   [`PRETTY_LINES`] lines break again: the last line must have two words
-//!   or more, and the sum of the squares of the free space of the other
-//!   lines is smallest.
+//!   [`PRETTY_LINES`] lines break again in the same way, but the free space
+//!   of the last line does not count, and a single word on it costs
+//!   [`ORPHAN_COST`]. Beside floats that leave more than one width, only
+//!   the lines from the last of these widths on break again.
+//! - A line that goes below the floats because its first word does not fit
+//!   beside them: both keep the greedy breaks of that paragraph.
+//!
+//! The search keeps one best way to each break position, with its number
+//! of lines: the lines beside a float have less space ([`Room`]), and which
+//! ones those are follows from the best way so far. An exact search over
+//! positions and numbers of lines gives other breaks than Chrome.
 //!
 //! Both work on the unbreakable groups of the line builder and plan the
-//! groups that start a line. The planned breaks apply where no float
-//! narrows the lines. A paragraph of more than [`MAX_GROUPS`] groups, or a
-//! line of more than [`MAX_LINE_GROUPS`], is not planned (the work is
-//! bounded by their product).
+//! groups that start a line. A paragraph of more than [`MAX_GROUPS`]
+//! groups, or a line of more than [`MAX_LINE_GROUPS`], is not planned (the
+//! work is bounded by their product).
 
 use swb_style::TextWrapStyle;
 
@@ -30,14 +40,20 @@ pub(super) const MAX_BALANCED_LINES: usize = 6;
 /// The number of lines at the end of a paragraph that `pretty` breaks
 /// again.
 const PRETTY_LINES: usize = 4;
+/// What one word on the last line costs in `balance`, in square px: as much
+/// as 100 px of free space on a line (Chrome 159, in all font sizes).
+const ONE_WORD_COST: f64 = 10_000.0;
+/// The same in `pretty`.
+const ORPHAN_COST: f64 = 50_000.0;
+/// A paragraph of fewer words may end with one word on its last line. The
+/// floats at its start count as words.
+const MIN_WORDS: usize = 4;
 /// The most groups of a paragraph that are planned.
-const MAX_GROUPS: usize = 4096;
+pub(super) const MAX_GROUPS: usize = 4096;
 /// The most groups on one line that are planned.
 const MAX_LINE_GROUPS: usize = 256;
 /// A last line narrower than this part of the width is an orphan.
 const ORPHAN_FRACTION: f32 = 1.0 / 3.0;
-/// The cost of a last line with one word, in `pretty`.
-const ORPHAN_COST: f64 = 1.0e12;
 
 /// What the planner needs of a group.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,48 +62,87 @@ pub(super) struct Item {
     pub(super) width: f32,
     /// The width of the trailing space, which a line end removes.
     pub(super) trailing: f32,
-    /// True if a forced break (`<br>`, a preserved newline) follows.
-    pub(super) forced: bool,
 }
 
-/// The groups that start a line (not the first one of the paragraph) for
-/// `items`, a paragraph of the style `style` in lines of `width`, the first
-/// with the text indent `indent`. The result is sorted; it is empty if the
-/// greedy breaks stay.
-pub(super) fn plan(items: &[Item], width: f32, indent: f32, style: TextWrapStyle) -> Vec<usize> {
-    if !matches!(style, TextWrapStyle::Balance | TextWrapStyle::Pretty) {
+/// The space that the lines of a paragraph have.
+#[derive(Clone, Debug)]
+pub(super) struct Room {
+    /// The width of the container.
+    pub(super) width: f32,
+    /// The text indent of the first line.
+    pub(super) indent: f32,
+    /// The widths of the lines at the start that are beside floats.
+    pub(super) beside: Vec<f32>,
+    /// The first line from which on the floats leave only one width.
+    pub(super) one_width: usize,
+    /// The number of floats at the start, if the container starts here.
+    pub(super) leading_floats: usize,
+    /// True if floats were there before the container: then a text of few
+    /// words is not balanced beside them.
+    pub(super) earlier_floats: bool,
+    /// The number of lines that `-webkit-line-clamp` shows from here on.
+    pub(super) clamp: Option<usize>,
+}
+
+impl Room {
+    /// The width for the content of line `line`.
+    fn of_line(&self, line: usize) -> f32 {
+        let width = self.beside.get(line).copied().unwrap_or(self.width);
+        width - if line == 0 { self.indent } else { 0.0 }
+    }
+
+    /// The place of a line that starts with `first`, at `line` or below:
+    /// where the floats leave enough space for that group.
+    fn place(&self, first: Item, line: usize) -> usize {
+        let need = first.width - first.trailing - FIT_TOLERANCE;
+        (line..self.beside.len())
+            .find(|&l| need <= self.of_line(l))
+            .unwrap_or(line.max(self.beside.len()))
+    }
+}
+
+/// True if the greedy lines of `items` go on below the lines beside floats
+/// in `room`, and not because a word fits beside no float.
+pub(super) fn goes_on_below(items: &[Item], room: &Room) -> bool {
+    let base = greedy(items, room);
+    !goes_around(&base) && base.last().is_some_and(|s| s.1 >= room.beside.len())
+}
+
+/// The groups that start the later lines of the paragraph `items`, in a
+/// container with the style `style`: none where the greedy breaks stay.
+pub(super) fn plan(items: &[Item], room: &Room, style: TextWrapStyle) -> Vec<usize> {
+    let base = greedy(items, room);
+    if items.len() > MAX_GROUPS || goes_around(&base) {
         return Vec::new();
     }
-    let mut starts = Vec::new();
-    let mut from = 0;
-    while from < items.len() {
-        let end = items[from..]
-            .iter()
-            .position(|i| i.forced)
-            .map_or(items.len(), |p| from + p + 1);
-        let first_indent = if from == 0 { indent } else { 0.0 };
-        plan_paragraph(
-            &items[from..end],
-            from,
-            width,
-            first_indent,
-            style,
-            &mut starts,
-        );
-        from = end;
-    }
-    starts
+    let planned = match style {
+        TextWrapStyle::Balance => balance(items, &base, room),
+        TextWrapStyle::Pretty => pretty(items, &base, room),
+        _ => None,
+    };
+    (planned.into_iter().flatten()).filter(|&s| s > 0).collect()
 }
 
-/// The greedy lines of `items` as the group index where each line starts.
-fn greedy(items: &[Item], width: f32, indent: f32) -> Vec<usize> {
-    let mut starts = vec![0];
-    let mut used = indent;
+/// True if a line goes below the floats because its first word does not fit
+/// beside them: then the greedy breaks stay.
+fn goes_around(base: &[Start]) -> bool {
+    base.windows(2).any(|w| w[1].1 != w[0].1 + 1)
+}
+
+/// Where a line starts: the index of its first group, and its place
+/// ([`Room::place`]).
+type Start = (usize, usize);
+
+/// The greedy lines of `items`.
+fn greedy(items: &[Item], room: &Room) -> Vec<Start> {
+    let mut starts = Vec::new();
+    let mut used = 0.0;
+    let mut place = 0;
     for (i, item) in items.iter().enumerate() {
-        if i > *starts.last().unwrap_or(&0)
-            && used + item.width - item.trailing > width + FIT_TOLERANCE
-        {
-            starts.push(i);
+        let fits = used + item.width - item.trailing <= room.of_line(place) + FIT_TOLERANCE;
+        if i == 0 || !fits {
+            place = room.place(*item, if i == 0 { 0 } else { place + 1 });
+            starts.push((i, place));
             used = 0.0;
         }
         used += item.width;
@@ -95,141 +150,139 @@ fn greedy(items: &[Item], width: f32, indent: f32) -> Vec<usize> {
     starts
 }
 
-fn plan_paragraph(
-    items: &[Item],
-    offset: usize,
-    width: f32,
-    indent: f32,
-    style: TextWrapStyle,
-    out: &mut Vec<usize>,
-) {
-    if items.len() < 2 || items.len() > MAX_GROUPS {
-        return;
-    }
-    let base = greedy(items, width, indent);
-    let lines = base.len();
-    if lines < 2 {
-        return;
-    }
-    let planned = match style {
-        TextWrapStyle::Balance if lines <= MAX_BALANCED_LINES => {
-            split(items, 0, lines, width, indent, Cost::Balance)
-        }
-        TextWrapStyle::Pretty => pretty(items, &base, width, indent),
-        _ => None,
+/// The new breaks of `balance`, for the paragraph at the start of the
+/// container.
+fn balance(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
+    // The lines after a clamped one keep their breaks.
+    let shown = room.clamp.filter(|&n| n < base.len());
+    let (items, lines) = match shown {
+        Some(n) => (items.get(..base.get(n)?.0)?, n),
+        None => (items, base.len()),
     };
-    if let Some(starts) = planned {
-        out.extend(starts.into_iter().filter(|&s| s > 0).map(|s| s + offset));
+    if !(2..=MAX_BALANCED_LINES).contains(&lines) {
+        return None;
     }
+    let few = items.len() + room.leading_floats < MIN_WORDS;
+    if few && room.earlier_floats && !room.beside.is_empty() {
+        return None;
+    }
+    let last = LastLine {
+        counts: true,
+        one_word: if few { 0.0 } else { ONE_WORD_COST },
+    };
+    let mut starts = split(items, room, base.first()?.1, last).filter(|s| s.len() <= lines)?;
+    if shown.is_some() {
+        starts.push(items.len());
+    }
+    Some(starts)
 }
 
-/// The new breaks of `pretty`, if the last greedy line is an orphan.
-fn pretty(items: &[Item], base: &[usize], width: f32, indent: f32) -> Option<Vec<usize>> {
-    let last = *base.last()?;
-    if items.len() - last != 1 {
+/// The new breaks of `pretty`, if the last greedy line is an orphan and all
+/// lines show.
+fn pretty(items: &[Item], base: &[Start], room: &Room) -> Option<Vec<usize>> {
+    let lines = base.len();
+    let (last, place) = *base.last()?;
+    if lines < 2
+        || items.len() < MIN_WORDS
+        || items.len() - last != 1
+        || room.clamp.is_some_and(|n| n < lines)
+    {
         return None;
     }
     let only = items.get(last)?;
-    if only.width - only.trailing >= width * ORPHAN_FRACTION {
+    if only.width - only.trailing >= room.of_line(place) * ORPHAN_FRACTION {
         return None;
     }
-    let first_line = base.len().saturating_sub(PRETTY_LINES);
-    let from = base[first_line];
-    let kept = &base[..first_line];
-    let tail_indent = if from == 0 { indent } else { 0.0 };
-    let tail = split(
-        &items[from..],
-        0,
-        base.len() - first_line,
-        width,
-        tail_indent,
-        Cost::Pretty,
-    )?;
-    let mut starts: Vec<usize> = kept.to_vec();
+    let changed = base.partition_point(|&(_, place)| place < room.one_width);
+    let first = lines.saturating_sub(PRETTY_LINES).max(changed);
+    let (from, place) = *base.get(first)?;
+    let last = LastLine {
+        counts: false,
+        one_word: ORPHAN_COST,
+    };
+    let tail = split(items.get(from..)?, room, place, last).filter(|s| s.len() <= lines - first)?;
+    let mut starts: Vec<usize> = base.iter().take(first).map(|s| s.0).collect();
     starts.extend(tail.into_iter().map(|s| s + from));
     Some(starts)
 }
 
+/// The best way to a break position.
 #[derive(Clone, Copy)]
-enum Cost {
-    /// The square of the line width.
-    Balance,
-    /// The square of the free space of a line that is not the last; a last
-    /// line of one word costs [`ORPHAN_COST`].
-    Pretty,
+struct Way {
+    cost: f64,
+    /// The number of lines up to the position.
+    lines: usize,
+    /// The place of the line that starts there.
+    place: usize,
+    /// Where the last of them starts.
+    from: usize,
 }
 
-/// Splits `items[from..]` into exactly `lines` lines of at most `width`
-/// (a line of one group may be wider) with the smallest total cost. The
-/// result holds the group where each line starts, from `from`. `None` if
-/// there is no split or the work would exceed the bound.
-fn split(
-    items: &[Item],
-    from: usize,
-    lines: usize,
-    width: f32,
-    indent: f32,
-    cost: Cost,
-) -> Option<Vec<usize>> {
-    let items = &items[from..];
-    let m = items.len();
-    let mut prefix = vec![0.0_f64];
-    for item in items {
-        prefix.push(prefix.last().copied().unwrap_or(0.0) + f64::from(item.width));
-    }
-    let line_width = |i: usize, j: usize, first: bool| -> f64 {
-        let inner = prefix[j] - prefix[i] - f64::from(items[j - 1].trailing);
-        inner + if first { f64::from(indent) } else { 0.0 }
-    };
-    // best[k][j]: the smallest cost of the first j groups in k lines, and
-    // where the last of those lines starts.
-    let mut best = vec![vec![(f64::INFINITY, 0_usize); m + 1]; lines + 1];
-    best[0][0] = (0.0, 0);
-    for k in 1..=lines {
-        for j in k..=m {
-            for i in (k - 1..j).rev() {
-                if j - i > MAX_LINE_GROUPS {
-                    break;
-                }
-                let w = line_width(i, j, i == 0);
-                if j - i > 1 && w > f64::from(width) + f64::from(FIT_TOLERANCE) {
-                    break;
-                }
-                let before = best[k - 1][i].0;
-                if before.is_infinite() {
-                    continue;
-                }
-                let last = k == lines;
-                let c = match cost {
-                    Cost::Balance => w * w,
-                    Cost::Pretty if last => {
-                        if j - i == 1 {
-                            ORPHAN_COST
-                        } else {
-                            0.0
-                        }
-                    }
-                    Cost::Pretty => {
-                        let slack = f64::from(width) - w;
-                        slack * slack
-                    }
-                };
-                if before + c < best[k][j].0 {
-                    best[k][j] = (before + c, i);
-                }
+/// What a last line costs: its free space or nothing, and something more if
+/// it has one word.
+#[derive(Clone, Copy)]
+struct LastLine {
+    counts: bool,
+    one_word: f64,
+}
+
+/// Splits `items` into lines, the first at the place `place`, with the
+/// smallest sum of the squares of the free space. A line of one group may be
+/// too wide. The result holds the group where each line starts.
+fn split(items: &[Item], room: &Room, place: usize, last: LastLine) -> Option<Vec<usize>> {
+    let end = items.len();
+    let mut ways: Vec<Option<Way>> = vec![None; end + 1];
+    ways[0] = Some(Way {
+        cost: 0.0,
+        lines: 0,
+        place,
+        from: 0,
+    });
+    for to in 1..=end {
+        let trailing = f64::from(items[to - 1].trailing);
+        let mut width = -trailing;
+        let mut best: Option<Way> = None;
+        for from in (0..to).rev().take(MAX_LINE_GROUPS) {
+            width += f64::from(items[from].width);
+            if to - from > 1 && width > f64::from(room.width + FIT_TOLERANCE - room.indent.min(0.0))
+            {
+                break;
+            }
+            let Some(way) = ways[from] else {
+                continue;
+            };
+            let free = f64::from(room.of_line(way.place)) - width;
+            if to - from > 1 && free < -f64::from(FIT_TOLERANCE) {
+                continue;
+            }
+            let mut total = way.cost;
+            if to < end || last.counts {
+                total += free * free;
+            }
+            if to == end && to - from == 1 {
+                total += last.one_word;
+            }
+            if best.is_none_or(|b| total <= b.cost) {
+                best = Some(Way {
+                    cost: total,
+                    lines: way.lines + 1,
+                    place: way.place + 1,
+                    from,
+                });
             }
         }
+        if let (Some(way), Some(next)) = (best.as_mut(), items.get(to)) {
+            way.place = room.place(*next, way.place);
+        }
+        ways[to] = best;
     }
-    if best[lines][m].0.is_infinite() {
-        return None;
+    let mut starts = Vec::new();
+    let mut at = end;
+    while at > 0 {
+        at = ways[at]?.from;
+        starts.push(at);
     }
-    let mut starts = vec![0; lines];
-    let mut j = m;
-    for k in (1..=lines).rev() {
-        let i = best[k][j].1;
-        starts[k - 1] = i + from;
-        j = i;
-    }
+    starts.reverse();
     Some(starts)
 }
 
@@ -248,10 +301,99 @@ mod tests {
                 Item {
                     width: w + if last { 0.0 } else { SPACE },
                     trailing: if last { 0.0 } else { SPACE },
-                    forced: false,
                 }
             })
             .collect()
+    }
+
+    /// Lines of `width` without floats.
+    fn room(width: f32) -> Room {
+        Room {
+            width,
+            indent: 0.0,
+            beside: Vec::new(),
+            one_width: 0,
+            leading_floats: 0,
+            earlier_floats: false,
+            clamp: None,
+        }
+    }
+
+    /// Words of 50 px with spaces of 10 px.
+    fn even_words(count: usize) -> Vec<Item> {
+        let mut items = vec![
+            Item {
+                width: 60.0,
+                trailing: 10.0,
+            };
+            count
+        ];
+        if let Some(last) = items.last_mut() {
+            (last.width, last.trailing) = (50.0, 0.0);
+        }
+        items
+    }
+
+    #[test]
+    fn lines_beside_a_float_have_its_width() {
+        // Two lines of three words, then lines of five.
+        let beside = Room {
+            beside: vec![180.0, 180.0],
+            one_width: 2,
+            earlier_floats: true,
+            ..room(300.0)
+        };
+        let places = greedy(&even_words(12), &beside);
+        assert_eq!(places, [(0, 0), (3, 1), (6, 2), (11, 3)]);
+        assert!(goes_on_below(&even_words(12), &beside));
+        assert!(!goes_on_below(&even_words(6), &beside));
+        // The last word is alone: of the four lines only those below the
+        // float may break again.
+        let pretty = plan(&even_words(12), &beside, TextWrapStyle::Pretty);
+        assert_eq!(sizes(&pretty, 12), [3, 3, 4, 2]);
+    }
+
+    #[test]
+    fn a_word_that_is_too_wide_goes_below_the_float() {
+        let mut items = even_words(8);
+        items[3].width = 200.0;
+        let beside = Room {
+            beside: vec![180.0; 3],
+            earlier_floats: true,
+            ..room(300.0)
+        };
+        assert_eq!(beside.place(items[3], 1), 3);
+        // Then the greedy breaks stay, and longer floats do not matter.
+        assert!(!goes_on_below(&items, &beside));
+        for style in [TextWrapStyle::Balance, TextWrapStyle::Pretty] {
+            assert_eq!(plan(&items, &beside, style), Vec::<usize>::new());
+        }
+    }
+
+    #[test]
+    fn few_words_beside_an_earlier_float_are_not_balanced() {
+        let of = |count, earlier_floats| {
+            let beside = Room {
+                beside: vec![130.0; 3],
+                earlier_floats,
+                ..room(300.0)
+            };
+            plan(&even_words(count), &beside, TextWrapStyle::Balance)
+        };
+        assert_eq!(of(3, true), Vec::<usize>::new());
+        assert_eq!(of(5, true), of(5, false));
+    }
+
+    #[test]
+    fn balance_takes_the_lines_that_a_clamp_shows() {
+        let clamped = Room {
+            clamp: Some(2),
+            ..room(300.0)
+        };
+        // The ten words of the two greedy lines that show stay there.
+        let lines = |room| sizes(&plan(&even_words(13), room, TextWrapStyle::Balance), 13);
+        assert_eq!(lines(&clamped), [5, 5, 3]);
+        assert_ne!(lines(&room(300.0)), [5, 5, 3]);
     }
 
     fn title() -> Vec<Item> {
@@ -280,12 +422,12 @@ mod tests {
         // for the Web"; width 120 three lines "The Open|Source Player|for
         // the Web".
         let items = title();
-        let two = plan(&items, 260.0, 0.0, TextWrapStyle::Balance);
+        let two = plan(&items, &room(260.0), TextWrapStyle::Balance);
         assert_eq!(sizes(&two, 7), [3, 4]);
-        let three = plan(&items, 120.0, 0.0, TextWrapStyle::Balance);
+        let three = plan(&items, &room(120.0), TextWrapStyle::Balance);
         assert_eq!(sizes(&three, 7), [2, 2, 3]);
         assert_eq!(
-            plan(&items, 260.0, 0.0, TextWrapStyle::Auto),
+            plan(&items, &room(260.0), TextWrapStyle::Auto),
             Vec::<usize>::new()
         );
     }
@@ -296,10 +438,10 @@ mod tests {
         // Chromium gives "...for|the Web". Width 200 keeps the greedy
         // breaks.
         let items = title();
-        let moved = plan(&items, 240.0, 0.0, TextWrapStyle::Pretty);
+        let moved = plan(&items, &room(240.0), TextWrapStyle::Pretty);
         assert_eq!(sizes(&moved, 7), [5, 2]);
         assert_eq!(
-            plan(&items, 220.0, 0.0, TextWrapStyle::Pretty),
+            plan(&items, &room(220.0), TextWrapStyle::Pretty),
             Vec::<usize>::new()
         );
     }
@@ -309,7 +451,7 @@ mod tests {
         // 94 px of 200 px: Chromium keeps "performance." alone.
         let items = words(&[("aaaa", 150.0), ("bbbb", 20.0), ("cccc", 94.0)]);
         assert_eq!(
-            plan(&items, 200.0, 0.0, TextWrapStyle::Pretty),
+            plan(&items, &room(200.0), TextWrapStyle::Pretty),
             Vec::<usize>::new()
         );
     }
@@ -320,35 +462,24 @@ mod tests {
             Item {
                 width: 50.0,
                 trailing: 4.0,
-                forced: false
             };
             40
         ];
         // 40 groups of 50 px in 100 px lines: 20 lines, over the limit.
         assert_eq!(
-            plan(&many, 100.0, 0.0, TextWrapStyle::Balance),
+            plan(&many, &room(100.0), TextWrapStyle::Balance),
             Vec::<usize>::new()
         );
         let huge = vec![
             Item {
                 width: 10.0,
                 trailing: 4.0,
-                forced: false
             };
             MAX_GROUPS + 1
         ];
         assert_eq!(
-            plan(&huge, 100.0, 0.0, TextWrapStyle::Pretty),
+            plan(&huge, &room(100.0), TextWrapStyle::Pretty),
             Vec::<usize>::new()
         );
-    }
-
-    #[test]
-    fn forced_breaks_split_paragraphs() {
-        let mut items = title();
-        items[6].forced = true;
-        items.extend(title());
-        let starts = plan(&items, 260.0, 0.0, TextWrapStyle::Balance);
-        assert_eq!(starts, [3, 10]);
     }
 }

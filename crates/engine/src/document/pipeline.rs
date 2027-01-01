@@ -1175,7 +1175,7 @@ impl DocumentState {
         let Some(list) = self
             .fragments
             .as_ref()
-            .map(|fragments| self.display_list_of(fragments, page, control))
+            .map(|fragments| self.display_list_of(fragments, fonts, page, control))
         else {
             return;
         };
@@ -1200,6 +1200,7 @@ impl DocumentState {
     pub(crate) fn display_list_of(
         &self,
         fragments: &swb_layout::FragmentTree,
+        fonts: &FontContext,
         page: Option<swb_dom::LiveRange>,
         control: Option<(swb_dom::NodeId, u32, u32)>,
     ) -> DisplayList {
@@ -1210,6 +1211,7 @@ impl DocumentState {
             indicators: self.view.indicators,
             scale: self.view.scale,
             composited: Some(&self.list_composited),
+            fonts: Some(fonts),
         };
         let caret = self
             .display_caret

@@ -92,6 +92,7 @@ fn paint(html: &str, open: &[&str]) -> (Document, DisplayList) {
         indicators: false,
         scale: 1.0,
         composited: None,
+        fonts: None,
     };
     let list = build_display_list(&tree, &NoSizes, &NoHighlights, &scrolling);
     (doc, list)

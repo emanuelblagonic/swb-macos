@@ -171,7 +171,7 @@ last line of a block and each line before a forced break (`LineBuilder::align_of
 aligns to the start, also when an ellipsis cut it (`text-overflow: ellipsis` with `text-align:
 right` aligned the cut line before; Chromium 148 aligns it to the start). An empty line with only
 an out-of-flow box keeps `text-align` for the static position (measured: `tal-static-position`).
-`justify` aligns to the start: swb does not justify text.
+`justify` fills the line since ADR 0219; before, it aligned to the start.
 
 ### 6. `paint-order` and `background-blend-mode` (step 5)
 
@@ -578,9 +578,8 @@ Differences that stay (reasons and numbers: the tables in the tests):
 - The intrinsic sizes of `range`, `color`, `file` (a button in swb), `date` and list boxes, the height of a `select`
   and the baseline of clipped inline controls: not ratio rules; backlog items.
 - `1fr 2fr` columns with ratio items (the old backlog item).
-- Step 5 (`css_second_set_small.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): text is not justified,
-  so `text-align: justify` and `text-align-last: justify` align to the start (22 rows of rects
-  and characters); `calc()` in `orphans` and `widows` is written as the rounded integer in
+- Step 5 (`css_second_set_small.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): text was not justified
+  until ADR 0219 (22 rows of rects and characters); `calc()` in `orphans` and `widows` is written as the rounded integer in
   `element.style` (8 values; Chrome's text since ADR 0208); `caret-color: AccentColor` is valid; the legacy `page-break-*` names with `var()` store the
   value of the longhand (3 values); `scrollbar-gutter` takes no space (2 rows); `paint-order` is
   ignored in SVG (1 row); the stroke of 20 px and the stroke with an underline and a shadow differ

@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
 use swb_layout::{FragmentRef, FragmentTree, Matrix, Point, Rect, ScrollOffsets, transform_box};
-use swb_style::ComputedStyle;
+use swb_style::{ComputedStyle, DecorationThickness};
 
 use crate::filter::css_output;
 
@@ -35,6 +35,9 @@ pub(crate) fn visual_rect(style: &ComputedStyle, rect: Rect) -> Rect {
     if style.outline_width > 0.0 && style.outline_style != swb_style::OutlineStyle::None {
         grow = grow.max(style.outline_width + style.outline_offset.max(0.0));
     }
+    if !style.text_decoration_line.is_empty() {
+        grow = grow.max(decoration_reach(style));
+    }
     // A `filter` element can draw anywhere.
     let anywhere = style.filter.references().next().is_some();
     let grow = if grow.is_finite() && !anywhere {
@@ -49,6 +52,18 @@ pub(crate) fn visual_rect(style: &ComputedStyle, rect: Rect) -> Rect {
         rect.height + 2.0 * grow,
     );
     css_output(rect, style.filter.functions())
+}
+
+/// How far the lines of `text-decoration` can be from the text, in CSS px: the offset and the
+/// thickness of a double line, or of a wave.
+fn decoration_reach(style: &ComputedStyle) -> f32 {
+    let size = style.font_size;
+    let offset = style.rare_inherited().text_underline_offset.as_ref();
+    let thickness = match &style.rare().text_decoration_thickness {
+        DecorationThickness::Length(length) => length.resolve(size).abs(),
+        DecorationThickness::Auto | DecorationThickness::FromFont => size / 10.0,
+    };
+    offset.map_or(0.0, |o| o.resolve(size).abs()) + size + 6.0 * thickness
 }
 
 /// The keys of a fragment for [`animation_bounds`]: (key, grow).

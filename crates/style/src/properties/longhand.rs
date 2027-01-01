@@ -16,7 +16,7 @@ use super::specified::{
     SpecifiedFlexBasis, SpecifiedFontSize, SpecifiedFontWeight, SpecifiedLineHeight,
     SpecifiedPosition, SpecifiedSize, SpecifiedTextAlign, SpecifiedVerticalAlign,
 };
-use super::{clip_path, effects, filter, svg, transform};
+use super::{clip_path, effects, filter, svg, tab_size, transform};
 use crate::font_settings::{parse_feature_settings, parse_variation_settings};
 use crate::parse::color::parse_color;
 use crate::parse::grid;
@@ -161,7 +161,7 @@ pub(crate) fn parse_longhand(
             L::WordBreak => V::WordBreak(parse_word_break(p)?),
             L::OverflowWrap => V::OverflowWrap(keyword(p, OverflowWrap::from_ident)?),
             L::Hyphens => V::Hyphens(keyword(p, Hyphens::from_ident)?),
-            L::TabSize => V::TabSize(parse_non_negative_number(p)?),
+            L::TabSize => V::TabSize(tab_size::parse(p)?),
             L::Visibility => V::Visibility(keyword(p, Visibility::from_ident)?),
             L::ListStyleType => V::ListStyleType(parse_list_style_type(p)?),
             L::ListStylePosition => {

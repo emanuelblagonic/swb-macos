@@ -1001,11 +1001,16 @@ fn any_order(def: &Shorthand, t: &[&str], implicit: &dyn Fn(usize) -> bool) -> S
         }
         "text-decoration" => {
             let line = get(0);
-            let style = (!implicit(1) && get(1) != "solid").then(|| get(1));
-            let color = (!implicit(2) && get(2) != "currentcolor").then(|| get(2));
-            let line = (!implicit(0) && (line != "none" || (style.is_none() && color.is_none())))
-                .then_some(line);
-            [line, style, color]
+            let thickness = (!implicit(1) && get(1) != "auto").then(|| get(1));
+            let style = (!implicit(2) && get(2) != "solid").then(|| get(2));
+            let color = (!implicit(3) && get(3) != "currentcolor").then(|| get(3));
+            let alone = thickness.is_none() && style.is_none() && color.is_none();
+            let line = match line {
+                // All that is set has its initial value.
+                _ if alone && (implicit(0) || line == "none") => Some("none"),
+                _ => (!implicit(0) && line != "none").then_some(line),
+            };
+            [line, thickness, style, color]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()

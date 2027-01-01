@@ -82,7 +82,7 @@ impl DocumentState {
             self.url.as_str(),
             difference.unwrap_or_default()
         );
-        let full_list = self.display_list_of(&full, page, control);
+        let full_list = self.display_list_of(&full, fonts, page, control);
         assert!(
             list.items.len() == full_list.items.len(),
             "the display list of the kept layout of {} has {} items, a full layout \

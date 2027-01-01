@@ -4,6 +4,36 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2027-01-01: justified text and tab stops
+
+- `text-align: justify` fills the lines, and preserved tabs end at tab stops (ADR 0219). Before, justified columns had ragged edges, and each tab in a `<pre>` was an empty box of 12 px. 152 of 163 lines of text
+  are as in Chrome 159 within 0.05 px; the others have other causes, which the test names.
+- This came from the drawings of underlines: two of them were different only because their text was not justified.
+- What grows had to be measured for each character: an ideograph grows at both of its sides or at one, depending on what is in front of it. The specification leaves it open.
+- The width of a tab depends on everything in front of it on the line, and swb measures text before it knows the line. A tab is a piece without a width now, and the line gives it one.
+- The first measurements of tabs made no sense. The page had `text-align-last: justify` for another question, so Chrome had filled each line.
+- `text-wrap: balance` had been off below any earlier float, so on most pages. The comparison of the same pages showed it.
+- With that repaired, a heading beside a float broke after other words than in Chrome. The rules of `balance` and `pretty` were measured again with 12,000 random paragraphs (ADR 0221), and all but ten break as in Chrome now.
+  The exact search for the best breaks was the wrong one: Chrome keeps only one way to each break, which is not always part of the best solution.
+- The review found breaks that were planned for lines beside a float although a `<br clear>` or a tall word had moved them below it: a `pretty` heading got two lines more than without `pretty`. In Chrome the plan waits for such lines.
+- A stack overflow in the test of nested flex containers came from the same change, but not from its code: the compiler had moved the layout of columns into the function that runs once for each level. It stays out now.
+- A lone last word looked forbidden in text of 16 px. The title of videojs.org has one at 112 px, because the cost of it is a fixed number of square pixels.
+- The review found words that `overflow-wrap` cuts: their lines were not filled, and `text-align-last` moved them, because the end of the last word counted as the end of the block.
+- Ten pages with up to 300,000 letters, tabs or links take less than two seconds each.
+- Tests: together with the entry below.
+
+## 2027-01-01: the lines of `text-decoration`
+
+- Under-, over- and through-lines have the place, the thickness and the style of Chrome, with gaps around the tails of letters (ADR 0218). They had been one solid bar, a little too low. 359 of 396 drawings of
+  HTML and 73 of 96 of SVG text are as in Chrome 159.
+- The rules had to be measured in device pixels and not in px: 1,600 rows at one and two pixels for a px gave formulas with one rounding each. In px no formula fitted both.
+- An underline belongs to the line of text, and a line through to each text. Two sizes of text in one underlined element showed it; with one size the two rules look the same.
+- The test with 436 drawings found what the comparison of pictures had not: numbers of lists were underlined. A marker outside of its item has no lines.
+- The review found that the lines of 500 nested `<u>` took 6 s and 1.9 GB: each had its own gaps and its own rectangles in the same place. It also found a wavy line of 250,000 px that ended too early.
+- The fonts of the test are web fonts. With the same files as fonts of the system, each line of text lies one device pixel higher, because swb rounds the height of those as on Linux.
+- Tests (`tools/macos/check.sh all`, and the lints of Linux): 9,047 passed and 2 failed before the last change of the line breaks; both were corrected. After it, the tests of layout, paint, the engine, the automation and
+  the window ran again: 3,896 passed, none failed. The tests of Linux did not run.
+
 ## 2027-01-01: text of SVG, in the page and in images
 
 - Text of inline SVG is laid out by characters and drawn with the glyph masks of HTML (ADR 0217): text on a path, `textLength`, `rotate`, baselines, lines, shadows, and the methods that measure it. 1,018

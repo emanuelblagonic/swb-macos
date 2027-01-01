@@ -13,6 +13,7 @@
 pub(crate) mod border_image;
 pub(crate) mod clip_path;
 pub(crate) mod compute;
+pub(crate) mod decoration;
 pub(crate) mod effects;
 pub(crate) mod filter;
 pub(crate) mod ids;
@@ -26,6 +27,7 @@ pub(crate) mod shorthand;
 pub(crate) mod specified;
 pub(crate) mod svg;
 pub(crate) mod svg_geometry;
+pub(crate) mod tab_size;
 pub(crate) mod transform;
 
 use std::borrow::Cow;
@@ -364,15 +366,6 @@ fn column_alias(name: &str) -> Option<LonghandId> {
     })
 }
 
-/// Properties that swb accepts (they are valid, for example in
-/// `@supports`) but does not store.
-const IGNORED_PROPERTIES: &[&str] = &[
-    "text-decoration-thickness",
-    "text-underline-offset",
-    "text-underline-position",
-    "text-decoration-skip-ink",
-];
-
 /// Looks up a property name (lowercase). The flag is true if the name is
 /// the property's own name, false for aliases (the quirks mode unitless
 /// length quirk applies only to the listed names).
@@ -432,10 +425,9 @@ pub(crate) fn declaration_entries(name: &str) -> usize {
 pub(crate) const DECLARATION_ENTRY_BYTES: usize = size_of::<PropertyDeclaration>();
 
 /// True if swb parses declarations of the property `name` (lower case;
-/// not custom properties): its own, aliases and the accepted but ignored
-/// ones.
+/// not custom properties): its own and aliases.
 pub(crate) fn is_known_property(name: &str) -> bool {
-    lookup_property(name).is_some() || IGNORED_PROPERTIES.contains(&name)
+    lookup_property(name).is_some()
 }
 
 /// True if a value contains `var()` or `env()` references.
@@ -468,9 +460,6 @@ pub(crate) fn parse_declaration(
         return true;
     }
     let Some((property, canonical)) = lookup_property(name) else {
-        if IGNORED_PROPERTIES.contains(&name) {
-            return true;
-        }
         trace!("unsupported property `{name}`");
         return false;
     };
@@ -1301,7 +1290,7 @@ mod tests {
         assert_eq!(s.overflow_wrap, OverflowWrap::BreakWord);
         assert_eq!(s.word_break, WordBreak::BreakAll);
         assert_eq!(s.hyphens, Hyphens::Auto);
-        assert_eq!(s.tab_size, 4.0);
+        assert_eq!(s.tab_size, crate::TabSize::Number(4.0));
         let s = style(
             "text-transform: uppercase; text-overflow: ellipsis; direction: rtl; unicode-bidi: -webkit-isolate",
         );

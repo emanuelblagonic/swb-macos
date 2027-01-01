@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::border_image;
 use super::clip_path::SpecifiedClipPath;
+use super::decoration::{DecorationThickness, UnderlinePosition};
 use super::effects::{SpecifiedShadows, SpecifiedTranslate};
 use super::filter::SpecifiedFilter;
 use super::mask::SpecifiedMaskImage;
@@ -21,6 +22,7 @@ use super::specified::{
 };
 use super::svg::BaselineShift;
 use super::svg_geometry::PathValue;
+use super::tab_size::TabSize;
 use super::transform::{SpecifiedClip, SpecifiedTransform, SpecifiedTransformOrigin};
 use crate::ComputedStyle;
 use crate::animation::properties::{AnimationName, Composition, IterationCount, PlayState};
@@ -46,9 +48,10 @@ use crate::values::{
     Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering,
     SnapAlign, SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
     SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
-    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
-    TextSizeAdjust, TextTransform, TextWrapStyle, TransformBox, TransformStyle, TreeReference,
-    UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
+    TextAnchor, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextJustify,
+    TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle, TransformBox,
+    TransformStyle, TreeReference, UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak,
+    ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -361,7 +364,7 @@ longhands! {
     WordBreak "word-break" inherited word_break: WordBreak;
     OverflowWrap "overflow-wrap" inherited overflow_wrap: OverflowWrap;
     Hyphens "hyphens" inherited hyphens: Hyphens;
-    TabSize "tab-size" inherited tab_size: f32;
+    TabSize "tab-size" inherited tab_size: TabSize<Lp>;
     Visibility "visibility" inherited visibility: Visibility;
     ListStyleType "list-style-type" inherited list_style_type: ListStyleType;
     ListStylePosition "list-style-position" inherited list_style_position: ListStylePosition;
@@ -624,6 +627,7 @@ longhands! {
     FloodOpacity "flood-opacity" reset rare flood_opacity: f32;
     LightingColor "lighting-color" reset rare lighting_color: Color;
     TransformBox "transform-box" reset rare transform_box: TransformBox;
+    TextDecorationThickness "text-decoration-thickness" reset rare text_decoration_thickness: DecorationThickness<Lp>;
     X "x" reset svg_geometry x: Lp;
     Y "y" reset svg_geometry y: Lp;
     Cx "cx" reset svg_geometry cx: Lp;
@@ -648,6 +652,10 @@ longhands! {
     Orphans "orphans" inherited rare_inherited orphans: i32;
     Widows "widows" inherited rare_inherited widows: i32;
     ForcedColorAdjust "forced-color-adjust" inherited rare_inherited forced_color_adjust: ForcedColorAdjust;
+    TextUnderlineOffset "text-underline-offset" inherited rare_inherited text_underline_offset: Option<Lp>;
+    TextUnderlinePosition "text-underline-position" inherited rare_inherited text_underline_position: UnderlinePosition;
+    TextDecorationSkipInk "text-decoration-skip-ink" inherited rare_inherited text_decoration_skip_ink: TextDecorationSkipInk;
+    TextJustify "text-justify" inherited rare_inherited text_justify: TextJustify;
 }
 
 impl LonghandId {

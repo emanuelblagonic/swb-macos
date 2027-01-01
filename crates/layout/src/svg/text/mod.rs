@@ -181,13 +181,8 @@ impl TextBlock {
         self.spans.get(span as usize)
     }
 
-    /// The span `span` and those around it, from the inside out.
-    fn around(&self, span: u32) -> impl Iterator<Item = &Span> {
-        self.around_with_index(span).map(|(_, span)| span)
-    }
-
-    /// [`TextBlock::around`] with the index of each span.
-    fn around_with_index(&self, span: u32) -> impl Iterator<Item = (u32, &Span)> {
+    /// The span `span` and those around it, from the inside out, each with its index.
+    fn around(&self, span: u32) -> impl Iterator<Item = (u32, &Span)> {
         let at = |index: u32| Some((index, self.span(index)?));
         std::iter::successors(at(span), move |(_, s)| at(s.parent?))
     }

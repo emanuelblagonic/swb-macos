@@ -143,6 +143,7 @@ fn box_difference(a: &BoxFragment, b: &BoxFragment, path: &mut Vec<usize>) -> Op
     if a.first_baseline != b.first_baseline
         || a.last_baseline != b.last_baseline
         || a.is_inline != b.is_inline
+        || a.decoration_base != b.decoration_base
         || a.in_positioned_inline != b.in_positioned_inline
         || a.hanging_from != b.hanging_from
         || a.is_root != b.is_root
@@ -186,6 +187,7 @@ fn text_difference(a: &TextFragment, b: &TextFragment, path: &mut Vec<usize>) ->
         || a.carets != b.carets
         || a.line_top != b.line_top
         || a.line_height != b.line_height
+        || a.root != b.root
     {
         return at("geometry or glyphs");
     }

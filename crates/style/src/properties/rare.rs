@@ -26,6 +26,7 @@ use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::border_image;
 use super::compute::{ComputeContext, snap_border_width};
+use super::decoration::{self, DecorationThickness, UnderlinePosition};
 use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list, parse_border_style, parse_line_width};
 use super::svg::BaselineShift;
@@ -40,9 +41,10 @@ use crate::parse::{ParseResult, ParserContext, parse_positive_integer};
 use crate::values::{
     AlignmentBaseline, BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice,
     BorderStyle, BreakBetween, BreakInside, Color, ColorInterpolationFilters, ColumnFill,
-    ColumnSpan, FontKerning, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MaskType,
-    MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, Rgba, ScrollBehavior, ScrollbarGutter,
-    SliceEdge, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
+    ColumnSpan, FontKerning, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext,
+    LengthPercentage, MaskType, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, Rgba,
+    ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
+    SpecifiedLengthPercentage as Lp, TextAlignLast, TextDecorationSkipInk, TextJustify,
     TextRendering, TransformBox, TransformStyle, TreeReference,
 };
 
@@ -138,6 +140,8 @@ pub struct RareStyle {
     pub lighting_color: Color,
     /// `transform-box`: only elements inside inline SVG use it.
     pub transform_box: TransformBox,
+    /// `text-decoration-thickness`.
+    pub text_decoration_thickness: DecorationThickness,
 }
 
 impl Default for RareStyle {
@@ -180,6 +184,7 @@ impl Default for RareStyle {
             flood_opacity: 1.0,
             lighting_color: Color::Rgba(Rgba::WHITE),
             transform_box: TransformBox::default(),
+            text_decoration_thickness: DecorationThickness::Auto,
         }
     }
 }
@@ -220,6 +225,15 @@ pub struct RareInherited {
     pub widows: i32,
     /// `forced-color-adjust`: no effect, swb has no forced colors.
     pub forced_color_adjust: ForcedColorAdjust,
+    /// `text-underline-offset`, of the font size of the element with the underline; `None` is
+    /// `auto`.
+    pub text_underline_offset: Option<LengthPercentage>,
+    /// `text-underline-position`.
+    pub text_underline_position: UnderlinePosition,
+    /// `text-decoration-skip-ink`: the gaps of underlines and overlines around glyphs.
+    pub text_decoration_skip_ink: TextDecorationSkipInk,
+    /// `text-justify`: where a justified line may grow.
+    pub text_justify: TextJustify,
 }
 
 impl RareInherited {
@@ -248,6 +262,10 @@ impl Default for RareInherited {
             orphans: 2,
             widows: 2,
             forced_color_adjust: ForcedColorAdjust::default(),
+            text_underline_offset: None,
+            text_underline_position: UnderlinePosition::default(),
+            text_decoration_skip_ink: TextDecorationSkipInk::default(),
+            text_justify: TextJustify::default(),
         }
     }
 }
@@ -343,6 +361,7 @@ pub(crate) fn parse_longhand(
         L::BaselineShift => V::BaselineShift(super::svg::parse_baseline_shift(p)?),
         L::AlignmentBaseline => V::AlignmentBaseline(keyword(p, AlignmentBaseline::from_ident)?),
         L::TransformBox => V::TransformBox(keyword(p, TransformBox::from_ident)?),
+        L::TextDecorationThickness => V::TextDecorationThickness(decoration::parse_thickness(p)?),
         L::X => V::X(geometry::parse_coordinate(p)?),
         L::Y => V::Y(geometry::parse_coordinate(p)?),
         L::Cx => V::Cx(geometry::parse_coordinate(p)?),
@@ -371,6 +390,18 @@ pub(crate) fn parse_longhand(
         L::Orphans => V::Orphans(parse_positive_integer(p)?),
         L::Widows => V::Widows(parse_positive_integer(p)?),
         L::ForcedColorAdjust => V::ForcedColorAdjust(keyword(p, ForcedColorAdjust::from_ident)?),
+        L::TextUnderlineOffset => V::TextUnderlineOffset(decoration::parse_offset(p)?),
+        L::TextUnderlinePosition => V::TextUnderlinePosition(decoration::parse_position(p)?),
+        L::TextDecorationSkipInk => {
+            V::TextDecorationSkipInk(keyword(p, TextDecorationSkipInk::from_ident)?)
+        }
+        L::TextJustify => V::TextJustify(keyword(p, |ident| {
+            // `distribute` is an old name of `inter-character`.
+            if ident.eq_ignore_ascii_case("distribute") {
+                return Some(TextJustify::InterCharacter);
+            }
+            TextJustify::from_ident(ident)
+        })?),
         _ => return Err(ParseError::Invalid),
     })
 }
@@ -442,18 +473,12 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BaselineShift(v) => update(&mut s.rare, |r| r.baseline_shift = v.compute(cx)),
         V::AlignmentBaseline(v) => update(&mut s.rare, |r| r.alignment_baseline = *v),
         V::TransformBox(v) => update(&mut s.rare, |r| r.transform_box = *v),
-        V::X(v) => update(&mut s.svg_geometry, |g| g.x = geometry::compute(v, cx)),
-        V::Y(v) => update(&mut s.svg_geometry, |g| g.y = geometry::compute(v, cx)),
-        V::Cx(v) => update(&mut s.svg_geometry, |g| g.cx = geometry::compute(v, cx)),
-        V::Cy(v) => update(&mut s.svg_geometry, |g| g.cy = geometry::compute(v, cx)),
-        V::R(v) => update(&mut s.svg_geometry, |g| g.r = geometry::compute(v, cx)),
-        V::Rx(v) => update(&mut s.svg_geometry, |g| {
-            g.rx = v.as_ref().map(|v| geometry::compute(v, cx));
-        }),
-        V::Ry(v) => update(&mut s.svg_geometry, |g| {
-            g.ry = v.as_ref().map(|v| geometry::compute(v, cx));
-        }),
-        V::D(v) => update(&mut s.svg_geometry, |g| g.d = v.clone()),
+        V::TextDecorationThickness(v) => {
+            update(&mut s.rare, |r| r.text_decoration_thickness = v.compute(cx));
+        }
+        V::X(_) | V::Y(_) | V::Cx(_) | V::Cy(_) | V::R(_) | V::Rx(_) | V::Ry(_) | V::D(_) => {
+            update(&mut s.svg_geometry, |g| apply_geometry(value, cx, g));
+        }
         V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
         V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
         V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
@@ -474,7 +499,51 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::Orphans(v) => update(&mut s.rare_inherited, |r| r.orphans = (*v).min(MAX_LINES)),
         V::Widows(v) => update(&mut s.rare_inherited, |r| r.widows = (*v).min(MAX_LINES)),
         V::ForcedColorAdjust(v) => update(&mut s.rare_inherited, |r| r.forced_color_adjust = *v),
+        V::TextUnderlineOffset(v) => update(&mut s.rare_inherited, |r| {
+            r.text_underline_offset = v.as_ref().map(|v| cx.lp(v));
+        }),
+        V::TextUnderlinePosition(v) => {
+            update(&mut s.rare_inherited, |r| r.text_underline_position = *v);
+        }
+        V::TextDecorationSkipInk(v) => {
+            update(&mut s.rare_inherited, |r| r.text_decoration_skip_ink = *v);
+        }
+        V::TextJustify(v) => update(&mut s.rare_inherited, |r| r.text_justify = *v),
     }
+}
+
+/// Stores the computed value of a geometry property of SVG.
+fn apply_geometry(value: RareValue<'_>, cx: &ComputeContext<'_>, g: &mut geometry::SvgGeometry) {
+    use RareValue as V;
+    let size = |v: &Option<Lp>| v.as_ref().map(|v| geometry::compute(v, cx));
+    match value {
+        V::X(v) => g.x = geometry::compute(v, cx),
+        V::Y(v) => g.y = geometry::compute(v, cx),
+        V::Cx(v) => g.cx = geometry::compute(v, cx),
+        V::Cy(v) => g.cy = geometry::compute(v, cx),
+        V::R(v) => g.r = geometry::compute(v, cx),
+        V::Rx(v) => g.rx = size(v),
+        V::Ry(v) => g.ry = size(v),
+        V::D(v) => g.d.clone_from(v),
+        _ => {}
+    }
+}
+
+/// The computed value of a geometry property of SVG.
+fn geometry_text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
+    use LonghandId as L;
+    let shape = s.svg_geometry();
+    Some(match id {
+        L::X => length_percentage_text(&shape.x),
+        L::Y => length_percentage_text(&shape.y),
+        L::Cx => length_percentage_text(&shape.cx),
+        L::Cy => length_percentage_text(&shape.cy),
+        L::R => length_percentage_text(&shape.r),
+        L::Rx => geometry::auto_text(shape.rx.as_ref()),
+        L::Ry => geometry::auto_text(shape.ry.as_ref()),
+        L::D => shape.d.text(),
+        _ => return None,
+    })
 }
 
 /// Marks `d` as declared: a keyword such as `initial` or `inherit` wins over the attribute too.
@@ -489,7 +558,6 @@ pub(crate) fn declare_path(s: &mut ComputedStyle) {
 pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     use LonghandId as L;
     let (r, i) = (s.rare(), s.rare_inherited());
-    let shape = s.svg_geometry();
     let color = |c: Color| c.resolved_text(s.color);
     let marker = |m: &Option<TreeReference>| {
         (m.as_ref()).map_or_else(|| "none".to_owned(), |m| url_text(m.text()))
@@ -557,14 +625,8 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         },
         L::AlignmentBaseline => r.alignment_baseline.as_str().to_owned(),
         L::TransformBox => r.transform_box.as_str().to_owned(),
-        L::X => length_percentage_text(&shape.x),
-        L::Y => length_percentage_text(&shape.y),
-        L::Cx => length_percentage_text(&shape.cx),
-        L::Cy => length_percentage_text(&shape.cy),
-        L::R => length_percentage_text(&shape.r),
-        L::Rx => geometry::auto_text(shape.rx.as_ref()),
-        L::Ry => geometry::auto_text(shape.ry.as_ref()),
-        L::D => shape.d.text(),
+        L::TextDecorationThickness => r.text_decoration_thickness.text(),
+        L::X | L::Y | L::Cx | L::Cy | L::R | L::Rx | L::Ry | L::D => return geometry_text(s, id),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),
@@ -584,6 +646,11 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::Orphans => i.orphans.to_string(),
         L::Widows => i.widows.to_string(),
         L::ForcedColorAdjust => i.forced_color_adjust.as_str().to_owned(),
+        L::TextUnderlineOffset => (i.text_underline_offset.as_ref())
+            .map_or_else(|| "auto".to_owned(), length_percentage_text),
+        L::TextUnderlinePosition => i.text_underline_position.text(),
+        L::TextDecorationSkipInk => i.text_decoration_skip_ink.as_str().to_owned(),
+        L::TextJustify => i.text_justify.as_str().to_owned(),
         _ => return None,
     })
 }

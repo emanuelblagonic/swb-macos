@@ -1544,6 +1544,28 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// `text-justify` (CSS Text 3 §7.3): where a justified line may grow.
+    TextJustify {
+        Auto = "auto",
+        None = "none",
+        InterWord = "inter-word",
+        InterCharacter = "inter-character",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `text-decoration-skip-ink` (CSS Text Decoration 4 §2.10): whether the lines have gaps
+    /// around glyphs; `auto` has none around ideographs.
+    TextDecorationSkipInk {
+        Auto = "auto",
+        None = "none",
+        All = "all",
+    }
+    default Auto
+}
+
+keyword_enum! {
     /// `font-optical-sizing` (CSS Fonts 4 §9.5): no effect, swb has no `opsz` axis fonts.
     FontOpticalSizing {
         Auto = "auto",

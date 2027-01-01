@@ -21,10 +21,10 @@ use swb_layout::{
 use swb_style::animation::AnimationOwner;
 use swb_style::{
     BackgroundBox, BorderStyle, BoxShadow, ComputedStyle, Display, FillRule, FontSmoothing,
-    Position, Rgba, TextDecorationLine, Visibility, ZIndex,
+    Position, Rgba, TextDecorationLine, TextShadow, Visibility, ZIndex,
 };
 
-use swb_text::Smoothing;
+use swb_text::{FontContext, Smoothing};
 
 use super::items::{
     CaretRect, DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii,
@@ -41,11 +41,13 @@ use crate::{background, box_shadow, control, control_parts, corner_shape, media}
 
 mod background_layers;
 mod columns;
+mod decoration;
 mod groups;
 mod layers;
 mod planes;
 mod text_clip;
 
+use decoration::{Decoration, Lined, around_child, child_decorations, text_length};
 use layers::Piece;
 use planes::Plane;
 
@@ -79,6 +81,7 @@ pub fn build_display_list(
         indicators: scrolling.indicators,
         scale: scrolling.scale,
         composited: scrolling.composited,
+        fonts: scrolling.fonts,
         text_clip_shapes: 0,
         text_clip_warned: false,
         pieces: Vec::new(),
@@ -385,6 +388,8 @@ struct Builder<'a> {
     /// The owners of the composited transform groups (see
     /// [`Scrolling::composited`]).
     composited: Option<&'a HashSet<AnimationOwner>>,
+    /// See [`Scrolling::fonts`].
+    fonts: Option<&'a FontContext>,
     /// The shapes that `background-clip: text` groups clip by so far (see
     /// [`text_clip::MAX_SHAPES_TOTAL`]).
     text_clip_shapes: usize,
@@ -394,11 +399,15 @@ struct Builder<'a> {
     pieces: Vec<Piece>,
 }
 
-/// A text decoration propagated from an ancestor.
-#[derive(Clone, Copy)]
-struct Decoration {
-    lines: TextDecorationLine,
-    color: Rgba,
+/// The decorations of a fragment of a text.
+struct Lines<'a> {
+    decorations: &'a [Decoration],
+    /// The whole text on the line.
+    text: Lined<'a>,
+    /// The place of the fragment in it, and whether it is the last one: an underline is below
+    /// all of them, and a line through the text above all.
+    index: usize,
+    is_last: bool,
 }
 
 impl Builder<'_> {
@@ -573,7 +582,7 @@ impl Builder<'_> {
         let clip_property = self.push_clip_property(b, rect, clip_depth);
         let backdrop_root = self.open_backdrop(b, origin, &group);
         self.paint_box(b, origin, is_root);
-        let own = child_decorations(b, decorations);
+        let own = child_decorations(b, rect, decorations, passes_decorations(b));
         let negative_z_at = self.list.len();
         let clips_outside = self.clips.len();
         let clipped = self.push_overflow_clip(b, origin, clip_depth);
@@ -677,7 +686,9 @@ impl Builder<'_> {
             b.style.display,
             Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
         );
-        for child in b.children.iter() {
+        // The fragments of the text that goes on.
+        let mut text = 0..0;
+        for (i, child) in b.children.iter().enumerate() {
             // Content that an ellipsis hides keeps its geometry only.
             if child.is_ellipsized() {
                 continue;
@@ -685,7 +696,18 @@ impl Builder<'_> {
             let cb = match child {
                 Fragment::Text(t) => {
                     if phase == Phase::Foreground {
-                        self.text(t, origin, decorations);
+                        if i >= text.end {
+                            let rest = b.children.get(i..).unwrap_or(&[]);
+                            text = i..i + text_length(rest);
+                        }
+                        let texts = b.children.get(text.clone()).unwrap_or(&[]);
+                        let lines = Lines {
+                            decorations,
+                            text: Lined::new(texts, origin, self.scale, self.fonts),
+                            index: i - text.start,
+                            is_last: i + 1 == text.end,
+                        };
+                        self.text(t, origin, &lines);
                     }
                     continue;
                 }
@@ -696,6 +718,7 @@ impl Builder<'_> {
                 PaintKind::Block if items => PaintKind::Atomic,
                 kind => kind,
             };
+            let decorations = &around_child(&b.children, i, decorations)[..];
             match (kind, phase) {
                 (PaintKind::Positioned, p) if p == registers => {
                     self.box_fragment(cb, origin, decorations, ancestry);
@@ -727,8 +750,8 @@ impl Builder<'_> {
         let backdrop_root = self.open_backdrop(b, origin, &group);
         self.paint_box(b, origin, false);
         let negative_z_at = self.list.len();
-        let own = child_decorations(b, decorations);
         let rect = b.border_rect.translate(origin);
+        let own = child_decorations(b, rect, decorations, passes_decorations(b));
         let inner = ancestry.enter(b, rect, &[], Point::default());
         self.walk(b, rect.origin(), &own, Phase::Foreground, true, &inner);
         self.box_caret(b, rect.origin());
@@ -759,7 +782,7 @@ impl Builder<'_> {
             self.paint_box(b, origin, false);
         }
         let rect = b.border_rect.translate(origin);
-        let own = child_decorations(b, decorations);
+        let own = child_decorations(b, rect, decorations, passes_decorations(b));
         let outer_clips = (self.absolute_clips, self.fixed_clips);
         let clips_outside = self.clips.len();
         let clipped = self.push_overflow_clip(b, origin, self.contexts.len());
@@ -1303,7 +1326,7 @@ impl Builder<'_> {
     /// Paints a text fragment with the decorations of its ancestors. The
     /// decoration of the element that contains the text is already in
     /// `decorations` (added by that element's box).
-    fn text(&mut self, t: &TextFragment, origin: Point, decorations: &[Decoration]) {
+    fn text(&mut self, t: &TextFragment, origin: Point, lines: &Lines<'_>) {
         let style = &t.style;
         if style.visibility != Visibility::Visible {
             return;
@@ -1345,7 +1368,7 @@ impl Builder<'_> {
                 color: SELECTION_BACKGROUND,
             });
         }
-        self.text_and_decorations(t, rect, baseline, decorations, None);
+        self.text_and_decorations(t, baseline, lines, None);
         let composed = self.highlights.composed(t.node);
         if let Some((x0, x1)) = composed.and_then(|(start, end)| t.x_range(start, end)) {
             self.list.push(DisplayItem::Rect {
@@ -1357,35 +1380,40 @@ impl Builder<'_> {
         if let Some(selected) = selected {
             // The selected part again, in the selection color.
             self.list.push(DisplayItem::PushClip(selected));
-            self.text_and_decorations(t, rect, baseline, decorations, Some(SELECTION_TEXT));
+            let part = lines.text.part(lines.index, selected.x, selected.right());
+            let lines = Lines {
+                text: part,
+                index: 0,
+                is_last: true,
+                ..*lines
+            };
+            self.text_and_decorations(t, baseline, &lines, Some(SELECTION_TEXT));
             self.list.push(DisplayItem::PopClip);
         }
     }
 
     /// Paints the glyphs and the decorations of a text fragment, in their
     /// own colors or all in `color`. Underlines and overlines are painted
-    /// below the text, line-through above it.
+    /// below the text, line-through above it. The shadows of a text on a line are
+    /// below its underlines, that of line-through is right below line-through (measured in
+    /// Chrome 159).
     fn text_and_decorations(
         &mut self,
         t: &TextFragment,
-        rect: Rect,
         baseline: Point,
-        decorations: &[Decoration],
+        lines: &Lines<'_>,
         color: Option<Rgba>,
     ) {
-        for d in decorations {
-            let line_color = color.unwrap_or(d.color);
+        if lines.index == 0 {
+            if color.is_none() {
+                self.text_shadows(&t.style, lines);
+            }
             for line in [TextDecorationLine::UNDERLINE, TextDecorationLine::OVERLINE] {
-                if d.lines.contains(line) {
-                    let r = decoration_rect(line, rect, baseline.y, t.font_size);
-                    self.decoration_line(r, line_color);
-                }
+                let out = |item| self.list.push(item);
+                lines.text.draw(line, lines.decorations, color, out);
             }
         }
         let style = &t.style;
-        if color.is_none() {
-            self.text_shadows(t, baseline);
-        }
         let fill = color.unwrap_or_else(|| style.text_fill_color.resolve(style.color));
         let text = DisplayItem::Text {
             origin: baseline,
@@ -1416,26 +1444,50 @@ impl Builder<'_> {
         } else {
             self.list.push(text);
         }
-        for d in decorations {
-            if d.lines.contains(TextDecorationLine::LINE_THROUGH) {
-                let r = decoration_rect(
-                    TextDecorationLine::LINE_THROUGH,
-                    rect,
-                    baseline.y,
-                    t.font_size,
-                );
-                self.decoration_line(r, color.unwrap_or(d.color));
+        if lines.is_last {
+            let line = TextDecorationLine::LINE_THROUGH;
+            if color.is_none() && lines.decorations.iter().any(|d| d.has(line)) {
+                self.each_shadow(style, |list, shadow, color| {
+                    let text = lines.text.moved(shadow.x, shadow.y);
+                    text.draw(line, lines.decorations, Some(color), |item| list.push(item));
+                });
             }
+            let out = |item| self.list.push(item);
+            lines.text.draw(line, lines.decorations, color, out);
         }
     }
 
-    /// Paints the `text-shadow` of a text fragment: the shadows below the
-    /// text, the last one of the list first. A blurred shadow is the text
-    /// in the shadow's color, moved by the offsets, in a group that blurs
-    /// it (the standard deviation is half the blur radius, CSS Text
-    /// Decoration 3 §4). The first [`MAX_SHADOWS`] shadows paint.
-    fn text_shadows(&mut self, t: &TextFragment, baseline: Point) {
-        let style = &t.style;
+    /// Paints the shadows of a text on a line with its underlines and overlines.
+    fn text_shadows(&mut self, style: &ComputedStyle, lines: &Lines<'_>) {
+        self.each_shadow(style, |list, shadow, color| {
+            let text = lines.text.moved(shadow.x, shadow.y);
+            for line in [TextDecorationLine::UNDERLINE, TextDecorationLine::OVERLINE] {
+                text.draw(line, lines.decorations, Some(color), |item| list.push(item));
+            }
+            for (t, baseline) in text.texts() {
+                list.push(DisplayItem::Text {
+                    origin: Point::new(baseline.x + shadow.x, baseline.y + shadow.y),
+                    font: t.font,
+                    size: t.font_size,
+                    glyphs: Arc::clone(&t.glyphs),
+                    color,
+                    smoothing: text_smoothing(style, color),
+                });
+            }
+        });
+    }
+
+    /// Calls `paint` with each `text-shadow` of `style` and its color, the last one of the
+    /// list first. A blurred shadow is in a group that blurs it (the standard deviation is
+    /// half the blur radius, CSS Text Decoration 3 §4). The first [`MAX_SHADOWS`] shadows
+    /// paint.
+    ///
+    /// [`MAX_SHADOWS`]: box_shadow::MAX_SHADOWS
+    fn each_shadow(
+        &mut self,
+        style: &ComputedStyle,
+        mut paint: impl FnMut(&mut ItemRope, &TextShadow, Rgba),
+    ) {
         let count = style.text_shadow.len().min(box_shadow::MAX_SHADOWS);
         for shadow in style.text_shadow[..count].iter().rev() {
             let color = shadow.color.resolve(style.color);
@@ -1452,26 +1504,11 @@ impl Builder<'_> {
                     escapes_clips: false,
                 });
             }
-            self.list.push(DisplayItem::Text {
-                origin: Point::new(baseline.x + shadow.x, baseline.y + shadow.y),
-                font: t.font,
-                size: t.font_size,
-                glyphs: Arc::clone(&t.glyphs),
-                color,
-                smoothing: text_smoothing(style, color),
-            });
+            paint(&mut self.list, shadow, color);
             if blurred {
                 self.list.push(DisplayItem::PopFilter);
             }
         }
-    }
-
-    fn decoration_line(&mut self, rect: Rect, color: Rgba) {
-        self.list.push(DisplayItem::Rect {
-            rect,
-            radii: [(0.0, 0.0); 4],
-            color,
-        });
     }
 }
 
@@ -1526,21 +1563,6 @@ fn symbol_item(symbol: &ListSymbol, origin: Point, color: Rgba) -> DisplayItem {
     }
 }
 
-/// The rectangle of the decoration line `line` (one of `underline`,
-/// `overline` and `line-through`) of a text fragment whose box is `rect`,
-/// with its baseline at `baseline_y`.
-fn decoration_rect(line: TextDecorationLine, rect: Rect, baseline_y: f32, font_size: f32) -> Rect {
-    let thickness = (font_size / 16.0).max(1.0).round();
-    let y = if line == TextDecorationLine::UNDERLINE {
-        (baseline_y + (font_size / 9.0).max(1.0)).round()
-    } else if line == TextDecorationLine::OVERLINE {
-        rect.y.round()
-    } else {
-        (baseline_y - font_size * 0.3).round()
-    };
-    Rect::new(rect.x, y, rect.width, thickness)
-}
-
 /// The border box of `b` united with the boxes and text of its descendants
 /// (Chromium's focus ring encloses them, for example an image in a link).
 /// The content of a box that clips its overflow does not count. `origin`
@@ -1572,24 +1594,9 @@ pub(crate) fn layer_value<T>(list: &[T], i: usize) -> Option<&T> {
     list.get(i % list.len().max(1))
 }
 
-/// The decorations that the content of `b` gets: those propagated from
-/// its ancestors and its own. Decorations propagate to inline content and
-/// in-flow blocks, but not into atomic inlines, floats or absolutely
-/// positioned boxes.
-fn child_decorations(b: &BoxFragment, decorations: &[Decoration]) -> Vec<Decoration> {
-    let style = &b.style;
-    let mut own: Vec<Decoration> = if b.is_inline || is_block_container_for_text(style) {
-        decorations.to_vec()
-    } else {
-        Vec::new()
-    };
-    if !style.text_decoration_line.is_empty() {
-        own.push(Decoration {
-            lines: style.text_decoration_line,
-            color: style.text_decoration_color.resolve(style.color),
-        });
-    }
-    own
+/// True if the decorations of the ancestors go on in the content of `b`.
+fn passes_decorations(b: &BoxFragment) -> bool {
+    b.is_inline || is_block_container_for_text(&b.style)
 }
 
 /// True for block containers whose text inherits their decorations

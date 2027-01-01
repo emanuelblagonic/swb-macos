@@ -1634,6 +1634,7 @@ pub(crate) fn finish_fragment(
         first_baseline: baselines.first,
         last_baseline: baselines.last,
         is_inline: false,
+        decoration_base: None,
         scrollable_overflow: None,
         overflow_base: None,
         in_positioned_inline: false,

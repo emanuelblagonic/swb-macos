@@ -15,6 +15,7 @@ use crate::properties::inert::InertStyle;
 use crate::properties::rare::{self, RareInherited, RareStyle};
 use crate::properties::set::LonghandSet;
 use crate::properties::svg_geometry::SvgGeometry;
+use crate::properties::tab_size::TabSize;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BackgroundSize, BorderCollapse, BorderStyle, BoxSizing, CaptionSide,
@@ -139,7 +140,7 @@ pub struct ComputedStyle {
     pub word_break: WordBreak,
     pub overflow_wrap: OverflowWrap,
     pub hyphens: Hyphens,
-    pub tab_size: f32,
+    pub tab_size: TabSize,
     pub visibility: Visibility,
     pub list_style_type: ListStyleType,
     pub list_style_position: ListStylePosition,
@@ -541,7 +542,7 @@ impl ComputedStyle {
             word_break: WordBreak::Normal,
             overflow_wrap: OverflowWrap::Normal,
             hyphens: Hyphens::Manual,
-            tab_size: 8.0,
+            tab_size: TabSize::EIGHT,
             visibility: Visibility::Visible,
             list_style_type: ListStyleType::Disc,
             list_style_position: ListStylePosition::Outside,

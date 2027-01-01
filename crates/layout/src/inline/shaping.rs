@@ -4,6 +4,7 @@
 //! The result does not depend on the available width, so it is computed
 //! once per inline formatting context and cached.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -48,6 +49,23 @@ pub(crate) struct Run {
     pub(crate) glyphs: Vec<Glyph>,
     /// The text the run covers, as byte offsets in the context's text.
     pub(crate) text: Range<usize>,
+}
+
+impl Run {
+    /// Glyphs `part` as a run of their own, to change their advances.
+    pub(super) fn part(&self, part: &Range<usize>) -> Option<Run> {
+        // The caret at the end is at the cluster behind the part.
+        let text_end = self
+            .glyphs
+            .get(part.end)
+            .map_or(self.text.end, |g| g.cluster);
+        Some(Run {
+            glyphs: self.glyphs.get(part.clone())?.to_vec(),
+            text: self.text.start..text_end,
+            metrics: self.metrics,
+            ..*self
+        })
+    }
 }
 
 /// A unit of inline content for line breaking.
@@ -99,6 +117,7 @@ pub(crate) fn shape(
 ) -> ShapedText {
     let breaks = super::breaks::breaks(ifc, root_wraps);
     let opportunities = breaks.opportunities;
+    let has_tabs = ifc.text.contains('\t');
     let mut runs_by_item = shape_all_text(fonts, ifc, &breaks.context_ends, scale);
     let mut runs = Vec::new();
     let mut pieces = Vec::new();
@@ -112,6 +131,7 @@ pub(crate) fn shape(
                 runs.append(&mut runs_by_item[index]);
                 let split = Split {
                     text: &ifc.text,
+                    has_tabs,
                     style,
                     opportunities: &opportunities,
                 };
@@ -181,9 +201,15 @@ fn shape_all_text(
     context_ends: &[usize],
     scale: f32,
 ) -> Vec<Vec<Run>> {
+    let text = if ifc.text.contains('\t') {
+        Cow::Owned(ifc.text.replace('\t', " "))
+    } else {
+        Cow::Borrowed(ifc.text.as_str())
+    };
     let mut shaper = GroupShaper {
         fonts,
         ifc,
+        text: &text,
         context_ends,
         scale,
         bidi_override: false,
@@ -303,6 +329,9 @@ fn breaks_shaping(style: &ComputedStyle) -> bool {
 struct GroupShaper<'a> {
     fonts: &'a mut FontContext,
     ifc: &'a InlineFormattingContext,
+    /// The context's text with a space for each preserved tab: a tab draws nothing, and its
+    /// width comes from its place on the line (`tabs.rs`).
+    text: &'a str,
     /// The page scale (see [`Run::scale`]).
     scale: f32,
     /// See [`shaping_context`].
@@ -380,8 +409,15 @@ impl GroupShaper<'_> {
         else {
             return;
         };
-        let range = range.start..end.end;
-        let text = ifc.text.get(range.clone()).unwrap_or("");
+        for range in around_tabs(&ifc.text, range.start..end.end) {
+            self.shape_range(items, style, range);
+        }
+    }
+
+    /// Shapes `range` of the context's text, a part of the text of `items` (in `style`) that is
+    /// one tab or has none.
+    fn shape_range(&mut self, items: &[usize], style: &ComputedStyle, range: Range<usize>) {
+        let text = self.text.get(range.clone()).unwrap_or("");
         let families = fonts::family_names(&style.font_family);
         let query = fonts::query(style, &families);
         let caps = style.font_variant_caps;
@@ -421,7 +457,7 @@ impl GroupShaper<'_> {
             features.extend(style_features(style));
             let part = Part {
                 range: 0..source.len(),
-                text: ifc.text.get(source).unwrap_or(""),
+                text: self.text.get(source).unwrap_or(""),
                 source: source_map,
                 font: font_run.font,
                 font_size: style.font_size,
@@ -442,8 +478,7 @@ impl GroupShaper<'_> {
         fonts: &CasedFonts<'_, '_>,
         synthesis: caps::Synthesis,
     ) {
-        let ifc = self.ifc;
-        let source_text = ifc.text.get(source.clone()).unwrap_or("");
+        let source_text = self.text.get(source.clone()).unwrap_or("");
         let features = style_features(style);
         let cased = caps::case_text(source_text, synthesis);
         let source_map = SourceMap {
@@ -545,7 +580,7 @@ impl GroupShaper<'_> {
         let ifc = self.ifc;
         let at =
             part.source.source_offset(part.range.start)..part.source.source_offset(part.range.end);
-        let (pre_context, post_context) = shaping_context(&ifc.text, self.context_ends, at.clone());
+        let (pre_context, post_context) = shaping_context(self.text, self.context_ends, at.clone());
         let options = ShapeOptions {
             features: part.features,
             pre_context,
@@ -678,8 +713,14 @@ impl ShapedPart<'_> {
 
 /// Adds `letter-spacing` to every cluster and `word-spacing` to spaces,
 /// in device px at the page scale `scale`, rounded to 16.16 fixed point
-/// like the advances, so that their sums stay exact.
+/// like the advances, so that their sums stay exact. A tab has no advance
+/// (see `tabs.rs`).
 fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle, scale: f32) {
+    for glyph in &mut *glyphs {
+        if is_tab(text, glyph) {
+            glyph.advance = 0.0;
+        }
+    }
     if style.letter_spacing == 0.0 && style.word_spacing == 0.0 {
         return;
     }
@@ -691,27 +732,63 @@ fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle, scale:
         while last + 1 < glyphs.len() && glyphs[last + 1].cluster == cluster {
             last += 1;
         }
-        let mut extra = style.letter_spacing;
-        if matches!(
-            text.get(cluster..).and_then(|t| t.chars().next()),
-            Some(' ' | '\u{A0}')
-        ) {
-            extra += style.word_spacing;
-        }
+        let extra = match text.get(cluster..).and_then(|t| t.chars().next()) {
+            Some('\t') => 0.0,
+            Some(' ' | '\u{A0}') => style.letter_spacing + style.word_spacing,
+            _ => style.letter_spacing,
+        };
         glyphs[last].advance += to_fixed(extra * scale);
         i = last + 1;
     }
 }
 
+/// The parts of `range` of `text` that are shaped each on its own: every tab, and the text
+/// between two of them (no kerning with a tab; measured in Chrome 159).
+fn around_tabs(text: &str, range: Range<usize>) -> Vec<Range<usize>> {
+    let mut parts = Vec::new();
+    let mut start = range.start;
+    for (at, _) in text
+        .get(range.clone())
+        .unwrap_or_default()
+        .match_indices('\t')
+    {
+        let at = range.start + at;
+        parts.extend([start..at, at..at + 1]);
+        start = at + 1;
+    }
+    parts.push(start..range.end);
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+/// True if `glyph`, of `text`, is a preserved tab.
+fn is_tab(text: &str, glyph: &Glyph) -> bool {
+    text.as_bytes().get(glyph.cluster) == Some(&b'\t')
+}
+
+/// True if the white space of text in `style` hangs at the end of a line.
+pub(super) fn hangs(style: &ComputedStyle) -> bool {
+    matches!(
+        style.white_space,
+        WhiteSpace::Normal
+            | WhiteSpace::Nowrap
+            | WhiteSpace::PreLine
+            | WhiteSpace::PreLineNowrap
+            | WhiteSpace::PreWrap
+    )
+}
+
 /// The inputs for splitting the runs of one text item into pieces.
 struct Split<'a> {
     text: &'a str,
+    /// True if `text` has preserved tabs.
+    has_tabs: bool,
     style: &'a ComputedStyle,
     opportunities: &'a [usize],
 }
 
 impl Split<'_> {
-    /// Splits a run into pieces at wrap opportunities. `offset` is the
+    /// Splits a run into pieces at wrap opportunities and around tabs. `offset` is the
     /// advance of the item's glyphs before the run; returns it after the
     /// run. The sums are exact (`f64` of 16.16 fixed point values): with
     /// `f32` sums, the rounding to 1/64 px gave 1/64 px less than Chromium
@@ -724,14 +801,8 @@ impl Split<'_> {
         pieces: &mut Vec<Piece>,
         break_before: &mut Vec<bool>,
     ) -> f64 {
-        let hangs = matches!(
-            self.style.white_space,
-            WhiteSpace::Normal
-                | WhiteSpace::Nowrap
-                | WhiteSpace::PreLine
-                | WhiteSpace::PreLineNowrap
-                | WhiteSpace::PreWrap
-        );
+        let hangs = hangs(self.style);
+        let tabs = self.has_tabs;
         let opportunities = self.opportunities;
         let mut start = 0;
         while start < run.glyphs.len() {
@@ -742,7 +813,11 @@ impl Split<'_> {
                 .copied()
                 .unwrap_or(usize::MAX);
             let mut end = start;
-            while end < run.glyphs.len() && run.glyphs[end].cluster < next_break {
+            let tab = tabs && is_tab(self.text, &run.glyphs[start]);
+            while end < run.glyphs.len()
+                && run.glyphs[end].cluster < next_break
+                && (!tabs || end == start || !tab && !is_tab(self.text, &run.glyphs[end]))
+            {
                 end += 1;
             }
             let end_offset = run.glyphs.get(end).map_or(run.text.end, |g| g.cluster);
@@ -772,7 +847,8 @@ impl Split<'_> {
                 width,
                 trailing_space: snapped_span(content_end, position, run.scale),
             });
-            offset = position;
+            // The text behind a tab is measured anew (see [`snapped_width`]).
+            offset = if tab { 0.0 } else { position };
             start = end;
         }
         offset

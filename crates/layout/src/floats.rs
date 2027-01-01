@@ -316,6 +316,34 @@ impl Exclusions {
         })
     }
 
+    /// The bottom of the floats that narrow `o`, if nothing narrows the
+    /// containing block `cx0..cx1` below them (`None` if the free space
+    /// below `o` has more than one width until it is the whole block).
+    fn end_of_narrowing(
+        &self,
+        o: &Opportunity,
+        cx0: f32,
+        cx1: f32,
+        budget: &mut u64,
+    ) -> Option<f32> {
+        let mut end = None;
+        for s in self.segments.get(o.scan..)? {
+            *budget = budget.saturating_sub(1);
+            let (left, right) = s.clip(cx0, cx1);
+            let whole = left <= cx0 && right >= cx1;
+            match end {
+                None if whole => end = Some(s.y),
+                None if left == o.left && right == o.right => {}
+                Some(_) if whole => {}
+                _ => return None,
+            }
+            if *budget == 0 {
+                return None;
+            }
+        }
+        end
+    }
+
     /// The opportunity below all floats at or below `top` (the last
     /// opportunity).
     pub(crate) fn below_all(&self, top: f32, cx0: f32, cx1: f32) -> Opportunity {
@@ -751,6 +779,28 @@ impl Bfc {
         self.exclusions.narrower(o, at, cx0, cx1)
     }
 
+    /// The widest opportunity at `y` that is free for `height`.
+    pub(crate) fn opportunity_of(
+        &mut self,
+        y: f32,
+        height: f32,
+        cx0: f32,
+        cx1: f32,
+    ) -> Option<Opportunity> {
+        let mut o = self.opportunity_at(y, cx0, cx1)?;
+        while let Some(at) = self.narrowing_below(&o, height, cx0, cx1, None) {
+            o = self.narrower(&o, at, cx0, cx1)?;
+        }
+        Some(o)
+    }
+
+    /// The bottom of the floats that narrow `o`, if nothing narrows the
+    /// containing block below them.
+    pub(crate) fn end_of_narrowing(&mut self, o: &Opportunity, cx0: f32, cx1: f32) -> Option<f32> {
+        self.exclusions
+            .end_of_narrowing(o, cx0, cx1, &mut self.budget)
+    }
+
     /// The next block position below `y` where the free space can change
     /// (`None` after the last float, or with no work budget left).
     pub(crate) fn next_top(&mut self, y: f32) -> Option<f32> {
@@ -986,6 +1036,27 @@ mod tests {
         let floats = bfc.pop_frame();
         assert_eq!(floats.placed[0].position, Point::new(0.0, 0.0));
         assert_eq!(bfc.exclusions.clearance(Clear::Left), Some(60.0));
+    }
+
+    #[test]
+    fn a_line_has_the_space_that_is_free_for_its_height() {
+        let mut bfc = Bfc::new(u64::MAX);
+        bfc.place_float(&float(Side::Left, 50.0, 30.0), 0.0);
+        bfc.place_float(&float(Side::Right, 100.0, 20.0), 20.0);
+        let mut of = |y| {
+            let o = bfc.opportunity_of(y, 10.0, 0.0, 300.0).expect("a place");
+            (o.left, o.right, bfc.end_of_narrowing(&o, 0.0, 300.0))
+        };
+        // Beside the first float, both, and only the second one.
+        assert_eq!(of(5.0), (50.0, 300.0, None));
+        assert_eq!(of(15.0), (50.0, 200.0, None));
+        assert_eq!(of(30.0), (0.0, 200.0, Some(40.0)));
+        // The line reaches from the float to the free space below.
+        assert_eq!(of(35.0), (0.0, 200.0, Some(40.0)));
+        assert!(
+            bfc.opportunity_of(40.0, 10.0, 0.0, 300.0)
+                .is_none_or(|o| o.last)
+        );
     }
 
     #[test]

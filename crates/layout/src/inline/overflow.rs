@@ -27,6 +27,7 @@ use swb_style::{ComputedStyle, LineBreak, OverflowWrap, WordBreak};
 use unicode_segmentation::GraphemeCursor;
 
 use super::shaping::{Piece, Run, ShapedText, snapped_width};
+use super::tabs::Tabs;
 use crate::box_tree::{InlineFormattingContext, InlineItem};
 
 /// Where a group is cut: before glyph `glyph` (an index into the glyphs of
@@ -72,10 +73,14 @@ pub(crate) fn breaks_anywhere(style: &ComputedStyle, purpose: Purpose) -> bool {
 pub(crate) struct GroupText<'a> {
     pub(crate) ifc: &'a InlineFormattingContext,
     pub(crate) shaped: &'a ShapedText,
+    pub(super) tabs: &'a Tabs,
     pub(crate) pieces: Range<usize>,
     /// Where the group starts inside its first piece, if it is the rest of
     /// a cut group.
     pub(crate) head: Option<Cut>,
+    /// How far the group starts from the content edge of the block container (for the stops of
+    /// tabs).
+    pub(crate) at: f32,
 }
 
 impl GroupText<'_> {
@@ -257,7 +262,10 @@ impl Scan {
             advance += f64::from(glyph.advance);
             self.content |= !space;
         }
-        self.width += snapped_width(base, advance, run.scale);
+        self.width += match group.tabs.extent(i, group.at + self.width) {
+            Some((width, _)) => width,
+            None => snapped_width(base, advance, run.scale),
+        };
         self.after_cuttable = cuttable;
         self.box_starts = None;
         true

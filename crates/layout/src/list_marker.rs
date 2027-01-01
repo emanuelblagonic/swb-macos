@@ -142,6 +142,7 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
             carets: Arc::from([]),
             line_top: 0.0,
             line_height: metrics.ascent + metrics.descent,
+            root: (!marker.outside).then(|| metrics.decoration_base(metrics.ascent)),
             symbol: None,
             ellipsized: false,
         });
@@ -187,6 +188,7 @@ fn shape_symbol(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Option<ShapedMa
             carets: Arc::from([]),
             line_top: 0.0,
             line_height: height,
+            root: (!marker.outside).then(|| metrics.decoration_base(metrics.ascent)),
             ellipsized: false,
         }],
         width,

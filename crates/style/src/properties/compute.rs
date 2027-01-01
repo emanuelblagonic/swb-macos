@@ -208,7 +208,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::WordBreak(v) => s.word_break = *v,
         V::OverflowWrap(v) => s.overflow_wrap = *v,
         V::Hyphens(v) => s.hyphens = *v,
-        V::TabSize(v) => s.tab_size = *v,
+        V::TabSize(v) => s.tab_size = v.compute(cx),
         V::Visibility(v) => s.visibility = *v,
         V::ListStyleType(v) => s.list_style_type = *v,
         V::ListStylePosition(v) => s.list_style_position = *v,
@@ -422,6 +422,11 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::PrintColorAdjust(_)
         | V::FontKerning(_)
         | V::TextRendering(_)
+        | V::TextUnderlineOffset(_)
+        | V::TextUnderlinePosition(_)
+        | V::TextDecorationSkipInk(_)
+        | V::TextJustify(_)
+        | V::TextDecorationThickness(_)
         | V::FontOpticalSizing(_)
         | V::Orphans(_)
         | V::Widows(_)

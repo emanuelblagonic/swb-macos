@@ -178,8 +178,9 @@ pub(crate) const CASE_PAGE: &str = "file:///case.html";
 /// 13:24:48 UTC.
 pub(crate) const CLOCK_NOW_MS: f64 = 1_796_390_688_000.0;
 
-/// A fetcher that serves one page at [`CASE_PAGE`]; other URLs get a 404, and
-/// `data:` URLs are fetched if the page was made `with_data_urls`.
+/// A fetcher that serves one page at [`CASE_PAGE`] and the fonts of the
+/// repository at `/fixtures/fonts/`; other URLs get a 404, and `data:` URLs
+/// are fetched if the page was made `with_data_urls`.
 pub(crate) struct OnePage {
     html: String,
     data_urls: bool,
@@ -208,8 +209,14 @@ impl Fetcher for OnePage {
         if self.data_urls && request.url.scheme() == "data" {
             return NetworkFetcher::new().fetch(request);
         }
+        let font = request.url.path().strip_prefix("/fixtures/fonts/");
+        let font = font.filter(|name| !name.contains('/'));
+        let font =
+            font.and_then(|name| std::fs::read(repo_root().join("fixtures/fonts").join(name)).ok());
         Ok(if request.url.as_str() == CASE_PAGE {
             html_response(request, 200, self.html.as_bytes().to_vec())
+        } else if let Some(font) = font {
+            html_response(request, 200, font)
         } else {
             html_response(request, 404, b"not found".to_vec())
         })

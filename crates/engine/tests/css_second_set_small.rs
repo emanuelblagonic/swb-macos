@@ -91,27 +91,13 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
         "tal-justify-fill",
         "3",
         "[33.4,128.3,133.9,148.3,159.5,254.4,260,271.1,277.7,288.9]",
-        "[33.4,38.9,44.5,58.9,70,75.6,81.2,92.3,99,110.1]",
-        "swb does not justify text: `text-align: justify` aligns to the start (the positions of the characters of a justified line in Chromium; all lines but the last are justified)",
+        "[33.4,128.3,133.9,148.3,159.5,254.4,260,271.1,277.8,288.9]",
+        "a position between two tenths of a px: Chromium's are whole 64ths",
     ),
 ];
 
 /// The other rows where swb differs: (case, row, why).
 const OTHER_DEPARTURES: &[(&str, usize, &str)] = &[
-    (
-        "tal-justify-auto",
-        1,
-        "swb does not justify text: the lines of `text-align: justify` align to the start, where Chromium justifies them and aligns the last line to the start (the second span of the second line is at the end of the justified line)",
-    ),
-    ("tal-justify-right", 1, "as `tal-justify-auto`"),
-    ("tal-justify-center", 1, "as `tal-justify-auto`"),
-    ("tal-justify-justify", 1, "as `tal-justify-auto`"),
-    (
-        "tal-justify-justify",
-        6,
-        "swb does not justify text: `text-align-last: justify` aligns the last line to the start, where Chromium stretches it over the width (a line with one word is at the start in both; this one is the line before a forced break)",
-    ),
-    ("tal-left-justify", 6, "as `tal-justify-justify` row 6"),
     (
         "tal-ellipsis-and-nowrap",
         2,
@@ -130,11 +116,9 @@ const OTHER_DEPARTURES: &[(&str, usize, &str)] = &[
     ),
     (
         "paint-order-decoration-shadow",
-        0,
-        "with an underline and a text shadow Chromium's ink reaches 3 px lower than swb's (also without `paint-order`, row 1): not a matter of the order",
+        1,
+        "the lines are those of Chromium on macOS, where the ink is 1 % less than its own; on Linux it has 5 % less (ADR 0218)",
     ),
-    ("paint-order-decoration-shadow", 1, "as row 0"),
-    ("paint-order-decoration-shadow", 2, "as row 0"),
 ];
 
 /// The largest difference of a box coordinate from Chromium's, in px.

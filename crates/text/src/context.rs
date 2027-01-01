@@ -12,6 +12,7 @@ use crate::color_bitmap::{ColorBitmaps, ColorGlyph, PictureCache};
 use crate::error::TextError;
 use crate::face::{self, FaceDesc, FamilyDesc, LoadedFace};
 use crate::glyphs::{Caches, Glyphs, MaskStyle};
+use crate::ink::{InkCache, columns_in_band};
 use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache};
 use crate::matching::{self, Candidate, Desired};
 use crate::metrics::{self, FontMetrics};
@@ -228,6 +229,8 @@ pub struct FontContext {
     pub(crate) unit_ratios: HashMap<FontId, crate::UnitRatios>,
     /// See [`Glyphs::with_image_fonts`].
     image_fonts: Mutex<Option<ImageFonts>>,
+    /// See [`FontContext::ink_in_band`].
+    ink: Mutex<InkCache>,
 }
 
 /// The fonts of the SVG images that a context draws.
@@ -293,6 +296,7 @@ impl FontContext {
             web: WebFonts::default(),
             unit_ratios: HashMap::new(),
             image_fonts: Mutex::new(None),
+            ink: Mutex::default(),
         }
     }
 
@@ -536,6 +540,30 @@ impl FontContext {
         let face = instance.face.as_ref()?;
         let size = sanitize_size(size * instance.size_adjust());
         raster::outline(face, &instance.coords, glyph, size, instance.synthesis())
+    }
+
+    /// The columns, from the pen position, between which a glyph at `size` px has ink in a
+    /// `band` of rows: from its top to its bottom, below the baseline. `None` without ink.
+    pub fn ink_in_band(
+        &self,
+        font: FontId,
+        glyph: GlyphId,
+        size: f32,
+        band: (f32, f32),
+    ) -> Option<(f32, f32)> {
+        let mut ink = self.ink.lock().unwrap_or_else(PoisonError::into_inner);
+        ink.get((font, glyph, size), band, || {
+            // A synthetic bold adds a stroke around the outline.
+            let is_bold = self.instance(font)?.synthesis().bold;
+            let around = if is_bold {
+                size * raster::fake_bold_scale(size) / 2.0
+            } else {
+                0.0
+            };
+            let outline = self.glyph_outline(font, glyph, size)?;
+            let (left, right) = columns_in_band(&outline, (band.0 - around, band.1 + around))?;
+            Some((left - around, right + around))
+        })
     }
 
     pub(crate) fn instance(&self, font: FontId) -> Option<&Instance> {

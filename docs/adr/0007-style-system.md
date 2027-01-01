@@ -167,7 +167,7 @@ Measured on the Wikipedia fixture (release build, 1280x800): 8 ms for
   transforms, filters, masks, shadows, grid templates,
   `quotes`, `::first-line`/`::first-letter`/`::placeholder`, `:visited`
   styles, `white-space-collapse`/`text-wrap-mode` as separate longhands,
-  `tab-size` lengths, string `list-style-type` values, relative color
+  string `list-style-type` values, relative color
   syntax, writing modes and right-to-left logical properties.
 
 ## Update (2026-10-04)

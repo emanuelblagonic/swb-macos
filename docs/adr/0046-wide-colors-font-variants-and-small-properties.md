@@ -211,7 +211,8 @@ Chromium 148 runs). Measured rules are marked (M); the rest is the design.
   stroke of `-webkit-text-stroke` (the area under a stroke counts when
   the width is above 0, also with a transparent stroke color: the outer
   half of a 6 px stroke has the layer under it), and the decoration
-  lines (underline, overline, line-through). `text-shadow` is not in the
+  lines (underline, overline, line-through; since ADR 0218 with their
+  styles and gaps). `text-shadow` is not in the
   mask. The box paints inside its border box, so text outside it (an
   overflow) shows no layer; the positioning area is the one that
   `background-origin` selects (`padding-box` by default), the gradient

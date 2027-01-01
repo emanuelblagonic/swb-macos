@@ -9,7 +9,7 @@ use swb_text::{
     FamilyName, FontContext, FontId, FontQuery, FontStyle as TextFontStyle, ShapeOptions, ShapedRun,
 };
 
-use crate::fragment::PositionedGlyph;
+use crate::fragment::{DecorationBase, PositionedGlyph};
 
 /// Font metrics as line layout uses them, in px.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,12 +22,27 @@ pub(crate) struct LineMetrics {
     pub(crate) line_gap: f32,
     /// The x-height.
     pub(crate) x_height: f32,
+    /// Where the lines of `text-decoration` are ([`DecorationBase`]).
+    pub(crate) under: f32,
+    pub(crate) underline: f32,
+    pub(crate) line_thickness: f32,
 }
 
 impl LineMetrics {
     /// The height of `line-height: normal`.
     pub(crate) fn normal_line_height(&self) -> f32 {
         self.ascent + self.descent + self.line_gap
+    }
+
+    /// What the lines of `text-decoration` need, for a baseline at `baseline`.
+    pub(crate) fn decoration_base(&self, baseline: f32) -> DecorationBase {
+        DecorationBase {
+            baseline,
+            ascent: self.ascent,
+            under: self.under,
+            underline: self.underline,
+            thickness: self.line_thickness,
+        }
     }
 }
 
@@ -216,6 +231,21 @@ pub(crate) fn line_metrics(
         descent: descent / scale,
         line_gap: m.rounded_line_gap() / scale,
         x_height: m.x_height / scale,
+        under: under_edge(&m, device) / scale,
+        underline: m.underline_offset / scale,
+        line_thickness: m.underline_thickness / scale,
+    }
+}
+
+/// The lower edge of the em box below the baseline: the part of the typographic ascent and
+/// descent that the descent has, of the font size (`text-underline-position: under`; measured
+/// in Chrome 159).
+fn under_edge(m: &swb_text::FontMetrics, size: f32) -> f32 {
+    let height = m.typo_ascent + m.typo_descent;
+    if height > 0.0 {
+        m.typo_descent / height * size
+    } else {
+        m.descent
     }
 }
 

@@ -10,13 +10,14 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use swb_style::{
-    AlignmentBaseline, BaselineShift, ComputedStyle, Direction, DominantBaseline, LengthPercentage,
-    TextAnchor, TextDecorationLine,
+    AlignmentBaseline, BaselineShift, ComputedStyle, DecorationThickness, Direction,
+    DominantBaseline, LengthPercentage, TextAnchor, TextDecorationLine, TextDecorationStyle,
 };
-use swb_text::FontMetrics;
+use swb_text::{FontMetrics, OutlineSegment, columns_in_band};
 
 use super::shape::{Fragment, GlyphRun, Shaped};
 use super::{Span, TextBlock, TextPath, line_extents};
+use crate::decoration::{MAX_SPACE, between, is_ideograph};
 use crate::geom::{Matrix, Point, Rect};
 use crate::svg::draw::Viewport;
 use crate::svg::path::{PathSegment, SvgPath};
@@ -24,8 +25,21 @@ use crate::svg::path::{PathSegment, SvgPath};
 /// Layout units: positions in a line are multiples of 1/64 px.
 const UNITS: f64 = 64.0;
 
-/// The most decoration lines of one text.
-const MAX_DECORATIONS: usize = 100_000;
+/// What the decorations of one text can still cost.
+struct LinesLeft {
+    lines: usize,
+    /// The segments of glyph outlines that are read for the gaps.
+    segments: usize,
+}
+
+impl Default for LinesLeft {
+    fn default() -> Self {
+        LinesLeft {
+            lines: 100_000,
+            segments: 4_000_000,
+        }
+    }
+}
 
 /// A text with its places for one viewport and scale.
 #[derive(Clone, Debug, PartialEq)]
@@ -130,7 +144,7 @@ pub(in crate::svg) fn place(block: &TextBlock, viewport: Viewport, scale: f32) -
     };
     let pixels = pixels_per_unit(shaped, scale);
     let mut boxes = Vec::new();
-    let mut lines_left = MAX_DECORATIONS;
+    let mut lines_left = LinesLeft::default();
     for (fragment, spot) in shaped.fragments.iter().zip(spots(block, viewport, scale)) {
         let (matrix, area) = (spot.matrix(), spot.area(0.0..spot.width));
         let bounds = spot.bounds(fragment.ink());
@@ -140,7 +154,9 @@ pub(in crate::svg) fn place(block: &TextBlock, viewport: Viewport, scale: f32) -
         };
         add_quad(&mut boxes, &matrix, &area);
         let size = f64::from(span.style.font_size);
-        let lines = decorations(block, fragment.span, (&spot, size), pixels, &mut lines_left);
+        let screen = (pixels, f64::from(shaped.scale));
+        let text = (block, &**shaped);
+        let lines = decorations(text, fragment, (&spot, size), screen, &mut lines_left);
         placed.fragments.push(PlacedFragment {
             style: Arc::clone(&span.style),
             matrix,
@@ -598,7 +614,7 @@ impl Baseline {
             shift += of(aligned) - drop;
         }
         let index = u32::try_from(index).unwrap_or(u32::MAX);
-        let around = block.around_with_index(index);
+        let around = block.around(index);
         for (i, span) in around.take_while(|(i, _)| *i as usize >= root) {
             shift += baseline_shift(span, shaped.metrics.get(i as usize), pixels);
         }
@@ -664,50 +680,62 @@ fn baseline_shift(span: &Span, metrics: Option<&FontMetrics>, pixels: f64) -> f6
     }
 }
 
-/// The decoration lines of a fragment of the element `span`, in the space of its
-/// glyphs. `size` is its font size.
+/// The decoration lines of a fragment, in the space of its glyphs. `size` is its font size,
+/// `pixels` are those of a user unit, and `screen` those of a CSS px.
 ///
 /// Measured in Chrome 159 at many sizes: a line is a tenth of the font size thick;
 /// an underline and an overline are a whole number of pixels from the baseline, and
-/// the middle of a line through the text is at a third of the ascent.
+/// the middle of a line through the text is at a third of the ascent. The gaps around the
+/// glyphs are those of HTML text; `text-decoration-skip-ink`, `text-underline-offset` and
+/// `text-underline-position` do not act. (Dotted, dashed and wavy lines are solid here.)
 fn decorations(
-    block: &TextBlock,
-    span: u32,
+    (block, shaped): (&TextBlock, &Shaped),
+    fragment: &Fragment,
     (spot, size): (&Spot, f64),
-    pixels: f64,
-    left: &mut usize,
+    (pixels, screen): (f64, f64),
+    left: &mut LinesLeft,
 ) -> Vec<DecorationLine> {
     let mut lines = Vec::new();
-    let thickness = size * pixels / 10.0;
-    if spot.width <= 0.0 || thickness <= 0.0 {
+    if spot.width <= 0.0 || size <= 0.0 {
         return lines;
     }
-    let ascent = spot.ascent * pixels;
-    let places = [
-        (TextDecorationLine::UNDERLINE, (thickness / 2.0).ceil()),
-        (TextDecorationLine::OVERLINE, -ascent - thickness.floor()),
-        (
-            TextDecorationLine::LINE_THROUGH,
-            -ascent / 3.0 - thickness / 2.0,
-        ),
-    ];
-    for (line, top) in places {
+    for line in [
+        TextDecorationLine::UNDERLINE,
+        TextDecorationLine::OVERLINE,
+        TextDecorationLine::LINE_THROUGH,
+    ] {
         // The lines of the elements outside are below.
         let first = lines.len();
-        for around in block.around(span) {
-            if !around.style.text_decoration_line.contains(line) || *left == 0 {
+        for (index, around) in block.around(fragment.span) {
+            if !around.style.text_decoration_line.contains(line) || left.lines == 0 {
                 continue;
             }
-            *left -= 1;
-            let area = Rect::new(
-                0.0,
-                (top / pixels) as f32,
-                spot.width as f32,
-                (thickness / pixels) as f32,
-            );
-            let mut quad = Vec::new();
-            add_quad(&mut quad, &Matrix::IDENTITY, &area);
-            if let Some(path) = SvgPath::from_segments(&quad) {
+            left.lines -= 1;
+            let thickness = match &around.style.rare().text_decoration_thickness {
+                // A length is not scaled with the text.
+                DecorationThickness::Length(length) => {
+                    (finite(length.resolve(around.style.font_size)).max(0.0) * screen).round()
+                }
+                DecorationThickness::FromFont => (shaped.metrics.get(index as usize))
+                    .map_or(0.0, |m| finite(m.underline_thickness) * pixels),
+                DecorationThickness::Auto => size * pixels / 10.0,
+            };
+            let rows = decoration_rows((line, &around.style), spot.ascent * pixels, thickness);
+            let gaps = if line == TextDecorationLine::LINE_THROUGH {
+                Vec::new()
+            } else {
+                line_gaps((block, shaped), fragment, &rows, pixels, left)
+            };
+            let mut quads = Vec::new();
+            for (top, bottom) in rows {
+                for (from, to) in between(&gaps, (0.0, (spot.width * pixels) as f32)) {
+                    let unit = |v: f32| (f64::from(v) / pixels) as f32;
+                    let area =
+                        Rect::new(unit(from), unit(top), unit(to - from), unit(bottom - top));
+                    add_quad(&mut quads, &Matrix::IDENTITY, &area);
+                }
+            }
+            if let Some(path) = SvgPath::from_segments(&quads) {
                 lines.push(DecorationLine {
                     style: Arc::clone(&around.style),
                     path: Arc::new(path),
@@ -718,6 +746,86 @@ fn decorations(
         lines.get_mut(first..).unwrap_or_default().reverse();
     }
     lines
+}
+
+/// The tops and the bottoms of the decoration line `line` of an element with `style` (two for
+/// `double`), in pixels below the baseline, as `ascent` and `thickness`.
+fn decoration_rows(
+    (line, style): (TextDecorationLine, &ComputedStyle),
+    ascent: f64,
+    thickness: f64,
+) -> Vec<(f32, f32)> {
+    let next = thickness + 1.0;
+    let (top, next) = if line == TextDecorationLine::UNDERLINE {
+        ((thickness / 2.0).ceil(), next)
+    } else if line == TextDecorationLine::OVERLINE {
+        (-ascent - thickness.floor(), -next)
+    } else {
+        (-ascent / 3.0 - thickness / 2.0, next.floor())
+    };
+    let row = |top: f64| (top as f32, (top + thickness) as f32);
+    if thickness <= 0.0 {
+        Vec::new()
+    } else if style.text_decoration_style == TextDecorationStyle::Double {
+        vec![row(top), row(top + next)]
+    } else {
+        vec![row(top)]
+    }
+}
+
+/// The gaps of a line with the rows `rows` around the glyphs of `fragment`, in pixels from its
+/// start, from left to right.
+fn line_gaps(
+    (block, shaped): (&TextBlock, &Shaped),
+    fragment: &Fragment,
+    rows: &[(f32, f32)],
+    pixels: f64,
+    left: &mut LinesLeft,
+) -> Vec<(f32, f32)> {
+    let mut gaps = Vec::new();
+    let text = block.text.get(fragment.text.clone()).unwrap_or_default();
+    let (Some(path), Some(&(first, end))) = (&fragment.path, rows.first()) else {
+        return gaps;
+    };
+    let count = path.segments().len();
+    if count > left.segments {
+        return gaps;
+    }
+    let clusters = shaped.clusters.get(fragment.clusters.clone());
+    let clusters = clusters.filter(|_| text.contains(is_ideograph));
+    let clusters = clusters.unwrap_or_default();
+    // Lines go through ideographs.
+    let is_cut = |x: f32| {
+        let at = clusters.partition_point(|c| c.end <= f64::from(x));
+        let text = clusters.get(at).map(|c| c.text.clone());
+        !(text.and_then(|t| block.text.get(t))).is_some_and(|t| t.contains(is_ideograph))
+    };
+    left.segments -= count;
+    let top = rows.iter().map(|r| r.0).fold(f32::INFINITY, f32::min);
+    let bottom = rows.iter().map(|r| r.1).fold(f32::NEG_INFINITY, f32::max);
+    let space = (end - first).min(MAX_SPACE);
+    let unit = |row: f32| (f64::from(row) / pixels) as f32;
+    let band = (unit(top + 0.5), unit(bottom - 0.5));
+    for contour in (path.segments()).chunk_by(|_, next| !matches!(next, PathSegment::MoveTo(_))) {
+        let contour: Vec<OutlineSegment> = contour.iter().map(outline_segment).collect();
+        let columns = columns_in_band(&contour, band);
+        if let Some((from, to)) = columns.filter(|(from, to)| is_cut((from + to) / 2.0)) {
+            let at = |x: f32| (f64::from(x) * pixels) as f32;
+            gaps.push(((at(from) - space).round(), (at(to) + space).round()));
+        }
+    }
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    gaps
+}
+
+fn outline_segment(segment: &PathSegment) -> OutlineSegment {
+    match *segment {
+        PathSegment::MoveTo(p) => OutlineSegment::MoveTo(p.x, p.y),
+        PathSegment::LineTo(p) => OutlineSegment::LineTo(p.x, p.y),
+        PathSegment::QuadTo(c, p) => OutlineSegment::QuadTo(c.x, c.y, p.x, p.y),
+        PathSegment::CubicTo(a, b, p) => OutlineSegment::CubicTo(a.x, a.y, b.x, b.y, p.x, p.y),
+        PathSegment::Close => OutlineSegment::Close,
+    }
 }
 
 /// Appends the image of the rectangle `r` under `matrix` to a path.

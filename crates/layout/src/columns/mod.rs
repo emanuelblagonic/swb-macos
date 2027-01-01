@@ -293,6 +293,9 @@ impl Placed {
 /// `cb`. `limits` are its `min-height` and `max-height`; `strip` lays the
 /// content, the boxes of `container`, out in a containing block as wide as a
 /// column.
+// Never inlined: its frame is large, and the caller (`layout_contents`) is on the stack once for
+// each level of nesting.
+#[inline(never)]
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     style: &Arc<ComputedStyle>,

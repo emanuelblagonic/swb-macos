@@ -66,6 +66,10 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::TextDecorationColor,
     LonghandId::TextDecorationLine,
     LonghandId::TextDecorationStyle,
+    LonghandId::TextDecorationThickness,
+    LonghandId::TextUnderlineOffset,
+    LonghandId::TextUnderlinePosition,
+    LonghandId::TextDecorationSkipInk,
     LonghandId::Fill,
     LonghandId::Stroke,
     // The dashes and the opacities of the paints of SVG: only the drawing

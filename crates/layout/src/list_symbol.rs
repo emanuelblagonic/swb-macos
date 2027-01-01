@@ -93,6 +93,9 @@ mod tests {
             descent: 4.0,
             line_gap: 0.0,
             x_height: 7.0,
+            under: 4.0,
+            underline: 1.0,
+            line_thickness: 1.0,
         }
     }
 

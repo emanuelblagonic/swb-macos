@@ -30,6 +30,7 @@ MODULES = (
     "fonts",
     "inline_svg",
     "svg_text",
+    "text_lines",
     "svg_content",
     "svg_filters",
     "svg_images",

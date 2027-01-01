@@ -105,10 +105,14 @@ pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX
 pub use font_units::{FONT_UNIT_SIZES, FontUnitKey, FontUnitMeasure, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};
 pub use properties::compute::sane_scale;
+pub use properties::decoration::{
+    DecorationThickness, UnderlinePlace, UnderlinePosition, UnderlineSide,
+};
 pub use properties::inert::InertStyle;
 pub use properties::rare::{RareInherited, RareStyle, SnapType};
 pub use properties::svg::BaselineShift;
 pub use properties::svg_geometry::{PathValue, SvgGeometry};
+pub use properties::tab_size::TabSize;
 pub use query::{Matcher, parse_selectors};
 pub use registered::LastRegistry;
 pub use set_keywords::SetKeywords;

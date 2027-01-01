@@ -1118,10 +1118,8 @@ findings to the area where they belong.
   `<wbr>`, swb does not. Older than M10 8a. (M10 8a review)
 - Inline-block with `overflow`: with `vertical-align: top`, the glyphs of
   the text after it sit 1 px lower than in Chromium. (M13 feature 2c)
-- `text-wrap: balance` and `pretty`: fitted on Latin text only; bidi text is
-  not measured. The `pretty` trigger (a one-word last line narrower than a
-  third of the width) lies between 22 % and 47 % in the data; the exact
-  threshold is not measured. (M13 feature 2a)
+- `text-wrap: balance` and `pretty` (ADR 0221): bidi text and the lines
+  without a strut of quirks mode are not measured.
 - Text: `white-space: break-spaces` does not wrap; with `text-align: right |
   center`, trailing `pre-wrap` spaces that fit are left out of the line
   width. (M3)
@@ -1384,8 +1382,7 @@ findings to the area where they belong.
   too, as the HTML standard says). Measured in the review's probe runs; add
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
-  rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `subgrid` (3D transforms: done in M28
+  rejects: hashless colors in quirks mode, `display: math`, `subgrid` (3D transforms: done in M28
   step 7). swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
@@ -1405,10 +1402,6 @@ findings to the area where they belong.
   rounds 2.8 s). A change of a constructed sheet by a script of another
   window invalidates the calling window's document, not the sheet's (by
   reading; not tested). (M10 5c-2)
-- `getComputedStyle()` of `text-underline-position` and
-  `text-decoration-skip-ink`: swb accepts both properties but keeps no
-  value (`IGNORED_PROPERTIES`, since M8), so it gives `auto`; Chromium 148
-  gives the set keyword (`under`, `none`). (M28 exit)
 - CSSOM, `insertRule()` with text after the rule: `insertRule('a{top:0}}')`
   (a stray `}`) inserts the first rule in Chromium 148; swb throws a
   `SyntaxError`. Low value. Departure of `css-nesting.json` (ADR 0074).
@@ -1456,9 +1449,7 @@ findings to the area where they belong.
 - Style: `background-position-x/-y` accept `x-start`, `x-end`, `y-start` and
   `y-end` (Chromium rejects them; affects `@supports` only); `background`
   with thousands of layers computes every layer on every element (masks keep
-  only 32). `tab-size`, `pointer-events`, `background-attachment`,
-  `text-overflow` and `text-decoration-style` are parsed and computed, but
-  layout, paint and hit testing do not use them. (M3)
+  only 32). (M3)
 - CSS: media query and `sizes` lengths do not accept the units `svmin`,
   `lvmin`, `dvmin`, `svmax`, `lvmax`, `dvmax`, `vi`, `vb`, `lh`, `rlh`,
   `cap` and `ic` (style accepts them), so `@media (min-width: 10dvmin)` does
@@ -1467,9 +1458,8 @@ findings to the area where they belong.
 - Style: `:required` and `:optional` match `range` and `color` inputs (the
   `required` attribute does not apply to them); `background: ... text` sets
   `background-origin` to `border-box` (`text` sets only `background-clip`);
-  ignored properties (`text-underline-offset`, `text-decoration-thickness`,
-  ...) accept any value, so `@supports` with an invalid value for them is
-  true. (M2 maintenance)
+  ignored properties accept any value, so `@supports` with an invalid value
+  for them is true. (M2 maintenance)
 - Style: the `background` and `list-style` shorthands reject `cross-fade()`,
   `element()` and `paint()` images (`looks_like_image`); `text-indent`
   accepts repeated keywords and `aspect-ratio` accepts `auto auto`; image
@@ -1528,7 +1518,7 @@ findings to the area where they belong.
   `reading-flow`. Values: `calc-size()`, `sibling-index()` and `sibling-count()`, `random()`, `if()`, `attr()` with a type, custom functions
   (`@function`), the units `cap`, `ic`, `rex`, `rch`, `rcap` and `ric`, `revert-rule`. Motion: view transitions,
   `offset-path`, `scroll-initial-target`. Text: `font-size-adjust`, `font-palette`, `font-synthesis`, `text-emphasis`, `text-autospace`,
-  `text-spacing-trim`, `text-justify`, `hyphenate-*`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
+  `text-spacing-trim`, `hyphenate-*`, `ruby-*`, `math-*`. Pictures: `image-orientation`, `object-view-box`, `clip-path: shape()`,
   `background-clip: border-area`, `overflow-clip-margin`, `-webkit-box-reflect`. Controls: `appearance: base-select`, `::picker()`, `::checkmark`,
   `::-webkit-scrollbar`, `::-webkit-slider-*`, `::-webkit-search-cancel-button`, `::-webkit-meter-*`, `::-webkit-progress-*`. Selectors:
   `::details-content`, `::highlight()`, `::cue`, `::scroll-marker`, `::scroll-button()`, `::column`, `:picture-in-picture`, `:muted`, `:playing`,
@@ -1577,9 +1567,7 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- Small properties of M28 step 5 (ADR 0077): `text-align: justify` and
-  `text-align-last: justify` align to the start (swb does not justify text);
-  the
+- Small properties of M28 step 5 (ADR 0077): the
   gutter of `scrollbar-gutter` takes no space (Chromium 148 reserves 15 px,
   also in its headless shell, which draws no scroll bar); a line that
   `-webkit-line-clamp` cuts aligns with its ellipsis (Chromium aligns the text
@@ -1985,9 +1973,7 @@ findings to the area where they belong.
   say it is ignored or painted as `scroll`; the M19 note says that fixed
   boxes below the first screen of a full-page screenshot are painted, where
   Chromium paints nothing. Check which one holds. The dash phase of dashed
-  borders differs from Chromium's. Text decoration thickness comes from the
-  font size, not from the font's underline metrics. (M19 step 3; M13 feature
-  2b review; M1 maintenance)
+  borders differs from Chromium's. (M19 step 3; M13 feature 2b review)
 - Background clip with radius: with `background-clip: padding-box` or
   `content-box` and a `border-radius`, the background takes the outer radii,
   not the radii of its clip box (a 6 px border with a 14 px radius: the
@@ -2063,9 +2049,20 @@ findings to the area where they belong.
   feature 3b)
 - Text clip boxes: `<tr>` and column backgrounds and the root canvas paint
   `text` as `border-box`; a list marker is in the text mask (Chromium: not). (M13 feature 2c)
-- Underline of large text: the underline and line-through of large text lie
-  lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
-  at y + 75). (M13 feature 2c)
+- Lines of `text-decoration` (ADR 0218): the edges of round dots and of waves differ by some levels; a
+  line through text with a fallback font (ideographs in Arial) lies up to 1.5 px lower than in Chrome;
+  `text-decoration-skip`, `text-decoration-skip-spaces` and `text-decoration-inset` are not there. One gap in Arial of 14 px begins a pixel later than in Chrome.
+- Markers of lists: `list-style-type` with a string (`"- "`) shows nothing; the triangle of `<details>` is a small letter and not the larger symbol of Chrome.
+  (Found with the drawings of ADR 0218)
+- Ideographs in Arial, Helvetica or `system-ui` come from a lighter font than in Chrome on a Mac; with a serif font the two agree.
+  (Found with the drawings of ADR 0218)
+- A `<legend>` lies inside the border of its `<fieldset>`; in Chrome it interrupts the top border. `<ruby>`
+  shows the text of `<rt>` behind its base and not above it. (Found with the drawings of ADR 0218)
+- Lines of text (ADR 0219): `::first-line` is not supported. A range inside of a character of several code points has no width (Chrome: the whole character), one
+  over text that an ellipsis hides has no rect (Chrome: the rect without the cut), and the rects of text in a fallback font have the height of that font (Chrome: always of the first font).
+  `white-space: break-spaces` does not break between spaces or tabs. A word that is cut at a soft hyphen (`&shy;`) shows no hyphen. `<textarea wrap=off>` wraps.
+- The ink of a box that a filter of the page refers to (`text_ink` in `crates/paint/src/ink.rs`) has no lines of `text-decoration`; not measured in Chrome. (ADR 0218)
+- Synthetic bold on macOS is heavier than in Chrome where the page does not ask for `-webkit-font-smoothing: antialiased`. (Found with the drawings of ADR 0218)
 
 #### References of a tree (ADR 0204)
 
@@ -2326,8 +2323,8 @@ findings to the area where they belong.
   scale 1 (`layout/src/media.rs`), not at the scale
   of the page: on macOS and with a page zoom a baseline can be off by up to
   0.5 CSS px. (merge of M24)
-- SVG text (ADR 0217): right-to-left and vertical text; lines that stop around descenders (in HTML too), and wavy,
-  dotted and double ones; `vertical-align` with a length and `baseline-source`; text in `defs` has no answers
+- SVG text (ADR 0217): right-to-left and vertical text; decoration lines that are wavy, dotted or dashed
+  (they are solid, ADR 0218); `vertical-align` with a length and `baseline-source`; text in `defs` has no answers
   for scripts; text after a `textPath` without a length; `text-rendering: optimizeSpeed`.
 - SVG lengths (not verified): `parse_length` in
   `crates/layout/src/svg/mod.rs` tries the mixed form `calc(Apx + B%)`

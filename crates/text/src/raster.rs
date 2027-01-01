@@ -438,7 +438,7 @@ fn downsample(big: &[u8], width: u32, height: u32, ss: u32) -> Vec<u8> {
 ///
 /// The constants are derived from Skia's `SkTextFormatParams.h`
 /// (Copyright Google Inc., BSD-3-Clause); see `THIRD_PARTY_NOTICES.md`.
-fn fake_bold_scale(size: f32) -> f32 {
+pub(crate) fn fake_bold_scale(size: f32) -> f32 {
     const SMALL: (f32, f32) = (9.0, 1.0 / 24.0);
     const LARGE: (f32, f32) = (36.0, 1.0 / 32.0);
     if size <= SMALL.0 {

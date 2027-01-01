@@ -233,10 +233,6 @@ const EXTRA_LONGHANDS: &[(&str, Ser)] = &[
     ("contain-intrinsic-block-size", Ser::Length),
     ("overflow-inline", Ser::Plain),
     ("overflow-block", Ser::Plain),
-    ("text-decoration-thickness", Ser::Length),
-    ("text-underline-offset", Ser::Length),
-    ("text-underline-position", Ser::Plain),
-    ("text-decoration-skip-ink", Ser::Plain),
 ];
 
 /// Longhands that only shorthands set.
@@ -753,6 +749,7 @@ const SHORTHANDS: &[Shorthand] = &[
         "text-decoration",
         &[
             "text-decoration-line",
+            "text-decoration-thickness",
             "text-decoration-style",
             "text-decoration-color",
         ],
@@ -936,6 +933,9 @@ fn ser_of(name: &'static str) -> Ser {
         | "text-rendering"
         | "font-optical-sizing"
         | "forced-color-adjust"
+        | "text-underline-position"
+        | "text-decoration-skip-ink"
+        | "text-justify"
         | "border-image-repeat" => Ser::Rare(name),
         "view-timeline-inset" => Ser::TimelineInset,
         "scrollbar-color" => Ser::Colors,
@@ -1049,6 +1049,8 @@ fn ser_of(name: &'static str) -> Ser {
         | "grid-auto-rows"
         | "contain-intrinsic-width"
         | "contain-intrinsic-height"
+        | "text-decoration-thickness"
+        | "text-underline-offset"
         | "perspective" => Ser::Length,
         _ => Ser::Plain,
     }
